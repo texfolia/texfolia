@@ -63,7 +63,7 @@ export default {
     const db = createDb(env.HYPERDRIVE.connectionString);
     try {
       if (pathname === "/api/v1/compile")
-        return await publicCompile(request, db, env);
+        return await publicCompile(request, { db, auth: createAuth(db) }, env);
       if (pathname.startsWith("/api/sources/")) {
         const [, , , sourceProjectId = "", nodeId = ""] = pathname.split("/");
         return await sourceHandlers.GET({

@@ -6,10 +6,10 @@ import * as v from "valibot";
 
 import { createDb, type Db } from "~/db";
 import {
-  projectCollaboration,
+  collaborationRoom,
   projectCollaborator,
   projectNode,
-  sourceGarbage,
+  sourceCleanupQueue,
   user,
 } from "~/db/schema";
 import { plans } from "~/features/billing/plans";
@@ -147,6 +147,11 @@ export default {
           undefined,
         );
       }
+      await collectProjectSources({
+        db,
+        bucket,
+        collaboration: env.COLLABORATION,
+      });
       assert.deepEqual(
         (await bucket.list({ prefix: `projects/${pathProject.id}/sources/` }))
           .objects,
@@ -271,9 +276,7 @@ export default {
         /subtree/,
       );
       await deleteForever(db, ownerId, pathProject.id);
-      await db
-        .insert(projectCollaboration)
-        .values({ projectId: pathProject.id });
+      await db.insert(collaborationRoom).values({ projectId: pathProject.id });
       await collectProjectSources({
         db,
         bucket,
@@ -283,8 +286,8 @@ export default {
         (
           await db
             .select()
-            .from(projectCollaboration)
-            .where(eq(projectCollaboration.projectId, pathProject.id))
+            .from(collaborationRoom)
+            .where(eq(collaborationRoom.projectId, pathProject.id))
         ).length,
         0,
       );
@@ -585,7 +588,18 @@ export default {
           },
         }),
       );
-      // A rolled-back write cleans up its unique upload immediately.
+      await collectSourceGarbage({ db, bucket });
+      assert.equal(
+        (await bucket.list({ prefix: `projects/${projectId}/sources/` }))
+          .objects.length,
+        beforeFailedCreate.objects.length + 1,
+        "The rejected upload remains during the cleanup grace period",
+      );
+      await collectProjectSources({
+        db,
+        bucket,
+        collaboration: env.COLLABORATION,
+      });
       assert.equal(
         (await bucket.list({ prefix: `projects/${projectId}/sources/` }))
           .objects.length,
@@ -817,8 +831,8 @@ export default {
         (
           await db
             .select()
-            .from(sourceGarbage)
-            .where(eq(sourceGarbage.projectId, projectId))
+            .from(sourceCleanupQueue)
+            .where(eq(sourceCleanupQueue.projectId, projectId))
         ).length,
         0,
       );

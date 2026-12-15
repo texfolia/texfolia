@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type * as v from "valibot";
 
 import type { Db } from "~/db";
@@ -75,6 +75,7 @@ export async function transferProject({
             and(
               eq(projectCollaborator.projectId, data.projectId),
               eq(projectCollaborator.userId, data.userId),
+              isNull(projectCollaborator.shareLinkId),
             ),
           )
           .for("update");

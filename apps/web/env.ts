@@ -38,8 +38,6 @@ export default {
     STRIPE_PRO_PRICE_ID: optionalString,
     STRIPE_TEAM_PRICE_ID: optionalString,
     STRIPE_AUTOMATIC_TAX: v.optional(v.picklist(["", "true", "false"])),
-    STRIPE_AI_PRICE_ID: optionalString,
-    STRIPE_AI_METER_EVENT_NAME: optionalString,
 
     CLOUDFLARE_ACCOUNT_ID: optionalString,
     CLOUDFLARE_AI_GATEWAY_ID: optionalString,

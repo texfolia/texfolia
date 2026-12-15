@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { chromium } from "playwright";
 
 import { createDb } from "~/db";
-import { compileKey, session, subscription, user } from "~/db/schema";
+import { apikey, session, subscription, user } from "~/db/schema";
 
 import { assertLocalUrl } from "../../../scripts/local-environment.mts";
 import { revokeCompileKey } from "../src/features/compile/keys.server";
@@ -80,7 +80,7 @@ try {
     );
     await field.waitFor();
     const key = await field.inputValue();
-    assert.match(key, /^tf_compile_[\w-]{43}$/);
+    assert.match(key, /^tf_compile_[\w-]+$/);
     await page.getByRole("button", { name: "Dismiss" }).click();
     await page
       .getByRole("button", { name: `Revoke ${label}`, exact: true })
@@ -93,11 +93,16 @@ try {
   const releaseKey = await createKey("Release");
   const stored = await db
     .select()
-    .from(compileKey)
-    .where(eq(compileKey.userId, userId));
+    .from(apikey)
+    .where(eq(apikey.referenceId, userId));
   assert.equal(stored.length, 4);
-  assert(stored.every((row) => /^[a-f0-9]{64}$/.test(row.digest)));
-  const editorKey = stored.find((row) => row.label === "Editor");
+  assert(
+    stored.every(
+      (row) => ![key, ciKey, otherKey, releaseKey].includes(row.key),
+    ),
+    "only hashes are stored",
+  );
+  const editorKey = stored.find((row) => row.name === "Editor");
   assert(editorKey);
   await revokeCompileKey(db, crypto.randomUUID(), editorKey.id);
 

@@ -27,7 +27,7 @@ const rawProPriceId = process.env.STRIPE_PRO_PRICE_ID;
 const rawTeamPriceId = process.env.STRIPE_TEAM_PRICE_ID;
 assert(
   rawProPriceId && rawTeamPriceId,
-  "Run billing:setup and configure the sandbox price IDs",
+  "Set STRIPE_PRO_PRICE_ID and STRIPE_TEAM_PRICE_ID to Stripe sandbox price IDs",
 );
 const proPriceId: string = rawProPriceId;
 const teamPriceId: string = rawTeamPriceId;

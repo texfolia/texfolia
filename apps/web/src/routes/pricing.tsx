@@ -8,8 +8,8 @@ import {
   plans,
   usagePrices,
   type PlanLimits,
+  aiMarkup,
 } from "~/features/billing/plans";
-import { aiMarkupPercent } from "~/features/billing/usage";
 
 import marketing from "~/styles/marketing.module.css";
 
@@ -146,8 +146,8 @@ export default function Pricing() {
           Extra usage draws on prepaid credit. Additional storage costs{" "}
           {usd.format(usagePrices.storagePerGbMonthUsd)} per GB-month and extra
           compile time costs {usd.format(usagePrices.compilePerHourUsd)} per
-          hour. Additional AI usage costs the model price plus {aiMarkupPercent}
-          %.
+          hour. Additional AI usage costs the model price plus{" "}
+          {Math.round((aiMarkup - 1) * 100)}%.
         </p>
       </main>
     </SiteLayout>

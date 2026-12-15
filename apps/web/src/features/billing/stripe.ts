@@ -8,17 +8,11 @@ import type Stripe from "stripe";
 import { type PaidPlan, plans } from "~/features/billing/plans";
 import { isOrgAdmin } from "~/lib/auth/organization-roles";
 
-/** Stripe Tax product codes for Texfolia's SaaS plans and metered AI add-on. */
+/** Stripe Tax product codes for Texfolia's SaaS plans. */
 export const stripeTaxCodes = {
   pro: "txcd_10103000",
   team: "txcd_10103001",
-  ai: "txcd_10103001",
 } as const;
-
-const allowedAiTaxCodes: ReadonlySet<string> = new Set([
-  stripeTaxCodes.pro,
-  stripeTaxCodes.team,
-]);
 
 /** Whether Stripe Automatic Tax is opted in for checkout and price validation. */
 export function isStripeAutomaticTaxEnabled(
@@ -67,64 +61,6 @@ export function validatePlanPrice(
       `The ${plan} product must have tax_code "${expectedTaxCode}" (found ${actualTaxCode ?? "unset"}).`,
     );
   }
-}
-
-/** Validates the metered AI price, including tax fields when opted in. */
-export function validateAiPrice(
-  price: Stripe.Price,
-  { automaticTax = false } = {},
-) {
-  if (
-    !price.active ||
-    price.currency !== "usd" ||
-    Number(price.unit_amount_decimal) !== 0.0000001 ||
-    price.recurring?.interval !== "month" ||
-    price.recurring.interval_count !== 1 ||
-    price.recurring.usage_type !== "metered" ||
-    !price.recurring.meter
-  ) {
-    throw new Error(
-      `The AI price (${price.id}) does not match the monthly USD metered nano-dollar plan`,
-    );
-  }
-  if (!automaticTax) return;
-  if (price.tax_behavior !== "exclusive") {
-    throw new Error(
-      `The AI price (${price.id}) must have tax_behavior "exclusive" (found ${price.tax_behavior ?? "unset"}). Update it if "unspecified", or create a new price and rotate STRIPE_AI_PRICE_ID.`,
-    );
-  }
-  const actualTaxCode = productTaxCode(price.product);
-  if (!actualTaxCode || !allowedAiTaxCodes.has(actualTaxCode)) {
-    throw new Error(
-      `The AI product must have a SaaS tax_code (${[...allowedAiTaxCodes].join(" or ")}; found ${actualTaxCode ?? "unset"}).`,
-    );
-  }
-}
-
-/** The default event name of the AI usage meter. */
-export const defaultAiMeterEventName = "texfolia_ai_nanos";
-
-/** How the AI usage meter must be set up: a raw sum of nano-dollars by customer ID. */
-export const aiMeterSettings = {
-  default_aggregation: { formula: "sum" },
-  customer_mapping: { event_payload_key: "stripe_customer_id", type: "by_id" },
-  value_settings: { event_payload_key: "value" },
-} as const;
-
-/** Whether a Stripe meter records AI usage the way metering reports it. */
-export function isValidAiMeter(meter: Stripe.Billing.Meter, eventName: string) {
-  return (
-    meter.event_name === eventName &&
-    meter.status === "active" &&
-    meter.default_aggregation.formula ===
-      aiMeterSettings.default_aggregation.formula &&
-    meter.customer_mapping.event_payload_key ===
-      aiMeterSettings.customer_mapping.event_payload_key &&
-    meter.customer_mapping.type === aiMeterSettings.customer_mapping.type &&
-    meter.value_settings.event_payload_key ===
-      aiMeterSettings.value_settings.event_payload_key &&
-    meter.event_time_window == null
-  );
 }
 
 const stripeApiVersion = "2026-10-28.endive" as const;
@@ -266,7 +202,6 @@ export function createBillingPlugin({
   teamPriceId,
   createCustomerOnSignUp = true,
   automaticTax = false,
-  onSubscriptionChange,
   onStripeEvent,
   onPlanChange,
 }: {
@@ -277,8 +212,6 @@ export function createBillingPlugin({
   createCustomerOnSignUp?: boolean;
   /** Enable Stripe Tax on Checkout Sessions (requires Stripe Tax enabled in Dashboard). */
   automaticTax?: boolean;
-  /** Called after a webhook reports a changed or deleted subscription. */
-  onSubscriptionChange?: (stripeSubscriptionId: string) => Promise<void>;
   onStripeEvent?: (event: Stripe.Event) => Promise<void>;
   /** Called with the user or organization whose subscription changed. */
   onPlanChange?: (referenceId: string) => Promise<void>;
@@ -290,11 +223,6 @@ export function createBillingPlugin({
     organization: { enabled: true },
     async onEvent(event) {
       await onStripeEvent?.(event);
-      if (
-        event.type === "customer.subscription.updated" ||
-        event.type === "customer.subscription.deleted"
-      )
-        await onSubscriptionChange?.(event.data.object.id);
     },
     subscription: {
       enabled: true,

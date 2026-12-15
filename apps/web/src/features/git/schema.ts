@@ -7,8 +7,8 @@ import {
 } from "./providers";
 
 export type { GitProvider } from "./providers";
-// Git in Texfolia always works through a linked remote on an integrated platform
-// (NAT-413). Platform specifics live in ./providers.
+// Git in Texfolia always works through a linked remote. The remote's URL is all
+// that is stored; ./providers resolves the platform from it.
 export const gitRemoteMessage = `Enter an HTTPS repository URL on ${gitHostsLabel}.`;
 export const gitRemoteSchema = v.pipe(
   v.string(),

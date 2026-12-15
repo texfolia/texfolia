@@ -10,11 +10,10 @@ organization project, the organization's owners and admins do. See
 
 ## Roles
 
-| Role            | Can do                                                                                                     |
-| --------------- | ---------------------------------------------------------------------------------------------------------- |
-| **Can view**    | Read files, the PDF, comments, and the scratchpad, and ask the [agent](/ai-assistant/) read-only questions |
-| **Can comment** | Everything viewers can, plus add, reply to, and resolve [comments](/collaboration/#review-comments)        |
-| **Can edit**    | Everything commenters can, plus edit and manage files, compile, use Git, and edit the scratchpad           |
+| Role         | Can do                                                                                           |
+| ------------ | ------------------------------------------------------------------------------------------------ |
+| **Can view** | Read files, the PDF, and the scratchpad, and ask the [agent](/ai-assistant/) read-only questions |
+| **Can edit** | Everything viewers can, plus edit and manage files, compile, use Git, and edit the scratchpad    |
 
 When someone has access in more than one way, such as from a team and from a
 share link, the role with the most access applies.
@@ -43,9 +42,9 @@ it.
 - Someone who opens a link while signed in gets the link's role, like any
   collaborator. The project then appears in their project list.
 - **Can view** links also work without an account. Signed-out visitors can read
-  the files and PDF, but not comments or the scratchpad, and they can't use the
+  the files and PDF, but not the scratchpad, and they can't use the
   agent. Collaborators don't see their cursors.
-- **Can comment** and **Can edit** links ask the visitor to sign in first.
+- **Can edit** links ask the visitor to sign in first.
 
 Links work like this:
 

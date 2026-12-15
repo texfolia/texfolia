@@ -125,7 +125,8 @@ export const compileHandlers = {
           access: "write",
           lock: "none",
         });
-        if (v.is(compileEngineSchema, row.engine)) engine = row.engine;
+        if (v.is(compileEngineSchema, row.configEngine))
+          engine = row.configEngine;
       } catch (error) {
         if (error instanceof Error && error.message === "Project not found")
           return json({ error: "Project not found" }, 404);
@@ -169,7 +170,7 @@ export const compileHandlers = {
     );
     if (!id.success) return json({ error: "Job not found" }, 404);
     const job = await context.db.query.projectJob.findFirst({
-      columns: { id: true, status: true, timing: true },
+      columns: { id: true, status: true, timeline: true },
       where: { id: id.output, projectId: params.projectId },
     });
     if (!job) return json({ error: "Job not found" }, 404);
@@ -189,7 +190,7 @@ export const compileHandlers = {
     // have no timeline to extend.
     await recordPreviewTiming(context.db, params.projectId, id.output, body);
     console.info({
-      ...parseJobTimeline(job.timing).compiler,
+      ...parseJobTimeline(job.timeline).compiler,
       ...body,
       telemetryVersion: 1,
       event: "compile_preview",
@@ -231,7 +232,7 @@ async function compileHistory(db: Db, projectId: string, url: URL) {
       createdAt: projectJob.createdAt,
       startedAt: projectJob.startedAt,
       finishedAt: projectJob.finishedAt,
-      timing: projectJob.timing,
+      timing: projectJob.timeline,
     })
     .from(projectJob)
     .where(

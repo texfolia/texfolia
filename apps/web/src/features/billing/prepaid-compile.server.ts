@@ -59,8 +59,10 @@ export async function prepaidCompileAdmission(
       scope,
       {
         id,
-        sourceId: request.jobId,
         meter: "compile",
+        userId: request.userId,
+        projectId: request.projectId,
+        details: { jobId: request.jobId },
         units,
         cost: scaleCost(rate, units, msPerHour),
         holdMs: Number(units) + 5 * 60_000,

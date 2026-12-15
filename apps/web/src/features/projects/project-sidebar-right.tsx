@@ -1,6 +1,5 @@
 import { Match, Switch } from "solid-js";
 
-import { CollaborationPanel } from "~/features/collaboration/collaboration-panel";
 import { OutlinePanel } from "~/features/editor/outline-panel";
 import { GitPanel } from "~/features/git/git-panel";
 import { ProjectFilesPanel } from "~/features/projects/project-files-panel";
@@ -19,19 +18,6 @@ export function ProjectSidebarRight() {
       <Switch>
         <Match when={project.state.rightPanel === "outline"}>
           <OutlinePanel />
-        </Match>
-        <Match when={project.state.rightPanel === "collaboration"}>
-          <CollaborationPanel
-            projectId={project.id}
-            active={project.state.rightPanel === "collaboration"}
-            selection={project.state.commentSelection}
-            paths={project.paths()}
-            onClearSelection={() => project.setCommentSelection(undefined)}
-            onOpenFile={(id, anchor) => {
-              project.setCommentSelection(undefined);
-              project.revealFile(id, { kind: "comment", anchor });
-            }}
-          />
         </Match>
         <Match when={project.state.rightPanel === "git"}>
           <GitPanel

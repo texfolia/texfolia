@@ -1,57 +1,55 @@
-import { Buffer } from "node:buffer";
-
 import { and, desc, eq } from "drizzle-orm";
 
 import type { Db } from "~/db";
-import { compileKey } from "~/db/schema";
+import { apikey } from "~/db/schema";
+import type { Auth } from "~/lib/auth/auth";
 
-async function digestKey(key: string) {
-  const hash = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(key),
-  );
-  return Buffer.from(hash).toString("hex");
-}
+import { compileKeyPrefix } from "./keys";
 
-export async function createCompileKey(db: Db, userId: string, label: string) {
-  const key = `tf_compile_${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")}`;
-  await db.insert(compileKey).values({
-    userId,
-    digest: await digestKey(key),
-    suffix: key.slice(-8),
-    label,
+// Better Auth's API-key plugin owns the keys: it generates and hashes them,
+// and verifies them. Listing and revoking read its table directly.
+
+export async function createCompileKey(
+  auth: Auth,
+  userId: string,
+  label: string,
+) {
+  const created = await auth.api.createApiKey({
+    body: { name: label, userId },
   });
-  return key;
+  return created.key;
 }
 
-export function listCompileKeys(db: Db, userId: string) {
-  return db
+export async function listCompileKeys(db: Db, userId: string) {
+  const keys = await db
     .select({
-      id: compileKey.id,
-      label: compileKey.label,
-      suffix: compileKey.suffix,
-      createdAt: compileKey.createdAt,
+      id: apikey.id,
+      label: apikey.name,
+      start: apikey.start,
+      createdAt: apikey.createdAt,
     })
-    .from(compileKey)
-    .where(eq(compileKey.userId, userId))
-    .orderBy(desc(compileKey.createdAt));
+    .from(apikey)
+    .where(eq(apikey.referenceId, userId))
+    .orderBy(desc(apikey.createdAt));
+  // Keys are created with a name; the plugin's column allows none.
+  return keys.map((key) => ({ ...key, label: key.label ?? "" }));
 }
 
 export async function revokeCompileKey(db: Db, userId: string, id: string) {
   await db
-    .delete(compileKey)
-    .where(and(eq(compileKey.id, id), eq(compileKey.userId, userId)));
+    .delete(apikey)
+    .where(and(eq(apikey.id, id), eq(apikey.referenceId, userId)));
 }
 
-export async function compileKeyOwner(db: Db, authorization: string | null) {
-  const key = /^bearer (tf_compile_[A-Za-z0-9_-]{43})$/i.exec(
-    authorization ?? "",
-  )?.[1];
+const bearer = new RegExp(`^bearer (${compileKeyPrefix}[A-Za-z0-9_-]+)$`, "i");
+
+/** The user a compile key belongs to, or null for a missing or invalid key. */
+export async function compileKeyOwner(
+  auth: Auth,
+  authorization: string | null,
+) {
+  const key = bearer.exec(authorization ?? "")?.[1];
   if (!key) return null;
-  const [match] = await db
-    .select({ userId: compileKey.userId })
-    .from(compileKey)
-    .where(eq(compileKey.digest, await digestKey(key)))
-    .limit(1);
-  return match?.userId ?? null;
+  const result = await auth.api.verifyApiKey({ body: { key } });
+  return result.valid ? (result.key?.referenceId ?? null) : null;
 }

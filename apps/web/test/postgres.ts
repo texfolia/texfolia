@@ -18,9 +18,7 @@ import {
 } from "../src/features/projects/projects.server";
 import { trashProject } from "../src/features/projects/trash.server";
 import { checkAuthRateLimit } from "./postgres/auth-rate-limit";
-import { checkComments } from "./postgres/comments";
 import { checkFileLimit } from "./postgres/file-limit";
-import { checkMentions } from "./postgres/mentions";
 import { checkPlanLimits } from "./postgres/plan-limits";
 import {
   checkProjectListPeople,
@@ -322,8 +320,6 @@ try {
   });
   assert.equal(otherOwnerProject.name, created.name);
 
-  await checkComments(db);
-  await checkMentions(db);
   await checkProjectReaders(db);
   await checkProjectLocks(db, connectionString);
   await checkProjectListPeople(db);
@@ -333,7 +329,7 @@ try {
   await checkAuthRateLimit(connectionString);
 
   console.log(
-    "Postgres integration passed: project listings and direct access, shared personal and organization projects, revocation and deletion, deleted project name reuse, concurrent active name uniqueness, transaction rollback, review comments, and sharing notifications, and the project file limit",
+    "Postgres integration passed: project listings and direct access, shared personal and organization projects, revocation and deletion, deleted project name reuse, concurrent active name uniqueness, transaction rollback, and sharing notifications, and the project file limit",
   );
 } finally {
   await db.delete(organization).where(eq(organization.id, organizationId));

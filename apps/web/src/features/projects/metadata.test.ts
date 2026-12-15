@@ -142,8 +142,6 @@ test("the metadata hash ignores key order, so a parsed copy hashes like the serv
     ],
     sourceVersions: { [id]: { objectKey: "k1", updatedAt: 1 } },
     canWrite: true,
-    canComment: true,
-    commentsVersion: "c",
     gitVersion: "g",
     gitBranch: "main",
   } satisfies ProjectMetadata;
@@ -151,8 +149,6 @@ test("the metadata hash ignores key order, so a parsed copy hashes like the serv
   const parsed = v.parse(projectMetadataSchema, {
     gitVersion: "g",
     gitBranch: "main",
-    commentsVersion: "c",
-    canComment: true,
     canWrite: true,
     sourceVersions: { [id]: { updatedAt: 1, objectKey: "k1" } },
     nodes: [{ kind: "text", name: "main.tex", parentId: null, projectId, id }],

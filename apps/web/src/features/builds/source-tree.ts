@@ -43,8 +43,8 @@ export type CachedEngine = { configKey: string | null; engine: CompileEngine };
 export async function readSourceTree(db: Db, projectId: string) {
   const rows = await db
     .select({
-      engine: project.engine,
-      engineConfigKey: project.engineConfigKey,
+      engine: project.configEngine,
+      configObjectKey: project.configObjectKey,
       id: projectNode.id,
       parentId: projectNode.parentId,
       name: projectNode.name,
@@ -77,7 +77,7 @@ export async function readSourceTree(db: Db, projectId: string) {
   return new SourceTree(
     nodes,
     v.is(compileEngineSchema, first.engine)
-      ? { configKey: first.engineConfigKey, engine: first.engine }
+      ? { configKey: first.configObjectKey, engine: first.engine }
       : null,
   );
 }

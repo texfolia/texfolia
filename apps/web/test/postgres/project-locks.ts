@@ -170,7 +170,7 @@ export async function checkProjectListPeople(db: Db) {
       projectIds.map((id) => ({
         id,
         organizationId,
-        organizationRole: null,
+        memberRole: null,
         name: id,
       })),
     );

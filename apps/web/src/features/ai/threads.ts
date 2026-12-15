@@ -45,18 +45,6 @@ export const threadVisibilitySchema = v.picklist(["private", "shared"]);
 export type ThreadVisibility = v.InferOutput<typeof threadVisibilitySchema>;
 export const threadModeSchema = v.picklist(["edit", "research", "review"]);
 export type ThreadMode = v.InferOutput<typeof threadModeSchema>;
-export const findingKindSchema = v.picklist(["research", "review"]);
-export type FindingKind = v.InferOutput<typeof findingKindSchema>;
-export const findingSourceSchema = v.object({
-  label: v.pipe(v.string(), v.minLength(1), v.maxLength(300)),
-  url: v.optional(v.pipe(v.string(), v.maxLength(2000))),
-  doi: v.optional(v.pipe(v.string(), v.maxLength(200))),
-  arxivId: v.optional(v.pipe(v.string(), v.maxLength(100))),
-  isbn: v.optional(v.pipe(v.string(), v.maxLength(50))),
-  bibtex: v.optional(v.pipe(v.string(), v.maxLength(8000))),
-  quote: v.optional(v.pipe(v.string(), v.maxLength(2000))),
-});
-export type FindingSource = v.InferOutput<typeof findingSourceSchema>;
 export const activeRunSchema = v.object({
   runId: v.string(),
   startedBy: v.nullable(v.string()),

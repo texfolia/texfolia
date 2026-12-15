@@ -3,7 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import * as v from "valibot";
 
 import type { Db } from "~/db";
-import { aiMessage, aiThread, user } from "~/db/schema";
+import { aiThread, aiTurn, user } from "~/db/schema";
 
 import { AiError } from "./schema";
 import {
@@ -30,30 +30,48 @@ export const threadVisible = (projectId: string, userId: string, id: string) =>
 /** How long a claimed run lock is treated as active before crash expiry. */
 export const activeRunLeaseMs = 6 * 60_000;
 
+/** A chat's messages: each turn's prompt, then its reply. */
+export function turnMessages(turns: { prompt: unknown; reply: unknown }[]) {
+  return turns.flatMap((turn) =>
+    [turn.prompt, ...((turn.reply as unknown[] | null) ?? [])].map((message) =>
+      v.parse(storedMessageSchema, message),
+    ),
+  );
+}
+
 /** How many chats one user can keep in one project. */
 const maxThreads = 200;
 // The most one list request returns. Shared chats count too, so this is more
 // than one person can keep.
 const maxListedThreads = 1000;
 
-function formatActiveRun(row: {
-  activeRunId: string | null;
-  activeRunAt: Date | null;
-  activeRunBy: string | null;
-  activeRunByName?: string | null;
-}) {
-  if (
-    !row.activeRunId ||
-    !row.activeRunAt ||
-    Date.now() - row.activeRunAt.getTime() >= activeRunLeaseMs
-  )
-    return null;
-  return {
-    runId: row.activeRunId,
-    startedBy: row.activeRunBy,
-    startedByName: row.activeRunByName ?? null,
-    startedAt: row.activeRunAt.toISOString(),
-  };
+/** A chat's running turn while its lease lasts: it holds the chat. */
+export const runningTurn = and(
+  eq(aiTurn.threadId, aiThread.id),
+  eq(aiTurn.status, "running"),
+  sql`${aiTurn.createdAt} > now() - ${activeRunLeaseMs} * interval '1 millisecond'`,
+);
+
+type ActiveRunRow = {
+  runId: string;
+  startedBy: string | null;
+  startedByName: string | null;
+  startedAt: string;
+};
+
+// The chat's active run, read beside the chat in the same statement.
+const activeRun = sql<ActiveRunRow | null>`(
+  select json_build_object(
+    'runId', ${aiTurn.clientRunId},
+    'startedBy', ${aiTurn.userId},
+    'startedByName', (select ${user.name} from ${user} where ${user.id} = ${aiTurn.userId}),
+    'startedAt', ${aiTurn.createdAt}
+  ) from ${aiTurn} where ${runningTurn}
+  order by ${aiTurn.position} desc limit 1
+)`;
+
+function formatActiveRun(run: ActiveRunRow | null) {
+  return run && { ...run, startedAt: new Date(run.startedAt).toISOString() };
 }
 
 /** The most recently used chats visible to this user, and whether there are more. */
@@ -65,7 +83,6 @@ export async function listAssistantThreads(
 ) {
   const count = Math.min(Math.max(1, Math.trunc(limit) || 1), maxListedThreads);
   const owner = alias(user, "thread_owner");
-  const runner = alias(user, "thread_runner");
   const rows = await db
     .select({
       id: aiThread.id,
@@ -75,15 +92,11 @@ export async function listAssistantThreads(
       mode: aiThread.mode,
       ownerId: aiThread.userId,
       ownerName: owner.name,
-      activeRunId: aiThread.activeRunId,
-      activeRunAt: aiThread.activeRunAt,
-      activeRunBy: aiThread.activeRunBy,
-      activeRunByName: runner.name,
+      activeRun,
       updatedAt: aiThread.updatedAt,
     })
     .from(aiThread)
     .leftJoin(owner, eq(owner.id, aiThread.userId))
-    .leftJoin(runner, eq(runner.id, aiThread.activeRunBy))
     .where(
       and(
         eq(aiThread.projectId, projectId),
@@ -100,7 +113,7 @@ export async function listAssistantThreads(
     mode: row.mode,
     ownerId: row.ownerId,
     ownerName: row.ownerName,
-    activeRun: formatActiveRun(row),
+    activeRun: formatActiveRun(row.activeRun),
     updatedAt: row.updatedAt,
   }));
   return { threads, more: rows.length > count };
@@ -113,7 +126,6 @@ export async function readAssistantThread(
   id: string,
 ) {
   const owner = alias(user, "thread_owner");
-  const runner = alias(user, "thread_runner");
   const [thread] = await db
     .select({
       id: aiThread.id,
@@ -123,22 +135,18 @@ export async function readAssistantThread(
       mode: aiThread.mode,
       ownerId: aiThread.userId,
       ownerName: owner.name,
-      activeRunId: aiThread.activeRunId,
-      activeRunAt: aiThread.activeRunAt,
-      activeRunBy: aiThread.activeRunBy,
-      activeRunByName: runner.name,
+      activeRun,
       updatedAt: aiThread.updatedAt,
     })
     .from(aiThread)
     .leftJoin(owner, eq(owner.id, aiThread.userId))
-    .leftJoin(runner, eq(runner.id, aiThread.activeRunBy))
     .where(threadVisible(projectId, userId, id));
   if (!thread) throw new AiError("Chat not found.", 404);
-  const rows = await db
-    .select()
-    .from(aiMessage)
-    .where(eq(aiMessage.threadId, thread.id))
-    .orderBy(asc(aiMessage.position));
+  const turns = await db
+    .select({ prompt: aiTurn.prompt, reply: aiTurn.reply })
+    .from(aiTurn)
+    .where(eq(aiTurn.threadId, thread.id))
+    .orderBy(asc(aiTurn.position));
   return {
     thread: {
       id: thread.id,
@@ -148,10 +156,10 @@ export async function readAssistantThread(
       mode: thread.mode,
       ownerId: thread.ownerId,
       ownerName: thread.ownerName,
-      activeRun: formatActiveRun(thread),
+      activeRun: formatActiveRun(thread.activeRun),
       updatedAt: thread.updatedAt,
     },
-    messages: rows.map((row) => v.parse(storedMessageSchema, row.message)),
+    messages: turnMessages(turns),
   };
 }
 
@@ -216,10 +224,13 @@ export async function manageAssistantThread(
   }
   return db.transaction(async (tx) => {
     const [thread] = await tx
-      .select()
+      .select({
+        userId: aiThread.userId,
+        running: sql<boolean>`exists (select 1 from ${aiTurn} where ${runningTurn})`,
+      })
       .from(aiThread)
       .where(threadVisible(projectId, userId, action.id))
-      .for("update");
+      .for("update", { of: aiThread });
     if (!thread) throw new AiError("Chat not found.", 404);
     const isOwner = thread.userId === userId;
     if (
@@ -236,11 +247,7 @@ export async function manageAssistantThread(
         "Only project editors can switch a chat to edit mode.",
         403,
       );
-    if (
-      thread.activeRunId &&
-      thread.activeRunAt &&
-      Date.now() - thread.activeRunAt.getTime() < activeRunLeaseMs
-    )
+    if (thread.running)
       throw new AiError(
         "Stop the active reply before changing this chat.",
         409,

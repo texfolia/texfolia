@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type * as v from "valibot";
 
 import type { Db } from "~/db";
@@ -89,7 +89,12 @@ export async function getProjectAccess({
             ),
           )
         : collaborators
-    ).where(eq(projectCollaborator.projectId, projectId));
+    ).where(
+      and(
+        eq(projectCollaborator.projectId, projectId),
+        isNull(projectCollaborator.shareLinkId),
+      ),
+    );
     const owner = found.ownerId
       ? await tx.query.user.findFirst({
           where: { id: found.ownerId },
@@ -128,7 +133,7 @@ export async function getProjectAccess({
       ]);
       organization = {
         name: named?.name ?? "Organization",
-        role: found.organizationRole,
+        role: found.memberRole,
         // Teams without access are listed only for managers to add.
         teams: teams.filter((item) => item.role !== null || canManage),
         // Owners and admins, who can always edit.
@@ -185,7 +190,7 @@ export async function grantProjectAccess({
     const [person] = await tx
       .select({ id: user.id, email: user.email })
       .from(user)
-      .where(sql`lower(${user.email}) = ${targetEmail}`)
+      .where(eq(user.email, targetEmail))
       .limit(1);
     if (person?.id === userId)
       throw new Error("You already have access to this project.");
@@ -214,6 +219,7 @@ export async function grantProjectAccess({
           .where(
             and(
               eq(projectCollaborator.projectId, data.projectId),
+              isNull(projectCollaborator.shareLinkId),
               eq(projectCollaborator.userId, person.id),
             ),
           )
@@ -227,13 +233,17 @@ export async function grantProjectAccess({
         userId: person?.id ?? "",
       });
     // Changing a collaborator's role sends no email, so it isn't limited.
-    if (!existing) await takeSharingEmail(tx, userId);
+    if (!existing) await takeSharingEmail(email, userId);
     if (!person) return;
     await tx
       .insert(projectCollaborator)
       .values({ projectId: data.projectId, userId: person.id, role: data.role })
       .onConflictDoUpdate({
-        target: [projectCollaborator.projectId, projectCollaborator.userId],
+        target: [
+          projectCollaborator.projectId,
+          projectCollaborator.userId,
+          projectCollaborator.shareLinkId,
+        ],
         set: { role: data.role, updatedAt: new Date() },
       });
     if (existing) return { personId: person.id };
@@ -292,6 +302,7 @@ export async function revokeProjectAccess({
       .where(
         and(
           eq(projectCollaborator.projectId, data.projectId),
+          isNull(projectCollaborator.shareLinkId),
           eq(projectCollaborator.userId, data.userId),
         ),
       );
@@ -315,7 +326,7 @@ export async function setOrganizationRole({
     requireOrganizationProject(found);
     await tx
       .update(project)
-      .set({ organizationRole: data.role })
+      .set({ memberRole: data.role })
       .where(eq(project.id, data.projectId));
   });
   // Every member may have gained or lost access.

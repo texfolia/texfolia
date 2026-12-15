@@ -20,11 +20,6 @@ const metadataEventSchema = v.object({
   source: v.optional(metadataSourceSchema),
 });
 
-const commentEventSchema = v.object({
-  type: v.literal("comment"),
-  threadId: v.pipe(v.string(), v.minLength(1)),
-});
-
 export type MetadataSourceUpdate = v.InferOutput<typeof metadataSourceSchema>;
 
 export type BuildEvent =
@@ -32,7 +27,6 @@ export type BuildEvent =
   /** A small finished PDF, sent just before the snapshot that names it. */
   | { kind: "pdf"; pdf: PushedPdf }
   | { kind: "metadata"; version: number; source?: MetadataSourceUpdate }
-  | { kind: "comment"; threadId: string }
   | { kind: "reconnected" }
   | { kind: "access-revoked" }
   | { kind: "disconnected" };
@@ -45,7 +39,7 @@ const buildEventSchema = v.object({
 /** Where the events come from: the project's collaboration connection. */
 export type ProjectEventSource = Pick<CollaborationConnection, "listen">;
 
-// Follows a project's builds and changes to its files and comments, on the
+// Follows a project's builds and changes to its files, on the
 // project's collaboration socket. The room sends the current build snapshot
 // and metadata version whenever the socket opens.
 export class ProjectBuildEvents {
@@ -111,11 +105,6 @@ export class ProjectBuildEvents {
         version: metadata.output.version,
         ...(metadata.output.source ? { source: metadata.output.source } : {}),
       });
-      return;
-    }
-    const comment = v.safeParse(commentEventSchema, parsed);
-    if (comment.success) {
-      this.emit({ kind: "comment", threadId: comment.output.threadId });
       return;
     }
     const result = v.safeParse(buildEventSchema, parsed);

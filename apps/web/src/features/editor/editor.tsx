@@ -8,7 +8,6 @@ import {
   SourceEditor,
   type SourceReveal,
 } from "~/features/editor/source-editor";
-import type { CommentSelection } from "~/features/projects/comments";
 import type { MemberProject } from "~/features/projects/load";
 import type { AccountSettingsStore } from "~/features/settings/settings.functions";
 
@@ -26,7 +25,6 @@ export function Editor(props: {
   publishSyntax: (items: FileDiagnostic[] | undefined) => void;
   preferences: AccountSettingsStore;
   onError: (message: string) => void;
-  onComment?: (selection: Omit<CommentSelection, "nodeId">) => void;
   reveal?: SourceReveal;
   onLocate?: (line: number) => void;
   toolchain: MemberProject["toolchain"];
@@ -75,7 +73,6 @@ export function Editor(props: {
             path={props.path}
             preferences={props.preferences}
             onError={props.onError}
-            onComment={props.onComment}
             reveal={props.reveal}
             onLocate={props.onLocate}
             toolchain={props.toolchain}

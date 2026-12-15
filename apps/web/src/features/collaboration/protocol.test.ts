@@ -65,7 +65,6 @@ describe("collaboration protocol", () => {
     for (const event of [
       JSON.stringify({ type: "build", snapshot: {} }),
       JSON.stringify({ type: "metadata", version: 1 }),
-      JSON.stringify({ type: "comment", threadId: "t" }),
       encodePdfFrame({ key: "k", bytes: bytes(1) }).slice().buffer,
     ])
       expect(isProjectEvent(event)).toBe(true);

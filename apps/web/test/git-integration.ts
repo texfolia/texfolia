@@ -12,7 +12,6 @@ import {
   account,
   project,
   projectCollaborator,
-  projectGit,
   projectNode,
   session,
   user,
@@ -400,14 +399,13 @@ try {
       (await action(projectId, { kind: "status" })).status.remote,
       null,
     );
-    assert.equal(
-      (
-        await db
-          .select()
-          .from(projectGit)
-          .where(eq(projectGit.projectId, projectId))
-      ).length,
-      0,
+    assert.deepEqual(
+      await db
+        .select({ url: project.gitUrl, objectKey: project.gitObjectKey })
+        .from(project)
+        .where(eq(project.id, projectId)),
+      [{ url: null, objectKey: null }],
+      "unlinking clears the project's remote",
     );
     const source = await db
       .select()

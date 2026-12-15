@@ -4,7 +4,7 @@ import * as v from "valibot";
 import * as Y from "yjs";
 
 import { createDb, type Db } from "~/db";
-import { project, projectCollaboration, projectNode } from "~/db/schema";
+import { project, collaborationRoom, projectNode } from "~/db/schema";
 import {
   buildsFor,
   invalidateSourceBuild,
@@ -13,7 +13,6 @@ import {
 } from "~/features/builds/client";
 import type { CompileResult } from "~/features/builds/compile-request";
 import type { SavedSource } from "~/features/builds/source-tree";
-import { createCommentAnchor } from "~/features/collaboration/comments/anchor";
 import { formatChanges } from "~/features/editor/latex/format-changes";
 import type { GitAction } from "~/features/git/schema";
 import {
@@ -185,7 +184,7 @@ const isAnonymous = (userId: string) => shareLinkIdOf(userId) !== null;
 
 // The Yjs room for one project: a Durable Object that syncs, persists, and
 // flushes collaborative sources. It owns the project's tab sockets, so it also
-// passes the project's build, file and comment events to them. Work on one
+// passes the project's build and file events to them. Work on one
 // document runs in that document's queue, so documents never wait for each
 // other. Saving a document and checking access happen outside the queues.
 export class ProjectCollaboration extends DurableObject<Env> {
@@ -569,7 +568,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
   }
 
   // The project's text files. A project in the trash keeps its documents, whose
-  // CRDT identities comments and offline edits depend on. Its sockets close when
+  // CRDT identities offline edits depend on. Its sockets close when
   // access is verified.
   private async readNodes(db: Db, projectId: string) {
     const known = this.knownDocuments();
@@ -579,7 +578,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
         id: projectNode.id,
         objectKey: projectNode.objectKey,
         updatedAt: projectNode.updatedAt,
-        cleanupRequestedAt: projectCollaboration.cleanupRequestedAt,
+        pendingCleanupAt: collaborationRoom.pendingCleanupAt,
       })
       .from(project)
       .leftJoin(
@@ -590,10 +589,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
           eq(projectNode.kind, "text"),
         ),
       )
-      .leftJoin(
-        projectCollaboration,
-        eq(projectCollaboration.projectId, project.id),
-      )
+      .leftJoin(collaborationRoom, eq(collaborationRoom.projectId, project.id))
       .where(eq(project.id, projectId));
     const nodes = new Map<string, ReadNode>();
     for (const { id, objectKey, updatedAt } of rows)
@@ -604,7 +600,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
         });
     return {
       projectDeleted: rows.length === 0,
-      cleanupRequestedAt: rows[0]?.cleanupRequestedAt ?? null,
+      pendingCleanupAt: rows[0]?.pendingCleanupAt ?? null,
       // Files created since are left alone.
       removed: [...known].filter((id) => !nodes.has(id)),
       nodes,
@@ -619,16 +615,16 @@ export class ProjectCollaboration extends DurableObject<Env> {
   ) {
     for (const nodeId of read.removed)
       await this.enqueue(nodeId, async () => this.removeDocument(nodeId));
-    const { cleanupRequestedAt } = read;
-    if (cleanupRequestedAt) {
+    const { pendingCleanupAt } = read;
+    if (pendingCleanupAt) {
       const clear = (db: Db) =>
         db
-          .update(projectCollaboration)
-          .set({ cleanupRequestedAt: null })
+          .update(collaborationRoom)
+          .set({ pendingCleanupAt: null })
           .where(
             and(
-              eq(projectCollaboration.projectId, projectId),
-              eq(projectCollaboration.cleanupRequestedAt, cleanupRequestedAt),
+              eq(collaborationRoom.projectId, projectId),
+              eq(collaborationRoom.pendingCleanupAt, pendingCleanupAt),
             ),
           );
       if (existingDb) await clear(existingDb);
@@ -1924,36 +1920,6 @@ export class ProjectCollaboration extends DurableObject<Env> {
     const saved = await this.save(nodeId);
     if (!saved) throw new Error("File not found");
     return { objectKey: saved.objectKey, updatedAt: saved.updatedAt };
-  }
-
-  /**
-   * Anchors a new comment to the one place `quote` appears in a file's live
-   * text, as the editor anchors a selection. Callers check comment access.
-   */
-  async commentAnchor(options: {
-    projectId: string;
-    nodeId: string;
-    userId: string;
-    quote: string;
-  }) {
-    const { projectId, nodeId, userId, quote } = options;
-    const info = { projectId, nodeId };
-    const seen = this.version(nodeId);
-    const { node } = await this.withDb((db) =>
-      collaborationAccess(db, projectId, nodeId, userId),
-    );
-    return this.edit(nodeId, async () => {
-      const text = (await this.document(info, { source: node, seen })).getText(
-        "source",
-      );
-      const value = text.toString();
-      const from = value.indexOf(quote);
-      if (from === -1 || value.includes(quote, from + 1))
-        throw new Error(
-          "The quoted text must appear exactly once in the file. Quote a longer passage.",
-        );
-      return createCommentAnchor(text, from, from + quote.length);
-    });
   }
 
   async gitAction(options: {

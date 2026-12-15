@@ -1,11 +1,11 @@
 import { and, asc, eq, gt, isNotNull, or, sql } from "drizzle-orm";
 
 import type { Db } from "~/db";
-import { project, projectCollaboration } from "~/db/schema";
+import { project, collaborationRoom } from "~/db/schema";
 
 import type { ProjectCollaboration } from "./room";
 
-const projectGone = sql`NOT EXISTS (SELECT 1 FROM ${project} WHERE ${project.id} = ${projectCollaboration.projectId})`;
+const projectGone = sql`NOT EXISTS (SELECT 1 FROM ${project} WHERE ${project.id} = ${collaborationRoom.projectId})`;
 
 // Records that a room holds documents of deleted files, in the transaction that
 // deletes them. The room clears it once they are gone.
@@ -14,9 +14,9 @@ export async function requestCollaborationCleanup(
   projectId: string,
 ) {
   await tx
-    .update(projectCollaboration)
-    .set({ cleanupRequestedAt: new Date() })
-    .where(eq(projectCollaboration.projectId, projectId));
+    .update(collaborationRoom)
+    .set({ pendingCleanupAt: new Date() })
+    .where(eq(collaborationRoom.projectId, projectId));
 }
 
 export type CollaborationCleanup = {
@@ -54,15 +54,15 @@ export async function collectCollaborationSources({
   const failures: unknown[] = [];
   for (;;) {
     const rooms = await db
-      .select({ projectId: projectCollaboration.projectId })
-      .from(projectCollaboration)
+      .select({ projectId: collaborationRoom.projectId })
+      .from(collaborationRoom)
       .where(
         and(
-          cursor ? gt(projectCollaboration.projectId, cursor) : undefined,
-          or(isNotNull(projectCollaboration.cleanupRequestedAt), projectGone),
+          cursor ? gt(collaborationRoom.projectId, cursor) : undefined,
+          or(isNotNull(collaborationRoom.pendingCleanupAt), projectGone),
         ),
       )
-      .orderBy(asc(projectCollaboration.projectId))
+      .orderBy(asc(collaborationRoom.projectId))
       .limit(100);
     if (!rooms.length) break;
     if (!collaboration)
@@ -77,9 +77,9 @@ export async function collectCollaborationSources({
         // A project deleted after the DO's read still needs another sweep.
         if (projectDeleted)
           await db
-            .delete(projectCollaboration)
+            .delete(collaborationRoom)
             .where(
-              and(eq(projectCollaboration.projectId, projectId), projectGone),
+              and(eq(collaborationRoom.projectId, projectId), projectGone),
             );
       } catch (error) {
         console.error("Collaborative source collection failed", {

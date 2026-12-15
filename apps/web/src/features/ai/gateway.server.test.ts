@@ -13,9 +13,6 @@ const config: AiConfig = {
   accountId: "a".repeat(32),
   gatewayId: "test",
   apiToken: "test",
-  stripeKey: "test",
-  priceId: "price_test",
-  meterEventName: "test",
 };
 const model = {
   id: "@cf/test/model",
@@ -31,7 +28,7 @@ test("refuses missing or malformed settings as unconfigured", () => {
   for (const values of [
     { ...config, apiToken: undefined },
     { ...config, accountId: "not-an-account" },
-    { ...config, priceId: "prod_test" },
+    { ...config, gatewayId: "not a gateway" },
   ])
     expect(() => parseAiConfig(values)).toThrow("not configured");
 });
@@ -235,8 +232,6 @@ describe("AI Gateway logs", () => {
         fetcher,
       )({
         logId: "log-1",
-        accountId: config.accountId,
-        gatewayId: config.gatewayId,
       }),
     ).toEqual({
       model: "claude-sonnet-4-5",

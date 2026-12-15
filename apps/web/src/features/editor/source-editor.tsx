@@ -16,7 +16,6 @@ import {
   AlignLeft,
   CircleAlert,
   FileOutput,
-  MessageSquarePlus,
   Omega,
   Search,
 } from "@lucide/solid";
@@ -45,12 +44,6 @@ import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import { DockPanelTools } from "~/components/dock/dock";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import {
-  createCommentAnchor,
-  resolveCommentAnchor,
-  type CommentAnchor,
-} from "~/features/collaboration/comments/anchor";
-import { commentQuote } from "~/features/collaboration/comments/project-comments.schema";
 import type { CollaborativeFile } from "~/features/collaboration/file";
 import {
   keymapHistory,
@@ -73,7 +66,6 @@ import {
 } from "~/features/editor/symbols/symbols";
 import { editorTheme } from "~/features/editor/themes/theme-extensions";
 import { useTheme } from "~/features/editor/themes/theme-provider";
-import type { CommentSelection } from "~/features/projects/comments";
 import type { MemberProject } from "~/features/projects/load";
 import { resolveSpelling } from "~/features/settings/settings-catalog";
 import type { AccountSettingsStore } from "~/features/settings/settings.functions";
@@ -87,9 +79,7 @@ import { sourceExtensions } from "./source-extensions";
 
 import workspace from "~/styles/workspace.module.css";
 
-export type SourceReveal =
-  | { kind: "comment"; anchor: CommentAnchor }
-  | { kind: "line"; line: number };
+export type SourceReveal = { kind: "line"; line: number };
 
 export function SourceEditor(props: {
   file: CollaborativeFile;
@@ -101,7 +91,6 @@ export function SourceEditor(props: {
   publishSyntax: (items: FileDiagnostic[] | undefined) => void;
   preferences: AccountSettingsStore;
   onError: (message: string) => void;
-  onComment?: (selection: Omit<CommentSelection, "nodeId">) => void;
   reveal?: SourceReveal;
   onLocate?: (line: number) => void;
   toolchain: MemberProject["toolchain"];
@@ -121,7 +110,6 @@ export function SourceEditor(props: {
   let revealed: SourceReveal | undefined;
   let refreshLint: (() => void) | undefined;
   let applySpelling: (() => void) | undefined;
-  const [hasSelection, setHasSelection] = createSignal(false);
   const [editable, setEditable] = createSignal(false);
   const [formatting, setFormatting] = createSignal(false);
   const [symbolsOpen, setSymbolsOpen] = createSignal(false);
@@ -183,19 +171,15 @@ export function SourceEditor(props: {
       target === revealed
     )
       return;
-    const range =
-      target.kind === "comment"
-        ? resolveCommentAnchor(props.file.text, target.anchor)
-        : view.state.doc.line(
-            Math.min(Math.max(1, target.line), view.state.doc.lines),
-          );
-    if (!range) return;
+    const range = view.state.doc.line(
+      Math.min(Math.max(1, target.line), view.state.doc.lines),
+    );
     revealed = target;
     view.dispatch({
       selection: { anchor: range.from, head: range.to },
       scrollIntoView: true,
     });
-    if (target.kind === "line") view.focus();
+    view.focus();
   }
 
   createEffect(() => props.reveal, reveal);
@@ -213,16 +197,6 @@ export function SourceEditor(props: {
     () => props.problems,
     () => refreshLint?.(),
   );
-
-  function comment() {
-    const selection = view?.state.selection.main;
-    if (!selection || selection.empty || !props.onComment) return;
-    const { from, to } = selection;
-    props.onComment({
-      ...createCommentAnchor(props.file.text, from, to),
-      quote: commentQuote(props.file.text.toString().slice(from, to)),
-    });
-  }
 
   onSettled(() => {
     const parent = container;
@@ -322,9 +296,6 @@ export function SourceEditor(props: {
           EditorView.contentAttributes.of({
             "aria-label": `Source for ${props.path}`,
             tabindex: "0",
-          }),
-          EditorView.updateListener.of(({ state, selectionSet }) => {
-            if (selectionSet) setHasSelection(!state.selection.main.empty);
           }),
           preferences.of(editorPreferences()),
           mathCompartment.of(activeMathPreview()),
@@ -509,17 +480,6 @@ export function SourceEditor(props: {
             <Search aria-hidden="true" />
             <span>Find</span>
           </ToolbarButton>
-          <Show when={props.onComment}>
-            <ToolbarButton
-              title="Comment on selection"
-              aria-label="Comment on selection"
-              disabled={!hasSelection() || !props.file.getStatus().ready}
-              onClick={comment}
-            >
-              <MessageSquarePlus aria-hidden="true" />
-              <span>Comment</span>
-            </ToolbarButton>
-          </Show>
           <Show when={latex}>
             <ToolbarButton
               title="Format document"

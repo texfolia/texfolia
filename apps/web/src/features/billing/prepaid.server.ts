@@ -1,14 +1,19 @@
-import { and, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 
 import type { Db } from "~/db";
 import {
-  prepaidAccount,
-  prepaidUsage,
+  creditEntry,
+  organization,
   project,
   projectNode,
   subscription,
+  user,
 } from "~/db/schema";
 import type { ProductPlan } from "~/features/billing/plans";
+import {
+  type AccountSettings,
+  parseAccountSettings,
+} from "~/lib/auth/account-settings";
 
 import { plans, usagePrices } from "./plans";
 import {
@@ -93,23 +98,65 @@ function included(period: Period, meter: Meter) {
   }
 }
 
-export async function lockPrepaidAccount(tx: Transaction, scope: BillingScope) {
-  await tx.insert(prepaidAccount).values(scope).onConflictDoNothing();
-  const [account] = await tx
-    .select()
-    .from(prepaidAccount)
-    .where(eq(prepaidAccount.referenceId, scope.referenceId))
-    .for("update");
-  if (!account || account.organization !== scope.organization)
-    throw new Error("Invalid prepaid billing account");
-  return account;
+/**
+ * Serializes every balance change of one account until the transaction ends.
+ * Accounts are users and organizations, which Better Auth owns, so the lock is
+ * advisory rather than a row lock.
+ */
+export async function lockAccount(tx: Transaction, referenceId: string) {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${referenceId}, 0))`,
+  );
 }
+
+const accountTable = (scope: BillingScope) =>
+  scope.organization ? organization : user;
+
+/** The account's server-owned settings and Stripe customer, or null when it is gone. */
+export async function readAccount(db: Pick<Db, "select">, scope: BillingScope) {
+  const table = accountTable(scope);
+  const [row] = await db
+    .select({
+      settings: table.settings,
+      stripeCustomerId: table.stripeCustomerId,
+    })
+    .from(table)
+    .where(eq(table.id, scope.referenceId));
+  return row
+    ? {
+        settings: parseAccountSettings(row.settings),
+        stripeCustomerId: row.stripeCustomerId,
+      }
+    : null;
+}
+
+export async function updateAccountSettings(
+  db: Pick<Db, "update">,
+  scope: BillingScope,
+  settings: AccountSettings,
+) {
+  const table = accountTable(scope);
+  await db
+    .update(table)
+    .set({ settings })
+    .where(eq(table.id, scope.referenceId));
+}
+
+const settled = eq(creditEntry.state, "settled");
+// A request waiting for review keeps its hold until the hold lapses.
+const activeHold = (now: Date) =>
+  and(
+    eq(creditEntry.kind, "usage"),
+    inArray(creditEntry.state, ["pending", "review"]),
+    gt(creditEntry.holdUntil, now),
+  );
 
 function meterPeriod(referenceId: string, start: Date, meter: Meter) {
   return and(
-    eq(prepaidUsage.referenceId, referenceId),
-    eq(prepaidUsage.periodStart, start),
-    eq(prepaidUsage.meter, meter),
+    eq(creditEntry.accountId, referenceId),
+    eq(creditEntry.kind, "usage"),
+    eq(creditEntry.meter, meter),
+    eq(creditEntry.periodStart, start),
   );
 }
 
@@ -120,36 +167,34 @@ async function usedUnits(
   meter: Meter,
 ) {
   const [row] = await tx
-    .select({
-      used: sql<string>`coalesce(sum(${prepaidUsage.usedUnits}), 0)`,
-    })
-    .from(prepaidUsage)
-    .where(meterPeriod(referenceId, start, meter));
+    .select({ used: sql<string>`coalesce(sum(${creditEntry.units}), 0)` })
+    .from(creditEntry)
+    .where(and(meterPeriod(referenceId, start, meter), settled));
   return BigInt(row?.used ?? 0);
 }
 
-function activeHolds(
+async function activeHolds(
   tx: Transaction,
   referenceId: string,
   start: Date,
   meter: Meter,
   now: Date,
 ) {
-  return tx
+  const rows = await tx
     .select({
-      id: prepaidUsage.id,
-      units: prepaidUsage.reservedUnits,
-      cost: prepaidUsage.quotedNanos,
-      held: prepaidUsage.heldNanos,
+      id: creditEntry.id,
+      units: creditEntry.units,
+      cost: creditEntry.quotedNanos,
+      amount: creditEntry.amountNanos,
     })
-    .from(prepaidUsage)
-    .where(
-      and(
-        meterPeriod(referenceId, start, meter),
-        isNull(prepaidUsage.usedUnits),
-        gt(prepaidUsage.holdUntil, now),
-      ),
-    );
+    .from(creditEntry)
+    .where(and(meterPeriod(referenceId, start, meter), activeHold(now)));
+  return rows.map((row) => ({
+    id: row.id,
+    units: row.units ?? 0n,
+    cost: row.cost ?? 0n,
+    held: -row.amount,
+  }));
 }
 
 async function updateHolds(
@@ -159,27 +204,26 @@ async function updateHolds(
   for (const hold of holds) {
     if (hold.next !== hold.held)
       await tx
-        .update(prepaidUsage)
-        .set({ heldNanos: hold.next })
-        .where(eq(prepaidUsage.id, hold.id));
+        .update(creditEntry)
+        .set({ amountNanos: -hold.next })
+        .where(eq(creditEntry.id, hold.id));
   }
 }
 
+/** The settled balance less the credit active holds keep. */
 export async function availableCredit(
-  tx: Transaction,
+  tx: Pick<Db, "select">,
   referenceId: string,
   now: Date,
 ) {
   const [row] = await tx
     .select({
-      available: sql<string>`${prepaidAccount.balanceNanos} - coalesce((
-        select sum(${prepaidUsage.heldNanos}) from ${prepaidUsage}
-        where ${prepaidUsage.referenceId} = ${prepaidAccount.referenceId}
-          and ${prepaidUsage.usedUnits} is null and ${prepaidUsage.holdUntil} > ${now.toISOString()}::timestamptz
-      ), 0)`,
+      available: sql<string>`coalesce(sum(${creditEntry.amountNanos}), 0)`,
     })
-    .from(prepaidAccount)
-    .where(eq(prepaidAccount.referenceId, referenceId));
+    .from(creditEntry)
+    .where(
+      and(eq(creditEntry.accountId, referenceId), or(settled, activeHold(now))),
+    );
   return BigInt(row?.available ?? 0);
 }
 
@@ -188,11 +232,14 @@ export const insufficientCreditMessage =
 
 type UsageQuote = {
   id: string;
-  sourceId: string;
   meter: "compile" | "ai";
   units: bigint;
   cost: bigint;
   holdMs: number;
+  userId?: string;
+  projectId?: string;
+  turnId?: string;
+  details?: Record<string, unknown>;
 };
 
 export async function reservePrepaidUsage(
@@ -201,7 +248,7 @@ export async function reservePrepaidUsage(
   quote: UsageQuote,
   { checkOnly = false } = {},
 ) {
-  const { account, now, period } = await checkpointStorage(tx, scope);
+  const { now, period } = await checkpointStorage(tx, scope);
   const limit = included(period, quote.meter);
   const used = await usedUnits(
     tx,
@@ -217,7 +264,7 @@ export async function reservePrepaidUsage(
     now,
   );
   const existing = holds.reduce((sum, hold) => sum + hold.held, 0n);
-  const available = await availableCredit(tx, account.referenceId, now);
+  const available = await availableCredit(tx, scope.referenceId, now);
   const budget = existing + (available > 0n ? available : 0n);
   let units = quote.units;
   const estimate = (units: bigint) =>
@@ -253,17 +300,22 @@ export async function reservePrepaidUsage(
     throw new BillingError(insufficientCreditMessage, 402);
   const held = proposed.find((hold) => hold.id === quote.id)?.next ?? 0n;
   if (!checkOnly) {
-    await tx.insert(prepaidUsage).values({
+    await tx.insert(creditEntry).values({
       id: quote.id,
-      sourceId: quote.sourceId,
-      referenceId: scope.referenceId,
+      accountId: scope.referenceId,
+      kind: "usage",
+      state: "pending",
+      amountNanos: -held,
       meter: quote.meter,
-      periodStart: period.start,
+      units,
       includedUnits: limit,
-      reservedUnits: units,
       quotedNanos: scaleCost(quote.cost, units, quote.units),
-      heldNanos: held,
+      periodStart: period.start,
       holdUntil: new Date(now.getTime() + quote.holdMs),
+      userId: quote.userId,
+      projectId: quote.projectId,
+      turnId: quote.turnId,
+      details: quote.details,
     });
     await updateHolds(
       tx,
@@ -273,159 +325,195 @@ export async function reservePrepaidUsage(
   return { units, incrementalCost: total(proposed) - existing };
 }
 
-async function debit(tx: Transaction, referenceId: string, nanos: bigint) {
-  if (nanos === 0n) return;
-  await tx
-    .update(prepaidAccount)
-    .set({ balanceNanos: sql`${prepaidAccount.balanceNanos} - ${nanos}` })
-    .where(eq(prepaidAccount.referenceId, referenceId));
-}
-
+/**
+ * Settles a reservation at what it used, charging the part past the plan's
+ * allowance. Settling twice returns the first charge.
+ */
 export async function settlePrepaidUsage(
   tx: Transaction,
   id: string,
   units: bigint,
   cost: bigint,
-  details?: Record<string, string | number | null>,
+  details?: Record<string, unknown>,
 ) {
   const [entry] = await tx
-    .select()
-    .from(prepaidUsage)
-    .where(eq(prepaidUsage.id, id));
+    .select({ accountId: creditEntry.accountId })
+    .from(creditEntry)
+    .where(eq(creditEntry.id, id));
   if (!entry) throw new Error("Prepaid usage reservation not found");
   // Both settlement and admission take this lock before reading period totals.
-  await tx
-    .select({ referenceId: prepaidAccount.referenceId })
-    .from(prepaidAccount)
-    .where(eq(prepaidAccount.referenceId, entry.referenceId))
-    .for("update");
+  await lockAccount(tx, entry.accountId);
   const [current] = await tx
-    .select({ debit: prepaidUsage.debitedNanos })
-    .from(prepaidUsage)
-    .where(eq(prepaidUsage.id, id));
-  if (current?.debit != null) return current.debit;
+    .select()
+    .from(creditEntry)
+    .where(eq(creditEntry.id, id));
+  if (!current?.meter || !current.periodStart)
+    throw new Error("Prepaid usage reservation not found");
+  if (current.state === "settled") return -current.amountNanos;
   const used = await usedUnits(
     tx,
-    entry.referenceId,
-    entry.periodStart,
-    entry.meter,
+    current.accountId,
+    current.periodStart,
+    current.meter,
   );
-  const overage = overageUnits(entry.includedUnits, used, units);
+  const limit = current.includedUnits ?? 0n;
+  const overage = overageUnits(limit, used, units);
   const charged = units === 0n ? 0n : scaleCost(cost, overage, units);
   await tx
-    .update(prepaidUsage)
+    .update(creditEntry)
     .set({
-      usedUnits: units,
-      overageUnits: overage,
-      debitedNanos: charged,
-      details,
+      state: "settled",
+      units,
+      quotedNanos: cost,
+      amountNanos: -charged,
+      holdUntil: null,
+      details: { ...current.details, ...details },
     })
-    .where(eq(prepaidUsage.id, id));
-  await debit(tx, entry.referenceId, charged);
+    .where(eq(creditEntry.id, id));
   const holds = await activeHolds(
     tx,
-    entry.referenceId,
-    entry.periodStart,
-    entry.meter,
+    current.accountId,
+    current.periodStart,
+    current.meter,
     new Date(),
   );
-  await updateHolds(tx, priceHolds(holds, entry.includedUnits, used + units));
+  await updateHolds(tx, priceHolds(holds, limit, used + units));
   return charged;
 }
 
+type StorageCheckpoint = {
+  /** Where the last checkpoint stopped charging. */
+  through: string;
+  /** The billing period current at that checkpoint. */
+  period: { start: string; end: string; plan: ProductPlan };
+};
+
+async function lastStorageCheckpoint(tx: Transaction, referenceId: string) {
+  const [row] = await tx
+    .select({ details: creditEntry.details })
+    .from(creditEntry)
+    .where(
+      and(
+        eq(creditEntry.accountId, referenceId),
+        eq(creditEntry.kind, "usage"),
+        eq(creditEntry.meter, "storage"),
+      ),
+    )
+    .orderBy(desc(creditEntry.createdAt), desc(creditEntry.id))
+    .limit(1);
+  const checkpoint = row?.details?.checkpoint as StorageCheckpoint | undefined;
+  return checkpoint
+    ? {
+        through: new Date(checkpoint.through),
+        period: {
+          start: new Date(checkpoint.period.start),
+          end: new Date(checkpoint.period.end),
+          plan: checkpoint.period.plan,
+        },
+      }
+    : null;
+}
+
+/**
+ * Charges the account's stored bytes since the last checkpoint, segment by
+ * billing period, and records this one. Locks the account first.
+ */
 export async function checkpointStorage(tx: Transaction, scope: BillingScope) {
-  const account = await lockPrepaidAccount(tx, scope);
-  const now = new Date(
-    Math.max(Date.now(), account.storageThrough?.getTime() ?? 0),
-  );
+  await lockAccount(tx, scope.referenceId);
+  const last = await lastStorageCheckpoint(tx, scope.referenceId);
+  const now = new Date(Math.max(Date.now(), last?.through.getTime() ?? 0));
   const period = await billingPeriod(tx, scope, now);
-  const previous =
-    account.storagePeriodStart &&
-    account.storagePeriodEnd &&
-    account.storagePlan
-      ? {
-          start: account.storagePeriodStart,
-          end: account.storagePeriodEnd,
-          plan: account.storagePlan,
-        }
-      : null;
-  if (account.storageThrough && account.storageThrough < now) {
-    const [total] = await tx
-      .select({
-        bytes: sql<string>`coalesce(sum(${projectNode.sizeBytes}), 0)`,
-      })
-      .from(project)
-      .innerJoin(projectNode, eq(project.id, projectNode.projectId))
-      .where(
-        and(
-          scope.organization
-            ? eq(project.organizationId, scope.referenceId)
-            : eq(project.ownerId, scope.referenceId),
-          isNull(projectNode.deletedAt),
-        ),
-      );
-    const bytes = BigInt(total?.bytes ?? 0);
-    let start = account.storageThrough.getTime();
-    while (bytes > 0n && start < now.getTime()) {
-      const previousApplies =
-        previous &&
-        start < previous.end.getTime() &&
-        (start < period.start.getTime() || period.plan === "free");
-      const active = previousApplies
-        ? previous
-        : start >= period.start.getTime()
-          ? period
-          : freePeriod(new Date(start));
-      const end = Math.min(
-        now.getTime(),
-        active.end.getTime(),
-        start < period.start.getTime() &&
-          (!previousApplies || period.plan !== "free")
-          ? period.start.getTime()
-          : Infinity,
-      );
-      const quantity = bytes * BigInt(end - start);
-      const limit = included(active, "storage");
-      const used = await usedUnits(
-        tx,
-        scope.referenceId,
-        active.start,
-        "storage",
-      );
-      const overage = overageUnits(limit, used, quantity);
-      const charged = scaleCost(
-        unitRate(usagePrices.storagePerGbMonthUsd),
-        overage,
-        bytesPerGb * periodMs(active),
-      );
-      await tx.insert(prepaidUsage).values({
-        id: `storage:${scope.referenceId}:${start}`,
-        sourceId: new Date(start).toISOString(),
-        details: { bytes: String(bytes), end: new Date(end).toISOString() },
-        referenceId: scope.referenceId,
+  const checkpoint: StorageCheckpoint = {
+    through: now.toISOString(),
+    period: {
+      start: period.start.toISOString(),
+      end: period.end.toISOString(),
+      plan: period.plan,
+    },
+  };
+  // `created_at` is the checkpoint, not the transaction's start, so the
+  // latest entry is always the latest checkpoint.
+  const record = (
+    start: number,
+    end: number,
+    values: { active: Period; bytes: bigint; units: bigint; charged: bigint },
+  ) =>
+    tx
+      .insert(creditEntry)
+      .values({
+        id: `storage:${scope.referenceId}:${start}-${end}`,
+        createdAt: now,
+        accountId: scope.referenceId,
+        kind: "usage",
         meter: "storage",
-        periodStart: active.start,
-        includedUnits: limit,
-        reservedUnits: 0n,
-        heldNanos: 0n,
-        usedUnits: quantity,
-        overageUnits: overage,
-        debitedNanos: charged,
-      });
-      await debit(tx, scope.referenceId, charged);
-      start = end;
-    }
+        units: values.units,
+        includedUnits: included(values.active, "storage"),
+        quotedNanos: 0n,
+        amountNanos: -values.charged,
+        periodStart: values.active.start,
+        details: { bytes: String(values.bytes), checkpoint },
+      })
+      .onConflictDoNothing();
+  if (!last || last.through >= now) {
+    await record(now.getTime(), now.getTime(), {
+      active: period,
+      bytes: 0n,
+      units: 0n,
+      charged: 0n,
+    });
+    return { now, period };
   }
-  await tx
-    .update(prepaidAccount)
-    .set({
-      storageThrough: now,
-      storagePeriodStart: period.start,
-      storagePeriodEnd: period.end,
-      storagePlan: period.plan,
+  const [total] = await tx
+    .select({
+      bytes: sql<string>`coalesce(sum(${projectNode.sizeBytes}), 0)`,
     })
-    .where(eq(prepaidAccount.referenceId, scope.referenceId));
-  return { account, now, period };
+    .from(project)
+    .innerJoin(projectNode, eq(project.id, projectNode.projectId))
+    .where(
+      and(
+        scope.organization
+          ? eq(project.organizationId, scope.referenceId)
+          : eq(project.ownerId, scope.referenceId),
+        isNull(projectNode.deletedAt),
+      ),
+    );
+  const bytes = BigInt(total?.bytes ?? 0);
+  const previous = last.period;
+  let start = last.through.getTime();
+  while (start < now.getTime()) {
+    const previousApplies =
+      start < previous.end.getTime() &&
+      (start < period.start.getTime() || period.plan === "free");
+    const active = previousApplies
+      ? previous
+      : start >= period.start.getTime()
+        ? period
+        : freePeriod(new Date(start));
+    const end = Math.min(
+      now.getTime(),
+      active.end.getTime(),
+      start < period.start.getTime() &&
+        (!previousApplies || period.plan !== "free")
+        ? period.start.getTime()
+        : Infinity,
+    );
+    const units = bytes * BigInt(end - start);
+    const limit = included(active, "storage");
+    const used = await usedUnits(
+      tx,
+      scope.referenceId,
+      active.start,
+      "storage",
+    );
+    const charged = scaleCost(
+      unitRate(usagePrices.storagePerGbMonthUsd),
+      overageUnits(limit, used, units),
+      bytesPerGb * periodMs(active),
+    );
+    await record(start, end, { active, bytes, units, charged });
+    start = end;
+  }
+  return { now, period };
 }
 
 // Call before changing stored bytes, inside the source metadata transaction.
@@ -442,14 +530,22 @@ export async function trackStorageChange(
   }
 }
 
+const topUpStatus = {
+  pending: "pending",
+  settled: "paid",
+  failed: "failed",
+  review: "review",
+} as const;
+
 export async function getPrepaidOverview(
   db: Db,
   scope: BillingScope,
   topUpId?: string,
 ) {
   return db.transaction(async (tx) => {
-    const { account, now, period } = await checkpointStorage(tx, scope);
-    const balance = await availableCredit(tx, account.referenceId, now);
+    const { now, period } = await checkpointStorage(tx, scope);
+    const account = await readAccount(tx, scope);
+    const balance = await availableCredit(tx, scope.referenceId, now);
     const usage = [];
     for (const meter of meters) {
       const limit = included(period, meter);
@@ -469,29 +565,37 @@ export async function getPrepaidOverview(
     }
     const recentDebits = await tx
       .select({
-        id: prepaidUsage.id,
-        meter: prepaidUsage.meter,
-        sourceId: prepaidUsage.sourceId,
-        nanos: prepaidUsage.debitedNanos,
-        at: prepaidUsage.createdAt,
+        id: creditEntry.id,
+        // Usage entries always have a meter.
+        meter: sql<Meter>`${creditEntry.meter}`,
+        nanos: creditEntry.amountNanos,
+        at: creditEntry.createdAt,
       })
-      .from(prepaidUsage)
+      .from(creditEntry)
       .where(
         and(
-          eq(prepaidUsage.referenceId, scope.referenceId),
-          gt(prepaidUsage.debitedNanos, 0n),
+          eq(creditEntry.accountId, scope.referenceId),
+          eq(creditEntry.kind, "usage"),
+          settled,
+          sql`${creditEntry.amountNanos} < 0`,
         ),
       )
-      .orderBy(sql`${prepaidUsage.createdAt} desc`)
+      .orderBy(desc(creditEntry.createdAt))
       .limit(20);
-    const topUp = topUpId
-      ? await tx.query.prepaidTopUp.findFirst({
-          columns: { state: true },
-          where: { id: topUpId, referenceId: scope.referenceId },
-        })
-      : null;
+    const [topUp] = topUpId
+      ? await tx
+          .select({ state: creditEntry.state })
+          .from(creditEntry)
+          .where(
+            and(
+              eq(creditEntry.id, `top_up:${topUpId}`),
+              eq(creditEntry.accountId, scope.referenceId),
+            ),
+          )
+      : [];
+    const settings = account?.settings;
     return {
-      topUpStatus: topUp?.state ?? null,
+      topUpStatus: topUp ? topUpStatus[topUp.state] : null,
       currency: billingCurrency,
       plan: period.plan,
       resetsAt: period.end,
@@ -501,18 +605,19 @@ export async function getPrepaidOverview(
         Number(unitRate(usagePrices.storagePerGbMonthUsd)) / nanoDollars,
       compileRate:
         Number(unitRate(usagePrices.compilePerHourUsd)) / nanoDollars,
-      refillThresholdCents: account.refillThresholdCents,
-      refillAmountCents: account.refillAmountCents,
-      canRefill: account.refillPaymentMethod !== null,
-      refillError: account.refillError,
+      refillThresholdCents: settings?.refill?.thresholdCents ?? null,
+      refillAmountCents: settings?.refill?.amountCents ?? null,
+      canRefill: !!settings?.refillPaymentMethod,
+      refillError: settings?.refillError ?? null,
       recentDebits: recentDebits.map(({ nanos, ...row }) => ({
         ...row,
-        amount: Number(nanos) / nanoDollars,
+        amount: Number(-nanos) / nanoDollars,
       })),
     };
   });
 }
 
+/** Checkpoints storage for the owners that went longest without one. */
 export async function reconcileStorage(db: Db) {
   const { rows } = await db.execute<{
     referenceId: string;
@@ -524,8 +629,13 @@ export async function reconcileStorage(db: Db) {
       select distinct organization_id, true from ${project} where organization_id is not null
     )
     select owners.reference_id as "referenceId", owners.organization
-    from owners left join ${prepaidAccount} using (reference_id)
-    order by storage_through nulls first, owners.reference_id
+    from owners
+    left join lateral (
+      select max(${creditEntry.createdAt}) as checked from ${creditEntry}
+      where ${creditEntry.accountId} = owners.reference_id
+        and ${creditEntry.kind} = 'usage' and ${creditEntry.meter} = 'storage'
+    ) last on true
+    order by last.checked nulls first, owners.reference_id
     limit 500
   `);
   for (const scope of rows)

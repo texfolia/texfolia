@@ -56,32 +56,19 @@ export async function duplicateProject({
     (node): node is typeof node & { objectKey: string } =>
       node.objectKey !== null,
   );
-  const copiedKeys: string[] = [];
-  let keys: Map<string, string>;
-  try {
-    keys = new Map(
-      await mapLimit(sourceNodes, sourceConcurrency, async (node) => {
-        const key = await copySource({
-          bucket,
-          from: node.objectKey,
-          to: `projects/${id}/sources`,
-          sizeBytes: Number(node.sizeBytes),
-        });
-        copiedKeys.push(key);
-        return [node.id, key] as const;
-      }),
-    );
-  } catch (error) {
-    if (copiedKeys.length)
-      await bucket.delete(copiedKeys).catch((deleteError: unknown) => {
-        console.error("Failed to clean up aborted project duplicate", {
-          projectId: id,
-          count: copiedKeys.length,
-          error: deleteError,
-        });
+  // Copies the transaction below does not keep are collected; see `storeSource`.
+  const keys = new Map(
+    await mapLimit(sourceNodes, sourceConcurrency, async (node) => {
+      const key = await copySource({
+        db,
+        bucket,
+        from: node.objectKey,
+        projectId: id,
+        sizeBytes: Number(node.sizeBytes),
       });
-    throw error;
-  }
+      return [node.id, key] as const;
+    }),
+  );
   const ids = new Map(nodes.map((node) => [node.id, crypto.randomUUID()]));
   const copies = nodes.map((node) => {
     const copyId = ids.get(node.id);
@@ -98,42 +85,30 @@ export async function duplicateProject({
       sizeBytes: node.sizeBytes,
     };
   });
-  try {
-    return await db.transaction(async (tx) => {
-      // Every name allocation locks the owner's row first.
-      await tx
-        .select({ id: user.id })
-        .from(user)
-        .where(eq(user.id, userId))
-        .for("update");
-      const name = await availableProjectName(
-        tx,
-        { ownerId: userId },
-        `${source.name} copy`,
-      );
-      await tx.insert(project).values({
-        id,
-        ownerId: userId,
-        name,
-      });
-      if (copies.length) {
-        await trackStorageChange(tx, {
-          referenceId: userId,
-          organization: false,
-        });
-        await tx.insert(projectNode).values(copies);
-      }
-      return { id, name };
+  return db.transaction(async (tx) => {
+    // Every name allocation locks the owner's row first.
+    await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.id, userId))
+      .for("update");
+    const name = await availableProjectName(
+      tx,
+      { ownerId: userId },
+      `${source.name} copy`,
+    );
+    await tx.insert(project).values({
+      id,
+      ownerId: userId,
+      name,
     });
-  } catch (error) {
-    if (copiedKeys.length)
-      await bucket.delete(copiedKeys).catch((deleteError: unknown) => {
-        console.error("Failed to clean up rolled-back project duplicate", {
-          projectId: id,
-          count: copiedKeys.length,
-          error: deleteError,
-        });
+    if (copies.length) {
+      await trackStorageChange(tx, {
+        referenceId: userId,
+        organization: false,
       });
-    throw error;
-  }
+      await tx.insert(projectNode).values(copies);
+    }
+    return { id, name };
+  });
 }

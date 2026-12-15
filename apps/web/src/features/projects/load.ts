@@ -61,7 +61,7 @@ export type ProjectRow = {
   id: string;
   name: string;
   canManage: boolean;
-  tags: string[];
+  tags: { name: string; color: string }[];
   people: ProjectPerson[];
   changedAt: Date;
 };
@@ -224,14 +224,13 @@ export async function readProject(projectId: string) {
       name: project.name,
       gitBranch: project.gitBranch,
       canWrite: project.canWrite,
-      canComment: project.canComment,
       nodes: project.nodes,
       sourceContents: project.sourceContents,
       sourceVersions: project.sourceVersions,
-      configuredMainFile: project.mainFile,
+      configuredMainFile: project.configMainFile,
       toolchain: project.initialConfig,
       initialBuild: project.initialBuild,
-      mainFile: projectMainFile(paths, project.mainFile),
+      mainFile: projectMainFile(paths, project.configMainFile),
       documents: projectDocuments(project.nodes),
     },
   };

@@ -111,16 +111,6 @@ test("project collaborator emails include role, project link, and escape HTML", 
 
   expect(viewerMail.text).toContain("so you can view it");
   expect(viewerMail.html).toContain("so you can view it");
-
-  const commenterMail = projectCollaboratorEmail({
-    to: "reviewer@example.com",
-    projectName: "Draft",
-    inviterName: "Ada",
-    role: "commenter",
-    url: new URL("https://app.texfolia.com/project/proj-3"),
-  });
-
-  expect(commenterMail.text).toContain("so you can comment on it");
 });
 
 test("project share-link emails describe the role and whether to sign in", () => {
@@ -146,10 +136,7 @@ test("project share-link emails describe the role and whether to sign in", () =>
     '<a href="https://app.texfolia.com/share/abc_123">Open shared link</a>',
   );
 
-  for (const [role, access] of [
-    ["commenter", "comment on it"],
-    ["editor", "edit it"],
-  ] as const) {
+  for (const [role, access] of [["editor", "edit it"]] as const) {
     const mail = projectShareLinkEmail({
       to: "reviewer@example.com",
       projectName: "Thesis",

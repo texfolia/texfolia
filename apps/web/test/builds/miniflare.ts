@@ -114,10 +114,6 @@ export class ProjectBuilds extends DurableObject {
     const response = await this.env.HANDLER.fetch("http://fixture/projects/" + projectId + "/compilations/" + id + ".pdf");
     return response.ok ? response.body : null;
   }
-  notifyComment(projectId, threadId) {
-    const frame = JSON.stringify({ type: "comment", threadId });
-    this.publish(projectId, [{ frame, signedIn: true }]);
-  }
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (request.method === "POST" && path.endsWith("/metadata-changed")) {

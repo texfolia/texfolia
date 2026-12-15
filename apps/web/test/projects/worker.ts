@@ -36,6 +36,7 @@ import {
   renameProject,
   setProjectTags,
 } from "../../src/features/projects/projects.server";
+import { defaultTagColor } from "../../src/features/projects/tag-colors";
 import {
   deleteExpiredProjects,
   deleteTrashedProject,
@@ -132,13 +133,13 @@ async function checkProjectConfig({
   // Opening caches the main file next to the engine, keyed by the config's
   // object, so the next open reads both at once.
   const cached = await db.query.project.findFirst({
-    columns: { mainFile: true, engineConfigKey: true, updatedAt: true },
+    columns: { configMainFile: true, configObjectKey: true, updatedAt: true },
     where: { id: projectId },
   });
-  assert.equal(cached?.mainFile, "thesis/book.tex");
+  assert.equal(cached?.configMainFile, "thesis/book.tex");
   assert.deepEqual(cached?.updatedAt, beforeOpen?.updatedAt);
   assert.equal(
-    cached?.engineConfigKey,
+    cached?.configObjectKey,
     opened.sourceVersions[id(CONFIG_FILENAME)!]?.objectKey,
   );
   const reopened = await getProject({ db, bucket, ownerId, projectId });
@@ -601,13 +602,17 @@ export default {
         ownerId: viewerId,
         data: { projectId: created.id, tags: ["research", "private"] },
       });
+      const names = (tags?: { name: string }[]) => tags?.map((t) => t.name);
+      const owned = (await getProjects({ db, userId: ownerId })).projects[0];
+      assert.deepEqual(names(owned?.tags), ["draft", "research"]);
       assert.deepEqual(
-        (await getProjects({ db, userId: ownerId })).projects[0]?.tags,
-        ["draft", "research"],
+        owned?.tags.map((t) => t.color),
+        ["draft", "research"].map(defaultTagColor),
+        "a new tag starts with its name's color",
       );
       const viewer = (await getProjects({ db, userId: viewerId })).projects[0];
       assert(viewer);
-      assert.deepEqual(viewer.tags, ["private", "research"]);
+      assert.deepEqual(names(viewer.tags), ["private", "research"]);
       assert.equal(viewer.canWrite, false);
       assert.equal(viewer.canManage, false);
       assert.equal(viewer.people.length, 3);
@@ -623,7 +628,7 @@ export default {
         data: { projectId: created.id, tags: [] },
       });
       assert.deepEqual(
-        (await getProjects({ db, userId: viewerId })).projects[0]?.tags,
+        names((await getProjects({ db, userId: viewerId })).projects[0]?.tags),
         ["private", "research"],
       );
       assert.equal(
@@ -852,6 +857,13 @@ export default {
           0,
         );
       }
+      const storedKeys = async () =>
+        new Set(
+          (await bucket.list({ prefix: "projects/" })).objects.map(
+            (object) => object.key,
+          ),
+        );
+      const keysBefore = await storedKeys();
       let writes = 0;
       await assert.rejects(
         importProjectFiles({
@@ -890,6 +902,15 @@ export default {
         ).length,
         0,
       );
+      await collectProjectSources({
+        db,
+        bucket,
+        collaboration: env.COLLABORATION,
+      });
+      const leaked = [...(await storedKeys())].filter(
+        (key) => !keysBefore.has(key),
+      );
+      assert.deepEqual(leaked, [], "an aborted import leaves no objects");
       await saveProjectSource({
         db,
         bucket,

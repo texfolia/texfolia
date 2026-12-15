@@ -1,31 +1,45 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 
 import type { Db } from "~/db";
+import { creditEntry, member, organization, user } from "~/db/schema";
 import {
-  aiOrganizationMember,
-  aiOrganizationSettings,
-  aiRequest,
-  aiRun,
-  member,
-  user,
-} from "~/db/schema";
+  type AccountSettings,
+  parseAccountSettings,
+} from "~/lib/auth/account-settings";
 import {
   hasOrgRole,
   isOrgAdmin,
   mainOrgRole,
 } from "~/lib/auth/organization-roles";
 
-import {
-  aiPayerFilter,
-  aiRunReservationWindowMs,
-  getOrganizationAiSettings,
-} from "./metering";
+import { getOrganizationAiSettings } from "./metering";
+import { lockAccount } from "./prepaid.server";
 import { BillingError, nanoDollars } from "./usage";
 import {
   type OrganizationAiControls,
   resolveUsagePeriod,
   roundDollars,
 } from "./usage-analytics";
+
+/** Changes an organization's settings under its account lock. */
+async function updateOrganizationSettings(
+  db: Db,
+  organizationId: string,
+  change: (settings: AccountSettings) => Partial<AccountSettings>,
+) {
+  await db.transaction(async (tx) => {
+    await lockAccount(tx, organizationId);
+    const [row] = await tx
+      .select({ settings: organization.settings })
+      .from(organization)
+      .where(eq(organization.id, organizationId));
+    const settings = parseAccountSettings(row?.settings);
+    await tx
+      .update(organization)
+      .set({ settings: { ...settings, ...change(settings) } })
+      .where(eq(organization.id, organizationId));
+  });
+}
 
 async function adminRole(db: Db, userId: string, organizationId: string) {
   const membership = await db.query.member.findFirst({
@@ -49,12 +63,10 @@ export async function organizationAiControls(
   db: Db,
   {
     organizationId,
-    customerIds,
     now = new Date(),
     models,
   }: {
     organizationId: string;
-    customerIds: string[];
     now?: Date;
     /** The models on offer; null when the catalog could not be loaded. */
     models: { id: string; name: string }[] | null;
@@ -69,38 +81,27 @@ export async function organizationAiControls(
         role: member.role,
         name: user.name,
         email: user.email,
-        assistantEnabled: aiOrganizationMember.assistantEnabled,
-        monthlyCapNanos: aiOrganizationMember.monthlyCapNanos,
+        settings: member.settings,
       })
       .from(member)
       .innerJoin(user, eq(user.id, member.userId))
-      .leftJoin(
-        aiOrganizationMember,
-        and(
-          eq(aiOrganizationMember.organizationId, member.organizationId),
-          eq(aiOrganizationMember.userId, member.userId),
-        ),
-      )
       .where(eq(member.organizationId, organizationId)),
     db
       .select({
-        userId: aiRun.userId,
-        // What the caps count: charged, or reserved until priced.
-        nanos: sql<string>`coalesce(sum(coalesce(${aiRequest.chargedNanos}, ${aiRequest.reservedNanos})), 0)`,
+        userId: creditEntry.userId,
+        // What the caps count: charged, or held until priced.
+        nanos: sql<string>`coalesce(sum(-${creditEntry.amountNanos}) filter (where ${creditEntry.state} <> 'failed'), 0)`,
       })
-      .from(aiRequest)
-      .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
+      .from(creditEntry)
       .where(
         and(
-          aiPayerFilter(customerIds, organizationId),
-          gte(aiRequest.createdAt, month.start),
-          gte(
-            aiRun.createdAt,
-            new Date(month.start.getTime() - aiRunReservationWindowMs),
-          ),
+          eq(creditEntry.accountId, organizationId),
+          eq(creditEntry.kind, "usage"),
+          eq(creditEntry.meter, "ai"),
+          gte(creditEntry.createdAt, month.start),
         ),
       )
-      .groupBy(aiRun.userId),
+      .groupBy(creditEntry.userId),
   ]);
   const spentBy = new Map(spend.map((row) => [row.userId, Number(row.nanos)]));
   const monthSpentNanos = spend.reduce(
@@ -109,7 +110,8 @@ export async function organizationAiControls(
   );
   const rows = members.map((row) => {
     const spentNanos = spentBy.get(row.userId) ?? 0;
-    const capNanos = row.monthlyCapNanos ?? null;
+    const controls = parseAccountSettings(row.settings);
+    const capNanos = controls.aiCapNanos;
     // Without a member cap, the shared cap is the one they can reach.
     const limit = capNanos ?? settings.monthlyCapNanos;
     return {
@@ -117,7 +119,7 @@ export async function organizationAiControls(
       name: row.name,
       email: row.email,
       role: mainOrgRole(row.role),
-      assistantEnabled: row.assistantEnabled ?? true,
+      assistantEnabled: controls.aiEnabled,
       monthlyCapDollars: capNanos === null ? null : capNanos / nanoDollars,
       monthSpentDollars: roundDollars(spentNanos / nanoDollars),
       capUsedPercent:
@@ -182,21 +184,28 @@ export async function saveOrganizationAiMember(
     monthlyCapDollars === null
       ? null
       : Math.round(monthlyCapDollars * nanoDollars);
-  await db
-    .insert(aiOrganizationMember)
-    .values({
-      organizationId,
-      userId: memberId,
-      assistantEnabled,
-      monthlyCapNanos,
-    })
-    .onConflictDoUpdate({
-      target: [
-        aiOrganizationMember.organizationId,
-        aiOrganizationMember.userId,
-      ],
-      set: { assistantEnabled, monthlyCapNanos },
-    });
+  const where = and(
+    eq(member.organizationId, organizationId),
+    eq(member.userId, memberId),
+  );
+  // Under the organization's lock, as AI reservations read these controls.
+  await db.transaction(async (tx) => {
+    await lockAccount(tx, organizationId);
+    const [row] = await tx
+      .select({ settings: member.settings })
+      .from(member)
+      .where(where);
+    await tx
+      .update(member)
+      .set({
+        settings: {
+          ...parseAccountSettings(row?.settings),
+          aiEnabled: assistantEnabled,
+          aiCapNanos: monthlyCapNanos,
+        },
+      })
+      .where(where);
+  });
 }
 
 /**
@@ -212,12 +221,10 @@ export async function saveOrganizationAiModels(
   }: { userId: string; organizationId: string; models: string[] | null },
 ) {
   await adminRole(db, userId, organizationId);
-  const allowedModels = models === null ? null : [...new Set(models)].sort();
-  await getOrganizationAiSettings(db, organizationId);
-  await db
-    .update(aiOrganizationSettings)
-    .set({ allowedModels })
-    .where(eq(aiOrganizationSettings.organizationId, organizationId));
+  const aiAllowedModels = models === null ? null : [...new Set(models)].sort();
+  await updateOrganizationSettings(db, organizationId, () => ({
+    aiAllowedModels,
+  }));
 }
 
 /**
@@ -237,9 +244,18 @@ export async function saveOrganizationAiChatTitles(
   },
 ) {
   await adminRole(db, userId, organizationId);
-  await getOrganizationAiSettings(db, organizationId);
-  await db
-    .update(aiOrganizationSettings)
-    .set({ privateChatTitlesVisible })
-    .where(eq(aiOrganizationSettings.organizationId, organizationId));
+  await updateOrganizationSettings(db, organizationId, () => ({
+    aiChatTitlesVisible: privateChatTitlesVisible,
+  }));
+}
+
+/** Sets the organization's shared monthly AI cap. */
+export async function setOrganizationAiCap(
+  db: Db,
+  organizationId: string,
+  monthlyCapNanos: number,
+) {
+  await updateOrganizationSettings(db, organizationId, () => ({
+    aiCapNanos: monthlyCapNanos,
+  }));
 }

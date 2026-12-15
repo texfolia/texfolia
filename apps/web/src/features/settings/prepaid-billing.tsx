@@ -340,7 +340,7 @@ export function PrepaidBilling(props: {
                   <span class="tabular-nums">
                     {preciseMoney().format(debit.amount)}
                   </span>
-                  <span class="w-full text-xs break-all">{debit.sourceId}</span>
+                  <span class="w-full text-xs break-all">{debit.id}</span>
                 </li>
               )}
             </For>

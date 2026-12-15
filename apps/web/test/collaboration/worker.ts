@@ -353,16 +353,6 @@ export class BuildsFixture extends DurableObject<Env> {
       for (const controller of bodies) controller.enqueue(bytes);
       return Response.json({});
     }
-    if (parts[1] === "comment") {
-      const threadId = await request.text();
-      await this.env.COLLABORATION.getByName(projectId).publishEvents([
-        {
-          frame: JSON.stringify({ type: "comment", threadId }),
-          signedIn: true,
-        },
-      ]);
-      return Response.json({});
-    }
     // Checks every reader now, as the access cache's expiry would.
     if (parts[1] === "backstop") {
       await this.invalidateAccess();

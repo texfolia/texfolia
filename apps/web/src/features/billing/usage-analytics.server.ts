@@ -14,8 +14,7 @@ import type Stripe from "stripe";
 
 import type { Db } from "~/db";
 import {
-  aiRequest,
-  aiRun,
+  creditEntry,
   member,
   project,
   projectJob,
@@ -28,12 +27,7 @@ import { accessibleProjects } from "~/features/projects/projects.server";
 import { isOrgAdmin } from "~/lib/auth/organization-roles";
 
 import { organizationAiControls } from "./ai-controls";
-import {
-  aiPayerFilter,
-  aiRunReservationWindowMs,
-  getAiSettings,
-  getOrganizationAiSettings,
-} from "./metering";
+import { getAiSettings, getOrganizationAiSettings } from "./metering";
 import { getStripeClient } from "./stripe";
 import { BillingError, nanoDollars } from "./usage";
 import {
@@ -49,7 +43,6 @@ import {
   roundDollars,
   roundMinutes,
   type SeatChangeEvent,
-  type StripeMeterSummary,
   type UsageDashboard,
   type UsagePeriod,
   utcDayKey,
@@ -64,7 +57,25 @@ type AiSlice =
   | "project"
   | "member";
 
-export type UsageStripeClient = Pick<Stripe, "invoices" | "prices" | "billing">;
+export type UsageStripeClient = Pick<Stripe, "invoices">;
+
+// AI usage lives on the ledger; these read one request's figures from it.
+// Keys are inlined, not bound, so GROUPING sees one expression for each.
+const aiDetail = (key: "model" | "provider" | AiTokenKey) =>
+  sql`(${creditEntry.details} ->> ${sql.raw(`'${key}'`)})`;
+type AiTokenKey =
+  | "inputTokens"
+  | "outputTokens"
+  | "cachedInputTokens"
+  | "cacheWriteInputTokens";
+const aiTokens = (key: AiTokenKey) => sql`${aiDetail(key)}::bigint`;
+/** The catalog model the request asked for, which the catalog prices. */
+export const aiModel = sql<string | null>`${aiDetail("model")}`;
+export const aiProvider = sql<string | null>`${aiDetail("provider")}`;
+export const aiUsage = and(
+  eq(creditEntry.kind, "usage"),
+  eq(creditEntry.meter, "ai"),
+);
 
 function extractInvoiceTaxCents(invoice: Stripe.Invoice): number {
   const totalTaxes = (
@@ -129,82 +140,6 @@ export async function fetchStripeInvoices(
       status: "unavailable",
       items: [],
       note: "Could not load invoices from Stripe right now. Open the Stripe Customer Portal from Billing to view invoices.",
-    };
-  }
-}
-
-export async function fetchStripeMeterSummary({
-  stripeClient,
-  customerId,
-  aiPriceId,
-  start,
-  end,
-}: {
-  stripeClient: Pick<Stripe, "prices" | "billing"> | null;
-  customerId: string | null;
-  aiPriceId: string | undefined;
-  start: Date;
-  end: Date;
-}): Promise<StripeMeterSummary> {
-  if (!stripeClient || !customerId || !aiPriceId) {
-    return {
-      status: "unavailable",
-      totalDollars: null,
-      daily: [],
-      note: "Stripe meter reconciliation is unavailable in this environment.",
-    };
-  }
-  try {
-    const price = await stripeClient.prices.retrieve(aiPriceId);
-    const meterId = price.recurring?.meter;
-    if (!meterId) {
-      return {
-        status: "unavailable",
-        totalDollars: null,
-        daily: [],
-        note: "AI meter is not attached to the configured Stripe price.",
-      };
-    }
-    const nowSec = Math.floor(Date.now() / 1000);
-    // Stripe requires start_time/end_time on day boundaries for value_grouping_window="day".
-    const startSec = Math.floor(start.getTime() / 1000);
-    const endBoundarySec = Math.min(
-      Math.floor(end.getTime() / 1000),
-      Math.ceil(nowSec / 86400) * 86400,
-    );
-    if (endBoundarySec <= startSec) {
-      return { status: "ok", totalDollars: 0, daily: [] };
-    }
-    const summaries = await stripeClient.billing.meters.listEventSummaries(
-      meterId,
-      {
-        customer: customerId,
-        start_time: startSec,
-        end_time: endBoundarySec,
-        value_grouping_window: "day",
-        limit: 100,
-      },
-    );
-    let totalNanos = 0;
-    const daily = summaries.data.map((entry) => {
-      const value = Number(entry.aggregated_value ?? 0);
-      totalNanos += value;
-      return {
-        date: utcDayKey(new Date(entry.start_time * 1000)),
-        dollars: roundDollars(value / nanoDollars),
-      };
-    });
-    return {
-      status: "ok",
-      totalDollars: roundDollars(totalNanos / nanoDollars),
-      daily,
-    };
-  } catch {
-    return {
-      status: "unavailable",
-      totalDollars: null,
-      daily: [],
-      note: "Stripe meter summaries are temporarily unavailable; showing local metered records.",
     };
   }
 }
@@ -310,11 +245,14 @@ export async function usageScope(
   const primaryCustomerId = customerIds[0] ?? null;
 
   // Scope filter for AI queries:
-  // - personal: all runs initiated by this user
-  // - organization: all runs billed to the organization's Stripe customer(s)
-  const aiScopeCondition = selectedOrg
-    ? aiPayerFilter(customerIds, referenceId)
-    : eq(aiRun.userId, userId);
+  // - personal: every request this user made, whoever paid
+  // - organization: every request billed to the organization
+  const aiScopeCondition = and(
+    aiUsage,
+    selectedOrg
+      ? eq(creditEntry.accountId, referenceId)
+      : eq(creditEntry.userId, userId),
+  );
   return {
     scope,
     selectedOrg,
@@ -336,7 +274,6 @@ export async function getUsageDashboard(
     provider,
     now = new Date(),
     stripe,
-    aiPriceId = process.env.STRIPE_AI_PRICE_ID,
     estimatedInvoice,
     models,
   }: {
@@ -347,7 +284,6 @@ export async function getUsageDashboard(
     provider?: string;
     now?: Date;
     stripe?: UsageStripeClient | null;
-    aiPriceId?: string;
     /** Optional current-period preview supplied by NAT-489 once implemented. */
     estimatedInvoice?: EstimatedInvoice | null;
     /** The models on offer: their cache prices and the model controls. */
@@ -360,25 +296,16 @@ export async function getUsageDashboard(
     selectedOrg,
     adminOrganizations,
     activeSubscription,
-    customerIds,
     primaryCustomerId,
     aiScopeCondition: payerCondition,
   } = await usageScope(db, { userId, organizationId });
   const aiScopeCondition = and(
     payerCondition,
-    provider ? eq(aiRequest.provider, provider) : undefined,
+    provider ? sql`${aiProvider} = ${provider}` : undefined,
   );
-
-  // Every request starts within the reservation window of its run, so the
-  // bounds on runs filter nothing more but let their indexes skip older runs.
   const aiDateCondition = and(
-    gte(aiRequest.createdAt, resolved.start),
-    lt(aiRequest.createdAt, resolved.end),
-    gte(
-      aiRun.createdAt,
-      new Date(resolved.start.getTime() - aiRunReservationWindowMs),
-    ),
-    lt(aiRun.createdAt, resolved.end),
+    gte(creditEntry.createdAt, resolved.start),
+    lt(creditEntry.createdAt, resolved.end),
   );
 
   // Accessible projects for compiles & storage
@@ -408,29 +335,29 @@ export async function getUsageDashboard(
         : null;
 
   const aiMetricColumns = {
-    chargedNanos: sql<string>`coalesce(sum(${aiRequest.chargedNanos}), 0)`,
-    reservedNanos: sql<string>`coalesce(sum(case when ${aiRequest.chargedNanos} is null then ${aiRequest.reservedNanos} else 0 end), 0)`,
+    chargedNanos: sql<string>`coalesce(sum(-${creditEntry.amountNanos}) filter (where ${creditEntry.state} = 'settled'), 0)`,
+    reservedNanos: sql<string>`coalesce(sum(-${creditEntry.amountNanos}) filter (where ${creditEntry.state} in ('pending', 'review')), 0)`,
     // float8, not int: an organization's monthly token sums can pass 2^31.
-    inputTokens: sql<number>`coalesce(sum(${aiRequest.inputTokens}), 0)::float8`,
-    outputTokens: sql<number>`coalesce(sum(${aiRequest.outputTokens}), 0)::float8`,
-    cachedInputTokens: sql<number>`coalesce(sum(${aiRequest.cachedInputTokens}), 0)::float8`,
-    cacheWriteInputTokens: sql<number>`coalesce(sum(${aiRequest.cacheWriteInputTokens}), 0)::float8`,
+    inputTokens: sql<number>`coalesce(sum(${aiTokens("inputTokens")}), 0)::float8`,
+    outputTokens: sql<number>`coalesce(sum(${aiTokens("outputTokens")}), 0)::float8`,
+    cachedInputTokens: sql<number>`coalesce(sum(${aiTokens("cachedInputTokens")}), 0)::float8`,
+    cacheWriteInputTokens: sql<number>`coalesce(sum(${aiTokens("cacheWriteInputTokens")}), 0)::float8`,
     // Input of the requests that reported cache counts: the hit rate's denominator.
-    cacheReportedInputTokens: sql<number>`coalesce(sum(${aiRequest.inputTokens}) filter (where ${aiRequest.cachedInputTokens} is not null), 0)::float8`,
+    cacheReportedInputTokens: sql<number>`coalesce(sum(${aiTokens("inputTokens")}) filter (where ${creditEntry.details} ? 'cachedInputTokens'), 0)::float8`,
     requests: sql<number>`count(*)::int`,
   };
   const compileMetricColumns = {
     total: sql<number>`count(*)::int`,
     succeeded: sql<number>`count(*) filter (where ${projectJob.status} = 'succeeded')::int`,
     failed: sql<number>`count(*) filter (where ${projectJob.status} = 'failed')::int`,
-    durationMs: sql<string>`coalesce(sum(coalesce(${projectJob.durationMs}::double precision, (${projectJob.timing}->'compiler'->>'compileMs')::double precision, greatest(0, extract(epoch from (${projectJob.finishedAt} - ${projectJob.startedAt})) * 1000), 0)), 0)`,
+    durationMs: sql<string>`coalesce(sum(coalesce(${projectJob.durationMs}::double precision, (${projectJob.timeline}->'compiler'->>'compileMs')::double precision, greatest(0, extract(epoch from (${projectJob.finishedAt} - ${projectJob.startedAt})) * 1000), 0)), 0)`,
   };
   const compilePeriodWhere = and(
     inArray(projectJob.projectId, projectIds),
     gte(projectJob.createdAt, resolved.start),
     lt(projectJob.createdAt, resolved.end),
   );
-  const aiDayExpr = sql<string>`to_char(${aiRequest.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+  const aiDayExpr = sql<string>`to_char(${creditEntry.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
   const compileDayExpr = sql<string>`to_char(${projectJob.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
 
   // One scan each of the period's AI requests and compiles: GROUPING SETS
@@ -441,19 +368,18 @@ export async function getUsageDashboard(
       .select({
         slice: sql<AiSlice>`case
           when grouping(${aiDayExpr}) = 0 then 'day'
-          when grouping(${aiRun.model}) = 0 and grouping(${aiRequest.provider}) = 0 then 'model_provider'
-          when grouping(${aiRun.model}) = 0 then 'model'
-          when grouping(${aiRequest.provider}) = 0 then 'provider'
-          when grouping(${aiRun.projectId}) = 0 then 'project'
-          when grouping(${aiRun.userId}) = 0 then 'member'
+          when grouping(${aiModel}) = 0 and grouping(${aiProvider}) = 0 then 'model_provider'
+          when grouping(${aiModel}) = 0 then 'model'
+          when grouping(${aiProvider}) = 0 then 'provider'
+          when grouping(${creditEntry.projectId}) = 0 then 'project'
+          when grouping(${creditEntry.userId}) = 0 then 'member'
           else 'total'
         end`.as("slice"),
         day: aiDayExpr.as("day"),
-        // The catalog model the run asked for, which the catalog prices.
-        model: aiRun.model,
-        provider: aiRequest.provider,
-        projectId: aiRun.projectId,
-        userId: aiRun.userId,
+        model: aiModel.as("model"),
+        provider: aiProvider.as("provider"),
+        projectId: creditEntry.projectId,
+        userId: creditEntry.userId,
         chargedNanos: aiMetricColumns.chargedNanos.as("charged_nanos"),
         reservedNanos: aiMetricColumns.reservedNanos.as("reserved_nanos"),
         inputTokens: aiMetricColumns.inputTokens.as("input_tokens"),
@@ -469,19 +395,18 @@ export async function getUsageDashboard(
         ),
         requests: aiMetricColumns.requests.as("requests"),
         pendingRequests:
-          sql<number>`count(*) filter (where ${aiRequest.status} in ('pending', 'priced'))::int`.as(
+          sql<number>`count(*) filter (where ${creditEntry.state} = 'pending')::int`.as(
             "pending_requests",
           ),
         needsReview:
-          sql<boolean>`coalesce(bool_or(${aiRequest.status} = 'needs_review'), false)`.as(
+          sql<boolean>`coalesce(bool_or(${creditEntry.state} = 'review'), false)`.as(
             "needs_review",
           ),
       })
-      .from(aiRequest)
-      .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
+      .from(creditEntry)
       .where(and(aiScopeCondition, aiDateCondition))
       .groupBy(
-        sql`grouping sets ((), (${aiDayExpr}), (${aiRun.model}), (${aiRequest.provider}), (${aiRun.model}, ${aiRequest.provider}), (${aiRun.projectId}), (${aiRun.userId}))`,
+        sql`grouping sets ((), (${aiDayExpr}), (${aiModel}), (${aiProvider}), (${aiModel}, ${aiProvider}), (${creditEntry.projectId}), (${creditEntry.userId}))`,
       ),
   );
   const aiQuery = db
@@ -519,7 +444,6 @@ export async function getUsageDashboard(
     storageProjectRows,
     orgMembers,
     invoicesResult,
-    stripeMeterSummary,
     catalog,
   ] = await Promise.all([
     selectedOrg
@@ -551,13 +475,6 @@ export async function getUsageDashboard(
           .orderBy(asc(member.createdAt))
       : Promise.resolve([]),
     fetchStripeInvoices(stripeClient, primaryCustomerId),
-    fetchStripeMeterSummary({
-      stripeClient,
-      customerId: primaryCustomerId,
-      aiPriceId,
-      start: resolved.start,
-      end: resolved.end,
-    }),
     models
       ? models().catch((error: unknown) => {
           console.error({ event: "ai_models_unavailable", error });
@@ -568,7 +485,6 @@ export async function getUsageDashboard(
   const controls = selectedOrg
     ? await organizationAiControls(db, {
         organizationId: selectedOrg.id,
-        customerIds,
         now,
         models: catalog,
       })
@@ -757,17 +673,16 @@ export async function getUsageDashboard(
         cacheSavingsDollars: providerSavings(row.provider),
       })),
       byProject: aiProjectRows.map((row) => ({
-        projectId: row.projectId,
+        projectId: row.projectId ?? "",
         projectName: row.projectName ?? "Deleted project",
         ...formatAiMetrics(row),
       })),
       byMember: aiMemberRows.map((row) => ({
-        userId: row.userId,
+        userId: row.userId ?? "",
         name: row.name ?? "Deleted user",
         email: row.email ?? "",
         ...formatAiMetrics(row),
       })),
-      stripeMeterSummary,
     },
     compiles: {
       total: compileTotals.total,

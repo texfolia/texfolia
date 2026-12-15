@@ -1,13 +1,12 @@
 import { CONFIG_FILENAME } from "@texfolia/latex";
 import { parseConfig } from "@texfolia/lint";
-import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { Db } from "~/db";
 import {
   project,
   projectCollaborator,
-  projectShareGrant,
   projectShareLink,
   user,
 } from "~/db/schema";
@@ -140,13 +139,14 @@ export async function createShareLink({
         .where(
           and(
             eq(projectCollaborator.projectId, data.projectId),
-            sql`lower(${user.email}) = ${recipientEmail}`,
+            isNull(projectCollaborator.shareLinkId),
+            eq(user.email, recipientEmail),
           ),
         )
         .limit(1);
       if (existingCollaborator)
         throw new Error("That person already has access to this project.");
-      await takeSharingEmail(tx, userId);
+      await takeSharingEmail(email, userId);
       senderName = sender?.name ?? senderName;
     }
     const token = createToken();
@@ -204,9 +204,9 @@ export async function revokeShareLink({
     await lockManagedProject(tx, data.projectId, userId);
     // Accounts that redeemed the link lose its grant with it.
     const redeemed = await tx
-      .select({ userId: projectShareGrant.userId })
-      .from(projectShareGrant)
-      .where(eq(projectShareGrant.linkId, data.linkId));
+      .select({ userId: projectCollaborator.userId })
+      .from(projectCollaborator)
+      .where(eq(projectCollaborator.shareLinkId, data.linkId));
     await tx
       .delete(projectShareLink)
       .where(
@@ -306,10 +306,15 @@ export async function redeemShareLink({
       userId,
     });
     const [granted] = await tx
-      .insert(projectShareGrant)
-      .values({ linkId: link.id, projectId: link.projectId, userId })
+      .insert(projectCollaborator)
+      .values({
+        shareLinkId: link.id,
+        role: link.role,
+        projectId: link.projectId,
+        userId,
+      })
       .onConflictDoNothing()
-      .returning({ linkId: projectShareGrant.linkId });
+      .returning({ linkId: projectCollaborator.shareLinkId });
     return {
       result: { projectId: link.projectId, role: link.role, signIn: false },
       invalidate: Boolean(granted),
@@ -345,8 +350,8 @@ export async function getSharedProject({
       .select({
         id: project.id,
         name: project.name,
-        mainFile: project.mainFile,
-        configKey: project.engineConfigKey,
+        mainFile: project.configMainFile,
+        configKey: project.configObjectKey,
       })
       .from(projectShareLink)
       .innerJoin(

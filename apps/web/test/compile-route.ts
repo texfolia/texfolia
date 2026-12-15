@@ -8,8 +8,7 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import * as v from "valibot";
 
 import {
-  prepaidAccount,
-  prepaidUsage,
+  creditEntry,
   projectCollaborator,
   projectJob,
   projectNode,
@@ -35,6 +34,7 @@ import {
   maxProjectFiles,
   projectFileLimitMessage,
 } from "~/features/projects/path-policy";
+import { createAuth } from "~/lib/auth/auth";
 import { hashSource } from "~/lib/storage";
 
 import { lockProject, sharePrincipal } from "../src/features/projects/access";
@@ -62,6 +62,13 @@ import { testDatabase } from "./test-database";
 const { connectionString, db } = await testDatabase();
 const directory = await mkdtemp(join(tmpdir(), "texfolia-compile-route-"));
 const secret = "compile-route-integration-secret-not-for-production";
+const authBindings = {
+  ...authFixtureBindings,
+  BETTER_AUTH_SECRET: secret,
+  BETTER_AUTH_URL: "http://localhost",
+  STRIPE_SECRET_KEY: "sk_test_compile_fixture",
+};
+Object.assign(process.env, authBindings);
 const cookies = new Map<string, string>();
 const accepted = v.object({
   id: v.pipe(v.string(), v.uuid()),
@@ -149,10 +156,7 @@ const workerdOptions = () => ({
       COLLABORATION: { className: "EventsRoom", useSQLite: true },
     },
     bindings: {
-      BETTER_AUTH_SECRET: secret,
-      BETTER_AUTH_URL: "http://localhost",
-      STRIPE_SECRET_KEY: "sk_test_compile_fixture",
-      ...authFixtureBindings,
+      ...authBindings,
       ...served.bindings,
     },
     serviceBindings: {
@@ -304,7 +308,7 @@ try {
     where: { id: original.id },
   });
   assert.equal(job?.status, "succeeded", "GET reconciles the persisted job");
-  const timeline = parseJobTimeline(job?.timing);
+  const timeline = parseJobTimeline(job?.timeline);
   assert(timeline.web?.receivedAt, "POST records the web receipt instant");
   assert(timeline.compiler?.acceptedAt, "GET persists the coordinator instant");
   assert(timeline.compiler?.publishedAt, "GET persists compiler timing");
@@ -337,12 +341,12 @@ try {
     where: { id: original.id },
   });
   assert.deepEqual(
-    parseJobTimeline(reported?.timing).client,
+    parseJobTimeline(reported?.timeline).client,
     preview,
     "PATCH persists browser preview timing on the job",
   );
   assert.equal(
-    parseJobTimeline(reported?.timing).compiler?.publishedAt,
+    parseJobTimeline(reported?.timeline).compiler?.publishedAt,
     timeline.compiler?.publishedAt,
     "Browser timing merges without replacing compiler timing",
   );
@@ -736,7 +740,7 @@ try {
 
   // Share links: anonymous guests read builds with a view link's token in the
   // share cookie, never compile, and lose access when the link is revoked.
-  // Comment and edit links need an account.
+  // Edit links need an account.
   await assert.rejects(
     createShareLink({
       db,
@@ -756,10 +760,10 @@ try {
     userId: original.userId,
     data: { projectId: original.projectId, role: "viewer" },
   });
-  const commentLink = await createShareLink({
+  const editLink = await createShareLink({
     db,
     userId: original.userId,
-    data: { projectId: original.projectId, role: "commenter" },
+    data: { projectId: original.projectId, role: "editor" },
   });
   const anonymous = async (
     token: string | null,
@@ -859,9 +863,9 @@ try {
     "Share links cannot compile",
   );
   assert.equal(
-    (await anonymous(commentLink.token, "")).status,
+    (await anonymous(editLink.token, "")).status,
     401,
-    "Comment links need an account",
+    "Edit links need an account",
   );
   assert.equal(
     (await anonymous(null, `share=${viewLink.token}`)).status,
@@ -900,11 +904,11 @@ try {
       lockProject({
         tx,
         projectId: original.projectId,
-        userId: sharePrincipal(commentLink.id),
+        userId: sharePrincipal(editLink.id),
         access: "read",
       }),
       /Project not found/,
-      "Anonymous guests cannot use comment links",
+      "Anonymous guests cannot use edit links",
     );
   });
   const shared = await getSharedProject({
@@ -916,7 +920,7 @@ try {
   assert.equal(
     await getSharedProject({
       db,
-      token: commentLink.token,
+      token: editLink.token,
       projectId: original.projectId,
     }),
     null,
@@ -940,7 +944,7 @@ try {
         projectId: original.projectId,
       })
     ).links.map((link) => link.id),
-    [otherViewLink.id, commentLink.id],
+    [otherViewLink.id, editLink.id],
   );
 
   const pruned = await fixture();
@@ -951,7 +955,7 @@ try {
       status: "failed" as const,
       sizeBytes: 0n,
       createdAt: new Date(start + index),
-      timing: { web: { receivedAt: new Date().toISOString() } },
+      timeline: { web: { receivedAt: new Date().toISOString() } },
     }));
   const expired = await db
     .insert(projectJob)
@@ -965,7 +969,7 @@ try {
   await completed(pruned.projectId, pruned.userId, prunedId);
   const readTimelines = () =>
     db.query.projectJob.findMany({
-      columns: { id: true, timing: true },
+      columns: { id: true, timeline: true },
       where: { projectId: pruned.projectId },
     });
   // Polling can observe the terminal row before pruning finishes.
@@ -974,7 +978,7 @@ try {
     let attempt = 0;
     attempt < 100 &&
     timelines.some(
-      (row) => expired.some(({ id }) => id === row.id) && row.timing !== null,
+      (row) => expired.some(({ id }) => id === row.id) && row.timeline !== null,
     );
     attempt++
   ) {
@@ -983,17 +987,17 @@ try {
   }
   assert.equal(timelines.length, compileHistoryLimit + 6);
   assert.equal(
-    timelines.filter((row) => row.timing !== null).length,
+    timelines.filter((row) => row.timeline !== null).length,
     compileHistoryLimit + 3,
     "Compiles from the last day keep a timeline beyond the recent few",
   );
   assert(
     expired.every(
-      ({ id }) => timelines.find((row) => row.id === id)?.timing === null,
+      ({ id }) => timelines.find((row) => row.id === id)?.timeline === null,
     ),
     "Older compiles lose their timeline",
   );
-  assert.notEqual(timelines.find((row) => row.id === prunedId)?.timing, null);
+  assert.notEqual(timelines.find((row) => row.id === prunedId)?.timeline, null);
 
   const historyRequest = async (query: string) =>
     mf.dispatchFetch(
@@ -1130,13 +1134,17 @@ try {
   // The engine is cached in Postgres keyed by config objectKey, so subsequent
   // builds do not need a serial R2 GET of texfolia.toml.
   const cachedProject = await db.query.project.findFirst({
-    columns: { engine: true, mainFile: true, engineConfigKey: true },
+    columns: {
+      configEngine: true,
+      configMainFile: true,
+      configObjectKey: true,
+    },
     where: { id: lua.projectId },
   });
   assert.deepEqual(cachedProject, {
-    engine: "xelatex",
-    mainFile: "main.tex",
-    engineConfigKey: configKey,
+    configEngine: "xelatex",
+    configMainFile: "main.tex",
+    configObjectKey: configKey,
   });
   await (await mf.getR2Bucket("SOURCES")).delete(configKey);
   await db.insert(subscription).values({
@@ -1217,29 +1225,23 @@ try {
     periodStart,
     periodEnd: new Date(Date.now() + 86_400_000),
   });
-  const earlierBuilds = "earlier-builds";
+  const earlierBuilds = `compile:${crypto.randomUUID()}`;
   // Earlier builds used all but 2 ms of Pro's included compile time.
   const includedMs = BigInt(
     Math.round(plans.pro.limits.included.compileHours * Number(msPerHour)),
   );
-  await db
-    .insert(prepaidAccount)
-    .values({ referenceId: metered.userId, organization: false });
-  await db.insert(prepaidUsage).values({
-    id: `compile:${crypto.randomUUID()}`,
-    referenceId: metered.userId,
-    sourceId: earlierBuilds,
+  await db.insert(creditEntry).values({
+    id: earlierBuilds,
+    accountId: metered.userId,
+    kind: "usage",
     meter: "compile",
     periodStart,
     includedUnits: includedMs,
-    reservedUnits: 0n,
-    heldNanos: 0n,
-    usedUnits: includedMs - 2n,
-    overageUnits: 0n,
-    debitedNanos: 0n,
+    quotedNanos: 0n,
+    units: includedMs - 2n,
   });
   const key = await createCompileKey(
-    db,
+    createAuth(db),
     metered.userId,
     "Prepaid compile fixture",
   );
@@ -1248,14 +1250,15 @@ try {
 
   async function waitForSettlements(count: number) {
     for (let retry = 0; retry < 100; retry++) {
-      const rows = await db.query.prepaidUsage.findMany({
+      const rows = await db.query.creditEntry.findMany({
         where: {
-          referenceId: metered.userId,
+          accountId: metered.userId,
           meter: "compile",
-          usedUnits: { isNotNull: true },
+          state: "settled",
         },
+        orderBy: { createdAt: "asc" },
       });
-      const settled = rows.filter((row) => row.sourceId !== earlierBuilds);
+      const settled = rows.filter((row) => row.id !== earlierBuilds);
       if (settled.length === count) return settled;
       await Bun.sleep(25);
     }
@@ -1265,8 +1268,8 @@ try {
   }
 
   const [webUse] = await waitForSettlements(1);
-  assert.equal(webUse?.sourceId, metered.id);
-  assert.equal(webUse.usedUnits, 1n);
+  assert.equal(webUse?.details?.jobId, metered.id);
+  assert.equal(webUse.units, 1n);
   const inline = async () =>
     mf.dispatchFetch(`${(await mf.ready).origin}/api/v1/compile`, {
       method: "POST",
@@ -1283,7 +1286,7 @@ try {
   assert.equal(api.status, 422, await api.clone().text());
   await api.body?.cancel();
   assert.deepEqual(
-    (await waitForSettlements(2)).map((row) => row.usedUnits),
+    (await waitForSettlements(2)).map((row) => row.units),
     [1n, 1n],
   );
   const refused = await inline();
@@ -1302,7 +1305,7 @@ try {
   assert.equal(existingPdf.status, 200);
   assert((await existingPdf.arrayBuffer()).byteLength > 0);
   console.info(
-    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, the engine the saved texfolia.toml chooses, and a tree change the coordinator missed, prewarms that list the saved sources, and the file limit",
+    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, edit links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, the engine the saved texfolia.toml chooses, and a tree change the coordinator missed, prewarms that list the saved sources, and the file limit",
   );
 } finally {
   for (const id of cookies.keys()) await db.delete(user).where(eq(user.id, id));

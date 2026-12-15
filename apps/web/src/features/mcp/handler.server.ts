@@ -4,7 +4,6 @@ import { eq } from "drizzle-orm";
 import { createDb, type Db } from "~/db";
 import { user as userTable } from "~/db/schema";
 import type { Auth } from "~/lib/auth/auth";
-import { createEmailDelivery } from "~/lib/email/delivery";
 
 import { isConnected } from "./connected-apps.server";
 import { mcpResource, mcpScopes, readScope } from "./oauth";
@@ -120,7 +119,6 @@ export function handleMcpRequest({
           clientId,
           scopes: new Set(scopes),
           links: { baseURL, secret },
-          email: createEmailDelivery(env.BACKGROUND, baseURL),
           signal: verified.signal,
         });
         const response = await server.handle(verified, {

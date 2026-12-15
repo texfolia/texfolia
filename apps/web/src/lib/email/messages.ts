@@ -1,10 +1,9 @@
 import type { EmailMessage } from "./delivery";
 
-export type ProjectEmailRole = "viewer" | "commenter" | "editor";
+export type ProjectEmailRole = "viewer" | "editor";
 
 const roleAccess: Record<ProjectEmailRole, string> = {
   viewer: "view",
-  commenter: "comment on",
   editor: "edit",
 };
 
@@ -130,7 +129,7 @@ export function projectShareLinkEmail({
   url: URL;
 }): EmailMessage {
   const access = roleAccess[role];
-  // Anyone can open a view link; comment and edit links need an account.
+  // Anyone can open a view link; edit links need an account.
   const signIn =
     role === "viewer"
       ? "without signing in"

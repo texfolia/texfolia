@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type Stripe from "stripe";
 
-import { BillingError, nanoDollars } from "./usage";
+import { BillingError } from "./usage";
 import {
   buildDailyAiSeries,
   buildDailyCompileSeries,
@@ -18,7 +18,6 @@ import {
 } from "./usage-analytics";
 import {
   fetchStripeInvoices,
-  fetchStripeMeterSummary,
   getUsageDashboard,
 } from "./usage-analytics.server";
 
@@ -294,11 +293,6 @@ describe("CSV export", () => {
             cache,
           },
         ],
-        stripeMeterSummary: {
-          status: "unavailable",
-          totalDollars: null,
-          daily: [],
-        },
       },
       compiles: {
         total: 3,
@@ -451,57 +445,6 @@ describe("Stripe billing helpers", () => {
 
     expect(result.status).toBe("unavailable");
     expect(result.items).toEqual([]);
-  });
-
-  test("aggregates Stripe meter event summaries in nano-dollars", async () => {
-    const fakeStripe = {
-      prices: {
-        retrieve: async () => ({
-          recurring: { meter: "mtr_123" },
-        }),
-      },
-      billing: {
-        meters: {
-          listEventSummaries: async () => ({
-            data: [
-              {
-                start_time: Math.floor(
-                  new Date("2026-11-01T00:00:00.000Z").getTime() / 1000,
-                ),
-                end_time: Math.floor(
-                  new Date("2026-11-02T00:00:00.000Z").getTime() / 1000,
-                ),
-                aggregated_value: 1.25 * nanoDollars,
-              },
-              {
-                start_time: Math.floor(
-                  new Date("2026-11-02T00:00:00.000Z").getTime() / 1000,
-                ),
-                end_time: Math.floor(
-                  new Date("2026-11-03T00:00:00.000Z").getTime() / 1000,
-                ),
-                aggregated_value: 0.75 * nanoDollars,
-              },
-            ],
-          }),
-        },
-      },
-    } as unknown as Pick<Stripe, "prices" | "billing">;
-
-    const result = await fetchStripeMeterSummary({
-      stripeClient: fakeStripe,
-      customerId: "cus_123",
-      aiPriceId: "price_ai",
-      start: new Date("2026-11-01T00:00:00.000Z"),
-      end: new Date("2026-11-03T00:00:00.000Z"),
-    });
-
-    expect(result.status).toBe("ok");
-    expect(result.totalDollars).toBe(2);
-    expect(result.daily).toEqual([
-      { date: "2026-11-01", dollars: 1.25 },
-      { date: "2026-11-02", dollars: 0.75 },
-    ]);
   });
 });
 

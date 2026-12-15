@@ -20,7 +20,7 @@ const maxControlLength = 1024;
 
 /**
  * Multiplexed project sockets carry every open file, and the project's build,
- * file and comment events, over one WebSocket.
+ * file events, over one WebSocket.
  */
 export const multiplexCollaborationProtocol = "4";
 export const protocolSearchParam = "protocol";
@@ -160,14 +160,10 @@ export function encodeCompileReply({ type, ...rest }: CompileReply) {
 }
 
 // Project events: build snapshots, pushed PDFs, and changes to the project's
-// files and comments. The project's builds send them through the room, which
+// files. The project's builds send them through the room, which
 // sends them to every tab that may read the project. `ProjectBuildEvents`
 // parses them.
-const projectEventPrefixes = [
-  '{"type":"build"',
-  '{"type":"metadata"',
-  '{"type":"comment"',
-];
+const projectEventPrefixes = ['{"type":"build"', '{"type":"metadata"'];
 
 /**
  * Asks the room for the current build and file versions, which a tab needs

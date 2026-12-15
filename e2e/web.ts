@@ -310,6 +310,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
     await git
       .getByRole("button", { name: "Connect GitHub", exact: true })
       .waitFor();
+    await page.getByRole("button", { name: "Project", exact: true }).click();
     await page
       .getByRole("button", { name: "Search in project", exact: true })
       .click();
@@ -349,7 +350,6 @@ async function verifyWorkspace(page: Page, browser: Browser) {
     await editor
       .getByText("Solid Worker says hello.", { exact: true })
       .waitFor();
-    await verifyComments(page, peer);
     await verifyFiles(page, peer);
     await verifyDock(page);
     await verifyGuestSharing(page, browser);
@@ -413,41 +413,6 @@ async function verifyPdfNavigation(page: Page, peer: Page) {
   );
   console.log(
     "Shared PDF reload and SyncTeX navigation in both directions passed.",
-  );
-}
-
-async function verifyComments(page: Page, peer: Page) {
-  await peer
-    .getByRole("button", { name: "Collaboration", exact: true })
-    .click();
-  const remote = peer.getByRole("region", { name: "Comments" });
-  await remote.getByText("No comments yet.", { exact: true }).waitFor();
-  await page.getByLabel("Source for main.tex").press("ControlOrMeta+a");
-  await page.getByRole("button", { name: "Comment on selection" }).click();
-  const local = page.getByRole("region", { name: "Comments" });
-  await local
-    .getByLabel("New comment", { exact: true })
-    .fill("Consider revising this passage.");
-  await local.getByRole("button", { name: "Post comment" }).click();
-  await remote
-    .getByText("Consider revising this passage.", { exact: true })
-    .waitFor();
-  await local.getByLabel("Reply", { exact: true }).fill("I will update it.");
-  await local.getByRole("button", { name: "Post reply" }).click();
-  await remote.getByText("I will update it.", { exact: true }).waitFor();
-  await local.getByRole("button", { name: "Resolve thread" }).click();
-  await remote.getByText("Resolved", { exact: true }).waitFor();
-  await remote.getByRole("button", { name: "main.tex", exact: true }).click();
-  await peer.locator(".cm-selectionBackground").first().waitFor();
-  await local.getByRole("button", { name: "Reopen thread" }).click();
-  await local.getByRole("button", { name: "Resolve thread" }).waitFor();
-  await local.getByRole("button", { name: "Delete thread" }).click();
-  await local.getByRole("button", { name: "Confirm deletion" }).click();
-  await local.getByText("No comments yet.", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Project", exact: true }).click();
-  await peer.getByRole("button", { name: "Project", exact: true }).click();
-  console.log(
-    "Anchored comments, replies, resolution, navigation and deletion passed across two tabs.",
   );
 }
 

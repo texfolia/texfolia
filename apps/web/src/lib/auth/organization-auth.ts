@@ -20,6 +20,8 @@ import {
 import type { DeliverEmail } from "~/lib/email/delivery";
 import { invitationEmail } from "~/lib/email/messages";
 
+import { accountSettingsField } from "./account-settings";
+
 // Better Auth hooks for organizations: their roles and teams,
 // and revoking access when someone leaves. createAuth installs them.
 
@@ -41,6 +43,11 @@ export function createOrganizationPlugin({
 }) {
   return organization({
     roles: organizationRoles,
+    // Billing and AI controls the server owns; see `accountSettingsField`.
+    schema: {
+      organization: { additionalFields: { settings: accountSettingsField } },
+      member: { additionalFields: { settings: accountSettingsField } },
+    },
     // Teams group members so a project can be shared with all of them at once.
     teams: {
       enabled: true,

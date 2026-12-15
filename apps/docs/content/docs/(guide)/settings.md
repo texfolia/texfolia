@@ -136,7 +136,7 @@ current address, then verify the new one.
 **Download my data** downloads a ZIP with:
 
 - Your profile, connected accounts, sessions, organizations, AI settings and
-  usage, project records, tags, and comments
+  usage, project records, and tags
 - Each of your AI chats
 - The saved files of personal projects you own, including ones in the trash
 

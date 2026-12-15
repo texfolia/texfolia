@@ -19,14 +19,12 @@ else. You can change most of them; see [Keyboard shortcuts](/keyboard-shortcuts/
 Switch views with the icons at the bottom right of the status bar, or the
 **View** menu.
 
-| View          | What it shows                                                                            |
-| ------------- | ---------------------------------------------------------------------------------------- |
-| Files         | The project's files and folders, and generated files under `out`                         |
-| Outline       | The main document's sections, following `\input` and `\include`                          |
-| Search        | Text matches across every file in the project                                            |
-| Git           | Changes, commits, and branches. See [Git integration](/git-integration/).                |
-| Comments      | Open and resolved comment threads. See [Collaboration](/collaboration/#review-comments). |
-| Collaboration | Who has access, and share links. See [Sharing](/sharing/).                               |
+| View    | What it shows                                                             |
+| ------- | ------------------------------------------------------------------------- |
+| Files   | The project's files and folders, and generated files under `out`          |
+| Outline | The main document's sections, following `\input` and `\include`           |
+| Search  | Text matches across every file in the project                             |
+| Git     | Changes, commits, and branches. See [Git integration](/git-integration/). |
 
 ## Status bar
 

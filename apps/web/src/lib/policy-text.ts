@@ -56,7 +56,7 @@ export const privacySections: PolicySection[] = [
       {
         draft: false,
         content: [
-          "People with project access can see its files and the names, email addresses, and roles shown in the collaboration panel. Personal-project owners manage sharing with existing accounts; organization projects use organization membership for access.",
+          "People with project access can see its files and the names, email addresses, and roles shown in the share dialog. Personal-project owners manage sharing with existing accounts; organization projects use organization membership for access.",
         ],
       },
     ],

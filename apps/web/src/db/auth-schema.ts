@@ -1,35 +1,30 @@
-import { defineRelationsPart, sql } from "drizzle-orm";
+import { defineRelationsPart } from "drizzle-orm";
 import {
-  bigint,
-  boolean,
-  index,
-  integer,
-  jsonb,
   pgTable,
   text,
+  bigint,
   timestamp,
+  boolean,
+  integer,
+  jsonb,
+  index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-export const user = pgTable(
-  "user",
-  {
-    id: text("id").primaryKey(),
-    name: text("name").notNull(),
-    email: text("email").notNull().unique(),
-    emailVerified: boolean("email_verified").default(false).notNull(),
-    image: text("image"),
-    createdAt: timestamp("created_at").notNull(),
-    updatedAt: timestamp("updated_at")
-      .$onUpdate(() => new Date())
-      .notNull(),
-    stripeCustomerId: text("stripe_customer_id"),
-  },
-  (table) => [
-    index("user_email_lower_idx").on(sql`lower(${table.email})`),
-    index("user_stripeCustomerId_idx").on(table.stripeCustomerId),
-  ],
-);
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").default(false).notNull(),
+  image: text("image"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at")
+    .defaultNow()
+    .$onUpdate(() => /* @__PURE__ */ new Date())
+    .notNull(),
+  stripeCustomerId: text("stripe_customer_id"),
+  settings: jsonb("settings"),
+});
 
 export const session = pgTable(
   "session",
@@ -37,9 +32,9 @@ export const session = pgTable(
     id: text("id").primaryKey(),
     expiresAt: timestamp("expires_at").notNull(),
     token: text("token").notNull().unique(),
-    createdAt: timestamp("created_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
-      .$onUpdate(() => new Date())
+      .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
@@ -68,9 +63,9 @@ export const account = pgTable(
     refreshTokenExpiresAt: timestamp("refresh_token_expires_at"),
     scope: text("scope"),
     password: text("password"),
-    createdAt: timestamp("created_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
-      .$onUpdate(() => new Date())
+      .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
   },
   (table) => [index("account_userId_idx").on(table.userId)],
@@ -83,12 +78,46 @@ export const verification = pgTable(
     identifier: text("identifier").notNull(),
     value: text("value").notNull(),
     expiresAt: timestamp("expires_at").notNull(),
-    createdAt: timestamp("created_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
-      .$onUpdate(() => new Date())
+      .defaultNow()
+      .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
   },
   (table) => [index("verification_identifier_idx").on(table.identifier)],
+);
+
+export const apikey = pgTable(
+  "apikey",
+  {
+    id: text("id").primaryKey(),
+    configId: text("config_id").default("default").notNull(),
+    name: text("name"),
+    start: text("start"),
+    referenceId: text("reference_id").notNull(),
+    prefix: text("prefix"),
+    key: text("key").notNull(),
+    refillInterval: integer("refill_interval"),
+    refillAmount: integer("refill_amount"),
+    lastRefillAt: timestamp("last_refill_at"),
+    enabled: boolean("enabled").default(true),
+    rateLimitEnabled: boolean("rate_limit_enabled").default(true),
+    rateLimitTimeWindow: integer("rate_limit_time_window").default(86400000),
+    rateLimitMax: integer("rate_limit_max").default(10),
+    requestCount: integer("request_count").default(0),
+    remaining: integer("remaining"),
+    lastRequest: timestamp("last_request"),
+    expiresAt: timestamp("expires_at"),
+    createdAt: timestamp("created_at").notNull(),
+    updatedAt: timestamp("updated_at").notNull(),
+    permissions: text("permissions"),
+    metadata: text("metadata"),
+  },
+  (table) => [
+    index("apikey_configId_idx").on(table.configId),
+    index("apikey_referenceId_idx").on(table.referenceId),
+    index("apikey_key_idx").on(table.key),
+  ],
 );
 
 export const organization = pgTable(
@@ -100,31 +129,10 @@ export const organization = pgTable(
     logo: text("logo"),
     createdAt: timestamp("created_at").notNull(),
     metadata: text("metadata"),
+    settings: jsonb("settings"),
     stripeCustomerId: text("stripe_customer_id"),
   },
-  (table) => [
-    uniqueIndex("organization_slug_uidx").on(table.slug),
-    index("organization_stripeCustomerId_idx").on(table.stripeCustomerId),
-  ],
-);
-
-export const member = pgTable(
-  "member",
-  {
-    id: text("id").primaryKey(),
-    organizationId: text("organization_id")
-      .notNull()
-      .references(() => organization.id, { onDelete: "cascade" }),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    role: text("role").default("member").notNull(),
-    createdAt: timestamp("created_at").notNull(),
-  },
-  (table) => [
-    index("member_organizationId_idx").on(table.organizationId),
-    index("member_userId_idx").on(table.userId),
-  ],
+  (table) => [uniqueIndex("organization_slug_uidx").on(table.slug)],
 );
 
 export const team = pgTable(
@@ -137,7 +145,9 @@ export const team = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at").notNull(),
-    updatedAt: timestamp("updated_at").$onUpdate(() => new Date()),
+    updatedAt: timestamp("updated_at").$onUpdate(
+      () => /* @__PURE__ */ new Date(),
+    ),
   },
   (table) => [index("team_organizationId_idx").on(table.organizationId)],
 );
@@ -161,6 +171,26 @@ export const teamMember = pgTable(
   ],
 );
 
+export const member = pgTable(
+  "member",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").default("member").notNull(),
+    createdAt: timestamp("created_at").notNull(),
+    settings: jsonb("settings"),
+  },
+  (table) => [
+    index("member_organizationId_idx").on(table.organizationId),
+    index("member_userId_idx").on(table.userId),
+  ],
+);
+
 export const invitation = pgTable(
   "invitation",
   {
@@ -173,7 +203,7 @@ export const invitation = pgTable(
     teamId: text("team_id"),
     status: text("status").default("pending").notNull(),
     expiresAt: timestamp("expires_at").notNull(),
-    createdAt: timestamp("created_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
     inviterId: text("inviter_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -181,7 +211,6 @@ export const invitation = pgTable(
   (table) => [
     index("invitation_organizationId_idx").on(table.organizationId),
     index("invitation_email_idx").on(table.email),
-    index("invitation_inviterId_idx").on(table.inviterId),
   ],
 );
 
@@ -385,35 +414,25 @@ export const oauthClientAssertion = pgTable("oauth_client_assertion", {
   expiresAt: timestamp("expires_at").notNull(),
 });
 
-export const subscription = pgTable(
-  "subscription",
-  {
-    id: text("id").primaryKey(),
-    plan: text("plan").notNull(),
-    referenceId: text("reference_id").notNull(),
-    stripeCustomerId: text("stripe_customer_id"),
-    stripeSubscriptionId: text("stripe_subscription_id"),
-    status: text("status").default("incomplete"),
-    periodStart: timestamp("period_start"),
-    periodEnd: timestamp("period_end"),
-    trialStart: timestamp("trial_start"),
-    trialEnd: timestamp("trial_end"),
-    cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false),
-    cancelAt: timestamp("cancel_at"),
-    canceledAt: timestamp("canceled_at"),
-    endedAt: timestamp("ended_at"),
-    seats: integer("seats"),
-    billingInterval: text("billing_interval"),
-    stripeScheduleId: text("stripe_schedule_id"),
-  },
-  (table) => [
-    index("subscription_referenceId_idx").on(table.referenceId),
-    index("subscription_stripeCustomerId_idx").on(table.stripeCustomerId),
-    index("subscription_stripeSubscriptionId_idx").on(
-      table.stripeSubscriptionId,
-    ),
-  ],
-);
+export const subscription = pgTable("subscription", {
+  id: text("id").primaryKey(),
+  plan: text("plan").notNull(),
+  referenceId: text("reference_id").notNull(),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  status: text("status").default("incomplete"),
+  periodStart: timestamp("period_start"),
+  periodEnd: timestamp("period_end"),
+  trialStart: timestamp("trial_start"),
+  trialEnd: timestamp("trial_end"),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false),
+  cancelAt: timestamp("cancel_at"),
+  canceledAt: timestamp("canceled_at"),
+  endedAt: timestamp("ended_at"),
+  seats: integer("seats"),
+  billingInterval: text("billing_interval"),
+  stripeScheduleId: text("stripe_schedule_id"),
+});
 
 export const rateLimit = pgTable("rate_limit", {
   id: text("id").primaryKey(),
@@ -428,10 +447,11 @@ export const authRelations = defineRelationsPart(
     session,
     account,
     verification,
+    apikey,
     organization,
-    member,
     team,
     teamMember,
+    member,
     invitation,
     jwks,
     oauthClient,
@@ -454,6 +474,10 @@ export const authRelations = defineRelationsPart(
         from: r.user.id,
         to: r.account.userId,
       }),
+      teamMembers: r.many.teamMember({
+        from: r.user.id,
+        to: r.teamMember.userId,
+      }),
       members: r.many.member({
         from: r.user.id,
         to: r.member.userId,
@@ -461,10 +485,6 @@ export const authRelations = defineRelationsPart(
       invitations: r.many.invitation({
         from: r.user.id,
         to: r.invitation.inviterId,
-      }),
-      teamMembers: r.many.teamMember({
-        from: r.user.id,
-        to: r.teamMember.userId,
       }),
       oauthClients: r.many.oauthClient({
         from: r.user.id,
@@ -504,6 +524,10 @@ export const authRelations = defineRelationsPart(
       }),
     },
     organization: {
+      teams: r.many.team({
+        from: r.organization.id,
+        to: r.team.organizationId,
+      }),
       members: r.many.member({
         from: r.organization.id,
         to: r.member.organizationId,
@@ -511,20 +535,6 @@ export const authRelations = defineRelationsPart(
       invitations: r.many.invitation({
         from: r.organization.id,
         to: r.invitation.organizationId,
-      }),
-      teams: r.many.team({
-        from: r.organization.id,
-        to: r.team.organizationId,
-      }),
-    },
-    member: {
-      organization: r.one.organization({
-        from: r.member.organizationId,
-        to: r.organization.id,
-      }),
-      user: r.one.user({
-        from: r.member.userId,
-        to: r.user.id,
       }),
     },
     team: {
@@ -544,6 +554,16 @@ export const authRelations = defineRelationsPart(
       }),
       user: r.one.user({
         from: r.teamMember.userId,
+        to: r.user.id,
+      }),
+    },
+    member: {
+      organization: r.one.organization({
+        from: r.member.organizationId,
+        to: r.organization.id,
+      }),
+      user: r.one.user({
+        from: r.member.userId,
         to: r.user.id,
       }),
     },

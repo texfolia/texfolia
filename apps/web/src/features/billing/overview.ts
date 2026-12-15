@@ -1,7 +1,7 @@
 import type { Db } from "~/db";
-import { aiOrganizationSettings } from "~/db/schema";
 import { isOrgAdmin } from "~/lib/auth/organization-roles";
 
+import { setOrganizationAiCap } from "./ai-controls";
 import { getOrganizationAiSettings, payerAiSpend } from "./metering";
 import { getPrepaidOverview } from "./prepaid.server";
 import { isPaymentIssue, paymentIssueStatuses } from "./subscription-status";
@@ -60,9 +60,7 @@ export async function billingOverview(
       })
     : [];
   const ai =
-    selected && canManage
-      ? await organizationAi(db, selected.id, subscriptions)
-      : null;
+    selected && canManage ? await organizationAi(db, selected.id) : null;
   const prepaid = canManage
     ? await getPrepaidOverview(
         db,
@@ -130,17 +128,10 @@ export async function paymentIssues(db: Db, userId: string) {
   });
 }
 
-async function organizationAi(
-  db: Db,
-  organizationId: string,
-  subscriptions: { stripeCustomerId: string | null }[],
-) {
-  const customerIds = [
-    ...new Set(subscriptions.flatMap((s) => s.stripeCustomerId ?? [])),
-  ];
+async function organizationAi(db: Db, organizationId: string) {
   const [settings, spend] = await Promise.all([
     getOrganizationAiSettings(db, organizationId),
-    payerAiSpend(db, customerIds, organizationId),
+    payerAiSpend(db, organizationId),
   ]);
   return {
     monthlyCapDollars: settings.monthlyCapNanos / nanoDollars,
@@ -167,12 +158,9 @@ export async function saveOrganizationAiCap(
       "Only an organization owner or admin can change its AI spend cap.",
       403,
     );
-  const monthlyCapNanos = Math.round(dollars * nanoDollars);
-  await db
-    .insert(aiOrganizationSettings)
-    .values({ organizationId, monthlyCapNanos })
-    .onConflictDoUpdate({
-      target: aiOrganizationSettings.organizationId,
-      set: { monthlyCapNanos },
-    });
+  await setOrganizationAiCap(
+    db,
+    organizationId,
+    Math.round(dollars * nanoDollars),
+  );
 }

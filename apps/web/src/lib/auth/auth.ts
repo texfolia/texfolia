@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
+import { apiKey } from "@better-auth/api-key";
 import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { mcp } from "@better-auth/mcp";
@@ -12,7 +13,6 @@ import type { tanstackStartCookies } from "better-auth/tanstack-start";
 
 import type { Db } from "~/db";
 import * as schema from "~/db/schema";
-import { forgetAiSubscription } from "~/features/billing/metering";
 import {
   assertBillingScope,
   createBillingPlugin,
@@ -20,6 +20,7 @@ import {
   isStripeAutomaticTaxEnabled,
 } from "~/features/billing/stripe";
 import { forgetCompilePlans } from "~/features/builds/plans.server";
+import { compileKeyPrefix } from "~/features/compile/keys";
 import {
   createClientMetadataFetch,
   mcpResource,
@@ -30,6 +31,7 @@ import {
   type LiveProjects,
   teamAccessNotice,
 } from "~/features/projects/live";
+import { accountSettingsField } from "~/lib/auth/account-settings";
 import {
   afterOrganizationAuth,
   beforeOrganizationAuth,
@@ -280,6 +282,7 @@ function configureAuth(
       },
     },
     user: {
+      additionalFields: { settings: accountSettingsField },
       changeEmail: {
         enabled: true,
         async sendChangeEmailConfirmation({ user, newEmail, url }) {
@@ -303,6 +306,14 @@ function configureAuth(
     },
     socialProviders: env.socialProviders,
     plugins: [
+      // Compile API keys. Public compiles have their own rate limiter, and a
+      // key never stands in for a session.
+      apiKey({
+        defaultPrefix: compileKeyPrefix,
+        requireName: true,
+        rateLimit: { enabled: false },
+        enableSessionForAPIKeys: false,
+      }),
       createOrganizationPlugin({
         baseURL,
         sendInvitationEmail: deliver,
@@ -352,7 +363,6 @@ function configureAuth(
         proPriceId: process.env.STRIPE_PRO_PRICE_ID!,
         teamPriceId: process.env.STRIPE_TEAM_PRICE_ID!,
         automaticTax: isStripeAutomaticTaxEnabled(),
-        onSubscriptionChange: (id) => forgetAiSubscription(db, id),
         onStripeEvent: async (event) => {
           if (
             event.type === "payment_intent.succeeded" ||

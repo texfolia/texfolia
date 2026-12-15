@@ -7,11 +7,9 @@ import { type AssistantEnv, projectTools } from "./tools.server";
 
 function toolNames({
   canWrite,
-  canComment = canWrite,
   mode = "edit",
 }: {
   canWrite: boolean;
-  canComment?: boolean;
   mode?: ThreadMode;
 }) {
   return projectTools({
@@ -20,7 +18,6 @@ function toolNames({
     projectId: crypto.randomUUID(),
     userId: "user",
     canWrite,
-    canComment,
     mode,
     userName: "User",
     agentName: "Texfolia assistant",
@@ -33,23 +30,13 @@ function toolNames({
 const readAndResearch = [
   "git_diff",
   "git_status",
-  "list_comments",
   "list_files",
-  "list_findings",
   "list_skills",
   "lookup_reference",
   "read_compile_logs",
   "read_file",
-  "read_finding",
-  "save_finding",
   "search_project",
   "search_scholarly",
-];
-
-const reviewTools = [
-  "add_review_comment",
-  "reply_review_comment",
-  "resolve_review_comment",
 ];
 
 const writeTools = [
@@ -65,28 +52,20 @@ const writeTools = [
   "rename_file",
 ];
 
-test("viewers get read and research tools without comment or write tools", () => {
-  expect(toolNames({ canWrite: false, canComment: false })).toEqual(
-    readAndResearch,
-  );
+test("viewers get read and research tools without write tools", () => {
+  expect(toolNames({ canWrite: false })).toEqual(readAndResearch);
 });
 
-test("commenters get review comment tools without write tools", () => {
-  expect(toolNames({ canWrite: false, canComment: true })).toEqual(
-    [...readAndResearch, ...reviewTools].sort(),
-  );
-});
-
-test("editors in edit mode get read, research, review, and write tools", () => {
-  expect(toolNames({ canWrite: true, canComment: true, mode: "edit" })).toEqual(
-    [...readAndResearch, ...reviewTools, ...writeTools].sort(),
+test("editors in edit mode get read, research, and write tools", () => {
+  expect(toolNames({ canWrite: true, mode: "edit" })).toEqual(
+    [...readAndResearch, ...writeTools].sort(),
   );
 });
 
 test("review mode withholds write tools even for editors", () => {
-  expect(
-    toolNames({ canWrite: true, canComment: true, mode: "review" }),
-  ).toEqual([...readAndResearch, ...reviewTools].sort());
+  expect(toolNames({ canWrite: true, mode: "review" })).toEqual(
+    readAndResearch,
+  );
 });
 
 test("every tool inputSchema converts cleanly to JSON Schema", () => {
@@ -96,7 +75,6 @@ test("every tool inputSchema converts cleanly to JSON Schema", () => {
     projectId: crypto.randomUUID(),
     userId: "user",
     canWrite: true,
-    canComment: true,
     mode: "edit",
     userName: "User",
     agentName: "Texfolia assistant",

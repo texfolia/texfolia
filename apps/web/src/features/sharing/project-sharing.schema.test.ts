@@ -17,9 +17,13 @@ test("createShareLinkSchema allows bare links without a recipient email", () => 
     },
   );
   expect(
+    v.safeParse(createShareLinkSchema, { projectId, role: "editor" }).success,
+  ).toBe(true);
+  // Comment links no longer exist.
+  expect(
     v.safeParse(createShareLinkSchema, { projectId, role: "commenter" })
       .success,
-  ).toBe(true);
+  ).toBe(false);
   // PDF-only links no longer exist.
   expect(
     v.safeParse(createShareLinkSchema, { projectId, role: "pdf" }).success,

@@ -118,17 +118,6 @@ function ProjectDockPanel(props: {
                         ? project.state.reveal?.target
                         : undefined
                     }
-                    onComment={
-                      project.state.canComment
-                        ? (selection) => {
-                            project.setCommentSelection({
-                              ...selection,
-                              nodeId: props.panel.id,
-                            });
-                            project.setRightPanel("collaboration");
-                          }
-                        : undefined
-                    }
                   />
                 )}
               </Show>

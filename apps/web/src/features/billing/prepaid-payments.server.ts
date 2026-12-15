@@ -1,17 +1,39 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import * as v from "valibot";
 
 import type { Db } from "~/db";
-import { organization, prepaidAccount, prepaidTopUp, user } from "~/db/schema";
+import { creditEntry, organization, user } from "~/db/schema";
 import { isOrgAdmin } from "~/lib/auth/organization-roles";
 
 import { billingCurrency, nanosPerCent } from "./prepaid-pricing";
-import { type BillingScope, lockPrepaidAccount } from "./prepaid.server";
+import {
+  availableCredit,
+  type BillingScope,
+  lockAccount,
+  readAccount,
+  updateAccountSettings,
+} from "./prepaid.server";
 import { getStripeClient } from "./stripe";
 import { BillingError } from "./usage";
 
-type TopUp = typeof prepaidTopUp.$inferSelect;
+/** What a top-up entry keeps about its payment. */
+type TopUpDetails = {
+  amountCents: number;
+  auto: boolean;
+  savePaymentMethod: boolean;
+  stripeCustomerId: string;
+  paymentMethod?: string;
+  sessionId?: string;
+  paymentIntentId?: string;
+};
+type TopUp = {
+  id: string;
+  accountId: string;
+  state: "pending" | "settled" | "failed" | "review";
+  createdAt: Date;
+  details: TopUpDetails;
+};
 const metadataKey = "texfolia_prepaid_top_up";
 const stripeRetryMs = 23 * 60 * 60_000;
 
@@ -101,6 +123,52 @@ async function billingCustomer(db: Db, scope: BillingScope, stripe: Stripe) {
   return existing.customer;
 }
 
+const topUpKey = (id: string) => `top_up:${id}`;
+
+async function findTopUp(
+  db: Pick<Db, "select">,
+  id: string,
+): Promise<TopUp | null> {
+  const [row] = await db
+    .select({
+      id: creditEntry.id,
+      accountId: creditEntry.accountId,
+      state: creditEntry.state,
+      createdAt: creditEntry.createdAt,
+      details: creditEntry.details,
+    })
+    .from(creditEntry)
+    .where(
+      and(eq(creditEntry.id, topUpKey(id)), eq(creditEntry.kind, "top_up")),
+    );
+  return row ? { ...row, details: row.details as TopUpDetails } : null;
+}
+
+async function noteTopUp(db: Pick<Db, "update">, id: string, note: object) {
+  await db
+    .update(creditEntry)
+    .set({
+      details: sql`${creditEntry.details} || ${JSON.stringify(note)}::jsonb`,
+    })
+    .where(eq(creditEntry.id, topUpKey(id)));
+}
+
+const accountScope = (
+  topUp: TopUp,
+  organizationAccount: boolean,
+): BillingScope => ({
+  referenceId: topUp.accountId,
+  organization: organizationAccount,
+});
+
+async function isOrganization(db: Pick<Db, "select">, id: string) {
+  const [row] = await db
+    .select({ id: organization.id })
+    .from(organization)
+    .where(eq(organization.id, id));
+  return !!row;
+}
+
 export async function startTopUp(
   db: Db,
   scope: BillingScope,
@@ -111,26 +179,30 @@ export async function startTopUp(
     client ?? (await getStripeClient(process.env.STRIPE_SECRET_KEY ?? ""));
   const stripeCustomerId = await billingCustomer(db, scope, stripe);
   const attempt = await db.transaction(async (tx) => {
-    await lockPrepaidAccount(tx, scope);
+    await lockAccount(tx, scope.referenceId);
     await tx
-      .insert(prepaidTopUp)
+      .insert(creditEntry)
       .values({
-        ...request,
-        stripeCustomerId,
-        kind: "manual",
-        referenceId: scope.referenceId,
+        id: topUpKey(request.id),
+        accountId: scope.referenceId,
+        kind: "top_up",
+        state: "pending",
+        amountNanos: BigInt(request.amountCents) * nanosPerCent,
+        details: {
+          amountCents: request.amountCents,
+          auto: false,
+          savePaymentMethod: request.savePaymentMethod,
+          stripeCustomerId,
+        } satisfies TopUpDetails,
       })
       .onConflictDoNothing();
-    const [row] = await tx
-      .select()
-      .from(prepaidTopUp)
-      .where(eq(prepaidTopUp.id, request.id));
+    const row = await findTopUp(tx, request.id);
     if (
       !row ||
-      row.kind !== "manual" ||
-      row.referenceId !== scope.referenceId ||
-      row.amountCents !== request.amountCents ||
-      row.savePaymentMethod !== request.savePaymentMethod
+      row.details.auto ||
+      row.accountId !== scope.referenceId ||
+      row.details.amountCents !== request.amountCents ||
+      row.details.savePaymentMethod !== request.savePaymentMethod
     )
       throw new BillingError("This top-up reference is already in use.", 409);
     return row;
@@ -142,17 +214,19 @@ export async function startTopUp(
   if (scope.organization)
     returnUrl.searchParams.set("organizationId", scope.referenceId);
   const successUrl = new URL(returnUrl);
-  successUrl.searchParams.set("topUp", attempt.id);
+  successUrl.searchParams.set("topUp", request.id);
 
   let session;
-  if (attempt.stripeSessionId)
-    session = await stripe.checkout.sessions.retrieve(attempt.stripeSessionId);
+  if (attempt.details.sessionId)
+    session = await stripe.checkout.sessions.retrieve(
+      attempt.details.sessionId,
+    );
   else {
     if (Date.now() - attempt.createdAt.getTime() >= stripeRetryMs)
       return { url: null };
     session = await stripe.checkout.sessions.create(
       {
-        customer: attempt.stripeCustomerId,
+        customer: attempt.details.stripeCustomerId,
         mode: "payment",
         allowed_payment_method_types: ["card"],
         line_items: [
@@ -160,29 +234,45 @@ export async function startTopUp(
             quantity: 1,
             price_data: {
               currency: billingCurrency,
-              unit_amount: attempt.amountCents,
+              unit_amount: attempt.details.amountCents,
               product_data: { name: "Texfolia prepaid credit" },
             },
           },
         ],
         success_url: successUrl.href,
         cancel_url: returnUrl.href,
-        metadata: { [metadataKey]: attempt.id },
+        metadata: { [metadataKey]: request.id },
         payment_intent_data: {
-          metadata: { [metadataKey]: attempt.id },
-          ...(attempt.savePaymentMethod && {
+          metadata: { [metadataKey]: request.id },
+          ...(attempt.details.savePaymentMethod && {
             setup_future_usage: "off_session",
           }),
         },
       },
-      { idempotencyKey: `texfolia-top-up:${attempt.id}` },
+      { idempotencyKey: `texfolia-top-up:${request.id}` },
     );
-    await db
-      .update(prepaidTopUp)
-      .set({ stripeSessionId: session.id })
-      .where(eq(prepaidTopUp.id, attempt.id));
+    await noteTopUp(db, request.id, { sessionId: session.id });
   }
   return { url: session.status === "open" ? session.url : null };
+}
+
+async function pendingAutoRefill(
+  db: Pick<Db, "select">,
+  accountId: string,
+  states: ("pending" | "review")[],
+) {
+  const [row] = await db
+    .select({ id: creditEntry.id, state: creditEntry.state })
+    .from(creditEntry)
+    .where(
+      and(
+        eq(creditEntry.accountId, accountId),
+        eq(creditEntry.kind, "top_up"),
+        inArray(creditEntry.state, states),
+        sql`${creditEntry.details} ->> 'auto' = 'true'`,
+      ),
+    );
+  return row ?? null;
 }
 
 export async function saveAutoRefill(
@@ -191,36 +281,28 @@ export async function saveAutoRefill(
   settings: { thresholdCents: number; amountCents: number } | null,
 ) {
   await db.transaction(async (tx) => {
-    const account = await lockPrepaidAccount(tx, scope);
-    const needsReview =
+    await lockAccount(tx, scope.referenceId);
+    const account = await readAccount(tx, scope);
+    if (!account) throw new BillingError("Billing account not found.", 404);
+    if (
       settings &&
-      (await tx.query.prepaidTopUp.findFirst({
-        where: {
-          referenceId: scope.referenceId,
-          kind: "auto",
-          state: "review",
-        },
-        columns: { id: true },
-      }));
-    if (needsReview)
+      (await pendingAutoRefill(tx, scope.referenceId, ["review"]))
+    )
       throw new BillingError(
         "A previous auto-refill needs billing review. You can still add credit manually.",
         409,
       );
-    if (settings && !account.refillPaymentMethod)
+    if (settings && !account.settings.refillPaymentMethod)
       throw new BillingError(
         "Save a card during a manual top-up before enabling auto-refill.",
         400,
       );
-    await tx
-      .update(prepaidAccount)
-      .set({
-        refillThresholdCents: settings?.thresholdCents ?? null,
-        refillAmountCents: settings?.amountCents ?? null,
-        refillError: null,
-        refillArmed: true,
-      })
-      .where(eq(prepaidAccount.referenceId, scope.referenceId));
+    await updateAccountSettings(tx, scope, {
+      ...account.settings,
+      refill: settings,
+      refillError: null,
+      refillArmed: true,
+    });
   });
 }
 
@@ -228,55 +310,53 @@ async function creditTopUp(db: Db, intent: Stripe.PaymentIntent) {
   const id = intent.metadata[metadataKey];
   if (!v.is(v.pipe(v.string(), v.uuid()), id) || intent.status !== "succeeded")
     return;
-  const [attempt] = await db
-    .select()
-    .from(prepaidTopUp)
-    .where(eq(prepaidTopUp.id, id));
+  const attempt = await findTopUp(db, id);
   if (!attempt) return;
   if (
-    attempt.amountCents !== intent.amount_received ||
+    attempt.details.amountCents !== intent.amount_received ||
     intent.currency !== billingCurrency ||
-    stripeId(intent.customer) !== attempt.stripeCustomerId
+    stripeId(intent.customer) !== attempt.details.stripeCustomerId
   )
     throw new Error("Prepaid payment does not match the top-up");
+  const scope = accountScope(
+    attempt,
+    await isOrganization(db, attempt.accountId),
+  );
   await db.transaction(async (tx) => {
-    await tx
-      .select({ id: prepaidAccount.referenceId })
-      .from(prepaidAccount)
-      .where(eq(prepaidAccount.referenceId, attempt.referenceId))
-      .for("update");
+    await lockAccount(tx, attempt.accountId);
     const [credited] = await tx
-      .update(prepaidTopUp)
+      .update(creditEntry)
       .set({
-        state: "paid",
-        paidAt: new Date(),
-        stripePaymentIntentId: intent.id,
+        state: "settled",
+        details: sql`${creditEntry.details} || ${JSON.stringify({ paymentIntentId: intent.id })}::jsonb`,
       })
-      .where(and(eq(prepaidTopUp.id, id), isNull(prepaidTopUp.paidAt)))
-      .returning({ refundedCents: prepaidTopUp.refundedCents });
+      .where(
+        and(
+          eq(creditEntry.id, topUpKey(id)),
+          sql`${creditEntry.state} <> 'settled'`,
+        ),
+      )
+      .returning({ id: creditEntry.id });
     if (!credited) return;
+    const account = await readAccount(tx, scope);
+    if (!account) return;
+    const balance = await availableCredit(tx, attempt.accountId, new Date());
+    const { refill } = account.settings;
     const method = stripeId(intent.payment_method);
-    const funding =
-      BigInt(attempt.amountCents - credited.refundedCents) * nanosPerCent;
-    await tx
-      .update(prepaidAccount)
-      .set({
-        balanceNanos: sql`${prepaidAccount.balanceNanos} + ${funding}`,
-        refillArmed: sql`case
-        when ${prepaidAccount.refillThresholdCents} is null then true
-        when ${prepaidAccount.balanceNanos} + ${funding} >
-          ${prepaidAccount.refillThresholdCents}::bigint * ${nanosPerCent} then true
-        when ${attempt.kind} = 'auto' then false
-        else ${prepaidAccount.refillArmed}
-      end`,
-        ...(attempt.savePaymentMethod &&
-          intent.setup_future_usage === "off_session" &&
-          method && {
-            stripeCustomerId: attempt.stripeCustomerId,
-            refillPaymentMethod: method,
-          }),
-      })
-      .where(eq(prepaidAccount.referenceId, attempt.referenceId));
+    await updateAccountSettings(tx, scope, {
+      ...account.settings,
+      // Re-armed once the balance clears the threshold; an automatic top-up
+      // that leaves it below stays disarmed rather than charge again.
+      refillArmed:
+        !refill || balance > BigInt(refill.thresholdCents) * nanosPerCent
+          ? true
+          : attempt.details.auto
+            ? false
+            : account.settings.refillArmed,
+      ...(attempt.details.savePaymentMethod &&
+        intent.setup_future_usage === "off_session" &&
+        method && { refillPaymentMethod: method }),
+    });
   });
 }
 
@@ -286,28 +366,26 @@ async function stopAutoRefill(
   state: "failed" | "review",
   message: string,
 ) {
+  const scope = accountScope(
+    attempt,
+    await isOrganization(db, attempt.accountId),
+  );
   await db.transaction(async (tx) => {
-    await tx
-      .select({ id: prepaidAccount.referenceId })
-      .from(prepaidAccount)
-      .where(eq(prepaidAccount.referenceId, attempt.referenceId))
-      .for("update");
+    await lockAccount(tx, attempt.accountId);
     const [stopped] = await tx
-      .update(prepaidTopUp)
+      .update(creditEntry)
       .set({ state })
       .where(
-        and(eq(prepaidTopUp.id, attempt.id), eq(prepaidTopUp.state, "pending")),
+        and(eq(creditEntry.id, attempt.id), eq(creditEntry.state, "pending")),
       )
-      .returning({ id: prepaidTopUp.id });
-    if (stopped)
-      await tx
-        .update(prepaidAccount)
-        .set({
-          refillThresholdCents: null,
-          refillAmountCents: null,
-          refillError: message,
-        })
-        .where(eq(prepaidAccount.referenceId, attempt.referenceId));
+      .returning({ id: creditEntry.id });
+    const account = stopped && (await readAccount(tx, scope));
+    if (account)
+      await updateAccountSettings(tx, scope, {
+        ...account.settings,
+        refill: null,
+        refillError: message,
+      });
   });
 }
 
@@ -315,48 +393,56 @@ async function reverseRefund(db: Db, charge: Stripe.Charge) {
   const id = charge.metadata[metadataKey];
   const paymentIntentId = stripeId(charge.payment_intent);
   if (!paymentIntentId || !v.is(v.pipe(v.string(), v.uuid()), id)) return;
-  const [attempt] = await db
-    .select()
-    .from(prepaidTopUp)
-    .where(eq(prepaidTopUp.id, id));
+  const attempt = await findTopUp(db, id);
   if (
     !attempt ||
-    attempt.amountCents !== charge.amount ||
+    attempt.details.amountCents !== charge.amount ||
     charge.currency !== billingCurrency ||
-    stripeId(charge.customer) !== attempt.stripeCustomerId
+    stripeId(charge.customer) !== attempt.details.stripeCustomerId
   )
     return;
+  const scope = accountScope(
+    attempt,
+    await isOrganization(db, attempt.accountId),
+  );
   await db.transaction(async (tx) => {
-    await tx
-      .select({ id: prepaidAccount.referenceId })
-      .from(prepaidAccount)
-      .where(eq(prepaidAccount.referenceId, attempt.referenceId))
-      .for("update");
-    const [current] = await tx
-      .select()
-      .from(prepaidTopUp)
-      .where(eq(prepaidTopUp.id, id));
+    await lockAccount(tx, attempt.accountId);
+    const current = await findTopUp(tx, id);
     if (
       !current ||
-      (current.stripePaymentIntentId &&
-        current.stripePaymentIntentId !== paymentIntentId)
+      (current.details.paymentIntentId &&
+        current.details.paymentIntentId !== paymentIntentId)
     )
       return;
-    const total = Math.min(charge.amount_refunded, current.amountCents);
-    if (total <= current.refundedCents) return;
+    // One refund entry per top-up holds everything refunded so far.
+    const refunded =
+      BigInt(Math.min(charge.amount_refunded, current.details.amountCents)) *
+      nanosPerCent;
+    const [previous] = await tx
+      .select({ amount: creditEntry.amountNanos })
+      .from(creditEntry)
+      .where(eq(creditEntry.id, `refund:${id}`));
+    if (refunded <= -(previous?.amount ?? 0n)) return;
     await tx
-      .update(prepaidTopUp)
-      .set({ refundedCents: total, stripePaymentIntentId: paymentIntentId })
-      .where(eq(prepaidTopUp.id, id));
-    if (!current.paidAt) return;
-    const nanos = BigInt(total - current.refundedCents) * nanosPerCent;
-    await tx
-      .update(prepaidAccount)
-      .set({
-        balanceNanos: sql`${prepaidAccount.balanceNanos} - ${nanos}`,
-        refillArmed: false,
+      .insert(creditEntry)
+      .values({
+        id: `refund:${id}`,
+        accountId: attempt.accountId,
+        kind: "refund",
+        amountNanos: -refunded,
+        details: { topUpId: id, paymentIntentId },
       })
-      .where(eq(prepaidAccount.referenceId, current.referenceId));
+      .onConflictDoUpdate({
+        target: creditEntry.id,
+        set: { amountNanos: -refunded },
+      });
+    await noteTopUp(tx, id, { paymentIntentId });
+    const account = await readAccount(tx, scope);
+    if (account)
+      await updateAccountSettings(tx, scope, {
+        ...account.settings,
+        refillArmed: false,
+      });
   });
 }
 
@@ -369,11 +455,8 @@ export async function prepaidStripeEvent(db: Db, event: Stripe.Event) {
     const intent = event.data.object;
     const id = intent.metadata[metadataKey];
     if (!v.is(v.pipe(v.string(), v.uuid()), id)) return;
-    const [attempt] = await db
-      .select()
-      .from(prepaidTopUp)
-      .where(and(eq(prepaidTopUp.id, id), eq(prepaidTopUp.kind, "auto")));
-    if (attempt)
+    const attempt = await findTopUp(db, id);
+    if (attempt?.details.auto)
       await stopAutoRefill(
         db,
         attempt,
@@ -385,79 +468,79 @@ export async function prepaidStripeEvent(db: Db, event: Stripe.Event) {
 
 async function claimAutoRefill(db: Db, scope: BillingScope) {
   return db.transaction(async (tx) => {
-    const account = await lockPrepaidAccount(tx, scope);
+    await lockAccount(tx, scope.referenceId);
+    const account = await readAccount(tx, scope);
+    const refill = account?.settings.refill;
+    const paymentMethod = account?.settings.refillPaymentMethod;
+    if (!account?.stripeCustomerId || !paymentMethod || !refill) return null;
+    const pending = await pendingAutoRefill(tx, scope.referenceId, [
+      "pending",
+      "review",
+    ]);
+    if (pending)
+      return pending.state === "pending"
+        ? findTopUp(tx, pending.id.slice("top_up:".length))
+        : null;
+    const balance = await availableCredit(tx, scope.referenceId, new Date());
     if (
-      !account.stripeCustomerId ||
-      !account.refillPaymentMethod ||
-      account.refillThresholdCents === null ||
-      account.refillAmountCents === null
+      !account.settings.refillArmed ||
+      balance > BigInt(refill.thresholdCents) * nanosPerCent
     )
       return null;
-    const [pending] = await tx
-      .select()
-      .from(prepaidTopUp)
-      .where(
-        and(
-          eq(prepaidTopUp.referenceId, scope.referenceId),
-          eq(prepaidTopUp.kind, "auto"),
-          sql`${prepaidTopUp.state} in ('pending', 'review')`,
-        ),
-      );
-    const owner = scope.organization
-      ? await tx.query.organization.findFirst({
-          where: { id: scope.referenceId },
-          columns: { id: true },
-        })
-      : await tx.query.user.findFirst({
-          where: { id: scope.referenceId },
-          columns: { id: true },
-        });
-    if (!owner) {
-      await tx
-        .update(prepaidAccount)
-        .set({ refillThresholdCents: null, refillAmountCents: null })
-        .where(eq(prepaidAccount.referenceId, scope.referenceId));
-      return null;
-    }
-    if (pending) return pending.state === "pending" ? pending : null;
-    if (
-      !account.refillArmed ||
-      account.balanceNanos > BigInt(account.refillThresholdCents) * nanosPerCent
-    )
-      return null;
-    const [attempt] = await tx
-      .insert(prepaidTopUp)
-      .values({
-        id: crypto.randomUUID(),
-        referenceId: scope.referenceId,
-        kind: "auto",
-        amountCents: account.refillAmountCents,
+    const id = crypto.randomUUID();
+    await tx.insert(creditEntry).values({
+      id: topUpKey(id),
+      accountId: scope.referenceId,
+      kind: "top_up",
+      state: "pending",
+      amountNanos: BigInt(refill.amountCents) * nanosPerCent,
+      details: {
+        amountCents: refill.amountCents,
+        auto: true,
+        savePaymentMethod: false,
         stripeCustomerId: account.stripeCustomerId,
-        paymentMethod: account.refillPaymentMethod,
-      })
-      .returning();
-    return attempt ?? null;
+        paymentMethod,
+      } satisfies TopUpDetails,
+    });
+    return findTopUp(tx, id);
   });
 }
 
+/** Accounts whose auto-refill is due, or has a payment in flight. */
 export async function reconcileAutoRefills(db: Db, stripe: Stripe) {
   const { rows } = await db.execute<BillingScope>(sql`
-    select reference_id as "referenceId", organization from ${prepaidAccount} account
-    where refill_threshold_cents is not null and (
-      (refill_armed and balance_nanos <= refill_threshold_cents::bigint * ${nanosPerCent})
-      or exists (
-        select 1 from ${prepaidTopUp} payment
-        where payment.reference_id = account.reference_id and payment.kind = 'auto' and payment.state = 'pending'
-      )
+    with accounts as (
+      select ${user.id} as id, false as organization, ${user.settings} as settings from ${user}
+      where ${user.settings} -> 'refill' is not null and ${user.settings} -> 'refill' <> 'null'
+      union all
+      select ${organization.id}, true, ${organization.settings} from ${organization}
+      where ${organization.settings} -> 'refill' is not null and ${organization.settings} -> 'refill' <> 'null'
     )
-    order by reference_id limit 25
+    select accounts.id as "referenceId", accounts.organization from accounts
+    where exists (
+      select 1 from ${creditEntry}
+      where ${creditEntry.accountId} = accounts.id and ${creditEntry.kind} = 'top_up'
+        and ${creditEntry.state} = 'pending' and ${creditEntry.details} ->> 'auto' = 'true'
+    ) or (
+      coalesce((accounts.settings ->> 'refillArmed')::boolean, true)
+      and (
+        select coalesce(sum(${creditEntry.amountNanos}), 0) from ${creditEntry}
+        where ${creditEntry.accountId} = accounts.id and (
+          ${creditEntry.state} = 'settled'
+          or (${creditEntry.kind} = 'usage' and ${creditEntry.state} = 'pending' and ${creditEntry.holdUntil} > now())
+        )
+      ) <= (accounts.settings -> 'refill' ->> 'thresholdCents')::bigint * ${nanosPerCent}
+    )
+    order by accounts.id limit 25
   `);
   for (const scope of rows) {
     const attempt = await claimAutoRefill(db, scope);
-    if (!attempt?.paymentMethod) continue;
+    const paymentMethod = attempt?.details.paymentMethod;
+    if (!attempt || !paymentMethod) continue;
+    const id = attempt.id.slice("top_up:".length);
     if (
       Date.now() - attempt.createdAt.getTime() >= stripeRetryMs &&
-      !attempt.stripePaymentIntentId
+      !attempt.details.paymentIntentId
     ) {
       await stopAutoRefill(
         db,
@@ -468,25 +551,22 @@ export async function reconcileAutoRefills(db: Db, stripe: Stripe) {
       continue;
     }
     try {
-      const intent = attempt.stripePaymentIntentId
-        ? await stripe.paymentIntents.retrieve(attempt.stripePaymentIntentId)
+      const intent = attempt.details.paymentIntentId
+        ? await stripe.paymentIntents.retrieve(attempt.details.paymentIntentId)
         : await stripe.paymentIntents.create(
             {
-              amount: attempt.amountCents,
+              amount: attempt.details.amountCents,
               currency: billingCurrency,
-              customer: attempt.stripeCustomerId,
-              payment_method: attempt.paymentMethod,
+              customer: attempt.details.stripeCustomerId,
+              payment_method: paymentMethod,
               allowed_payment_method_types: ["card"],
               off_session: true,
               confirm: true,
-              metadata: { [metadataKey]: attempt.id },
+              metadata: { [metadataKey]: id },
             },
-            { idempotencyKey: `texfolia-auto-refill:${attempt.id}` },
+            { idempotencyKey: `texfolia-auto-refill:${id}` },
           );
-      await db
-        .update(prepaidTopUp)
-        .set({ stripePaymentIntentId: intent.id })
-        .where(eq(prepaidTopUp.id, attempt.id));
+      await noteTopUp(db, id, { paymentIntentId: intent.id });
       if (intent.status === "succeeded") await creditTopUp(db, intent);
       else if (intent.status !== "processing")
         await stopAutoRefill(
@@ -503,8 +583,7 @@ export async function reconcileAutoRefills(db: Db, stripe: Stripe) {
           "failed",
           "Auto-refill payment failed. Update your card or add credit manually.",
         );
-      else
-        console.error("Auto-refill will retry", { topUpId: attempt.id, error });
+      else console.error("Auto-refill will retry", { topUpId: id, error });
     }
   }
 }

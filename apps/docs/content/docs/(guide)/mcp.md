@@ -6,7 +6,7 @@ description: Connect Claude, Cursor, VS Code, and other MCP clients to your Texf
 Texfolia runs a remote [Model Context Protocol](https://modelcontextprotocol.io)
 (MCP) server. Connect an AI client to it, and the client can create projects,
 list your projects, read and edit files, compile, read the build's diagnostics,
-fetch the PDF, and read and add comments.
+and fetch the PDF.
 
 The server's address is:
 
@@ -47,20 +47,19 @@ published from, and where Texfolia sends you back. Only approve a client you
 started connecting yourself. You can grant:
 
 - **View your projects** (`projects:read`): list projects, and read files,
-  compile results, PDFs, and comments. Always included.
+  compile results, and PDFs. Always included.
 - **Make changes** (`projects:write`): create projects; edit, create, rename,
-  and delete files; compile; and comment. Uncheck it to connect a client that can only read.
+  and delete files; and compile. Uncheck it to connect a client that can only read.
 
 ## What a client can do
 
 A client acts as you, never as more. It sees the projects you can open, with
 your role on each, and every call checks your role at that moment:
 
-| Your role | View files, PDFs, comments | Comment | Edit and compile |
-| --------- | -------------------------- | ------- | ---------------- |
-| Viewer    | Yes                        | No      | No               |
-| Commenter | Yes                        | Yes     | No               |
-| Editor    | Yes                        | Yes     | Yes              |
+| Your role | View files and PDFs | Edit and compile |
+| --------- | ------------------- | ---------------- |
+| Viewer    | Yes                 | No               |
+| Editor    | Yes                 | Yes              |
 
 Projects you opened through a share link count, with the link's role.
 Organization projects follow your role in the organization, as in the app. Any
@@ -88,8 +87,6 @@ The tools are:
 | `compile`            | Compiles the saved project.                                                                                                              |
 | `read_compile_logs`  | Reads a compile's status, its errors and warnings, and a link to the PDF (and optionally its `.synctex.gz` with `includeSynctex: true`). |
 | `get_pdf`            | Returns a link to the latest successful PDF, or a given build's (and optionally its `.synctex.gz` with `includeSynctex: true`).          |
-| `list_comments`      | Lists comment threads with their quoted text.                                                                                            |
-| `add_comment`        | Replies to a thread, or starts one on a passage of a file, quoted exactly.                                                               |
 
 ## Compile LaTeX from an agent
 

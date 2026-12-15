@@ -5,7 +5,6 @@
   "type": "module",
   "scripts": {
     "auth:schema": "bunx auth generate --output ./src/db/auth-schema.ts --config ./auth.config.ts --yes",
-    "billing:setup": "bun run scripts/setup-billing.ts",
     "build": "CLOUDFLARE_ENV=production vite build",
     "cloudflare:types": "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false wrangler types --strict-vars=false",
     "db:generate": "drizzle-kit generate",
@@ -33,6 +32,7 @@
     "typecheck": "bun check"
   },
   "dependencies": {
+    "@better-auth/api-key": "1.7.29",
     "@better-auth/cimd": "1.7.29",
     "@better-auth/core": "1.7.29",
     "@better-auth/drizzle-adapter": "1.7.29",

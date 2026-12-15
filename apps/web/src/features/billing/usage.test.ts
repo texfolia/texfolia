@@ -2,17 +2,13 @@ import { expect, test } from "bun:test";
 
 import { plans } from "~/features/billing/plans";
 
-import { BillingError, markedUpNanos, nanoDollars } from "./usage";
+import { aiPrice } from "./prepaid-pricing";
+import { BillingError, nanoDollars } from "./usage";
 
-test("20% markup preserves fractional cents and rejects invalid costs", () => {
-  expect(markedUpNanos(10_000_000)).toBe(12_000_000);
-  expect(markedUpNanos(0)).toBe(0);
-  expect(markedUpNanos(1)).toBe(2);
-  expect(markedUpNanos(100, 0)).toBe(100);
-  expect(() => markedUpNanos(-1)).toThrow();
-  expect(() => markedUpNanos(Number.NaN)).toThrow();
-  expect(() => markedUpNanos(1, 1.5)).toThrow();
-  expect(() => markedUpNanos(Number.MAX_SAFE_INTEGER)).toThrow("precision");
+test("AI is charged at the gateway cost times the markup, rounded up", () => {
+  expect(aiPrice(10_000_000n)).toBe(12_000_000n);
+  expect(aiPrice(0n)).toBe(0n);
+  expect(aiPrice(1n)).toBe(2n);
 });
 
 test("a dollar is a billion nanodollars", () => {

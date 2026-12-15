@@ -1,4 +1,3 @@
-import { revalidate } from "@solidjs/router";
 import {
   applyConfigEdit,
   type Config,
@@ -59,10 +58,6 @@ import {
 } from "~/features/editor/latex/workers";
 import { createProjectPdf } from "~/features/editor/project-pdf";
 import type { SourceReveal } from "~/features/editor/source-editor";
-import {
-  loadComments,
-  type CommentSelection,
-} from "~/features/projects/comments";
 import { changeFile } from "~/features/projects/files";
 import { projectDocuments, type MemberProject } from "~/features/projects/load";
 import { projectMainFile } from "~/features/projects/main-file";
@@ -78,7 +73,7 @@ const newConfigText = `# Texfolia project settings, shared by everyone in this p
 # the texfolia command.
 `;
 
-export type RightPanel = "outline" | "collaboration" | "git" | "project";
+export type RightPanel = "outline" | "git" | "project";
 
 type Sidebar = "chats" | "agent" | RightPanel;
 
@@ -95,7 +90,6 @@ type ProjectState = {
   gitBranch: string | null;
   nodes: MemberProject["nodes"];
   canWrite: boolean;
-  canComment: boolean;
   status: string;
   building: boolean;
   saving: boolean;
@@ -104,7 +98,6 @@ type ProjectState = {
 
   pdfTarget?: SyncTexBox;
   reveal?: { id: string; target: SourceReveal };
-  commentSelection?: CommentSelection;
   /** The agent chats list, left of the agent sidebar. */
   threadsOpen: boolean;
   leftOpen: boolean;
@@ -152,7 +145,6 @@ function createProjectValue(data: MemberProject) {
     nodes: data.nodes,
     gitBranch: data.gitBranch,
     canWrite: data.canWrite,
-    canComment: data.canComment,
     status: "",
     building: false,
     saving: false,
@@ -393,12 +385,6 @@ function createProjectValue(data: MemberProject) {
     else showBottomPanel(panel);
   }
 
-  function setCommentSelection(selection: CommentSelection | undefined) {
-    setState((s) => {
-      s.commentSelection = selection;
-    });
-  }
-
   /** Shows a panel, opening it first when it isn't in the dock. */
   function showPanel(panel: DockPanel, keep = true) {
     setSidebar(null);
@@ -567,7 +553,6 @@ function createProjectValue(data: MemberProject) {
         if (response.status === 401 || response.status === 404) {
           setState((s) => {
             s.canWrite = false;
-            s.canComment = false;
           });
           documents?.update({
             textIds: new Set(),
@@ -597,7 +582,6 @@ function createProjectValue(data: MemberProject) {
           s.nodes = next.nodes;
           s.gitBranch = next.gitBranch ?? null;
           s.canWrite = next.canWrite;
-          s.canComment = next.canComment ?? false;
         });
         documents?.update({
           canWrite: next.canWrite,
@@ -865,7 +849,6 @@ function createProjectValue(data: MemberProject) {
       registerShortcut("mod+shift+h", () => setThreadsOpen(!state.threadsOpen)),
       registerShortcut("mod+shift+f", () => openSearch()),
       registerShortcut("mod+shift+o", () => toggleRightPanel("outline")),
-      registerShortcut("mod+shift+u", () => toggleRightPanel("collaboration")),
       registerShortcut("mod+shift+g", () => toggleRightPanel("git")),
       registerShortcut("mod+shift+e", () => toggleRightPanel("project")),
       registerShortcut("mod+j", () => toggleBottomPanel()),
@@ -888,12 +871,6 @@ function createProjectValue(data: MemberProject) {
       }
       if (event.kind === "snapshot") {
         preview.setBuild(event.snapshot);
-      }
-      if (
-        state.rightPanel === "collaboration" &&
-        (event.kind === "comment" || event.kind === "reconnected")
-      ) {
-        revalidate(loadComments.keyFor(data.id));
       }
       if (
         (event.kind === "metadata" && !event.source) ||
@@ -972,7 +949,6 @@ function createProjectValue(data: MemberProject) {
     setBottomOpen,
     showBottomPanel,
     toggleBottomPanel,
-    setCommentSelection,
     openFile,
     dragFile,
     openOutput,

@@ -380,14 +380,6 @@ export class ProjectBuilds extends DurableObject<Env> {
     this.broadcastMetadata(projectId, userIds);
   }
 
-  /** Broadcasts a single-thread comment update to signed-in workspace tabs. */
-  notifyComment(projectId: string, threadId: string) {
-    this.publish(projectId, {
-      frame: JSON.stringify({ type: "comment", threadId }),
-      signedIn: true,
-    });
-  }
-
   private stickyCompiler(projectId: string): FetchCompiler {
     if (!this.compilerFetch) {
       const { sql } = this.ctx.storage;
@@ -730,9 +722,9 @@ export class ProjectBuilds extends DurableObject<Env> {
         db
           .update(project)
           .set({
-            engine,
-            mainFile,
-            engineConfigKey: configKey,
+            configEngine: engine,
+            configMainFile: mainFile,
+            configObjectKey: configKey,
             // A cache fill is not activity: keep the dashboard order.
             updatedAt: sql`${project.updatedAt}`,
           })
@@ -942,9 +934,8 @@ export async function handleBuildQueue(batch: MessageBatch, env: Env) {
               const config = aiConfig();
               const { retryAfterSeconds } = await reconcileAiUsage({
                 db,
-                config,
                 requestCost: gatewayRequestCost(config),
-                runId,
+                turnId: runId,
               });
               if (retryAfterSeconds !== null)
                 await env.BACKGROUND.send(

@@ -39,7 +39,7 @@ export async function reserveProjectJob(
       ...identity,
       status: "queued",
       sizeBytes: 0n,
-      timing: { web: { receivedAt } },
+      timeline: { web: { receivedAt } },
     })
     .onConflictDoNothing({ target: projectJob.id })
     .returning({ id: projectJob.id });
@@ -59,13 +59,13 @@ export function recordPreviewTiming(
 ) {
   return db
     .update(projectJob)
-    .set({ timing: mergeJobTiming({ client: timing }) })
+    .set({ timeline: mergeJobTiming({ client: timing }) })
     .where(
       and(
         eq(projectJob.id, id),
         eq(projectJob.projectId, projectId),
-        isNotNull(projectJob.timing),
-        sql`${projectJob.timing} -> 'client' is null`,
+        isNotNull(projectJob.timeline),
+        sql`${projectJob.timeline} -> 'client' is null`,
       ),
     );
 }
@@ -90,7 +90,7 @@ function updateActiveJob(
 
 // Adds top-level keys to the job timeline without replacing other parts.
 function mergeJobTiming(value: Record<string, unknown>) {
-  return sql`coalesce(${projectJob.timing}, '{}'::jsonb) || ${JSON.stringify(value)}::jsonb`;
+  return sql`coalesce(${projectJob.timeline}, '{}'::jsonb) || ${JSON.stringify(value)}::jsonb`;
 }
 
 // Recent compiles keep a timeline so the Logs tab can show a whole editing
@@ -105,11 +105,11 @@ async function pruneTimelines(db: Db, projectId: string) {
       .limit(limit);
   await db
     .update(projectJob)
-    .set({ timing: null })
+    .set({ timeline: null })
     .where(
       and(
         eq(projectJob.projectId, projectId),
-        isNotNull(projectJob.timing),
+        isNotNull(projectJob.timeline),
         notInArray(projectJob.id, latest(compileHistoryLimit)),
         or(
           lt(projectJob.createdAt, new Date(Date.now() - timelineRetentionMs)),
@@ -175,7 +175,7 @@ export async function reconcileProjectJob(
     finishedAt,
     startedAt,
     durationMs,
-    timing:
+    timeline:
       job.timing &&
       mergeJobTiming({
         compiler: { ...job.timing, acceptedAt: job.createdAt },
@@ -204,7 +204,7 @@ export async function reconcileProjectJob(
         startedAt,
         finishedAt,
         durationMs,
-        timing: job.timing
+        timeline: job.timing
           ? { compiler: { ...job.timing, acceptedAt: job.createdAt } }
           : null,
         ...(job.status === "succeeded"

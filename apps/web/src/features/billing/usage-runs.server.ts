@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, exists, gte, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getColumns, gte, lt, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { Db } from "~/db";
-import { aiRequest, aiRun, aiThread, project, user } from "~/db/schema";
+import { aiThread, aiTurn, creditEntry, project, user } from "~/db/schema";
 
 import { getOrganizationAiSettings } from "./metering";
 import { BillingError, nanoDollars } from "./usage";
@@ -15,7 +15,7 @@ import {
   type UsageRunRequest,
   type UsageRunsPage,
 } from "./usage-analytics";
-import { usageScope } from "./usage-analytics.server";
+import { aiModel, aiProvider, usageScope } from "./usage-analytics.server";
 
 export const maxUsageRunsPage = 100;
 /** The most runs one CSV export holds. */
@@ -95,95 +95,98 @@ export async function getUsageRuns(
       };
   const after = cursor ? decodeCursor(cursor) : null;
   const size = Math.min(Math.max(1, Math.trunc(limit)), maxUsageRunsPage);
-  const requestOf = (condition: ReturnType<typeof eq>) =>
-    exists(
-      db
-        .select({ one: sql`1` })
-        .from(aiRequest)
-        .where(and(eq(aiRequest.runId, aiRun.id), condition)),
-    );
-  // Every request's total, whatever its time: a run is one turn.
-  const totals = db
-    .select({
-      requests: sql<number>`count(*)::int`.as("requests"),
-      pendingRequests:
-        sql<number>`count(*) filter (where ${aiRequest.status} in ('pending', 'priced'))::int`.as(
-          "pending_requests",
+  // A run is one turn, or one one-shot run: its requests' ledger entries.
+  const runGroups = db.$with("runs").as(
+    db
+      .select({
+        id: sql<string>`${creditEntry.turnId}`.as("id"),
+        createdAt: sql<Date>`min(${creditEntry.createdAt})`
+          .mapWith(creditEntry.createdAt)
+          .as("created_at"),
+        userId: sql<string | null>`max(${creditEntry.userId})`.as("user_id"),
+        projectId: sql<string | null>`max(${creditEntry.projectId}::text)`.as(
+          "project_id",
         ),
-      provider: sql<string | null>`max(${aiRequest.provider})`.as("provider"),
-      inputTokens:
-        sql<number>`coalesce(sum(${aiRequest.inputTokens}), 0)::float8`.as(
-          "input_tokens",
+        model: sql<string | null>`max(${aiModel})`.as("model"),
+        provider: sql<string | null>`max(${aiProvider})`.as("provider"),
+        requests: sql<number>`count(*)::int`.as("requests"),
+        pendingRequests:
+          sql<number>`count(*) filter (where ${creditEntry.state} = 'pending')::int`.as(
+            "pending_requests",
+          ),
+        inputTokens:
+          sql<number>`coalesce(sum((${creditEntry.details} ->> 'inputTokens')::bigint), 0)::float8`.as(
+            "input_tokens",
+          ),
+        cachedInputTokens:
+          sql<number>`coalesce(sum((${creditEntry.details} ->> 'cachedInputTokens')::bigint), 0)::float8`.as(
+            "cached_input_tokens",
+          ),
+        outputTokens:
+          sql<number>`coalesce(sum((${creditEntry.details} ->> 'outputTokens')::bigint), 0)::float8`.as(
+            "output_tokens",
+          ),
+        chargedNanos:
+          sql<string>`coalesce(sum(-${creditEntry.amountNanos}) filter (where ${creditEntry.state} = 'settled'), 0)`.as(
+            "charged_nanos",
+          ),
+        reservedNanos:
+          sql<string>`coalesce(sum(-${creditEntry.amountNanos}) filter (where ${creditEntry.state} in ('pending', 'review')), 0)`.as(
+            "reserved_nanos",
+          ),
+      })
+      .from(creditEntry)
+      .where(
+        and(
+          aiScopeCondition,
+          sql`${creditEntry.turnId} is not null`,
+          gte(creditEntry.createdAt, resolved.start),
+          lt(creditEntry.createdAt, resolved.end),
+          filters.memberId
+            ? eq(creditEntry.userId, filters.memberId)
+            : undefined,
+          filters.projectId
+            ? eq(creditEntry.projectId, filters.projectId)
+            : undefined,
         ),
-      cachedInputTokens:
-        sql<number>`coalesce(sum(${aiRequest.cachedInputTokens}), 0)::float8`.as(
-          "cached_input_tokens",
-        ),
-      outputTokens:
-        sql<number>`coalesce(sum(${aiRequest.outputTokens}), 0)::float8`.as(
-          "output_tokens",
-        ),
-      chargedNanos: sql<string>`coalesce(sum(${aiRequest.chargedNanos}), 0)`.as(
-        "charged_nanos",
-      ),
-      reservedNanos:
-        sql<string>`coalesce(sum(case when ${aiRequest.chargedNanos} is null then ${aiRequest.reservedNanos} else 0 end), 0)`.as(
-          "reserved_nanos",
-        ),
-    })
-    .from(aiRequest)
-    .where(eq(aiRequest.runId, aiRun.id))
-    .as("totals");
+      )
+      .groupBy(creditEntry.turnId),
+  );
   const rows = await db
+    .with(runGroups)
     .select({
-      id: aiRun.id,
-      createdAt: aiRun.createdAt,
-      createdAtText: sql<string>`${aiRun.createdAt}::text`,
-      finishedAt: aiRun.finishedAt,
-      status: aiRun.status,
-      userId: aiRun.userId,
+      ...getColumns(runGroups),
+      // The turn's model; a one-shot run's is its requests'.
+      model: sql<string | null>`coalesce(${aiTurn.model}, ${runGroups.model})`,
+      createdAtText: sql<string>`${runGroups.createdAt}::text`,
+      finishedAt: aiTurn.finishedAt,
+      status: aiTurn.status,
       memberName: user.name,
       memberEmail: user.email,
-      projectId: aiRun.projectId,
       projectName: project.name,
-      threadId: aiRun.threadId,
+      threadId: aiTurn.threadId,
       threadTitle: aiThread.title,
       threadOwner: aiThread.userId,
       threadVisibility: aiThread.visibility,
-      model: aiRun.model,
-      requests: totals.requests,
-      pendingRequests: totals.pendingRequests,
-      provider: totals.provider,
-      inputTokens: totals.inputTokens,
-      cachedInputTokens: totals.cachedInputTokens,
-      outputTokens: totals.outputTokens,
-      chargedNanos: totals.chargedNanos,
-      reservedNanos: totals.reservedNanos,
     })
-    .from(aiRun)
-    .innerJoinLateral(totals, sql`true`)
-    .leftJoin(user, eq(user.id, aiRun.userId))
-    .leftJoin(project, eq(project.id, aiRun.projectId))
-    .leftJoin(aiThread, eq(aiThread.id, aiRun.threadId))
+    .from(runGroups)
+    .leftJoin(aiTurn, sql`${aiTurn.id} = ${runGroups.id}::uuid`)
+    .leftJoin(aiThread, eq(aiThread.id, aiTurn.threadId))
+    .leftJoin(user, eq(user.id, runGroups.userId))
+    .leftJoin(project, sql`${project.id}::text = ${runGroups.projectId}`)
     .where(
       and(
-        aiScopeCondition,
-        gte(aiRun.createdAt, resolved.start),
-        lt(aiRun.createdAt, resolved.end),
-        filters.memberId ? eq(aiRun.userId, filters.memberId) : undefined,
-        filters.projectId ? eq(aiRun.projectId, filters.projectId) : undefined,
-        filters.threadId ? eq(aiRun.threadId, filters.threadId) : undefined,
-        filters.model ? eq(aiRun.model, filters.model) : undefined,
-        // Only priced requests know their provider.
-        filters.provider
-          ? requestOf(eq(aiRequest.provider, filters.provider))
+        filters.threadId ? eq(aiTurn.threadId, filters.threadId) : undefined,
+        filters.model
+          ? sql`coalesce(${aiTurn.model}, ${runGroups.model}) = ${filters.model}`
           : undefined,
+        filters.provider ? eq(runGroups.provider, filters.provider) : undefined,
         after
-          ? sql`(${aiRun.createdAt}, ${aiRun.id}) < (${after.createdAt}::timestamptz, ${after.id}::uuid)`
+          ? sql`(${runGroups.createdAt}, ${runGroups.id}::uuid) < (${after.createdAt}::timestamptz, ${after.id}::uuid)`
           : undefined,
       ),
     )
-    .orderBy(desc(aiRun.createdAt), desc(aiRun.id))
+    .orderBy(desc(runGroups.createdAt), desc(runGroups.id))
     .limit(size + 1);
   const privateTitlesVisible = selectedOrg
     ? (await getOrganizationAiSettings(db, selectedOrg.id))
@@ -197,11 +200,12 @@ export async function getUsageRuns(
     durationMs: row.finishedAt
       ? Math.max(0, row.finishedAt.getTime() - row.createdAt.getTime())
       : null,
-    status: row.status,
-    userId: row.userId,
+    // A one-shot run keeps no turn; its requests ran to completion.
+    status: row.status ?? "succeeded",
+    userId: row.userId ?? "",
     memberName: row.memberName ?? "Deleted user",
     memberEmail: row.memberEmail ?? "",
-    projectId: row.projectId,
+    projectId: row.projectId ?? "",
     projectName: row.projectName ?? "Deleted project",
     threadId: row.threadId,
     // Members' private chat titles show only while the organization says so,
@@ -215,7 +219,7 @@ export async function getUsageRuns(
             privateTitlesVisible
           ? row.threadTitle
           : "Private chat",
-    model: row.model,
+    model: row.model ?? "",
     provider: row.provider,
     requests: row.requests,
     pendingRequests: row.pendingRequests,
@@ -267,34 +271,45 @@ export async function getUsageRunRequests(
 ): Promise<UsageRunRequest[]> {
   if (!v.is(uuid, runId)) throw new BillingError("Run not found.", 404);
   const { aiScopeCondition } = await usageScope(db, { userId, organizationId });
-  const [run] = await db
-    .select({ id: aiRun.id })
-    .from(aiRun)
-    .where(and(eq(aiRun.id, runId), aiScopeCondition));
-  if (!run) throw new BillingError("Run not found.", 404);
   const rows = await db
     .select({
-      id: aiRequest.id,
-      createdAt: aiRequest.createdAt,
-      model: aiRequest.model,
-      provider: aiRequest.provider,
-      status: aiRequest.status,
-      inputTokens: aiRequest.inputTokens,
-      cachedInputTokens: aiRequest.cachedInputTokens,
-      cacheWriteInputTokens: aiRequest.cacheWriteInputTokens,
-      outputTokens: aiRequest.outputTokens,
-      chargedNanos: aiRequest.chargedNanos,
-      reservedNanos: aiRequest.reservedNanos,
+      id: creditEntry.id,
+      createdAt: creditEntry.createdAt,
+      model: aiModel,
+      provider: aiProvider,
+      state: creditEntry.state,
+      amountNanos: creditEntry.amountNanos,
+      details: creditEntry.details,
     })
-    .from(aiRequest)
-    .where(eq(aiRequest.runId, runId))
-    .orderBy(asc(aiRequest.createdAt), asc(aiRequest.id))
+    .from(creditEntry)
+    .where(and(eq(creditEntry.turnId, runId), aiScopeCondition))
+    .orderBy(asc(creditEntry.createdAt), asc(creditEntry.id))
     .limit(200);
-  return rows.map(({ chargedNanos, reservedNanos, ...row }) => ({
-    ...row,
-    createdAt: row.createdAt.toISOString(),
-    chargedDollars:
-      chargedNanos === null ? null : roundDollars(chargedNanos / nanoDollars),
-    reservedDollars: roundDollars(reservedNanos / nanoDollars),
-  }));
+  if (!rows.length) throw new BillingError("Run not found.", 404);
+  const status = {
+    pending: "pending",
+    settled: "reported",
+    review: "needs_review",
+    failed: "needs_review",
+  } as const;
+  const tokens = (details: Record<string, unknown> | null, key: string) =>
+    typeof details?.[key] === "number" ? details[key] : null;
+  return rows.map((row) => {
+    const nanos = Number(-row.amountNanos);
+    return {
+      id: row.id,
+      createdAt: row.createdAt.toISOString(),
+      model: row.model ?? "",
+      provider: row.provider,
+      status: status[row.state],
+      inputTokens: tokens(row.details, "inputTokens"),
+      cachedInputTokens: tokens(row.details, "cachedInputTokens"),
+      cacheWriteInputTokens: tokens(row.details, "cacheWriteInputTokens"),
+      outputTokens: tokens(row.details, "outputTokens"),
+      chargedDollars:
+        row.state === "settled" ? roundDollars(nanos / nanoDollars) : null,
+      reservedDollars:
+        row.state === "settled" ? 0 : roundDollars(nanos / nanoDollars),
+    };
+  });
 }
