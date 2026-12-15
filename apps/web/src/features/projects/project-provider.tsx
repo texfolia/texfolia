@@ -600,6 +600,10 @@ function createProjectValue(data: MemberProject) {
   async function saveSources() {
     if (!documents) return;
     documents.flush();
+    await savePendingSources(documents);
+  }
+
+  async function savePendingSources(documents: CollaborativeDocuments) {
     const current = await documents.synchronize();
     await Promise.all(
       [...current.values()]
@@ -678,14 +682,15 @@ function createProjectValue(data: MemberProject) {
       s.status = "Compiling…";
     });
     try {
+      // Capture debounced edits before waiting for saves on the file sockets.
+      documents.flush();
       const startedAfterEdit = lastEditAt;
-      // Compile travels on a different socket from each file's edits.
-      await saveSources();
+      await savePendingSources(documents);
       const result = await requestCompilation({
         projectId: data.id,
         events,
         mainFile: path,
-        lastEditAt,
+        lastEditAt: startedAfterEdit,
         fast: preferences?.get().compile.fastPreview,
         ...options,
         signal: controller.signal,
