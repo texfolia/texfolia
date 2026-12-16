@@ -254,14 +254,19 @@ async function verifyEditorTheme(page: Page) {
       getComputedStyle(document.querySelector(".cm-editor")!)
         .backgroundColor === "rgb(16, 21, 35)",
   );
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
-  await dialog.getByRole("tab", { name: "User", exact: true }).click();
-  await dialog
+  await page
+    .getByRole("toolbar", { name: "Project actions" })
+    .getByRole("button", { name: "Settings", exact: true })
+    .click();
+  const settings = page.getByRole("region", { name: "Settings", exact: true });
+  await settings.getByRole("tab", { name: "User", exact: true }).click();
+  await settings
     .getByRole("link", { name: "Open appearance settings", exact: true })
     .waitFor();
-  await dialog.getByRole("button", { name: "Close settings" }).click();
-  await dialog.waitFor({ state: "hidden" });
+  await page
+    .getByRole("button", { name: "Close Settings", exact: true })
+    .click();
+  await settings.waitFor({ state: "hidden" });
   console.log("Custom theme persistence and editor settings passed.");
 }
 
@@ -313,9 +318,10 @@ async function verifyWorkspace(page: Page, browser: Browser) {
     await git
       .getByRole("button", { name: "Connect GitHub", exact: true })
       .waitFor();
-    await page.getByRole("button", { name: "Project", exact: true }).click();
+    await page.getByRole("button", { name: "Close Git", exact: true }).click();
     await page
-      .getByRole("button", { name: "Search in project", exact: true })
+      .getByRole("toolbar", { name: "Project tools" })
+      .getByRole("button", { name: "Search", exact: true })
       .click();
     const search = page.getByRole("region", { name: "Search project files" });
     await search
@@ -538,17 +544,27 @@ async function verifyFiles(page: Page, peer: Page) {
 }
 
 async function verifyDock(page: Page) {
+  const before = await page.evaluate(
+    () =>
+      document.querySelectorAll('[data-slot="dock"] [data-slot="dock-group"]')
+        .length,
+  );
   await page
-    .getByRole("button", { name: "Search in project", exact: true })
+    .getByRole("tab", { name: "notes/sources.bib", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Split Search right", exact: true })
+    .getByRole("button", { name: "Split notes/sources.bib right", exact: true })
     .click();
-  const split = () =>
-    document.querySelectorAll('[data-slot="dock"] [data-slot="dock-group"]')
-      .length === 2;
-  await page.waitForFunction(split, undefined, { timeout: 7000 });
-  await page.getByRole("button", { name: "Close Search", exact: true }).click();
+  await page.waitForFunction(
+    (expected) =>
+      document.querySelectorAll('[data-slot="dock"] [data-slot="dock-group"]')
+        .length === expected,
+    before + 1,
+    { timeout: 7000 },
+  );
+  await page
+    .getByRole("button", { name: "Close notes/sources.bib", exact: true })
+    .click();
   await page
     .getByLabel("Source for main.tex")
     .getByText("Solid Worker says hello.", { exact: true })

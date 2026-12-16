@@ -451,9 +451,12 @@ try {
   );
   // The assistant's project tools, less its web research, plus MCP's own.
   assert.deepEqual([...tools].sort(), [
+    "apply_suggestion",
     "compile",
+    "create_comment",
     "create_file",
     "create_project",
+    "create_suggestion",
     "delete_file",
     "edit_file",
     "get_pdf",
@@ -464,13 +467,17 @@ try {
     "git_pull",
     "git_push",
     "git_status",
+    "list_comments",
     "list_files",
     "list_organizations",
     "list_projects",
     "list_skills",
     "read_compile_logs",
     "read_file",
+    "reject_suggestion",
     "rename_file",
+    "reply_to_comment",
+    "resolve_comment",
     "search_project",
     "write_files",
   ]);
@@ -580,10 +587,17 @@ try {
     "delete_file",
     "compile",
     "git_commit",
+    "create_comment",
+    "create_suggestion",
+    "reply_to_comment",
+    "resolve_comment",
+    "apply_suggestion",
+    "reject_suggestion",
   ])
     assert(!readOnlyTools.has(name), `${name} offered without write`);
   assert(readOnlyTools.has("git_status"));
   assert(readOnlyTools.has("read_file"));
+  assert(readOnlyTools.has("list_comments"));
   await assert.rejects(
     readOnly.callTool({
       name: "delete_file",
