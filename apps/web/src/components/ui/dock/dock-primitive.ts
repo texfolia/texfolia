@@ -888,12 +888,13 @@ export const dock = definePrimitive({
       commitLayout(createEmptyDockLayout(), "imperative");
     }
 
-    // Drags a panel, by its tab or from outside the dock, and drops it on a group or one of its edges.
+    // Drags a panel, by its tab or from a panel source, and drops it on a group or one of its edges.
     function startDrag(
       panelId: string,
       event: PointerEvent,
       el: HTMLElement,
       drop: (target: DockDropTarget, endEvent: Event) => void,
+      ignoreGroupId?: string,
     ) {
       if (event.button !== 0) return;
       stopDrag?.();
@@ -915,6 +916,7 @@ export const dock = definePrimitive({
           const current = context.store.get();
           let hit: DockDropTarget | null = null;
           for (const target of listDockDropTargets(current.layout.root)) {
+            if (target.id === ignoreGroupId) continue;
             const groupEl = context.element("group", target.id);
             if (!groupEl) continue;
             const rect = groupEl.getBoundingClientRect();
@@ -1001,18 +1003,33 @@ export const dock = definePrimitive({
       event: PointerEvent,
       el: HTMLElement,
     ) {
-      startDrag(panel.id, event, el, (target, endEvent) => {
-        if (context.store.get().layout.panels[panel.id]) {
-          movePanel(panel.id, target.groupId, target.zone, undefined, endEvent);
-        } else {
-          openPanel(panel, {
-            groupId:
-              target.groupId === emptyDockTarget ? undefined : target.groupId,
-            position: target.zone,
-          });
-        }
-        announceDrop(panel.title, target.zone, "Opened");
-      });
+      const sourceGroupId = listDockDropTargets(
+        context.store.get().layout.root,
+      ).find((target) => context.element("group", target.id)?.contains(el))?.id;
+      startDrag(
+        panel.id,
+        event,
+        el,
+        (target, endEvent) => {
+          if (context.store.get().layout.panels[panel.id]) {
+            movePanel(
+              panel.id,
+              target.groupId,
+              target.zone,
+              undefined,
+              endEvent,
+            );
+          } else {
+            openPanel(panel, {
+              groupId:
+                target.groupId === emptyDockTarget ? undefined : target.groupId,
+              position: target.zone,
+            });
+          }
+          announceDrop(panel.title, target.zone, "Opened");
+        },
+        sourceGroupId,
+      );
     }
 
     return {
