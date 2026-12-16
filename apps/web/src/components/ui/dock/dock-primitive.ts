@@ -175,7 +175,7 @@ export function findDockGroupByPanel(
   return undefined;
 }
 
-function findDockEmpty(
+export function findDockEmpty(
   node: DockNode | null,
   id?: string,
 ): DockEmptyNode | undefined {
@@ -440,18 +440,28 @@ export function keepDockPanel(layout: DockLayout, id: string): DockLayout {
 export function previewDockPanel(
   layout: DockLayout,
   panel: DockPanel,
+  options: OpenDockPanelOptions = {},
 ): DockLayout {
   if (layout.panels[panel.id]) return activateDockPanel(layout, panel.id);
-  const group = layout.activeGroupId
-    ? findDockGroup(layout.root, layout.activeGroupId)
-    : undefined;
+  const fillsEmpty = !options.groupId && Boolean(findDockEmpty(layout.root));
+  const replacesInGroup =
+    !fillsEmpty && (!options.position || options.position === "center");
+  const targetGroupId =
+    options.groupId && findDockGroup(layout.root, options.groupId)
+      ? options.groupId
+      : layout.activeGroupId;
+  const group =
+    replacesInGroup && targetGroupId
+      ? findDockGroup(layout.root, targetGroupId)
+      : undefined;
   const prior = group?.tabs.find((id) => layout.panels[id]?.preview);
   // Insert first so replacing the only tab preserves the group and split sizes.
   const next = addDockPanel(
     layout,
     { ...panel, preview: true },
     {
-      index: prior ? group?.tabs.indexOf(prior) : undefined,
+      ...options,
+      index: options.index ?? (prior ? group?.tabs.indexOf(prior) : undefined),
     },
   );
   return prior ? removeDockPanel(next, prior) : next;

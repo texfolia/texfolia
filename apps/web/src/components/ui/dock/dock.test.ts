@@ -396,3 +396,30 @@ test("inserting a non-full-size panel into an empty dock keeps an empty slot and
 
   expect(edgeDrop.root).toBeNull();
 });
+
+test("previewDockPanel targets an explicit groupId even when another group is active", () => {
+  let layout = previewDockPanel(
+    createEmptyDockLayout(),
+    sourcePanel("main.tex"),
+  );
+  layout = addDockPanel(
+    layout,
+    { id: "project", title: "Project", component: "project" },
+    { position: "right", size: 24 },
+  );
+  const [editorGroup, toolGroup] = listDockGroups(layout.root);
+
+  expect(layout.activeGroupId).toBe(toolGroup?.id ?? null);
+
+  layout = previewDockPanel(
+    layout,
+    { id: "out:main.pdf", title: "main.pdf", component: "generated" },
+    { groupId: editorGroup?.id },
+  );
+
+  expect(listDockGroups(layout.root).map((group) => group.tabs)).toEqual([
+    ["out:main.pdf"],
+    ["project"],
+  ]);
+  expect(layout.activePanelId).toBe("out:main.pdf");
+});

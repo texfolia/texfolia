@@ -48,6 +48,7 @@ export {
   addDockPanel,
   createEmptyDockLayout,
   dock,
+  findDockEmpty,
   findDockGroup,
   findDockGroupByPanel,
   listDockGroups,

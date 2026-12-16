@@ -24,7 +24,10 @@ import {
   activateDockPanel,
   addDockPanel,
   createEmptyDockLayout,
+  findDockEmpty,
+  findDockGroup,
   keepDockPanel,
+  listDockGroups,
   previewDockPanel,
   setDockPanelTitle,
   startDockPanelDrag,
@@ -32,6 +35,7 @@ import {
   type DockDropZone,
   type DockLayout,
   type DockPanel,
+  type OpenDockPanelOptions,
 } from "~/components/ui/dock/dock";
 import { readProjectCommentThreads } from "~/data/projects/comments";
 import { changeFile } from "~/data/projects/files";
@@ -157,6 +161,28 @@ function initialLayout(data: MemberProject) {
     size: toolPanels.project.size,
     activate: !first,
   });
+}
+
+function hasDocumentPanel(layout: DockLayout, tabs: readonly string[]) {
+  return tabs.some((id) => {
+    const panel = layout.panels[id];
+    return panel ? !isToolPanelId(panel.component) : false;
+  });
+}
+
+function documentTarget(layout: DockLayout): OpenDockPanelOptions {
+  if (findDockEmpty(layout.root)) return {};
+  const active = layout.activeGroupId
+    ? findDockGroup(layout.root, layout.activeGroupId)
+    : undefined;
+  if (active && hasDocumentPanel(layout, active.tabs)) {
+    return { groupId: active.id };
+  }
+  const group = listDockGroups(layout.root).find((candidate) =>
+    hasDocumentPanel(layout, candidate.tabs),
+  );
+  if (group) return { groupId: group.id };
+  return { position: "left" };
 }
 
 function filePanel(file: ProjectFile): DockPanel {
@@ -449,13 +475,16 @@ function createProjectValue(data: MemberProject) {
   }
 
   function showPanel(panel: DockPanel, keep = true) {
-    setLayout((current) =>
-      !keep
-        ? previewDockPanel(current, panel)
-        : current.panels[panel.id]
-          ? activateDockPanel(keepDockPanel(current, panel.id), panel.id)
-          : addDockPanel(current, panel),
-    );
+    setLayout((current) => {
+      if (current.panels[panel.id]) {
+        const next = keep ? keepDockPanel(current, panel.id) : current;
+        return activateDockPanel(next, panel.id);
+      }
+      const target = documentTarget(current);
+      return keep
+        ? addDockPanel(current, panel, target)
+        : previewDockPanel(current, panel, target);
+    });
   }
 
   function openFile(id: string, keep = false) {
