@@ -549,9 +549,7 @@ async function verifyDock(page: Page) {
       document.querySelectorAll('[data-slot="dock"] [data-slot="dock-group"]')
         .length,
   );
-  await page
-    .getByRole("tab", { name: "notes/sources.bib", exact: true })
-    .click();
+  await page.getByRole("tab", { name: "sources.bib", exact: true }).click();
   await page
     .getByRole("button", { name: "Split notes/sources.bib right", exact: true })
     .click();
