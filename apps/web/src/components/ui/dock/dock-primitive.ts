@@ -36,7 +36,12 @@ export type DockSplitNode = {
   sizes: number[];
 };
 
-export type DockNode = DockGroupNode | DockSplitNode;
+export type DockEmptyNode = {
+  type: "empty";
+  id: string;
+};
+
+export type DockNode = DockGroupNode | DockSplitNode | DockEmptyNode;
 
 export type DockLayout = {
   version: 1;
@@ -67,6 +72,7 @@ export type OpenDockPanelOptions = {
   position?: DockDropZone;
   index?: number;
   activate?: boolean;
+  size?: number;
 };
 
 export type DockOptions = {
@@ -120,7 +126,7 @@ function collectNodeIds(node: DockNode | null, ids = new Set<string>()) {
   return ids;
 }
 
-function nextNodeId(root: DockNode | null, prefix: "g" | "s"): string {
+function nextNodeId(root: DockNode | null, prefix: "g" | "s" | "e"): string {
   const existing = collectNodeIds(root);
   let n = 1;
   while (existing.has(`${prefix}-${n}`)) n += 1;
@@ -128,16 +134,24 @@ function nextNodeId(root: DockNode | null, prefix: "g" | "s"): string {
 }
 
 export function listDockGroups(node: DockNode | null): DockGroupNode[] {
-  if (!node) return [];
+  if (!node || node.type === "empty") return [];
   if (node.type === "group") return [node];
   return node.children.flatMap((child) => listDockGroups(child));
+}
+
+function listDockDropTargets(
+  node: DockNode | null,
+): (DockGroupNode | DockEmptyNode)[] {
+  if (!node) return [];
+  if (node.type === "group" || node.type === "empty") return [node];
+  return node.children.flatMap((child) => listDockDropTargets(child));
 }
 
 export function findDockGroup(
   node: DockNode | null,
   groupId: string,
 ): DockGroupNode | undefined {
-  if (!node) return undefined;
+  if (!node || node.type === "empty") return undefined;
   if (node.type === "group") return node.id === groupId ? node : undefined;
   for (const child of node.children) {
     const found = findDockGroup(child, groupId);
@@ -150,12 +164,26 @@ export function findDockGroupByPanel(
   node: DockNode | null,
   panelId: string,
 ): DockGroupNode | undefined {
-  if (!node) return undefined;
+  if (!node || node.type === "empty") return undefined;
   if (node.type === "group") {
     return node.tabs.includes(panelId) ? node : undefined;
   }
   for (const child of node.children) {
     const found = findDockGroupByPanel(child, panelId);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function findDockEmpty(
+  node: DockNode | null,
+  id?: string,
+): DockEmptyNode | undefined {
+  if (!node || node.type === "group") return undefined;
+  if (node.type === "empty")
+    return id === undefined || node.id === id ? node : undefined;
+  for (const child of node.children) {
+    const found = findDockEmpty(child, id);
     if (found) return found;
   }
   return undefined;
@@ -184,6 +212,7 @@ function normalizeNode(
   seenPanels: Set<string>,
 ): DockNode | null {
   if (!node) return null;
+  if (node.type === "empty") return node;
   if (node.type === "group") {
     const tabs: string[] = [];
     for (const tabId of node.tabs) {
@@ -225,6 +254,7 @@ function normalizeNode(
     }
   }
   if (children.length === 0) return null;
+  if (children.every((child) => child.type === "empty")) return null;
   if (children.length === 1) return children[0]!;
   return {
     type: "split",
@@ -285,14 +315,78 @@ function insertIntoGroup(
   panelId: string,
   zone: DockDropZone,
   index?: number,
+  size?: number,
 ): { root: DockNode; groupId: string } {
+  const splitSize = size !== undefined ? Math.max(15, Math.min(85, size)) : 50;
+
   if (!root) {
-    const id = nextNodeId(null, "g");
+    const newGroupId = nextNodeId(null, "g");
+    const newGroup: DockGroupNode = {
+      type: "group",
+      id: newGroupId,
+      tabs: [panelId],
+      activeTab: panelId,
+    };
+    if (zone === "center") {
+      return { root: newGroup, groupId: newGroupId };
+    }
+    const orientation: DockOrientation =
+      zone === "left" || zone === "right" ? "horizontal" : "vertical";
+    const before = zone === "left" || zone === "top";
+    const emptyNode: DockEmptyNode = {
+      type: "empty",
+      id: nextNodeId(newGroup, "e"),
+    };
+    const splitId = nextNodeId(newGroup, "s");
     return {
-      root: { type: "group", id, tabs: [panelId], activeTab: panelId },
-      groupId: id,
+      root: {
+        type: "split",
+        id: splitId,
+        orientation,
+        children: before ? [newGroup, emptyNode] : [emptyNode, newGroup],
+        sizes: before
+          ? [splitSize, 100 - splitSize]
+          : [100 - splitSize, splitSize],
+      },
+      groupId: newGroupId,
     };
   }
+
+  const targetEmpty = findDockEmpty(root, groupId);
+  if (targetEmpty) {
+    const newGroupId = nextNodeId(root, "g");
+    const newGroup: DockGroupNode = {
+      type: "group",
+      id: newGroupId,
+      tabs: [panelId],
+      activeTab: panelId,
+    };
+    if (zone === "center") {
+      const nextRoot = mapNode(root, (node) =>
+        node.type === "empty" && node.id === targetEmpty.id ? newGroup : node,
+      )!;
+      return { root: nextRoot, groupId: newGroupId };
+    }
+    const orientation: DockOrientation =
+      zone === "left" || zone === "right" ? "horizontal" : "vertical";
+    const before = zone === "left" || zone === "top";
+    const splitId = nextNodeId(root, "s");
+    const nextRoot = mapNode(root, (node) =>
+      node.type === "empty" && node.id === targetEmpty.id
+        ? {
+            type: "split",
+            id: splitId,
+            orientation,
+            children: before ? [newGroup, node] : [node, newGroup],
+            sizes: before
+              ? [splitSize, 100 - splitSize]
+              : [100 - splitSize, splitSize],
+          }
+        : node,
+    )!;
+    return { root: nextRoot, groupId: newGroupId };
+  }
+
   if (zone === "center") {
     const nextRoot = mapNode(root, (node) => {
       if (node.type !== "group" || node.id !== groupId) return node;
@@ -318,6 +412,9 @@ function insertIntoGroup(
     tabs: [panelId],
     activeTab: panelId,
   };
+  const sizes = before
+    ? [splitSize, 100 - splitSize]
+    : [100 - splitSize, splitSize];
   const nextRoot = mapNode(root, (node) => {
     if (node.type !== "group" || node.id !== groupId) return node;
     return {
@@ -325,7 +422,7 @@ function insertIntoGroup(
       id: newSplitId,
       orientation,
       children: before ? [newGroup, node] : [node, newGroup],
-      sizes: [50, 50],
+      sizes,
     };
   })!;
   return { root: nextRoot, groupId: newGroupId };
@@ -376,16 +473,20 @@ export function addDockPanel(
     );
   }
   const groups = listDockGroups(layout.root);
+  const emptySlot = findDockEmpty(layout.root);
   const targetGroupId =
-    options.groupId && findDockGroup(layout.root, options.groupId)
+    options.groupId &&
+    (findDockGroup(layout.root, options.groupId) ||
+      findDockEmpty(layout.root, options.groupId))
       ? options.groupId
-      : (layout.activeGroupId ?? groups[0]?.id ?? "");
+      : (emptySlot?.id ?? layout.activeGroupId ?? groups[0]?.id ?? "");
   const inserted = insertIntoGroup(
     layout.root,
     targetGroupId,
     panel.id,
     options.position ?? "center",
     options.index,
+    options.size,
   );
   const activate = options.activate ?? true;
   return normalizeDockLayout({
@@ -397,6 +498,15 @@ export function addDockPanel(
       : (layout.activeGroupId ?? inserted.groupId),
     activePanelId: activate ? panel.id : (layout.activePanelId ?? panel.id),
   });
+}
+
+export function toggleDockPanel(
+  layout: DockLayout,
+  panel: DockPanel,
+  options: OpenDockPanelOptions = {},
+): DockLayout {
+  if (layout.panels[panel.id]) return removeDockPanel(layout, panel.id);
+  return addDockPanel(layout, panel, options);
 }
 
 export function removeDockPanel(
@@ -516,9 +626,12 @@ export function moveDockPanel(
 ): DockLayout {
   const panel = layout.panels[panelId];
   const sourceGroup = findDockGroupByPanel(layout.root, panelId);
-  const targetGroup = findDockGroup(layout.root, targetGroupId);
+  const targetGroup =
+    findDockGroup(layout.root, targetGroupId) ??
+    findDockEmpty(layout.root, targetGroupId);
   if (!panel || !sourceGroup || !targetGroup) return layout;
   if (
+    targetGroup.type === "group" &&
     sourceGroup.id === targetGroup.id &&
     zone !== "center" &&
     sourceGroup.tabs.length <= 1
@@ -526,7 +639,11 @@ export function moveDockPanel(
     return layout;
   }
   layout = keepDockPanel(layout, panelId);
-  if (sourceGroup.id === targetGroup.id && zone === "center") {
+  if (
+    targetGroup.type === "group" &&
+    sourceGroup.id === targetGroup.id &&
+    zone === "center"
+  ) {
     const currentIndex = sourceGroup.tabs.indexOf(panelId);
     const tabs = sourceGroup.tabs.filter((id) => id !== panelId);
     const insertAt =
@@ -609,12 +726,17 @@ export function resizeDockSplit(
 /** The drop target that stands for the whole dock while it has no groups. */
 export const emptyDockTarget = "dock-empty";
 
-function hitTestDropZone(rect: DOMRect, x: number, y: number): DockDropZone {
+function hitTestDropZone(
+  rect: DOMRect,
+  x: number,
+  y: number,
+  hasTabBar = true,
+): DockDropZone {
   if (rect.width <= 0 || rect.height <= 0) return "center";
   const relX = (x - rect.left) / rect.width;
   const relY = (y - rect.top) / rect.height;
   // Keep the header strip (top 40px) as a tab-bar drop zone so dropping onto tabs merges into the group.
-  if (y - rect.top <= 40) return "center";
+  if (hasTabBar && y - rect.top <= 40) return "center";
   const edge = 0.25;
   const distances: { zone: DockDropZone; dist: number }[] = [
     { zone: "left", dist: relX },
@@ -667,6 +789,17 @@ export const dock = definePrimitive({
     function openPanel(panel: DockPanel, options?: OpenDockPanelOptions) {
       const next = addDockPanel(context.store.get().layout, panel, options);
       commitLayout(next, "open");
+    }
+
+    function togglePanel(panel: DockPanel, options?: OpenDockPanelOptions) {
+      const exists = Boolean(context.store.get().layout.panels[panel.id]);
+      const next = toggleDockPanel(context.store.get().layout, panel, options);
+      commitLayout(next, exists ? "close" : "open");
+    }
+
+    function keepPanel(panelId: string, event?: Event) {
+      const next = keepDockPanel(context.store.get().layout, panelId);
+      commitLayout(next, "activate", event);
     }
 
     function closePanel(panelId: string, event?: Event) {
@@ -771,8 +904,8 @@ export const dock = definePrimitive({
           preview?.move(x, y);
           const current = context.store.get();
           let hit: DockDropTarget | null = null;
-          for (const group of listDockGroups(current.layout.root)) {
-            const groupEl = context.element("group", group.id);
+          for (const target of listDockDropTargets(current.layout.root)) {
+            const groupEl = context.element("group", target.id);
             if (!groupEl) continue;
             const rect = groupEl.getBoundingClientRect();
             if (
@@ -782,8 +915,8 @@ export const dock = definePrimitive({
               y <= rect.bottom
             ) {
               hit = {
-                groupId: group.id,
-                zone: hitTestDropZone(rect, x, y),
+                groupId: target.id,
+                zone: hitTestDropZone(rect, x, y, target.type === "group"),
               };
               break;
             }
@@ -799,7 +932,7 @@ export const dock = definePrimitive({
             )
               hit = {
                 groupId: emptyDockTarget,
-                zone: hitTestDropZone(rect, x, y),
+                zone: hitTestDropZone(rect, x, y, false),
               };
           }
           if (
@@ -874,6 +1007,8 @@ export const dock = definePrimitive({
 
     return {
       openPanel,
+      togglePanel,
+      keepPanel,
       closePanel,
       activatePanel,
       selectGroupTab,

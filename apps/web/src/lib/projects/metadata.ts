@@ -2,6 +2,8 @@ import * as v from "valibot";
 
 import { hashSource } from "~/lib/storage";
 
+import { projectRoles } from "./roles";
+
 export const projectMetadataSchema = v.object({
   nodes: v.array(
     v.object({
@@ -16,6 +18,8 @@ export const projectMetadataSchema = v.object({
     v.string(),
     v.object({ objectKey: v.nullable(v.string()), updatedAt: v.number() }),
   ),
+  role: v.optional(v.picklist(projectRoles)),
+  canReview: v.optional(v.boolean()),
   canWrite: v.boolean(),
   // Changes whenever the project's linked Git repository changes. Absent for
   // share-link guests.
@@ -31,6 +35,8 @@ export type ProjectMetadata = v.InferOutput<typeof projectMetadataSchema>;
 export function projectMetadataHash({
   nodes,
   sourceVersions,
+  role,
+  canReview,
   canWrite,
   gitVersion,
   gitBranch,
@@ -51,7 +57,13 @@ export function projectMetadataHash({
         Object.entries(sourceVersions)
           .sort(([a], [b]) => byId(a, b))
           .map(([id, { objectKey, updatedAt }]) => [id, objectKey, updatedAt]),
-        [canWrite, gitVersion ?? null, gitBranch ?? null],
+        [
+          role ?? (canWrite ? "editor" : "viewer"),
+          canReview ?? canWrite,
+          canWrite,
+          gitVersion ?? null,
+          gitBranch ?? null,
+        ],
       ]),
     ),
   );

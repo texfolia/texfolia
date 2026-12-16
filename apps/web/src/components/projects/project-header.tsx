@@ -1,4 +1,11 @@
-import { ArrowLeft, ChevronDown, GitBranch, Play, Save } from "@lucide/solid";
+import {
+  ArrowLeft,
+  ChevronDown,
+  GitBranch,
+  Play,
+  Save,
+  Settings as SettingsIcon,
+} from "@lucide/solid";
 import {
   Menu,
   MenuContent,
@@ -14,14 +21,10 @@ import {
   ToolbarButton,
   ToolbarSeparator,
 } from "@ui-sdk/solid/toolbar";
-import { createMemo, For, Loading, Show } from "solid-js";
+import { createMemo, For, Loading } from "solid-js";
 
 import { PresenceFacepile } from "~/components/collaboration/project-presence";
 import { CommandPalette } from "~/components/projects/command-palette";
-import {
-  ProjectSettingsTrigger,
-  type SettingsDialogController,
-} from "~/components/settings/project-settings-dialog";
 import { ShareDialog } from "~/components/sharing/share-dialog";
 import { Breadcrumb, BreadcrumbItem } from "~/components/ui/breadcrumb";
 import { Button } from "~/components/ui/button";
@@ -60,46 +63,31 @@ function RecentProjects() {
   );
 }
 
-export function ProjectHeader(props: { settings: SettingsDialogController }) {
+export function ProjectHeader() {
   const project = useProject();
 
   return (
     <header class={workspace.titlebar}>
       <div class="flex min-w-0 items-center gap-0.5">
-        <Show
-          when={project.sidebar()}
-          fallback={
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Projects"
-              class={workspace.titleIcon}
-              render={(props) => (
-                <a {...props} href="/projects">
-                  {props.children}
-                </a>
-              )}
-            >
-              <ArrowLeft aria-hidden="true" />
-            </Button>
-          }
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Projects"
+          class={workspace.titleIcon}
+          render={(props) => (
+            <a {...props} href="/projects">
+              {props.children}
+            </a>
+          )}
         >
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Back to editor"
-            class={workspace.titleIcon}
-            onClick={project.closeSidebar}
-          >
-            <ArrowLeft aria-hidden="true" />
-          </Button>
-        </Show>
+          <ArrowLeft aria-hidden="true" />
+        </Button>
         <Breadcrumb label="Project navigation">
           <BreadcrumbItem>
             <h1 class="min-w-0" title={project.name}>
               <Menu
                 onAction={(value) => {
-                  if (value === "worktree") project.toggleRightPanel("git");
+                  if (value === "worktree") project.toggleToolPanel("git");
                 }}
               >
                 <MenuTrigger
@@ -159,10 +147,8 @@ export function ProjectHeader(props: { settings: SettingsDialogController }) {
                 "text-muted-foreground min-w-0 shrink",
               ]}
               title={project.state.gitBranch ?? "Open Git panel"}
-              aria-expanded={
-                project.state.rightPanel === "git" ? "true" : "false"
-              }
-              onClick={() => project.toggleRightPanel("git")}
+              aria-expanded={project.isToolPanelOpen("git") ? "true" : "false"}
+              onClick={() => project.toggleToolPanel("git")}
             >
               <GitBranch aria-hidden="true" class="size-3.5 shrink-0" />
               <span class="truncate">
@@ -190,7 +176,17 @@ export function ProjectHeader(props: { settings: SettingsDialogController }) {
             <Save aria-hidden="true" />
           </ToolbarButton>
           <ShareDialog projectId={project.id} />
-          <ProjectSettingsTrigger controller={props.settings} />
+          <ToolbarButton
+            aria-label="Settings"
+            title="Settings"
+            aria-pressed={
+              project.isToolPanelOpen("settings") ? "true" : "false"
+            }
+            onClick={() => project.toggleToolPanel("settings")}
+          >
+            <SettingsIcon aria-hidden="true" />
+            <span class="hidden sm:inline">Settings</span>
+          </ToolbarButton>
           <ToolbarButton
             aria-label="Compile"
             title="Compile"

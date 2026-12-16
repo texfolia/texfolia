@@ -1,0 +1,23 @@
+@import "./layers.module.css";
+
+@layer components {
+  .comment {
+    background-color: color-mix(in oklab, var(--info) 16%, transparent);
+    border-bottom: 1px solid color-mix(in oklab, var(--info) 55%, transparent);
+    border-radius: 2px;
+    cursor: pointer;
+  }
+
+  .suggestion {
+    background-color: color-mix(in oklab, var(--warning) 20%, transparent);
+    border-bottom: 1px solid
+      color-mix(in oklab, var(--warning) 65%, transparent);
+    border-radius: 2px;
+    cursor: pointer;
+  }
+
+  .selected {
+    background-color: color-mix(in oklab, var(--primary) 24%, transparent);
+    border-bottom: 2px solid var(--primary);
+  }
+}

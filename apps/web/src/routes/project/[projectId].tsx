@@ -16,13 +16,6 @@ import { ProjectBottomPanel } from "~/components/projects/project-bottom-panel";
 import { ProjectDock } from "~/components/projects/project-dock";
 import { ProjectFooter } from "~/components/projects/project-footer";
 import { ProjectHeader } from "~/components/projects/project-header";
-import { ProjectSidebarLeft } from "~/components/projects/project-sidebar-left";
-import { ProjectSidebarRight } from "~/components/projects/project-sidebar-right";
-import { ProjectThreadsPanel } from "~/components/projects/project-threads-panel";
-import {
-  createSettingsDialogController,
-  ProjectSettingsDialog,
-} from "~/components/settings/project-settings-dialog";
 import { loadProject, type MemberProject } from "~/data/projects/load";
 import { AgentThreadsProvider } from "~/providers/agent-threads-provider";
 import { ProjectProvider, useProject } from "~/providers/project-provider";
@@ -37,7 +30,6 @@ export const route = {
 
 function ProjectLayout() {
   const project = useProject();
-  const settings = createSettingsDialogController();
 
   return (
     <main
@@ -46,85 +38,31 @@ function ProjectLayout() {
         "bg-background flex h-dvh flex-col overflow-hidden",
       ]}
     >
-      <ProjectSettingsDialog controller={settings} />
-      <ProjectHeader settings={settings} />
+      <ProjectHeader />
       <Resizable
-        aria-label="Workspace panes"
-        class={[
-          workspace.panes,
-          "relative min-h-0 flex-1 rounded-none border-0",
-        ]}
-        data-sidebar={project.sidebar() ?? undefined}
+        aria-label="Workspace and bottom panel"
+        orientation="vertical"
+        class="min-h-0 flex-1 rounded-none border-0"
       >
-        <Show when={project.state.threadsOpen}>
-          <ResizablePanel
-            defaultSize={16}
-            minSize={10}
-            class={[
-              workspace.sidebar,
-              "flex min-h-0 flex-col overflow-hidden p-0",
-            ]}
-          >
-            <ProjectThreadsPanel />
-          </ResizablePanel>
-          <ResizableHandle aria-label="Resize chats sidebar" />
-        </Show>
-        <Show when={project.state.leftOpen}>
-          <ResizablePanel
-            defaultSize={22}
-            minSize="13rem"
-            class={[
-              workspace.sidebar,
-              "flex min-h-0 flex-col overflow-hidden p-0",
-            ]}
-          >
-            <ProjectSidebarLeft />
-          </ResizablePanel>
-          <ResizableHandle aria-label="Resize agent sidebar" />
-        </Show>
         <ResizablePanel
-          minSize={30}
-          class={[
-            workspace.main,
-            "flex min-h-0 min-w-0 flex-col overflow-hidden p-0",
-          ]}
+          minSize={20}
+          class="flex min-h-0 flex-col overflow-hidden p-0"
         >
-          <Resizable
-            aria-label="Editor and bottom panel"
-            orientation="vertical"
-            class="min-h-0 flex-1"
-          >
-            <ResizablePanel
-              minSize={20}
-              class="flex min-h-0 flex-col overflow-hidden p-0"
-            >
-              <PresenceScope>
-                <ProjectDock />
-              </PresenceScope>
-            </ResizablePanel>
-            <Show when={project.state.bottomOpen}>
-              <ResizableHandle aria-label="Resize bottom panel" />
-              <ResizablePanel
-                defaultSize={30}
-                minSize={12}
-                class="flex min-h-0 flex-col overflow-hidden p-0"
-              >
-                <ProjectBottomPanel />
-              </ResizablePanel>
-            </Show>
-          </Resizable>
+          <PresenceScope>
+            <ProjectDock />
+          </PresenceScope>
         </ResizablePanel>
-        <Show when={project.state.rightPanel}>
-          <ResizableHandle aria-label="Resize project sidebar" />
+        <Show when={project.state.bottomOpen}>
+          <ResizableHandle
+            aria-label="Resize bottom panel"
+            class={workspace.splitHandle}
+          />
           <ResizablePanel
-            defaultSize={22}
-            minSize="14rem"
-            class={[
-              workspace.sidebar,
-              "flex min-h-0 flex-col overflow-hidden p-0",
-            ]}
+            defaultSize={30}
+            minSize={12}
+            class="flex min-h-0 flex-col overflow-hidden p-0"
           >
-            <ProjectSidebarRight />
+            <ProjectBottomPanel />
           </ResizablePanel>
         </Show>
       </Resizable>

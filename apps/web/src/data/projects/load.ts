@@ -220,6 +220,8 @@ export async function readProject(projectId: string) {
       userId,
       name: project.name,
       gitBranch: project.gitBranch,
+      role: project.role,
+      canReview: project.canReview,
       canWrite: project.canWrite,
       nodes: project.nodes,
       sourceContents: project.sourceContents,

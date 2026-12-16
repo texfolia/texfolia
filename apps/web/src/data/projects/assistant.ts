@@ -117,13 +117,14 @@ export async function changeAssistantThread(
   const response = await assistantRequest({
     ...options,
     sameOrigin: true,
-    operation: async ({ userId, canWrite }) => {
+    operation: async ({ userId, canReview, canWrite }) => {
       const updated = await manageAssistantThread(
         options.context.db,
         options.projectId,
         userId,
         action,
         canWrite,
+        canReview,
       );
       if (action.kind === "create" || action.kind === "delete") return updated;
       return readAssistantThread(

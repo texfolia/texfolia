@@ -1,6 +1,7 @@
 import { defineRelations, sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   foreignKey,
   index,
@@ -26,7 +27,23 @@ const NIL_UUID = sql`'00000000-0000-0000-0000-000000000000'::uuid`;
 const units = (name: string) =>
   numeric(name, { mode: "bigint", precision: 38, scale: 0 });
 
-export const projectRole = pgEnum("project_role", ["editor", "viewer"]);
+export const projectRole = pgEnum("project_role", [
+  "editor",
+  "reviewer",
+  "viewer",
+]);
+
+export const projectCommentKind = pgEnum("project_comment_kind", [
+  "comment",
+  "suggestion",
+]);
+
+export const projectCommentStatus = pgEnum("project_comment_status", [
+  "open",
+  "resolved",
+  "accepted",
+  "rejected",
+]);
 
 export const projectNodeKind = pgEnum("project_node_kind", [
   "folder",
@@ -304,6 +321,102 @@ export const projectCollaborator = pgTable(
   ],
 );
 
+export const projectCommentThread = pgTable(
+  "project_comment_thread",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id")
+      .notNull()
+      .references(() => projectNode.id, { onDelete: "cascade" }),
+    kind: projectCommentKind("kind").notNull().default("comment"),
+    status: projectCommentStatus("status").notNull().default("open"),
+    quote: text("quote"),
+    contextBefore: text("context_before"),
+    contextAfter: text("context_after"),
+    fromOffset: integer("from_offset"),
+    toOffset: integer("to_offset"),
+    startLine: integer("start_line"),
+    endLine: integer("end_line"),
+    suggestedText: text("suggested_text"),
+    authorId: text("author_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    authorName: text("author_name").notNull(),
+    createdByAgent: boolean("created_by_agent").notNull().default(false),
+    resolvedById: text("resolved_by_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    resolvedByName: text("resolved_by_name"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index("project_comment_thread_project_status_idx").on(
+      t.projectId,
+      t.status,
+      t.updatedAt,
+    ),
+    index("project_comment_thread_node_idx").on(
+      t.projectId,
+      t.nodeId,
+      t.createdAt,
+    ),
+    index("project_comment_thread_author_idx").on(t.authorId),
+    check(
+      "project_comment_thread_kind_suggestion_check",
+      sql`(${t.kind} = 'comment' AND ${t.suggestedText} IS NULL) OR (${t.kind} = 'suggestion' AND ${t.suggestedText} IS NOT NULL AND ${t.quote} IS NOT NULL)`,
+    ),
+    check(
+      "project_comment_thread_offsets_check",
+      sql`(${t.fromOffset} IS NULL AND ${t.toOffset} IS NULL) OR (${t.fromOffset} IS NOT NULL AND ${t.toOffset} IS NOT NULL AND ${t.fromOffset} >= 0 AND ${t.toOffset} >= ${t.fromOffset})`,
+    ),
+    check(
+      "project_comment_thread_lines_check",
+      sql`(${t.startLine} IS NULL AND ${t.endLine} IS NULL) OR (${t.startLine} IS NOT NULL AND ${t.endLine} IS NOT NULL AND ${t.startLine} >= 1 AND ${t.endLine} >= ${t.startLine})`,
+    ),
+  ],
+);
+
+export const projectComment = pgTable(
+  "project_comment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    threadId: uuid("thread_id")
+      .notNull()
+      .references(() => projectCommentThread.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    authorId: text("author_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    authorName: text("author_name").notNull(),
+    createdByAgent: boolean("created_by_agent").notNull().default(false),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index("project_comment_thread_created_idx").on(t.threadId, t.createdAt),
+    index("project_comment_project_idx").on(t.projectId),
+    index("project_comment_author_idx").on(t.authorId),
+  ],
+);
+
 export const projectJob = pgTable(
   "project_job",
   {
@@ -527,6 +640,8 @@ export const relations = defineRelations(
     creditEntry,
     project,
     projectCollaborator,
+    projectComment,
+    projectCommentThread,
     projectJob,
     projectNode,
     projectShareLink,
@@ -539,6 +654,7 @@ export const relations = defineRelations(
   (r) => ({
     project: {
       collaborators: r.many.projectCollaborator(),
+      commentThreads: r.many.projectCommentThread(),
       teams: r.many.projectTeam(),
       jobs: r.many.projectJob(),
       nodes: r.many.projectNode(),
@@ -562,6 +678,42 @@ export const relations = defineRelations(
       }),
       user: r.one.user({
         from: r.projectCollaborator.userId,
+        to: r.user.id,
+      }),
+    },
+    projectCommentThread: {
+      project: r.one.project({
+        from: r.projectCommentThread.projectId,
+        to: r.project.id,
+      }),
+      node: r.one.projectNode({
+        from: r.projectCommentThread.nodeId,
+        to: r.projectNode.id,
+      }),
+      author: r.one.user({
+        from: r.projectCommentThread.authorId,
+        to: r.user.id,
+      }),
+      resolvedBy: r.one.user({
+        from: r.projectCommentThread.resolvedById,
+        to: r.user.id,
+      }),
+      comments: r.many.projectComment({
+        from: r.projectCommentThread.id,
+        to: r.projectComment.threadId,
+      }),
+    },
+    projectComment: {
+      thread: r.one.projectCommentThread({
+        from: r.projectComment.threadId,
+        to: r.projectCommentThread.id,
+      }),
+      project: r.one.project({
+        from: r.projectComment.projectId,
+        to: r.project.id,
+      }),
+      author: r.one.user({
+        from: r.projectComment.authorId,
         to: r.user.id,
       }),
     },

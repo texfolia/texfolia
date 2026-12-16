@@ -14,6 +14,7 @@ const AgentChat = lazy(() => import("~/components/ai/agent-chat"));
 export function AgentPanel(props: {
   projectId: string;
   userId: string;
+  canReview?: boolean;
   canWrite: boolean;
   beforeSend: () => Promise<void>;
 }) {
@@ -120,7 +121,11 @@ export function AgentPanel(props: {
                 onClick={() =>
                   manage({
                     kind: "create",
-                    mode: props.canWrite ? "edit" : "research",
+                    mode: props.canWrite
+                      ? "edit"
+                      : props.canReview
+                        ? "review"
+                        : "research",
                   })
                 }
               >

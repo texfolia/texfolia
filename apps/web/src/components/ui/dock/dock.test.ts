@@ -22,6 +22,7 @@ import {
   resizeDockSplit,
   setDockPanelTitle,
   splitDockPanel,
+  toggleDockPanel,
   type DockChangeReason,
   type DockLayout,
 } from "./dock-primitive";
@@ -295,4 +296,103 @@ test("preview replacement stays in the focused split and preserves its size", ()
   ]);
   expect(layout.panels.right?.preview).toBe(false);
   expect(layout.activePanelId).toBe("new");
+});
+
+test("weighted split sizes and togglePanel open and close tool panels through the primitive api", () => {
+  const instance = dock({
+    id: "dock-tools",
+    defaultLayout: previewDockPanel(
+      createEmptyDockLayout(),
+      sourcePanel("main.tex"),
+    ),
+  });
+  try {
+    instance.api.keepPanel("main.tex");
+
+    expect(instance.get().layout.panels["main.tex"]?.preview).toBe(false);
+
+    const settings = {
+      id: "settings",
+      title: "Settings",
+      component: "settings",
+    };
+    instance.api.togglePanel(settings, { position: "right", size: 42 });
+
+    const opened = instance.get().layout;
+
+    expect(opened.root?.type).toBe("split");
+
+    if (opened.root?.type === "split") {
+      expect(opened.root.sizes[0]).toBeCloseTo(58);
+      expect(opened.root.sizes[1]).toBeCloseTo(42);
+    }
+
+    expect(opened.panels.settings?.title).toBe("Settings");
+
+    instance.api.togglePanel(settings, { position: "right", size: 42 });
+
+    expect(instance.get().layout.panels.settings).toBeUndefined();
+    expect(
+      toggleDockPanel(opened, settings, { position: "right", size: 42 }).panels
+        .settings,
+    ).toBeUndefined();
+  } finally {
+    instance.destroy();
+  }
+});
+
+test("inserting a non-full-size panel into an empty dock keeps an empty slot and aligns with drops", () => {
+  const projectPanel = {
+    id: "project",
+    title: "Project",
+    component: "project",
+  };
+  let layout = addDockPanel(createEmptyDockLayout(), projectPanel, {
+    position: "right",
+    size: 24,
+  });
+
+  expect(layout.root?.type).toBe("split");
+
+  if (layout.root?.type === "split") {
+    expect(layout.root.orientation).toBe("horizontal");
+    expect(layout.root.children.map((c) => c.type)).toEqual(["empty", "group"]);
+    expect(layout.root.sizes[0]).toBeCloseTo(76);
+    expect(layout.root.sizes[1]).toBeCloseTo(24);
+  }
+
+  // Opening a file replaces the empty slot in place, keeping Project docked at 24%.
+  layout = previewDockPanel(layout, sourcePanel("main.tex"));
+
+  expect(layout.root?.type).toBe("split");
+
+  if (layout.root?.type === "split") {
+    expect(layout.root.children.map((c) => c.type)).toEqual(["group", "group"]);
+    expect(layout.root.sizes[0]).toBeCloseTo(76);
+    expect(layout.root.sizes[1]).toBeCloseTo(24);
+  }
+
+  // Edge drop on an empty dock (50% preview) creates a 50/50 split with an empty slot.
+  let edgeDrop = addDockPanel(
+    createEmptyDockLayout(),
+    sourcePanel("left.tex"),
+    {
+      position: "left",
+    },
+  );
+
+  expect(edgeDrop.root?.type).toBe("split");
+
+  if (edgeDrop.root?.type === "split") {
+    expect(edgeDrop.root.children.map((c) => c.type)).toEqual([
+      "group",
+      "empty",
+    ]);
+    expect(edgeDrop.root.sizes).toEqual([50, 50]);
+  }
+
+  // Closing the only real panel collapses the remaining empty slot back to an empty dock.
+  edgeDrop = removeDockPanel(edgeDrop, "left.tex");
+
+  expect(edgeDrop.root).toBeNull();
 });

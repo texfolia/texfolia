@@ -28,13 +28,21 @@ import {
   previewDockPanel,
   setDockPanelTitle,
   startDockPanelDrag,
+  toggleDockPanel,
+  type DockDropZone,
   type DockLayout,
   type DockPanel,
 } from "~/components/ui/dock/dock";
+import { readProjectCommentThreads } from "~/data/projects/comments";
 import { changeFile } from "~/data/projects/files";
 import { projectDocuments, type MemberProject } from "~/data/projects/load";
 import { CollaborationConnection } from "~/lib/collaboration/connection";
 import { CollaborativeDocuments } from "~/lib/collaboration/documents";
+import type { TextAnchor } from "~/lib/comments/anchor";
+import type {
+  CommentKind,
+  ProjectCommentThreadItem,
+} from "~/lib/comments/schema";
 import { requestCompilation } from "~/lib/compile/compile-project";
 import { ProjectBuildEvents } from "~/lib/compile/project-build-events";
 import { buildFileUrl, isCurrentBuild } from "~/lib/compile/shared-pdf";
@@ -60,6 +68,7 @@ import { createProjectPdf } from "~/lib/editor/project-pdf";
 import { projectMainFile } from "~/lib/projects/main-file";
 import { projectMetadataSchema } from "~/lib/projects/metadata";
 import { projectPaths } from "~/lib/projects/paths";
+import type { ProjectRole } from "~/lib/projects/roles";
 import { holdAccountSettings } from "~/lib/settings/account-settings.browser";
 import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 import { encodeSource } from "~/lib/storage";
@@ -70,9 +79,44 @@ const newConfigText = `# Texfolia project settings, shared by everyone in this p
 # the texfolia command.
 `;
 
-export type RightPanel = "outline" | "git" | "project";
+export type ToolPanelId =
+  | "chats"
+  | "agent"
+  | "search"
+  | "outline"
+  | "git"
+  | "review"
+  | "project"
+  | "settings";
 
-type Sidebar = "chats" | "agent" | RightPanel;
+const toolPanels: Record<
+  ToolPanelId,
+  { title: string; position: DockDropZone; size?: number }
+> = {
+  chats: { title: "Chats", position: "left", size: 20 },
+  agent: { title: "Agent", position: "left", size: 28 },
+  search: { title: "Search", position: "right", size: 28 },
+  outline: { title: "Outline", position: "right", size: 24 },
+  git: { title: "Git", position: "right", size: 26 },
+  review: { title: "Review", position: "right", size: 28 },
+  project: { title: "Project", position: "right", size: 24 },
+  settings: { title: "Settings", position: "right", size: 42 },
+};
+
+export function isToolPanelId(value: string): value is ToolPanelId {
+  return Object.hasOwn(toolPanels, value);
+}
+
+function toolPanel(id: ToolPanelId): DockPanel {
+  return { id, component: id, title: toolPanels[id].title };
+}
+
+export type ReviewDraft = {
+  nodeId: string;
+  path: string;
+  kind: CommentKind;
+  anchor?: TextAnchor;
+};
 
 export type BottomPanel = "problems" | "output";
 
@@ -86,6 +130,8 @@ export type ProjectFile = MemberProject["documents"][number];
 type ProjectState = {
   gitBranch: string | null;
   nodes: MemberProject["nodes"];
+  role: ProjectRole;
+  canReview: boolean;
   canWrite: boolean;
   status: string;
   building: boolean;
@@ -95,12 +141,7 @@ type ProjectState = {
 
   pdfTarget?: SyncTexBox;
   reveal?: { id: string; target: SourceReveal };
-  /** The agent chats list, left of the agent sidebar. */
-  threadsOpen: boolean;
-  leftOpen: boolean;
-  rightPanel: RightPanel | null;
   bottomOpen: boolean;
-  /** The bottom panel's tab, kept while the panel is closed. */
   bottomPanel: BottomPanel;
 };
 
@@ -108,9 +149,14 @@ function initialLayout(data: MemberProject) {
   const first =
     data.documents.find((file) => file.id === data.mainFile?.id) ??
     data.documents[0];
-  return first
+  const base = first
     ? previewDockPanel(createEmptyDockLayout(), filePanel(first))
     : createEmptyDockLayout();
+  return addDockPanel(base, toolPanel("project"), {
+    position: "right",
+    size: toolPanels.project.size,
+    activate: !first,
+  });
 }
 
 function filePanel(file: ProjectFile): DockPanel {
@@ -133,30 +179,17 @@ function outputPanel(path: string): DockPanel {
 
 function createProjectValue(data: MemberProject) {
   const [compact, setCompact] = createSignal(true);
-  const [sidebar, setSidebar] = createSignal<Sidebar | null>(null);
-  const [desktop, setDesktop] = createStore<
-    Pick<ProjectState, "threadsOpen" | "leftOpen" | "rightPanel">
-  >({ threadsOpen: false, leftOpen: false, rightPanel: "project" });
 
   const [state, setState] = createStore<ProjectState>({
     nodes: data.nodes,
     gitBranch: data.gitBranch,
+    role: data.role,
+    canReview: data.canReview,
     canWrite: data.canWrite,
     status: "",
     building: false,
     saving: false,
     sourceChanged: false,
-    get threadsOpen() {
-      return compact() ? sidebar() === "chats" : desktop.threadsOpen;
-    },
-    get leftOpen() {
-      return compact() ? sidebar() === "agent" : desktop.leftOpen;
-    },
-    get rightPanel() {
-      if (!compact()) return desktop.rightPanel;
-      const panel = sidebar();
-      return panel === "chats" || panel === "agent" ? null : panel;
-    },
     bottomOpen: false,
     bottomPanel: "problems",
   });
@@ -169,6 +202,44 @@ function createProjectValue(data: MemberProject) {
   const [configuredMain, setConfiguredMain] = createSignal(
     data.configuredMainFile,
   );
+  const [reviewThreads, setReviewThreads] = createSignal<
+    ProjectCommentThreadItem[]
+  >([]);
+  const [reviewLoading, setReviewLoading] = createSignal(false);
+  const [selectedReviewThreadId, setSelectedReviewThreadId] = createSignal<
+    string | null
+  >(null);
+  const [reviewDraft, setReviewDraft] = createSignal<ReviewDraft | null>(null);
+
+  let reviewQueue = Promise.resolve();
+  function refreshReviewThreads() {
+    reviewQueue = reviewQueue.then(async () => {
+      setReviewLoading(true);
+      try {
+        const list = await readProjectCommentThreads({ projectId: data.id });
+        setReviewThreads(list);
+      } catch {
+        // Ignore transient errors during background refresh.
+      } finally {
+        setReviewLoading(false);
+      }
+    });
+    return reviewQueue;
+  }
+
+  function startReviewDraft(draft: ReviewDraft) {
+    setReviewDraft(draft);
+    openToolPanel("review");
+  }
+
+  function clearReviewDraft() {
+    setReviewDraft(null);
+  }
+
+  function selectReviewThread(threadId: string | null) {
+    setSelectedReviewThreadId(threadId);
+    if (threadId) openToolPanel("review");
+  }
 
   const preview = createProjectPdf(
     data.id,
@@ -335,56 +406,49 @@ function createProjectValue(data: MemberProject) {
     });
   }
 
-  function setThreadsOpen(open: boolean) {
-    if (compact()) return setSidebar(open ? "chats" : null);
-    setDesktop((s) => {
-      s.threadsOpen = open;
-    });
+  function isToolPanelOpen(id: ToolPanelId) {
+    return Boolean(layout().panels[id]);
   }
 
-  function setLeftOpen(open: boolean) {
-    if (compact()) return setSidebar(open ? "agent" : null);
-    setDesktop((s) => {
-      s.leftOpen = open;
-    });
+  function openToolPanel(id: ToolPanelId) {
+    const spec = toolPanels[id];
+    setLayout((current) =>
+      addDockPanel(current, toolPanel(id), {
+        position: spec.position,
+        size: spec.size,
+      }),
+    );
   }
 
-  function setRightPanel(panel: RightPanel | null) {
-    if (compact()) return setSidebar(panel);
-    setDesktop((s) => {
-      s.rightPanel = panel;
-    });
-  }
-
-  function toggleRightPanel(panel: RightPanel) {
-    setRightPanel(state.rightPanel === panel ? null : panel);
+  function toggleToolPanel(id: ToolPanelId) {
+    const spec = toolPanels[id];
+    setLayout((current) =>
+      toggleDockPanel(current, toolPanel(id), {
+        position: spec.position,
+        size: spec.size,
+      }),
+    );
   }
 
   function setBottomOpen(open: boolean) {
-    if (open) setSidebar(null);
     setState((s) => {
       s.bottomOpen = open;
     });
   }
 
-  /** Opens the bottom panel at a tab. */
   function showBottomPanel(panel: BottomPanel) {
-    setSidebar(null);
     setState((s) => {
       s.bottomOpen = true;
       s.bottomPanel = panel;
     });
   }
 
-  /** Closes the bottom panel when it shows this tab, and shows the tab otherwise. */
   function toggleBottomPanel(panel: BottomPanel = state.bottomPanel) {
     if (state.bottomOpen && state.bottomPanel === panel) setBottomOpen(false);
     else showBottomPanel(panel);
   }
 
-  /** Shows a panel, opening it first when it isn't in the dock. */
   function showPanel(panel: DockPanel, keep = true) {
-    setSidebar(null);
     setLayout((current) =>
       !keep
         ? previewDockPanel(current, panel)
@@ -413,7 +477,7 @@ function createProjectValue(data: MemberProject) {
   }
 
   function openSearch() {
-    showPanel({ id: "search", component: "search", title: "Search" });
+    openToolPanel("search");
   }
 
   function previewSource(id: string) {
@@ -549,6 +613,8 @@ function createProjectValue(data: MemberProject) {
         if (response.status === 304 || signal.aborted) return;
         if (response.status === 401 || response.status === 404) {
           setState((s) => {
+            s.role = "viewer";
+            s.canReview = false;
             s.canWrite = false;
           });
           documents?.update({
@@ -578,6 +644,8 @@ function createProjectValue(data: MemberProject) {
         setState((s) => {
           s.nodes = next.nodes;
           s.gitBranch = next.gitBranch ?? null;
+          s.role = next.role ?? (next.canWrite ? "editor" : "viewer");
+          s.canReview = next.canReview ?? next.canWrite;
           s.canWrite = next.canWrite;
         });
         documents?.update({
@@ -794,7 +862,6 @@ function createProjectValue(data: MemberProject) {
     const narrow = window.matchMedia("(width < 48rem)");
     function resize() {
       setCompact(narrow.matches);
-      setSidebar(null);
     }
     resize();
     narrow.addEventListener("change", resize);
@@ -848,6 +915,7 @@ function createProjectValue(data: MemberProject) {
     setSession({ documents, preferences: account.account.store });
 
     metadata = new AbortController();
+    void refreshReviewThreads();
     const unsubscribe = events.subscribe((event) => {
       if (event.kind === "metadata" && event.source) {
         const { nodeId, objectKey } = event.source;
@@ -860,6 +928,9 @@ function createProjectValue(data: MemberProject) {
       }
       if (event.kind === "snapshot") {
         preview.setBuild(event.snapshot);
+      }
+      if (event.kind === "review" || event.kind === "reconnected") {
+        void refreshReviewThreads();
       }
       if (
         (event.kind === "metadata" && !event.source) ||
@@ -891,15 +962,14 @@ function createProjectValue(data: MemberProject) {
     [
       { hotkey: "Mod+S", callback: () => void save() },
       { hotkey: "Mod+Shift+B", callback: () => void compile() },
-      { hotkey: "Mod+Shift+A", callback: () => setLeftOpen(!state.leftOpen) },
-      {
-        hotkey: "Mod+Shift+H",
-        callback: () => setThreadsOpen(!state.threadsOpen),
-      },
-      { hotkey: "Mod+Shift+F", callback: () => openSearch() },
-      { hotkey: "Mod+Shift+O", callback: () => toggleRightPanel("outline") },
-      { hotkey: "Mod+Shift+G", callback: () => toggleRightPanel("git") },
-      { hotkey: "Mod+Shift+E", callback: () => toggleRightPanel("project") },
+      { hotkey: "Mod+Shift+A", callback: () => toggleToolPanel("agent") },
+      { hotkey: "Mod+Shift+H", callback: () => toggleToolPanel("chats") },
+      { hotkey: "Mod+Shift+F", callback: () => toggleToolPanel("search") },
+      { hotkey: "Mod+Shift+O", callback: () => toggleToolPanel("outline") },
+      { hotkey: "Mod+Shift+G", callback: () => toggleToolPanel("git") },
+      { hotkey: "Mod+Shift+R", callback: () => toggleToolPanel("review") },
+      { hotkey: "Mod+Shift+E", callback: () => toggleToolPanel("project") },
+      { hotkey: "Mod+,", callback: () => toggleToolPanel("settings") },
       { hotkey: "Mod+J", callback: () => toggleBottomPanel() },
       { hotkey: "Mod+Shift+M", callback: () => toggleBottomPanel("problems") },
     ],
@@ -947,12 +1017,9 @@ function createProjectValue(data: MemberProject) {
     },
     setStatus,
     compact,
-    sidebar,
-    closeSidebar: () => setSidebar(null),
-    setThreadsOpen,
-    setLeftOpen,
-    setRightPanel,
-    toggleRightPanel,
+    isToolPanelOpen,
+    openToolPanel,
+    toggleToolPanel,
     setBottomOpen,
     showBottomPanel,
     toggleBottomPanel,
@@ -972,12 +1039,20 @@ function createProjectValue(data: MemberProject) {
     saveSources,
     save,
     compile,
+    reviewThreads,
+    reviewLoading,
+    selectedReviewThreadId,
+    reviewDraft,
+    refreshReviewThreads,
+    startReviewDraft,
+    clearReviewDraft,
+    selectReviewThread,
   };
 }
 
 export type ProjectContextValue = ReturnType<typeof createProjectValue>;
 
-const ProjectContext = createContext<ProjectContextValue>();
+export const ProjectContext = createContext<ProjectContextValue>();
 
 export function ProjectProvider(
   props: ParentProps<{ project: MemberProject }>,

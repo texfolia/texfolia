@@ -169,13 +169,18 @@ export async function manageAssistantThread(
   userId: string,
   body: unknown,
   canWrite = true,
+  canReview = canWrite,
 ) {
   const parsed = v.safeParse(threadActionSchema, body);
   if (!parsed.success) throw new AiError("Choose a valid chat action.", 400);
   const action = parsed.output;
   if (action.kind === "create") {
     const requestedMode: ThreadMode =
-      !canWrite && action.mode === "edit" ? "research" : action.mode;
+      !canWrite && action.mode === "edit"
+        ? canReview
+          ? "review"
+          : "research"
+        : action.mode;
     const thread = await db.transaction(async (tx) => {
       // Serializes one user's creations, so the count below holds.
       await tx.execute(
