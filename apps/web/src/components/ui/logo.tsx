@@ -1,22 +1,18 @@
-/** Texfolia's mark: a serif T on a rounded tile, matching the favicon. */
 export function LogoMark(props: { class?: string }) {
   return (
     <svg
-      viewBox="0 0 32 32"
+      viewBox="0 0 24 24"
+      fill="none"
       aria-hidden="true"
       class={["shrink-0", props.class ?? ""]}
     >
-      <rect width="32" height="32" rx="8" class="fill-foreground" />
-      <text
-        x="16"
-        y="23"
-        text-anchor="middle"
-        font-family="Georgia, 'Times New Roman', serif"
-        font-size="21"
-        class="fill-background"
-      >
-        T
-      </text>
+      <path d="M4 4H22L21 8H3L4 4Z" fill="currentColor" />
+      <path d="M10.3 9.5H14.7L11.95 20.5H7.55L10.3 9.5Z" fill="currentColor" />
+      <path
+        d="M16.5 9.5H20.6L19.35 14.5H15.25L16.5 9.5Z"
+        fill="currentColor"
+        fill-opacity="0.42"
+      />
     </svg>
   );
 }

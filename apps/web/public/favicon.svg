@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <text
-    x="16"
-    y="22"
-    text-anchor="middle"
-    font-family="Georgia, serif"
-    font-size="20"
-    fill="#242424">T</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <style>
+    path { fill: #0c0d0f; }
+    @media (prefers-color-scheme: dark) { path { fill: #f7f8f8; } }
+  </style>
+  <path d="M4 4H22L21 8H3L4 4Z" />
+  <path d="M10.3 9.5H14.7L11.95 20.5H7.55L10.3 9.5Z" />
+  <path d="M16.5 9.5H20.6L19.35 14.5H15.25L16.5 9.5Z" fill-opacity="0.42" />
 </svg>

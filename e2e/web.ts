@@ -38,13 +38,14 @@ assert.ok(
 async function verifySiteNavigation(page: Page) {
   await page.goto(origin.href, { waitUntil: "networkidle" });
   const demo = page.getByRole("region", { name: "Interactive editor demo" });
-  await demo.getByRole("button", { name: "Apply change" }).click();
   await demo.getByRole("img", { name: /dashed decay envelope/ }).waitFor();
-  await demo.getByText(/input.*envelope.tex/).waitFor();
-  await demo.getByRole("button", { name: "Resolve" }).click();
-  await demo.getByText("Comment resolved").waitFor();
-  await demo.getByRole("button", { name: "Undo change" }).click();
-  await demo.getByRole("img", { name: "Damped wave", exact: true }).waitFor();
+  await demo.getByText(/input.*figures\/envelope\.tex/).waitFor();
+  await demo.getByRole("button", { name: "Revert edit" }).click();
+  await demo
+    .getByRole("img", { name: "Damped oscillation plot", exact: true })
+    .waitFor();
+  await demo.getByRole("button", { name: "Apply edit" }).click();
+  await demo.getByRole("img", { name: /dashed decay envelope/ }).waitFor();
   const signIn = page
     .getByRole("banner")
     .getByRole("button", { name: "Sign in" });
@@ -61,13 +62,17 @@ async function verifySiteNavigation(page: Page) {
   );
   const nav = page.getByRole("navigation", { name: "Main" });
   const product = nav.getByRole("button", { name: "Product" });
+  const developers = nav.getByRole("button", { name: "Developers" });
   const pricing = nav.getByRole("link", { name: "Pricing" });
   await product.press("ArrowRight");
+  assert.ok(await developers.evaluate((button) => button.matches(":focus")));
+  await developers.press("ArrowRight");
   assert.ok(await pricing.evaluate((link) => link.matches(":focus")));
   await pricing.press("ArrowLeft");
+  await developers.press("ArrowLeft");
   assert.ok(await product.evaluate((button) => button.matches(":focus")));
   await product.press("ArrowDown");
-  const editor = nav.getByRole("link", { name: /^Editor/ });
+  const editor = nav.getByRole("link", { name: /^Editor workspace/ });
   await editor.waitFor();
   assert.ok(await editor.evaluate((link) => link.matches(":focus")));
   await page.keyboard.press("Escape");
@@ -80,15 +85,16 @@ async function verifySiteNavigation(page: Page) {
   const desktop = page.viewportSize();
   assert.ok(desktop);
   await page.setViewportSize({ width: 360, height: 760 });
-  const menu = nav.getByRole("button", { name: "Navigation menu" });
+  const menu = page.getByRole("button", { name: "Navigation menu" });
   await menu.click();
-  await pricing.waitFor();
+  const mobileNav = page.getByRole("navigation", { name: "Mobile" });
+  await mobileNav.getByRole("link", { name: "Pricing" }).waitFor();
   assert.equal(
-    await nav.getByRole("link", { name: "Docs" }).getAttribute("href"),
+    await mobileNav.getByRole("link", { name: "Docs" }).getAttribute("href"),
     "https://docs.texfolia.com/",
   );
-  await nav.getByRole("link", { name: /^Language tools/ }).click();
-  await page.waitForURL(new URL("/#language-tools", origin).href);
+  await mobileNav.getByRole("link", { name: "Editor workspace" }).click();
+  await page.waitForURL(new URL("/#workspace", origin).href);
   await page.setViewportSize(desktop);
   await signIn.click();
   await page.waitForURL(new URL("/login", origin).href);
