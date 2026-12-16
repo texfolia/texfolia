@@ -1,0 +1,676 @@
+@import "./layers.module.css";
+
+@layer components {
+  .stage {
+    @apply relative;
+    perspective: 2000px;
+    perspective-origin: 50% 12%;
+
+    /* Achromatic overhead studio light catching the IDE plane */
+    &::before {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      inset: -3.5rem 6% auto;
+      height: 12rem;
+      background: radial-gradient(
+        ellipse 60% 60% at 50% 60%,
+        rgba(255, 255, 255, 0.08) 0%,
+        transparent 74%
+      );
+      filter: blur(22px);
+    }
+  }
+
+  .window {
+    --ws-bg: #0f1013;
+    --ws-chrome: #15161a;
+    --ws-panel: #121316;
+    --ws-editor: #0c0d0f;
+    --ws-canvas: #181a1e;
+    --ws-hairline: rgba(255, 255, 255, 0.085);
+    --ws-border: rgba(255, 255, 255, 0.14);
+    --ws-hover: rgba(255, 255, 255, 0.06);
+    --ws-active: rgba(255, 255, 255, 0.11);
+    --ws-ink: #f0f2f5;
+    --ws-muted: #8e929a;
+    --ws-dim: #5e626b;
+    --ws-kw: #d2d6df;
+    --ws-cmd: #b4bac6;
+    --ws-math: #98cbb2;
+    --ws-comment: #666a73;
+    --ws-str: #dfc08c;
+    --ws-author: #66c7a8;
+    --ws-author-2: #d8b577;
+    --ws-author-3: #b0b6c2;
+    --ws-green: #52b788;
+
+    @apply relative z-10 overflow-hidden rounded-xl border text-[12px] antialiased;
+    background: var(--ws-bg);
+    border-color: var(--ws-border);
+    color: var(--ws-ink);
+    transform-origin: 50% 6%;
+    transition:
+      transform 520ms cubic-bezier(0.23, 1, 0.32, 1),
+      box-shadow 520ms cubic-bezier(0.23, 1, 0.32, 1),
+      border-color 260ms cubic-bezier(0.23, 1, 0.32, 1);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.16) inset,
+      0 0 0 1px rgba(255, 255, 255, 0.04) inset,
+      0 42px 100px -24px rgba(0, 0, 0, 0.94),
+      0 18px 40px -12px rgba(0, 0, 0, 0.78);
+
+    /* Crisp Linear-style silver specular beam along the top bezel */
+    &::before {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      inset: 0 14% auto;
+      height: 1px;
+      z-index: 20;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.35) 28%,
+        rgba(255, 255, 255, 0.68) 50%,
+        rgba(255, 255, 255, 0.35) 72%,
+        transparent 100%
+      );
+    }
+  }
+
+  @media (width >= 64rem) {
+    .window {
+      transform: rotateX(10deg) rotateY(-3.2deg) rotateZ(0.75deg) scale(0.992);
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.2) inset,
+        1px 0 0 rgba(255, 255, 255, 0.08) inset,
+        -24px 62px 124px -26px rgba(0, 0, 0, 0.96),
+        0 28px 56px -18px rgba(0, 0, 0, 0.84);
+    }
+
+    .window:is(:hover, :focus-within, [data-engaged="true"]) {
+      transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1);
+      border-color: rgba(255, 255, 255, 0.2);
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.16) inset,
+        0 0 0 1px rgba(255, 255, 255, 0.04) inset,
+        0 38px 96px -22px rgba(0, 0, 0, 0.92),
+        0 16px 34px -10px rgba(0, 0, 0, 0.74);
+    }
+  }
+
+  .titlebar {
+    @apply flex h-9 items-center justify-between gap-2 border-b px-2.5 select-none;
+    background: var(--ws-chrome);
+    border-color: var(--ws-hairline);
+  }
+
+  .crumbGroup {
+    @apply flex min-w-0 items-center gap-1;
+  }
+
+  .iconBtn {
+    @apply inline-flex size-6 items-center justify-center rounded border-0 bg-transparent;
+    color: var(--ws-muted);
+    & svg {
+      @apply size-3.5;
+      stroke-width: 1.75;
+    }
+  }
+
+  .crumbBtn {
+    @apply inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs font-medium;
+    color: var(--ws-ink);
+    & svg {
+      @apply size-3;
+      color: var(--ws-muted);
+      stroke-width: 1.75;
+    }
+  }
+
+  .crumbMuted {
+    @apply hidden items-center gap-1 rounded px-1.5 text-xs sm:inline-flex;
+    color: var(--ws-muted);
+    & svg {
+      @apply size-3;
+      stroke-width: 1.75;
+    }
+  }
+
+  .crumbSlash {
+    @apply hidden text-xs sm:inline;
+    color: var(--ws-dim);
+  }
+
+  .titleActions {
+    @apply flex items-center gap-1.5;
+  }
+
+  .facepile {
+    @apply hidden items-center pe-1 sm:flex;
+  }
+
+  .avatar {
+    @apply inline-grid size-5 place-items-center rounded-full text-[9px] font-semibold;
+    background: var(--ws-author);
+    color: #0c0d0f;
+    box-shadow: 0 0 0 1.5px var(--ws-chrome);
+
+    &:nth-child(2) {
+      @apply -ms-1;
+      background: var(--ws-author-2);
+    }
+
+    &:nth-child(3) {
+      @apply -ms-1;
+      background: var(--ws-author-3);
+    }
+  }
+
+  .kbdPill {
+    @apply hidden h-6 items-center gap-1.5 rounded border px-2 text-[11px] md:inline-flex;
+    background: var(--ws-bg);
+    border-color: var(--ws-hairline);
+    color: var(--ws-muted);
+    & svg {
+      @apply size-3;
+      stroke-width: 1.75;
+    }
+  }
+
+  .compileBtn {
+    @apply inline-flex h-6 cursor-pointer items-center gap-1.5 rounded border-0 px-2.5 text-[11px] font-semibold;
+    background: #f4f5f6;
+    color: #0c0d0f;
+    transition:
+      opacity 140ms ease,
+      transform 140ms ease;
+
+    &:hover:not(:disabled) {
+      opacity: 0.9;
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    &:disabled,
+    &[data-pending] {
+      opacity: 0.7;
+      cursor: default;
+    }
+
+    &:not([data-pending]) [data-show="pending"],
+    &[data-pending] [data-show="idle"] {
+      display: none;
+    }
+
+    & svg {
+      @apply size-2.5;
+    }
+  }
+
+  .mobileBar {
+    @apply flex items-center justify-center border-b px-3 py-2 lg:hidden;
+    background: var(--ws-panel);
+    border-color: var(--ws-hairline);
+  }
+
+  .body {
+    @apply grid;
+    min-height: 33rem;
+    grid-template-columns: 15.5rem minmax(0, 1.05fr) minmax(0, 1fr) 12.5rem;
+  }
+
+  .bodyNoLeft {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) 12.5rem;
+  }
+
+  .pane {
+    @apply flex min-w-0 flex-col overflow-hidden;
+  }
+
+  .paneBorderStart {
+    border-inline-start: 1px solid var(--ws-hairline);
+  }
+
+  .sidebar {
+    background: var(--ws-panel);
+  }
+
+  .paneHeader {
+    @apply flex h-8 shrink-0 items-center justify-between gap-2 border-b px-3 text-[11px] font-medium;
+    background: var(--ws-chrome);
+    border-color: var(--ws-hairline);
+    color: var(--ws-muted);
+    & svg {
+      @apply size-3.5;
+      stroke-width: 1.75;
+    }
+  }
+
+  .agentScroll {
+    @apply flex flex-1 flex-col gap-3.5 overflow-y-auto p-3;
+  }
+
+  .promptCard {
+    @apply rounded-lg border px-2.5 py-2 text-[11.5px] leading-relaxed;
+    background: rgba(255, 255, 255, 0.03);
+    border-color: var(--ws-hairline);
+    color: var(--ws-ink);
+  }
+
+  .agentLabel {
+    @apply flex items-center gap-1.5 text-[11px] font-medium;
+    color: var(--ws-ink);
+    & svg {
+      @apply size-3;
+      color: var(--ws-muted);
+      stroke-width: 1.85;
+    }
+  }
+
+  .toolList {
+    @apply grid gap-1.5;
+  }
+
+  .toolRow {
+    @apply flex items-center gap-1.5 rounded px-1.5 py-1 font-mono text-[10.5px];
+    background: rgba(255, 255, 255, 0.025);
+    color: var(--ws-muted);
+    & svg {
+      @apply size-3 shrink-0;
+      color: var(--ws-green);
+      stroke-width: 2;
+    }
+  }
+
+  .toolFile {
+    @apply truncate;
+    color: var(--ws-ink);
+  }
+
+  .toolDelta {
+    @apply ms-auto shrink-0;
+    color: var(--ws-green);
+  }
+
+  .agentNote {
+    @apply text-[11.5px] leading-relaxed text-pretty;
+    color: var(--ws-muted);
+  }
+
+  .agentActions {
+    @apply flex flex-wrap items-center gap-1.5;
+  }
+
+  .agentPrimaryBtn {
+    @apply inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-[11px] font-medium;
+    background: #f4f5f6;
+    color: #0c0d0f;
+    transition:
+      opacity 140ms ease,
+      transform 140ms ease;
+
+    &:hover:not(:disabled) {
+      opacity: 0.9;
+    }
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+  }
+
+  .agentGhostBtn {
+    @apply inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium;
+    background: transparent;
+    border-color: var(--ws-hairline);
+    color: var(--ws-muted);
+    transition:
+      color 140ms ease,
+      background-color 140ms ease;
+
+    &:hover {
+      color: var(--ws-ink);
+      background: var(--ws-hover);
+    }
+  }
+
+  .agentComposer {
+    @apply mt-auto border-t p-2.5;
+    border-color: var(--ws-hairline);
+  }
+
+  .composerBox {
+    @apply flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-[11px];
+    background: var(--ws-editor);
+    border-color: var(--ws-hairline);
+    color: var(--ws-dim);
+  }
+
+  .tabBar {
+    @apply flex h-8 shrink-0 items-center overflow-x-auto border-b select-none;
+    background: var(--ws-chrome);
+    border-color: var(--ws-hairline);
+  }
+
+  .docTab {
+    @apply inline-flex h-full cursor-pointer items-center gap-1.5 border-0 border-e bg-transparent px-3 text-[11.5px] whitespace-nowrap;
+    border-color: var(--ws-hairline);
+    color: var(--ws-muted);
+    transition: color 140ms ease;
+
+    &:hover {
+      color: var(--ws-ink);
+    }
+
+    &[data-selected] {
+      background: var(--ws-editor);
+      color: var(--ws-ink);
+      box-shadow: inset 0 -1px 0 var(--ws-editor);
+    }
+
+    & svg {
+      @apply size-3 shrink-0;
+      stroke-width: 1.75;
+    }
+  }
+
+  .modifiedDot {
+    @apply size-1.5 rounded-full;
+    background: var(--ws-ink);
+  }
+
+  .editorSurface {
+    @apply min-w-0 flex-1 overflow-x-auto py-3.5 font-mono text-[11.5px] leading-[1.75];
+    background: var(--ws-editor);
+  }
+
+  .codeList {
+    @apply w-max min-w-full;
+    counter-reset: ws-line;
+  }
+
+  .codeLine {
+    @apply relative flex items-baseline pe-4 whitespace-pre transition-colors duration-150;
+    counter-increment: ws-line;
+
+    &::before {
+      @apply me-3.5 inline-block w-9 shrink-0 text-end select-none;
+      content: counter(ws-line);
+      color: var(--ws-dim);
+    }
+  }
+
+  .codeLineBtn {
+    @apply flex-1 cursor-pointer border-0 bg-transparent p-0 text-left font-mono text-inherit;
+    font: inherit;
+    color: inherit;
+    &:hover {
+      opacity: 0.92;
+    }
+  }
+
+  .codeLineSynced {
+    background: rgba(255, 255, 255, 0.085);
+    box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.65);
+  }
+
+  .codeLineActive {
+    background: rgba(102, 199, 168, 0.07);
+  }
+
+  .codeLineAdded {
+    background: rgba(82, 183, 136, 0.11);
+    box-shadow: inset 2px 0 0 var(--ws-green);
+  }
+
+  .tokKw {
+    color: var(--ws-kw);
+    font-weight: 500;
+  }
+
+  .tokCmd {
+    color: var(--ws-cmd);
+  }
+
+  .tokMath {
+    color: var(--ws-math);
+  }
+
+  .tokComment {
+    color: var(--ws-comment);
+    font-style: italic;
+  }
+
+  .tokStr {
+    color: var(--ws-str);
+  }
+
+  .cursorCaret {
+    @apply relative ms-px inline-block h-[1.15em] align-text-bottom select-none;
+    border-inline-start: 1.5px solid var(--ws-author);
+
+    &::before {
+      content: "Maya";
+      @apply absolute -start-px bottom-full rounded-t rounded-br px-1 font-sans text-[9px] leading-3.5 font-semibold;
+      background: var(--ws-author);
+      color: #0c0d0f;
+    }
+  }
+
+  .pdfHeaderMeta {
+    @apply flex items-center gap-2 font-mono text-[10.5px] tabular-nums;
+    color: var(--ws-muted);
+  }
+
+  .synctexPill {
+    @apply inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-sans text-[10px] font-medium;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--ws-ink);
+  }
+
+  .pdfCanvas {
+    @apply flex-1 overflow-auto p-4 sm:p-5;
+    background: var(--ws-canvas);
+    container-type: inline-size;
+  }
+
+  .paper {
+    @apply mx-auto rounded-xs shadow-2xl;
+    background: #fbfaf8;
+    color: #16171a;
+    font-family: Georgia, "Times New Roman", Times, serif;
+    padding: 8% 10% 9%;
+    font-size: clamp(0.62rem, 2.75cqw, 0.82rem);
+    line-height: 1.45;
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.3),
+      0 14px 36px -8px rgba(0, 0, 0, 0.55);
+
+    & h3 {
+      @apply text-center font-normal;
+      font-size: 1.45em;
+      letter-spacing: -0.015em;
+    }
+
+    & h4 {
+      margin: 1.05em 0 0.35em;
+      font-size: 1.05em;
+      font-weight: 700;
+    }
+  }
+
+  .paperAuthors {
+    @apply mt-1 text-center italic;
+    font-size: 0.88em;
+    color: #3f424a;
+  }
+
+  .paperAffil {
+    @apply text-center;
+    font-size: 0.76em;
+    color: #626670;
+  }
+
+  .paperTarget {
+    @apply block w-full cursor-pointer rounded border-0 bg-transparent text-left transition-colors duration-150;
+    color: inherit;
+    font: inherit;
+    &:hover {
+      background: rgba(22, 23, 26, 0.05);
+    }
+  }
+
+  .paperTargetSynced {
+    background: rgba(22, 23, 26, 0.08);
+    box-shadow: inset 0 0 0 1px rgba(22, 23, 26, 0.28);
+  }
+
+  .paperLemma {
+    @apply my-2.5 border-l-2 py-1 ps-2.5 pe-2;
+    border-color: #2c2f36;
+    font-style: italic;
+    & strong {
+      font-style: normal;
+    }
+  }
+
+  .paperEquation {
+    @apply my-2.5 flex items-center justify-between px-2 py-1 font-serif;
+    font-size: 1.08em;
+  }
+
+  .paperFigure {
+    @apply relative mt-3 p-1.5;
+  }
+
+  .paperCaption {
+    @apply mt-1 text-center;
+    font-size: 0.84em;
+    color: #33363d;
+  }
+
+  .treeList {
+    @apply grid gap-0.5 p-2;
+  }
+
+  .treeItem {
+    @apply flex w-full cursor-pointer items-center gap-1.5 rounded border-0 bg-transparent px-2 py-1 text-left text-[11.5px];
+    color: var(--ws-muted);
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+
+    &:hover {
+      background: var(--ws-hover);
+      color: var(--ws-ink);
+    }
+
+    &[data-active="true"] {
+      background: var(--ws-active);
+      color: var(--ws-ink);
+    }
+
+    & svg {
+      @apply size-3.5 shrink-0;
+      stroke-width: 1.75;
+    }
+  }
+
+  .treeDir {
+    @apply flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium;
+    color: var(--ws-dim);
+    & svg {
+      @apply size-3 shrink-0;
+      stroke-width: 1.75;
+    }
+  }
+
+  .treeIndent {
+    @apply ps-5;
+  }
+
+  .gitBadgeM {
+    @apply ms-auto font-mono text-[10px] font-semibold;
+    color: #d8a657;
+  }
+
+  .gitBadgeA {
+    @apply ms-auto font-mono text-[10px] font-semibold;
+    color: var(--ws-green);
+  }
+
+  .statusBar {
+    @apply flex h-7 items-center justify-between gap-2 border-t px-2 text-[11px] tabular-nums select-none;
+    background: var(--ws-chrome);
+    border-color: var(--ws-hairline);
+    color: var(--ws-muted);
+  }
+
+  .statusGroup {
+    @apply flex min-w-0 items-center gap-1;
+  }
+
+  .statusBtn {
+    @apply inline-flex h-5 cursor-pointer items-center gap-1 rounded border-0 bg-transparent px-1.5 text-[11px];
+    color: var(--ws-muted);
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+
+    &:hover {
+      background: var(--ws-hover);
+      color: var(--ws-ink);
+    }
+
+    &[aria-pressed="true"] {
+      background: var(--ws-active);
+      color: var(--ws-ink);
+    }
+
+    & svg {
+      @apply size-3;
+      stroke-width: 1.8;
+    }
+  }
+
+  .statusOkDot {
+    @apply inline-block size-1.5 rounded-full;
+    background: var(--ws-green);
+  }
+
+  @media (width < 76rem) {
+    .body {
+      grid-template-columns: 14.5rem minmax(0, 1.05fr) minmax(0, 1fr);
+    }
+    .rightPane {
+      display: none;
+    }
+  }
+
+  @media (width < 64rem) {
+    .body,
+    .bodyNoLeft {
+      grid-template-columns: minmax(0, 1fr);
+      min-height: 29rem;
+    }
+
+    .paneBorderStart {
+      border-inline-start: 0;
+    }
+
+    .window[data-mobile-pane="agent"] :is(.sourcePane, .pdfPane),
+    .window[data-mobile-pane="source"] :is(.agentPane, .pdfPane),
+    .window[data-mobile-pane="pdf"] :is(.agentPane, .sourcePane) {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .window {
+      transform: none;
+      transition: none;
+    }
+  }
+}

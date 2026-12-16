@@ -2,6 +2,7 @@ import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { Field, FieldError, FieldLabel } from "@ui-sdk/solid/field";
 import { OTPInput, OTPInputGroup, OTPInputSlot } from "@ui-sdk/solid/otp-input";
+import { Separator } from "@ui-sdk/solid/separator";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { Wordmark } from "~/components/site/site-layout";
@@ -149,31 +150,49 @@ export default function Login() {
     <main
       class={[
         marketing.site,
-        "flex min-h-dvh flex-col justify-center px-5 py-12",
+        "relative flex min-h-dvh flex-col justify-center overflow-x-clip px-5 py-12",
       ]}
     >
-      <section class="mx-auto w-full max-w-[22rem]">
+      <div class={marketing.heroAtmosphere} aria-hidden="true" />
+      <div class={marketing.heroGridBackdrop} aria-hidden="true" />
+      <section class={[marketing.authCard, "z-10"]}>
+        <div class={marketing.archRim} aria-hidden="true" />
         <Wordmark />
-        <h1 class="mt-9 mb-6 text-[2rem] leading-tight font-medium tracking-[-0.04em]">
-          {step().step === "email" ? "Sign in" : "Check your email"}
+        <h1 class="text-foreground mt-7 text-2xl leading-tight font-medium tracking-[-0.035em]">
+          {step().step === "email"
+            ? "Enter your workspace"
+            : "Check your email"}
         </h1>
+        <p class="text-muted-foreground mt-2 text-sm">
+          {step().step === "email"
+            ? "Continue with a connected account or a six-digit email code."
+            : `Enter the verification code sent to ${destinationEmail()}.`}
+        </p>
+
         <Show when={step().step === "email"}>
-          <div class="border-border mb-6 grid grid-cols-2 gap-2.5 border-b pb-6">
+          <div class="mt-6 grid grid-cols-2 gap-2.5">
             <For each={providers}>
               {(provider) => (
                 <Button
-                  variant="outline"
-                  class="h-11 gap-2"
+                  variant="secondary"
+                  size="lg"
+                  class="h-10 w-full gap-2"
                   disabled={busy()}
                   onClick={() => socialSignIn(provider.id)}
                 >
                   <provider.Icon class="size-4" />
-                  {provider.label}
+                  <span>{provider.label}</span>
                 </Button>
               )}
             </For>
           </div>
+          <div class="text-muted-foreground my-6 flex items-center gap-3 text-xs">
+            <Separator decorative class="flex-1" />
+            <span>or</span>
+            <Separator decorative class="flex-1" />
+          </div>
         </Show>
+
         <form
           class="grid gap-4"
           onSubmit={(event) => {
@@ -187,11 +206,8 @@ export default function Login() {
           <Show
             when={step().step === "email"}
             fallback={
-              <Field class="grid gap-2">
+              <Field class="mt-5 grid gap-2">
                 <FieldLabel>Verification code</FieldLabel>
-                <p class="text-muted-foreground text-sm [overflow-wrap:anywhere]">
-                  Enter the code sent to {destinationEmail()}.
-                </p>
                 <OTPInput
                   name="otp"
                   maxLength={6}
@@ -202,7 +218,7 @@ export default function Login() {
                     <For each={slots}>
                       {(index) => (
                         <OTPInputSlot
-                          class="h-12 flex-1 rounded-full text-lg"
+                          class="h-12 flex-1 rounded-xl text-lg"
                           index={index}
                         />
                       )}
@@ -220,6 +236,7 @@ export default function Login() {
                 name="email"
                 type="email"
                 autocomplete="email"
+                placeholder="you@university.edu"
                 required
               />
               <FieldError match="valueMissing">
@@ -241,15 +258,25 @@ export default function Login() {
               </p>
             )}
           </Show>
-          <Button class="h-11" type="submit" disabled={busy()}>
+          <Button size="lg" class="h-11 w-full" type="submit" disabled={busy()}>
             {step().step === "email" ? "Send sign-in code" : "Verify code"}
           </Button>
           <Show when={step().step === "code"}>
             <div class="flex justify-between gap-2">
-              <Button variant="ghost" disabled={busy()} onClick={resendCode}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy()}
+                onClick={resendCode}
+              >
                 Resend code
               </Button>
-              <Button variant="ghost" disabled={busy()} onClick={changeEmail}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy()}
+                onClick={changeEmail}
+              >
                 Change email
               </Button>
             </div>
