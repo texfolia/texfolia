@@ -35,7 +35,7 @@ export function Editor(props: {
   createEffect(
     () => props.reveal,
     (anchor) => {
-      if (anchor) setVisual(false);
+      if (anchor && !supportsVisualEditing()) setVisual(false);
     },
   );
 
@@ -83,6 +83,7 @@ export function Editor(props: {
           <VisualEditor
             file={props.file}
             path={props.path}
+            reveal={props.reveal}
             onError={props.onError}
           />
         </Loading>

@@ -4,6 +4,7 @@ import type { Db } from "~/db";
 import { project, type projectNode } from "~/db/schema";
 
 import { lockProject, type ProjectTransaction, shareLinkIdOf } from "./access";
+import type { ProjectRole } from "./roles";
 
 export async function gitState(tx: ProjectTransaction | Db, projectId: string) {
   const [linked] = await tx
@@ -34,7 +35,11 @@ export function liveNodes(tx: ProjectTransaction | Db, projectId: string) {
 
 export function metadataOf(
   rows: (typeof projectNode.$inferSelect)[],
-  { canWrite }: { canWrite: boolean },
+  {
+    role,
+    canReview,
+    canWrite,
+  }: { role?: ProjectRole; canReview?: boolean; canWrite: boolean },
 ) {
   return {
     nodes: rows.map(({ id, projectId, parentId, name, kind }) => ({
@@ -52,6 +57,8 @@ export function metadataOf(
           { objectKey: node.objectKey, updatedAt: node.updatedAt.getTime() },
         ]),
     ),
+    role: role ?? (canWrite ? "editor" : "viewer"),
+    canReview: canReview ?? canWrite,
     canWrite,
   };
 }

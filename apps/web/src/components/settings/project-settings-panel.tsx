@@ -1,4 +1,4 @@
-import { Search, Settings as SettingsIcon, X } from "@lucide/solid";
+import { Search, X } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import {
   compileEngines,
@@ -7,16 +7,6 @@ import {
   spellingLanguages,
 } from "@texfolia/latex";
 import { rulesByCode } from "@texfolia/lint";
-import {
-  createDialogController,
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@ui-sdk/solid/dialog";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/solid/field";
 import { InputClear, InputGroup } from "@ui-sdk/solid/input";
 import {
@@ -67,12 +57,6 @@ import {
 } from "~/lib/settings/settings.schema";
 import { useProject } from "~/providers/project-provider";
 
-export const createSettingsDialogController = () =>
-  createDialogController<undefined>();
-export type SettingsDialogController = ReturnType<
-  typeof createSettingsDialogController
->;
-
 type Option = { value: string; label: string };
 
 const engineLabels: Record<(typeof compileEngines)[number], string> = {
@@ -107,39 +91,19 @@ const tabcharOptions: Option[] = [
   { value: "tab", label: "Tabs" },
 ];
 
-export function ProjectSettingsTrigger(props: {
-  controller: SettingsDialogController;
-}) {
-  return (
-    <DialogTrigger
-      controller={props.controller}
-      aria-label="Settings"
-      title="Settings"
-    >
-      <SettingsIcon aria-hidden="true" />
-      <span class="hidden sm:inline">Settings</span>
-    </DialogTrigger>
-  );
-}
-
-export function ProjectSettingsDialog(props: {
-  controller: SettingsDialogController;
-}) {
+export function ProjectSettingsPanel() {
   const [scope, setScope] = createSignal<SettingScope>("project");
   const [query, setQuery] = createSignal("");
 
   return (
-    <Dialog controller={props.controller}>
-      <DialogBackdrop />
-      <DialogContent class="h-[min(42rem,calc(100dvh-2rem))] w-[min(60rem,calc(100%-2rem))] gap-0 overflow-hidden p-0">
-        <SettingsBody
-          scope={scope()}
-          onScope={setScope}
-          query={query()}
-          onQuery={setQuery}
-        />
-      </DialogContent>
-    </Dialog>
+    <div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+      <SettingsBody
+        scope={scope()}
+        onScope={setScope}
+        query={query()}
+        onQuery={setQuery}
+      />
+    </div>
   );
 }
 
@@ -160,21 +124,15 @@ function SettingsBody(props: {
       class="min-h-0 flex-1"
     >
       <header class="border-border flex items-center gap-2 border-b px-3 sm:gap-4 sm:px-4">
-        <DialogTitle class="py-3 text-base font-semibold">Settings</DialogTitle>
-        <DialogDescription class="sr-only">
+        <h2 class="py-2.5 text-sm font-semibold">Settings</h2>
+        <p class="sr-only">
           Project settings are saved in texfolia.toml and take precedence over
           your own.
-        </DialogDescription>
+        </p>
         <TabsList aria-label="Settings for" class="self-end border-b-0">
           <TabsTab value="user">User</TabsTab>
           <TabsTab value="project">Project</TabsTab>
         </TabsList>
-        <DialogClose
-          aria-label="Close settings"
-          class="ms-auto size-8 shrink-0 border-0 p-0"
-        >
-          <X aria-hidden="true" />
-        </DialogClose>
       </header>
       <Show when={error()}>
         <p

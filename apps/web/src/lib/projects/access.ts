@@ -12,9 +12,11 @@ import {
 import { isOrgAdmin } from "~/lib/auth/organization-roles";
 
 import {
+  levelRoles,
   type ProjectAccessLevel,
   projectPermissions,
   type ProjectRole,
+  projectRoleVerbs,
   roleAllows,
   strongerRole,
 } from "./roles";
@@ -330,7 +332,7 @@ export async function lockProjectReaders({
   const readers = new Map<string, { canWrite: boolean }>();
   const result = await projectGrants(tx, projectId, userIds, "share");
   for (const [userId, { role }] of result?.granted ?? [])
-    readers.set(userId, { canWrite: role === "editor" });
+    readers.set(userId, { canWrite: roleAllows(role, "write") });
   return readers;
 }
 
@@ -418,11 +420,6 @@ export async function availableProjectName(
   return name;
 }
 
-const accessVerbs: Record<ProjectAccessLevel, string> = {
-  read: "view",
-  write: "edit",
-};
-
 export async function requireProjectAccess({
   access,
   ...request
@@ -433,9 +430,12 @@ export async function requireProjectAccess({
   access: ProjectAccessLevel;
 }) {
   const project = await readProjectAccess({ ...request, access: "read" });
-  if (access === "write" && !project.canWrite)
+  if (
+    (access === "review" && !project.canReview) ||
+    (access === "write" && !project.canWrite)
+  )
     throw new Error(
-      `You can't ${accessVerbs[access]} this project: your role is ${project.role}.`,
+      `You can't ${projectRoleVerbs[levelRoles[access]]} this project: your role is ${project.role}.`,
     );
   return project;
 }

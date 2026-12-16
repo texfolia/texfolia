@@ -4,6 +4,21 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
 import type { Db } from "~/db";
+import {
+  acceptSuggestion,
+  createCommentThread,
+  listCommentThreads,
+  rejectSuggestion,
+  replyToCommentThread,
+  resolveCommentThread,
+} from "~/lib/comments/comments.server";
+import {
+  commentKinds,
+  commentStatuses,
+  maxCommentBodyLength,
+  maxQuoteLength,
+  maxSuggestedTextLength,
+} from "~/lib/comments/schema";
 import { readCompileJob } from "~/lib/compile/jobs.server";
 import { submitCompile } from "~/lib/compile/submit.server";
 import { gitIdentity, runGitAction } from "~/lib/git/git-action.server";
@@ -622,6 +637,247 @@ export const projectToolDefinitions = [
     },
   }),
   defineProjectTool({
+    name: "list_comments",
+    title: "List comments and suggestions",
+    description:
+      "List review comment threads and text suggestions in the project, optionally filtered by file path, kind, or status.",
+    access: "read",
+    input: {
+      path: v.optional(pathSchema),
+      kind: v.optional(v.picklist(commentKinds)),
+      status: v.optional(v.picklist(commentStatuses)),
+    },
+    async execute(context, { path, kind, status }) {
+      let nodeId: string | undefined;
+      if (path) {
+        const { node } = await workspaceFiles(context).readFile(path);
+        nodeId = node.id;
+      }
+      const threads = await listCommentThreads({
+        db: context.db,
+        projectId: context.projectId,
+        userId: context.userId,
+        nodeId,
+        kind,
+        status,
+      });
+      return {
+        threads: threads.map((t) => ({
+          id: t.id,
+          path: t.path,
+          kind: t.kind,
+          status: t.status,
+          startLine: t.startLine,
+          endLine: t.endLine,
+          quote: t.quote,
+          suggestedText: t.suggestedText,
+          authorName: t.authorName,
+          createdByAgent: t.createdByAgent,
+          resolvedByName: t.resolvedByName,
+          comments: t.comments.map((c) => ({
+            id: c.id,
+            authorName: c.authorName,
+            createdByAgent: c.createdByAgent,
+            body: c.body,
+          })),
+        })),
+      };
+    },
+  }),
+  defineProjectTool({
+    name: "create_comment",
+    title: "Create review comment",
+    description:
+      "Leave a review comment on a text file. Provide an exact quote from the file (and optional 1-based startLine hint if the quote appears multiple times) to anchor the comment inline, or omit quote for a file-level comment.",
+    access: "review",
+    input: {
+      path: pathSchema,
+      body: v.pipe(
+        v.string(),
+        v.minLength(1),
+        v.maxLength(maxCommentBodyLength),
+      ),
+      quote: v.optional(
+        v.pipe(v.string(), v.minLength(1), v.maxLength(maxQuoteLength)),
+      ),
+      startLine: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
+    },
+    async execute(context, { path, body, quote, startLine }) {
+      const { node } = await workspaceFiles(context).readFile(path);
+      const thread = await createCommentThread({
+        db: context.db,
+        projectId: context.projectId,
+        userId: context.userId,
+        authorName: context.agentName,
+        createdByAgent: true,
+        nodeId: node.id,
+        kind: "comment",
+        body,
+        quote: quote ?? null,
+        startLine: startLine ?? null,
+        bucket: context.env.SOURCES,
+        collaboration: context.env.COLLABORATION,
+      });
+      return {
+        threadId: thread.id,
+        path: thread.path,
+        status: thread.status,
+        startLine: thread.startLine,
+        endLine: thread.endLine,
+      };
+    },
+  }),
+  defineProjectTool({
+    name: "create_suggestion",
+    title: "Propose text suggestion",
+    description:
+      "Propose a concrete text replacement suggestion on a text file for an editor to accept or reject. quote must match an exact passage in the file; provide startLine if the passage appears more than once.",
+    access: "review",
+    input: {
+      path: pathSchema,
+      quote: v.pipe(v.string(), v.minLength(1), v.maxLength(maxQuoteLength)),
+      suggestedText: v.pipe(v.string(), v.maxLength(maxSuggestedTextLength)),
+      body: v.optional(v.pipe(v.string(), v.maxLength(maxCommentBodyLength))),
+      startLine: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
+    },
+    async execute(context, { path, quote, suggestedText, body, startLine }) {
+      const { node } = await workspaceFiles(context).readFile(path);
+      const thread = await createCommentThread({
+        db: context.db,
+        projectId: context.projectId,
+        userId: context.userId,
+        authorName: context.agentName,
+        createdByAgent: true,
+        nodeId: node.id,
+        kind: "suggestion",
+        body,
+        quote,
+        suggestedText,
+        startLine: startLine ?? null,
+        bucket: context.env.SOURCES,
+        collaboration: context.env.COLLABORATION,
+      });
+      return {
+        threadId: thread.id,
+        path: thread.path,
+        status: thread.status,
+        startLine: thread.startLine,
+        endLine: thread.endLine,
+      };
+    },
+  }),
+  defineProjectTool({
+    name: "reply_to_comment",
+    title: "Reply to comment thread",
+    description:
+      "Post a reply to an existing review comment or suggestion thread.",
+    access: "review",
+    input: {
+      threadId: v.pipe(v.string(), v.uuid()),
+      body: v.pipe(
+        v.string(),
+        v.minLength(1),
+        v.maxLength(maxCommentBodyLength),
+      ),
+    },
+    async execute(context, { threadId, body }) {
+      const thread = await replyToCommentThread({
+        db: context.db,
+        projectId: context.projectId,
+        userId: context.userId,
+        authorName: context.agentName,
+        createdByAgent: true,
+        threadId,
+        body,
+        collaboration: context.env.COLLABORATION,
+      });
+      return {
+        threadId: thread.id,
+        path: thread.path,
+        status: thread.status,
+        commentCount: thread.comments.length,
+      };
+    },
+  }),
+  defineProjectTool({
+    name: "resolve_comment",
+    title: "Resolve or reopen comment thread",
+    description: "Mark a review comment thread as resolved or reopen it.",
+    access: "review",
+    input: {
+      threadId: v.pipe(v.string(), v.uuid()),
+      resolved: v.boolean(),
+    },
+    async execute(context, { threadId, resolved }) {
+      const thread = await resolveCommentThread({
+        db: context.db,
+        projectId: context.projectId,
+        userId: context.userId,
+        actorName: context.agentName,
+        threadId,
+        resolved,
+        collaboration: context.env.COLLABORATION,
+      });
+      return {
+        threadId: thread.id,
+        path: thread.path,
+        status: thread.status,
+      };
+    },
+  }),
+  defineProjectTool({
+    name: "apply_suggestion",
+    title: "Accept and apply suggestion",
+    description:
+      "Accept an open text suggestion and apply its replacement to the file immediately. Collaborators see the change live.",
+    access: "write",
+    input: {
+      threadId: v.pipe(v.string(), v.uuid()),
+    },
+    async execute(context, { threadId }) {
+      const thread = await acceptSuggestion({
+        db: context.db,
+        projectId: context.projectId,
+        userId: context.userId,
+        actorName: context.agentName,
+        threadId,
+        bucket: context.env.SOURCES,
+        collaboration: context.env.COLLABORATION,
+      });
+      return {
+        threadId: thread.id,
+        path: thread.path,
+        status: thread.status,
+        applied: true,
+      };
+    },
+  }),
+  defineProjectTool({
+    name: "reject_suggestion",
+    title: "Reject suggestion",
+    description:
+      "Reject an open text suggestion without modifying the file. Editors can reject any suggestion; reviewers can reject their own.",
+    access: "review",
+    input: {
+      threadId: v.pipe(v.string(), v.uuid()),
+    },
+    async execute(context, { threadId }) {
+      const thread = await rejectSuggestion({
+        db: context.db,
+        projectId: context.projectId,
+        userId: context.userId,
+        actorName: context.agentName,
+        threadId,
+        collaboration: context.env.COLLABORATION,
+      });
+      return {
+        threadId: thread.id,
+        path: thread.path,
+        status: thread.status,
+      };
+    },
+  }),
+  defineProjectTool({
     name: "search_scholarly",
     title: "Search scholarly literature",
     description:
@@ -685,26 +941,41 @@ export const projectToolsByName = Object.fromEntries(
 
 /**
  * Whether the assistant is offered a tool. Review mode withholds write tools
- * even for editors so a review never silently rewrites the manuscript.
+ * even for editors so a review never silently rewrites the manuscript, while
+ * still offering review tools (comments & suggestions) to reviewers and editors.
  */
 function assistantMayUse(
   access: ProjectAccessLevel,
-  { canWrite, mode }: { canWrite: boolean; mode: ThreadMode },
+  {
+    canReview,
+    canWrite,
+    mode,
+  }: { canReview: boolean; canWrite: boolean; mode: ThreadMode },
 ) {
   if (access === "read") return true;
+  if (access === "review") return canReview;
   return canWrite && mode !== "review";
 }
 
 /** The in-app assistant's tools for one run. */
 export function projectTools({
+  canReview,
   canWrite,
   mode = "edit",
   ...context
 }: ProjectToolContext & {
+  canReview?: boolean;
   canWrite: boolean;
   mode?: ThreadMode;
 }) {
+  const effectiveCanReview = canReview ?? canWrite;
   return projectToolDefinitions
-    .filter((tool) => assistantMayUse(tool.access, { canWrite, mode }))
+    .filter((tool) =>
+      assistantMayUse(tool.access, {
+        canReview: effectiveCanReview,
+        canWrite,
+        mode,
+      }),
+    )
     .map((tool) => tool.assistant(context));
 }

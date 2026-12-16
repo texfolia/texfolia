@@ -179,11 +179,21 @@ export function encodeCompileReply({ type, ...rest }: CompileReply) {
   return JSON.stringify({ type, ...rest });
 }
 
-// Project events: build snapshots, pushed PDFs, and changes to the project's
-// files. The project's builds send them through the room, which
+// Project events: build snapshots, pushed PDFs, review updates, and changes to
+// the project's files. The project's builds send them through the room, which
 // sends them to every tab that may read the project. `ProjectBuildEvents`
 // parses them.
-const projectEventPrefixes = ['{"type":"build"', '{"type":"metadata"'];
+const projectEventPrefixes = [
+  '{"type":"build"',
+  '{"type":"metadata"',
+  '{"type":"review"',
+];
+
+export function encodeReviewEvent(nodeId?: string) {
+  return JSON.stringify(
+    nodeId ? { type: "review", nodeId } : { type: "review" },
+  );
+}
 
 /**
  * Asks the room for the current build and file versions, which a tab needs

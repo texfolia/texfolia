@@ -5,13 +5,15 @@ import {
   Files,
   GitBranch,
   ListTree,
+  MessageSquareText,
   MessagesSquare,
   PanelBottom,
   Search,
+  Settings,
 } from "@lucide/solid";
 import { Button } from "@ui-sdk/solid/button";
-import { Toggle, ToggleGroup, ToggleIcon } from "@ui-sdk/solid/toggle";
-import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
+import { Toggle, ToggleIcon } from "@ui-sdk/solid/toggle";
+import { Toolbar } from "@ui-sdk/solid/toolbar";
 import {
   Tooltip,
   TooltipContent,
@@ -20,11 +22,39 @@ import {
 } from "@ui-sdk/solid/tooltip";
 import { createMemo, For } from "solid-js";
 
-import { useProject, type RightPanel } from "~/providers/project-provider";
+import { type ToolPanelId, useProject } from "~/providers/project-provider";
 
 import workspace from "~/styles/workspace.module.css";
 
-const rightPanels = [
+type FooterTool = {
+  panel: ToolPanelId;
+  label: string;
+  shortcut: string;
+  icon: typeof Files;
+};
+
+const leftTools = [
+  {
+    panel: "chats",
+    label: "Chats",
+    shortcut: "mod+shift+h",
+    icon: MessagesSquare,
+  },
+  {
+    panel: "agent",
+    label: "Agent",
+    shortcut: "mod+shift+a",
+    icon: Bot,
+  },
+  {
+    panel: "search",
+    label: "Search",
+    shortcut: "mod+shift+f",
+    icon: Search,
+  },
+] as const satisfies readonly FooterTool[];
+
+const rightTools = [
   {
     panel: "outline",
     label: "Outline",
@@ -38,21 +68,24 @@ const rightPanels = [
     icon: GitBranch,
   },
   {
+    panel: "review",
+    label: "Review",
+    shortcut: "mod+shift+r",
+    icon: MessageSquareText,
+  },
+  {
     panel: "project",
     label: "Project",
     shortcut: "mod+shift+e",
     icon: Files,
   },
-] as const satisfies readonly {
-  panel: RightPanel;
-  label: string;
-  shortcut: string;
-  icon: typeof Files;
-}[];
-
-function isRightPanel(value: string): value is RightPanel {
-  return value === "outline" || value === "git" || value === "project";
-}
+  {
+    panel: "settings",
+    label: "Settings",
+    shortcut: "mod+,",
+    icon: Settings,
+  },
+] as const satisfies readonly FooterTool[];
 
 export function ProjectFooter() {
   const project = useProject();
@@ -60,11 +93,7 @@ export function ProjectFooter() {
   const activePath = () => {
     const id = project.activePanelId();
     if (!id) return "";
-    return (
-      project.paths().get(id) ??
-      (id.startsWith("out:") ? project.layout().panels[id]?.title : "") ??
-      ""
-    );
+    return project.paths().get(id) ?? project.layout().panels[id]?.title ?? "";
   };
 
   const counts = createMemo(() => {
@@ -80,70 +109,35 @@ export function ProjectFooter() {
   return (
     <footer aria-label="Project status" class={workspace.footer}>
       <Toolbar aria-label="Project tools">
-        <Tooltip shortcut="mod+shift+h">
-          <TooltipTrigger
-            render={(triggerProps) => (
-              <Toggle
-                {...triggerProps}
-                aria-label="Chats"
-                aria-controls={
-                  project.state.threadsOpen ? "sidebar-threads" : undefined
-                }
-                pressed={project.state.threadsOpen}
-                onPressedChange={(pressed) => project.setThreadsOpen(pressed)}
-              >
-                <ToggleIcon>
-                  <MessagesSquare aria-hidden="true" />
-                </ToggleIcon>
-              </Toggle>
-            )}
-          />
-          <TooltipContent side="top">
-            Chats
-            <TooltipShortcut />
-          </TooltipContent>
-        </Tooltip>
-        <Tooltip shortcut="mod+shift+a">
-          <TooltipTrigger
-            render={(triggerProps) => (
-              <Toggle
-                {...triggerProps}
-                aria-label="Agent"
-                aria-controls={
-                  project.state.leftOpen ? "sidebar-left" : undefined
-                }
-                pressed={project.state.leftOpen}
-                onPressedChange={(pressed) => project.setLeftOpen(pressed)}
-              >
-                <ToggleIcon>
-                  <Bot aria-hidden="true" />
-                </ToggleIcon>
-              </Toggle>
-            )}
-          />
-          <TooltipContent side="top">
-            Agent
-            <TooltipShortcut />
-          </TooltipContent>
-        </Tooltip>
-
-        <Tooltip shortcut="mod+shift+f">
-          <TooltipTrigger
-            render={(triggerProps) => (
-              <ToolbarButton
-                {...triggerProps}
-                aria-label="Search in project"
-                onClick={() => project.openSearch()}
-              >
-                <Search aria-hidden="true" />
-              </ToolbarButton>
-            )}
-          />
-          <TooltipContent side="top">
-            Search in project
-            <TooltipShortcut />
-          </TooltipContent>
-        </Tooltip>
+        <For each={leftTools}>
+          {(item) => {
+            const Icon = item.icon;
+            return (
+              <Tooltip shortcut={item.shortcut}>
+                <TooltipTrigger
+                  render={(triggerProps) => (
+                    <Toggle
+                      {...triggerProps}
+                      aria-label={item.label}
+                      pressed={project.isToolPanelOpen(item.panel)}
+                      onPressedChange={() =>
+                        project.toggleToolPanel(item.panel)
+                      }
+                    >
+                      <ToggleIcon>
+                        <Icon aria-hidden="true" />
+                      </ToggleIcon>
+                    </Toggle>
+                  )}
+                />
+                <TooltipContent side="top">
+                  {item.label}
+                  <TooltipShortcut />
+                </TooltipContent>
+              </Tooltip>
+            );
+          }}
+        </For>
         <Tooltip shortcut="mod+j">
           <TooltipTrigger
             render={(triggerProps) => (
@@ -223,16 +217,9 @@ export function ProjectFooter() {
           {activePath()}
         </span>
       </div>
-      <ToggleGroup
-        class="ms-auto"
-        aria-label="Right sidebar panels"
-        value={project.state.rightPanel ? [project.state.rightPanel] : []}
-        onValueChange={(values) => {
-          const next = values[0];
-          project.setRightPanel(next && isRightPanel(next) ? next : null);
-        }}
-      >
-        <For each={rightPanels}>
+
+      <Toolbar aria-label="Workspace dock panels" class="ms-auto">
+        <For each={rightTools}>
           {(item) => {
             const Icon = item.icon;
             return (
@@ -241,10 +228,10 @@ export function ProjectFooter() {
                   render={(triggerProps) => (
                     <Toggle
                       {...triggerProps}
-                      value={item.panel}
                       aria-label={item.label}
-                      aria-controls={
-                        project.state.rightPanel ? "sidebar-right" : undefined
+                      pressed={project.isToolPanelOpen(item.panel)}
+                      onPressedChange={() =>
+                        project.toggleToolPanel(item.panel)
                       }
                     >
                       <ToggleIcon>
@@ -261,7 +248,7 @@ export function ProjectFooter() {
             );
           }}
         </For>
-      </ToggleGroup>
+      </Toolbar>
     </footer>
   );
 }

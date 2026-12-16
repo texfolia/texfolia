@@ -391,6 +391,7 @@ export async function getProject({
   // it. A change these reads miss bumps the events version read first.
   const {
     role,
+    canReview,
     canWrite,
     // Signed-in readers are never share-link guests, and org membership is
     // only needed by server-side billing checks.
@@ -409,7 +410,10 @@ export async function getProject({
     liveNodes(db, projectId),
     gitState(db, projectId),
   ]);
-  const metadata = { ...metadataOf(rows, { canWrite }), ...git };
+  const metadata = {
+    ...metadataOf(rows, { role, canReview, canWrite }),
+    ...git,
+  };
   // Preload texfolia.toml, which says which file is the main one, and the main
   // file, at the same time: the main file is the one the project row cached
   // for this version of the config, else the default one. Only a stale cache
@@ -482,6 +486,7 @@ export async function getProject({
     ...found,
     nodes: metadata.nodes,
     role,
+    canReview,
     canWrite,
     sourceVersions: metadata.sourceVersions,
     sourceContents,

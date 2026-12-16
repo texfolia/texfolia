@@ -107,6 +107,7 @@ export async function aiAccess({
   return {
     userId: session.user.id,
     userName: session.user.name,
+    canReview: project.canReview,
     canWrite: project.canWrite,
     organizationId: project.organizationId,
     payer,
@@ -308,7 +309,7 @@ export async function runAssistant({
   db,
   request,
   projectId,
-  access: { userId, userName, canWrite, payer },
+  access: { userId, userName, canReview, canWrite, payer },
   purpose,
 }: {
   /**
@@ -572,6 +573,7 @@ export async function runAssistant({
         clientRunId: clientRunId.output,
         userId,
         userName,
+        canReview,
         canWrite,
         mode: threadMode,
         payer,

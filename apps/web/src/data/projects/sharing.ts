@@ -4,6 +4,7 @@ import * as v from "valibot";
 
 import { requireSession } from "~/lib/auth/session";
 import { createEmailDelivery } from "~/lib/email/delivery";
+import type { ProjectRole } from "~/lib/projects/roles";
 import {
   createShareLink,
   listShareLinks,
@@ -47,7 +48,7 @@ export async function readLinks(projectId: string) {
 
 export async function addShareLink(input: {
   projectId: string;
-  role: "viewer" | "editor";
+  role: ProjectRole;
   recipientEmail?: string;
 }) {
   "use server";

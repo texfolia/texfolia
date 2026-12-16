@@ -6,9 +6,11 @@ import type { ThreadMode } from "./threads";
 import { type AssistantEnv, projectTools } from "./tools.server";
 
 function toolNames({
+  canReview,
   canWrite,
   mode = "edit",
 }: {
+  canReview?: boolean;
   canWrite: boolean;
   mode?: ThreadMode;
 }) {
@@ -17,6 +19,7 @@ function toolNames({
     env: {} as AssistantEnv,
     projectId: crypto.randomUUID(),
     userId: "user",
+    canReview,
     canWrite,
     mode,
     userName: "User",
@@ -30,6 +33,7 @@ function toolNames({
 const readAndResearch = [
   "git_diff",
   "git_status",
+  "list_comments",
   "list_files",
   "list_skills",
   "lookup_reference",
@@ -39,7 +43,16 @@ const readAndResearch = [
   "search_scholarly",
 ];
 
+const reviewTools = [
+  "create_comment",
+  "create_suggestion",
+  "reject_suggestion",
+  "reply_to_comment",
+  "resolve_comment",
+];
+
 const writeTools = [
+  "apply_suggestion",
   "compile",
   "create_file",
   "delete_file",
@@ -52,20 +65,28 @@ const writeTools = [
   "rename_file",
 ];
 
-test("viewers get read and research tools without write tools", () => {
-  expect(toolNames({ canWrite: false })).toEqual(readAndResearch);
-});
-
-test("editors in edit mode get read, research, and write tools", () => {
-  expect(toolNames({ canWrite: true, mode: "edit" })).toEqual(
-    [...readAndResearch, ...writeTools].sort(),
-  );
-});
-
-test("review mode withholds write tools even for editors", () => {
-  expect(toolNames({ canWrite: true, mode: "review" })).toEqual(
+test("viewers get read and research tools without review or write tools", () => {
+  expect(toolNames({ canReview: false, canWrite: false })).toEqual(
     readAndResearch,
   );
+});
+
+test("reviewers get read, research, and review tools without write tools", () => {
+  expect(
+    toolNames({ canReview: true, canWrite: false, mode: "review" }),
+  ).toEqual([...readAndResearch, ...reviewTools].sort());
+});
+
+test("editors in edit mode get read, research, review, and write tools", () => {
+  expect(toolNames({ canReview: true, canWrite: true, mode: "edit" })).toEqual(
+    [...readAndResearch, ...reviewTools, ...writeTools].sort(),
+  );
+});
+
+test("review mode withholds write tools even for editors, while keeping review tools", () => {
+  expect(
+    toolNames({ canReview: true, canWrite: true, mode: "review" }),
+  ).toEqual([...readAndResearch, ...reviewTools].sort());
 });
 
 test("every tool inputSchema converts cleanly to JSON Schema", () => {

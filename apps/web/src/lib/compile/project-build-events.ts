@@ -20,6 +20,11 @@ const metadataEventSchema = v.object({
   source: v.optional(metadataSourceSchema),
 });
 
+const reviewEventSchema = v.object({
+  type: v.literal("review"),
+  nodeId: v.optional(v.pipe(v.string(), v.minLength(1))),
+});
+
 export type MetadataSourceUpdate = v.InferOutput<typeof metadataSourceSchema>;
 
 export type BuildEvent =
@@ -27,6 +32,7 @@ export type BuildEvent =
   /** A small finished PDF, sent just before the snapshot that names it. */
   | { kind: "pdf"; pdf: PushedPdf }
   | { kind: "metadata"; version: number; source?: MetadataSourceUpdate }
+  | { kind: "review"; nodeId?: string }
   | { kind: "reconnected" }
   | { kind: "access-revoked" }
   | { kind: "disconnected" };
@@ -104,6 +110,14 @@ export class ProjectBuildEvents {
         kind: "metadata",
         version: metadata.output.version,
         ...(metadata.output.source ? { source: metadata.output.source } : {}),
+      });
+      return;
+    }
+    const review = v.safeParse(reviewEventSchema, parsed);
+    if (review.success) {
+      this.emit({
+        kind: "review",
+        ...(review.output.nodeId ? { nodeId: review.output.nodeId } : {}),
       });
       return;
     }

@@ -69,7 +69,9 @@ import {
 } from "~/data/projects/sharing";
 import {
   projectRoleLabels,
+  projectRoleLinkTitles,
   projectRoles,
+  projectRoleVerbs,
   type ProjectRole,
 } from "~/lib/projects/roles";
 
@@ -765,7 +767,7 @@ function LinkSection(props: {
     const counts: Partial<Record<ProjectRole, number>> = {};
     return (data()?.links ?? []).map((link) => {
       counts[link.role] = (counts[link.role] ?? 0) + 1;
-      const kind = link.role === "editor" ? "Edit" : "View";
+      const kind = projectRoleLinkTitles[link.role];
       return { ...link, label: `${kind} link ${counts[link.role]}` };
     });
   };
@@ -838,7 +840,7 @@ function LinkSection(props: {
               .then(() => {
                 form.reset();
                 props.onStatus(
-                  `Sent a ${role() === "viewer" ? "view" : "edit"} link to ${email}.`,
+                  `Sent a ${projectRoleVerbs[role()]} link to ${email}.`,
                 );
               })
               .catch(() =>

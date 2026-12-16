@@ -1,13 +1,12 @@
 import { escapeUTF8 as escapeHtml } from "entities";
 
+import { type ProjectRole, projectRoleVerbs } from "~/lib/projects/roles";
+
 import type { EmailMessage } from "./delivery";
 
-export type ProjectEmailRole = "viewer" | "editor";
+export type ProjectEmailRole = ProjectRole;
 
-const roleAccess: Record<ProjectEmailRole, string> = {
-  viewer: "view",
-  editor: "edit",
-};
+const roleAccess = projectRoleVerbs;
 
 function cleanSubjectText(value: string) {
   return value.replaceAll(/[\r\n]+/g, " ").trim();

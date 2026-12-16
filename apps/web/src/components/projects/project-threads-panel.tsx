@@ -1,16 +1,11 @@
-import { SquarePen, X } from "@lucide/solid";
+import { SquarePen } from "@lucide/solid";
 import {
   createVirtualizer,
   type VirtualItem,
   type Virtualizer,
 } from "@ui-sdk/core";
 import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipShortcut,
-  TooltipTrigger,
-} from "@ui-sdk/solid/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/solid/tooltip";
 import {
   createEffect,
   createSignal,
@@ -172,7 +167,7 @@ function ThreadList() {
                     active={thread().id === agent.activeId()}
                     disabled={agent.pending()}
                     onOpen={() => {
-                      project.setLeftOpen(true);
+                      project.openToolPanel("agent");
                       void agent.open(thread().id);
                     }}
                   />
@@ -189,7 +184,6 @@ function ThreadList() {
   );
 }
 
-/** A toggleable list of the agent's chats, left of the agent sidebar. */
 export function ProjectThreadsPanel() {
   const project = useProject();
   const agent = useAgentThreads();
@@ -197,8 +191,7 @@ export function ProjectThreadsPanel() {
   const canCreate = () => !agent.pending() && Boolean(agent.config()?.enabled);
 
   return (
-    <aside
-      id="sidebar-threads"
+    <div
       aria-label="Chats"
       class="flex h-full min-h-0 flex-col overflow-hidden"
     >
@@ -213,10 +206,14 @@ export function ProjectThreadsPanel() {
                   aria-label="New chat"
                   disabled={!canCreate()}
                   onClick={() => {
-                    project.setLeftOpen(true);
+                    project.openToolPanel("agent");
                     void agent.manage({
                       kind: "create",
-                      mode: project.state.canWrite ? "edit" : "research",
+                      mode: project.state.canWrite
+                        ? "edit"
+                        : project.state.canReview
+                          ? "review"
+                          : "research",
                     });
                   }}
                 >
@@ -225,23 +222,6 @@ export function ProjectThreadsPanel() {
               )}
             />
             <TooltipContent side="bottom">New chat</TooltipContent>
-          </Tooltip>
-          <Tooltip shortcut="mod+shift+h">
-            <TooltipTrigger
-              render={(triggerProps) => (
-                <ToolbarButton
-                  {...triggerProps}
-                  aria-label="Close chats"
-                  onClick={() => project.setThreadsOpen(false)}
-                >
-                  <X aria-hidden="true" />
-                </ToolbarButton>
-              )}
-            />
-            <TooltipContent side="bottom">
-              Close chats
-              <TooltipShortcut />
-            </TooltipContent>
           </Tooltip>
         </Toolbar>
       </div>
@@ -260,6 +240,6 @@ export function ProjectThreadsPanel() {
       >
         <ThreadList />
       </Show>
-    </aside>
+    </div>
   );
 }

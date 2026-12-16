@@ -16,6 +16,8 @@ import {
   AlignLeft,
   CircleAlert,
   FileOutput,
+  FilePenLine,
+  MessageSquarePlus,
   Omega,
   Search,
 } from "@lucide/solid";
@@ -46,6 +48,7 @@ import { DockPanelTools } from "~/components/ui/dock/dock";
 import { Input } from "~/components/ui/input";
 import type { MemberProject } from "~/data/projects/load";
 import type { CollaborativeFile } from "~/lib/collaboration/file";
+import { createAnchor } from "~/lib/comments/anchor";
 import type { FileProfile } from "~/lib/editor/file-profile";
 import {
   keymapHistory,
@@ -58,6 +61,10 @@ import {
   withFmtConfig,
 } from "~/lib/editor/latex/format";
 import { cachedLatexMacros, mathPreview } from "~/lib/editor/math/preview";
+import {
+  reviewDecorationsExtension,
+  setReviewThreadsEffect,
+} from "~/lib/editor/review-decorations";
 import { sourceExtensions } from "~/lib/editor/source-extensions";
 import {
   searchLatexSymbols,
@@ -74,6 +81,7 @@ import {
   addPersonalWord,
   personalDictionaryHas,
 } from "~/lib/settings/settings.schema";
+import { useProject } from "~/providers/project-provider";
 import { useTheme } from "~/providers/theme-provider";
 
 import workspace from "~/styles/workspace.module.css";
@@ -100,6 +108,7 @@ export function SourceEditor(props: {
   let container: HTMLDivElement | undefined;
   let view: EditorView | undefined;
   const { theme } = useTheme();
+  const project = useProject();
   const themeCompartment = new Compartment();
   createEffect(theme, (value) => {
     view?.dispatch({
@@ -195,6 +204,36 @@ export function SourceEditor(props: {
   createEffect(
     () => props.problems,
     () => refreshLint?.(),
+  );
+
+  const fileReviewThreads = createMemo(() =>
+    project
+      .reviewThreads()
+      .filter((t) => t.nodeId === props.file.nodeId && t.status === "open"),
+  );
+
+  function captureSelectionAnchor(fallbackToLine: boolean) {
+    if (!view) return undefined;
+    const doc = view.state.doc.toString();
+    const { from, to } = view.state.selection.main;
+    if (from !== to) return createAnchor(doc, from, to);
+    if (!fallbackToLine) return undefined;
+    const line = view.state.doc.lineAt(from);
+    return line.from < line.to
+      ? createAnchor(doc, line.from, line.to)
+      : undefined;
+  }
+
+  createEffect(
+    () => ({
+      threads: fileReviewThreads(),
+      selectedId: project.selectedReviewThreadId(),
+    }),
+    (value) => {
+      view?.dispatch({
+        effects: setReviewThreadsEffect.of(value),
+      });
+    },
   );
 
   onSettled(() => {
@@ -302,9 +341,18 @@ export function SourceEditor(props: {
           compartment.of(writable()),
           collaboration.of(attached ? sync() : []),
           languageExtension.of(language),
+          reviewDecorationsExtension({
+            onSelect: (id) => project.selectReviewThread(id),
+          }),
         ],
       });
       const editor = view;
+      editor.dispatch({
+        effects: setReviewThreadsEffect.of({
+          threads: fileReviewThreads(),
+          selectedId: project.selectedReviewThreadId(),
+        }),
+      });
       setOpening(false);
       if (props.path === CONFIG_FILENAME) {
         refreshLint = () =>
@@ -479,6 +527,38 @@ export function SourceEditor(props: {
             <Search aria-hidden="true" />
             <span>Find</span>
           </ToolbarButton>
+          <Show when={project.state.canReview}>
+            <ToolbarButton
+              title="Add review comment"
+              aria-label="Add review comment"
+              onClick={() =>
+                project.startReviewDraft({
+                  nodeId: props.file.nodeId,
+                  path: props.path,
+                  kind: "comment",
+                  anchor: captureSelectionAnchor(false),
+                })
+              }
+            >
+              <MessageSquarePlus aria-hidden="true" />
+              <span>Comment</span>
+            </ToolbarButton>
+            <ToolbarButton
+              title="Propose text suggestion"
+              aria-label="Propose text suggestion"
+              onClick={() =>
+                project.startReviewDraft({
+                  nodeId: props.file.nodeId,
+                  path: props.path,
+                  kind: "suggestion",
+                  anchor: captureSelectionAnchor(true),
+                })
+              }
+            >
+              <FilePenLine aria-hidden="true" />
+              <span>Suggest</span>
+            </ToolbarButton>
+          </Show>
           <Show when={latex}>
             <ToolbarButton
               title="Format document"

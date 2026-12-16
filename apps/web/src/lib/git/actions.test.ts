@@ -124,6 +124,7 @@ function createHarness({
     updatedAt: new Date(1),
     deletedAt: null,
     role: "editor",
+    canReview: true,
     canWrite: true,
     guest: false,
     organizationMember: false,

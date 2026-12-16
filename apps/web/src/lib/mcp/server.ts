@@ -38,6 +38,7 @@ const maxStartingFiles = 400;
 
 const roleNotes: Record<ProjectAccessLevel, string> = {
   read: "",
+  review: " Needs the reviewer or editor role.",
   write: " Needs the editor role.",
 };
 

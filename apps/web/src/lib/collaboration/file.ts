@@ -38,6 +38,9 @@ export class CollaborativeFile {
   // Lives with the file rather than the editor so undo history survives the
   // editor unmounting while its tab is hidden.
   readonly undoManager = new Y.UndoManager(this.text);
+  get nodeId() {
+    return this.options.nodeId;
+  }
   private persistence: IndexeddbPersistence | undefined;
   private provider?: YProvider;
   private access?: Extract<FileMessage, { type: "access" }>;

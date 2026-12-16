@@ -1,22 +1,9 @@
 @import "./layers.module.css";
 
 @layer components {
-  .panes {
-    &[data-sidebar] > .sidebar {
-      @apply absolute inset-0;
-    }
-    &[data-sidebar] > :is(.main, [data-slot="resizable-handle"]) {
-      visibility: hidden;
-    }
-  }
-
   .workspace {
     @apply font-sans antialiased;
     font-size: 13px;
-
-    & .sidebar {
-      background: var(--chrome-panel);
-    }
 
     &
       :where(
@@ -176,9 +163,9 @@
   }
 
   .tabBar {
-    @apply flex shrink-0 flex-wrap items-center select-none;
+    @apply relative flex shrink-0 flex-wrap items-center select-none;
     background: var(--chrome);
-    border-bottom: 1px solid var(--hairline);
+    box-shadow: inset 0 -1px 0 var(--hairline);
   }
 
   .tab {
@@ -187,10 +174,10 @@
     color: var(--muted-foreground);
 
     &:has([aria-selected="true"]) {
+      z-index: 1;
       background: var(--background);
       color: var(--foreground);
-      margin-bottom: -1px;
-      height: calc(100% + 1px);
+      box-shadow: inset 0 -1px 0 var(--background);
     }
     &:hover {
       color: var(--foreground);
@@ -202,6 +189,43 @@
       &:focus-visible {
         @apply outline-ring outline-1 -outline-offset-2;
       }
+    }
+  }
+
+  .splitHandle {
+    @apply relative shrink-0 transition-colors;
+    background: var(--hairline);
+
+    &[data-orientation="horizontal"] {
+      width: 1px;
+      cursor: col-resize;
+      &::after {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline: -3px;
+        z-index: 10;
+      }
+    }
+
+    &[data-orientation="vertical"] {
+      height: 1px;
+      cursor: row-resize;
+      &::after {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        inset-block: -3px;
+        z-index: 10;
+      }
+    }
+
+    &:is([data-hovering], :hover) {
+      background: color-mix(in oklab, var(--primary) 55%, var(--hairline));
+    }
+
+    &[data-dragging] {
+      background: var(--primary);
     }
   }
 

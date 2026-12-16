@@ -40,19 +40,28 @@ export function CommandPalette() {
         void project.compile();
         break;
       case "search":
-        project.openSearch();
+        project.openToolPanel("search");
+        break;
+      case "toggle-chats":
+        project.toggleToolPanel("chats");
         break;
       case "toggle-agent":
-        project.setLeftOpen(!project.state.leftOpen);
+        project.toggleToolPanel("agent");
         break;
       case "panel-outline":
-        project.setRightPanel("outline");
+        project.openToolPanel("outline");
         break;
       case "panel-git":
-        project.setRightPanel("git");
+        project.openToolPanel("git");
+        break;
+      case "panel-review":
+        project.openToolPanel("review");
         break;
       case "panel-project":
-        project.setRightPanel("project");
+        project.openToolPanel("project");
+        break;
+      case "panel-settings":
+        project.openToolPanel("settings");
         break;
       case "toggle-bottom":
         project.toggleBottomPanel();
@@ -120,8 +129,12 @@ export function CommandPalette() {
             <CommandSeparator />
             <CommandGroup>
               <CommandGroupLabel>Panels</CommandGroupLabel>
+              <CommandItem value="toggle-chats" shortcut="mod+shift+h">
+                Toggle Chats panel
+                <CommandShortcut />
+              </CommandItem>
               <CommandItem value="toggle-agent" shortcut="mod+shift+a">
-                Toggle Agent sidebar
+                Toggle Agent panel
                 <CommandShortcut />
               </CommandItem>
               <CommandItem value="panel-outline" shortcut="mod+shift+o">
@@ -132,8 +145,16 @@ export function CommandPalette() {
                 Show Git panel
                 <CommandShortcut />
               </CommandItem>
+              <CommandItem value="panel-review" shortcut="mod+shift+r">
+                Show Review panel
+                <CommandShortcut />
+              </CommandItem>
               <CommandItem value="panel-project" shortcut="mod+shift+e">
                 Show Project panel
+                <CommandShortcut />
+              </CommandItem>
+              <CommandItem value="panel-settings" shortcut="mod+,">
+                Show Settings panel
                 <CommandShortcut />
               </CommandItem>
               <CommandItem value="toggle-bottom" shortcut="mod+j">
