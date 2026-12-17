@@ -5,7 +5,6 @@
   --ui-font-size: 0.875rem;
   --ui-spacing: 0.25rem;
   --ui-radius: 0.75rem;
-  --control-radius: 9999px;
   --ui-background: #0c0d0f;
   --ui-foreground: #f4f5f6;
   --ui-muted: #16171a;
@@ -79,9 +78,16 @@
 
   .header {
     @apply sticky top-0 z-40;
-    background: color-mix(in srgb, var(--ui-background) 84%, transparent);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    &::before {
+      @apply pointer-events-none absolute inset-0 -z-1 opacity-0 transition-opacity motion-reduce:transition-none;
+      content: "";
+      background: color-mix(in srgb, var(--ui-background) 88%, transparent);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    &[data-scrolled]::before {
+      @apply opacity-100;
+    }
   }
 
   .headerInner {
@@ -93,11 +99,19 @@
   }
 
   .navGridWide {
-    @apply grid w-[30rem] max-w-[calc(100vw-2rem)] grid-cols-2 gap-1;
+    @apply grid w-[44rem] max-w-[calc(100vw-4rem)] grid-cols-2 gap-2;
+    &:has(> li:nth-child(3):last-child) {
+      @apply w-[30rem] grid-cols-1;
+    }
+    & > li:first-child:nth-last-child(odd) {
+      @apply col-span-full;
+    }
   }
 
-  .navCardLink {
-    @apply flex items-start gap-3 rounded-xl px-3 py-2.5 text-left;
+  .navGridWide .navCardLink {
+    @apply flex h-full flex-row items-start gap-4 p-4 text-left;
+    border-radius: var(--control-radius);
+    corner-shape: squircle;
     transition: background-color 140ms var(--mkt-ease-out);
 
     &:hover,
@@ -107,12 +121,14 @@
   }
 
   .navCardIcon {
-    @apply mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg border;
+    @apply mt-0.5 grid size-11 shrink-0 place-items-center border;
+    border-radius: var(--control-radius);
+    corner-shape: squircle;
     background: var(--mkt-surface-2);
     border-color: var(--mkt-hairline);
     color: var(--mkt-text-secondary);
     & svg {
-      @apply size-3.5;
+      @apply size-5;
       stroke-width: 1.75;
     }
   }
@@ -123,16 +139,19 @@
   }
 
   .navCardTitle {
-    @apply text-foreground block text-[0.8125rem] font-medium;
+    @apply text-foreground block text-base leading-6 font-medium;
   }
 
   .navCardDetail {
-    @apply mt-0.5 block text-xs leading-snug;
+    @apply mt-1 block text-sm leading-5;
     color: var(--mkt-text-secondary);
   }
 
-  .mobileNavTrigger {
-    @apply text-foreground inline-flex size-9 items-center justify-center rounded-full border-0 bg-transparent sm:hidden;
+  .mobileNavTrigger,
+  .mobileMenuClose {
+    @apply text-foreground inline-flex size-11 cursor-pointer items-center justify-center border-0 bg-transparent;
+    border-radius: var(--control-radius);
+    corner-shape: squircle;
     transition: background-color 140ms var(--mkt-ease-out);
     &:hover {
       background: rgba(255, 255, 255, 0.08);
@@ -172,12 +191,8 @@
     @apply flex h-16 shrink-0 items-center justify-between px-4;
   }
 
-  .mobileMenuClose {
-    @apply text-foreground inline-flex size-9 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent;
-    transition: background-color 140ms var(--mkt-ease-out);
-    &:hover {
-      background: rgba(255, 255, 255, 0.08);
-    }
+  .mobileNavTrigger {
+    @apply sm:hidden;
   }
 
   .mobileMenuBody {
@@ -189,12 +204,13 @@
   }
 
   .mobileMenuLabel {
-    @apply px-2 pb-1 text-xs font-medium;
-    color: var(--mkt-text-tertiary);
+    @apply text-muted-foreground px-2 pb-1 text-sm font-medium;
   }
 
   .mobileMenuLink {
-    @apply text-foreground flex items-center justify-between rounded-xl border-0 bg-transparent px-2 py-2.5 text-[1.0625rem] font-medium tracking-[-0.015em];
+    @apply text-foreground flex min-h-13 shrink-0 items-center justify-between border-0 bg-transparent px-2 py-2 text-lg font-medium tracking-[-0.015em];
+    border-radius: var(--control-radius);
+    corner-shape: squircle;
     height: auto;
     transition: background-color 140ms var(--mkt-ease-out);
 
@@ -231,7 +247,17 @@
   /* Achromatic studio lighting + drafting grid for hero and closing stages */
   .hero {
     @apply relative overflow-x-clip;
-    padding-block: clamp(4.25rem, 8.5vw, 7rem) clamp(3rem, 5vw, 4.5rem);
+    padding-block: clamp(4rem, 8vw, 7rem) clamp(3rem, 5vw, 4.5rem);
+    & .heroTitle {
+      max-width: 22ch;
+      font-size: clamp(min(2.25rem, 10vw), 4.75vw, 4rem);
+      line-height: 1.06;
+      font-weight: 560;
+      letter-spacing: -0.04em;
+    }
+    & .heroSubtitle {
+      @apply mt-5 max-w-[35rem] text-base leading-relaxed sm:text-lg;
+    }
   }
 
   .heroAtmosphere {
@@ -289,14 +315,7 @@
     letter-spacing: -0.046em;
     text-wrap: balance;
     max-width: 52rem;
-    background: linear-gradient(
-      180deg,
-      #ffffff 28%,
-      rgba(255, 255, 255, 0.62) 100%
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--ui-foreground);
   }
 
   .heroSubtitle {
@@ -342,8 +361,15 @@
     @apply text-foreground text-[0.875rem] font-medium tracking-[-0.015em];
   }
 
+  .section[id] {
+    @apply scroll-mt-20;
+  }
+
   .section {
     padding-block: clamp(5rem, 8.5vw, 8rem);
+    & + .section {
+      padding-top: 0;
+    }
   }
 
   .chapterIndex {
@@ -379,8 +405,13 @@
     max-width: 48ch;
   }
 
+  .sectionHeaderSplit .sectionTitle {
+    background: none;
+    color: var(--ui-foreground);
+  }
+
   .sectionHeaderSplit {
-    @apply mb-12 grid items-end gap-6 lg:mb-14 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-14;
+    @apply mb-8 grid items-start gap-4 sm:mb-12 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-14;
   }
 
   /* Vercel-style architectural hairline frame with corner registration crosshairs */
@@ -729,14 +760,7 @@
     line-height: 1.03;
     letter-spacing: -0.045em;
     text-wrap: balance;
-    background: linear-gradient(
-      180deg,
-      #ffffff 30%,
-      rgba(255, 255, 255, 0.58) 100%
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--ui-foreground);
   }
 
   .footer {

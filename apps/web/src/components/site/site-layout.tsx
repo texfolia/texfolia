@@ -1,15 +1,4 @@
-import {
-  ArrowUpRight,
-  Bot,
-  Code2,
-  Cpu,
-  FileCode2,
-  GitBranch,
-  Menu,
-  Plug,
-  Terminal,
-  X,
-} from "@lucide/solid";
+import { Menu, X } from "@lucide/solid";
 import { useLocation, useNavigate } from "@solidjs/router";
 import {
   Dialog,
@@ -18,91 +7,34 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@ui-sdk/solid/dialog";
-import { Separator } from "@ui-sdk/solid/separator";
-import { createMemo, For, Show, type ParentProps } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  For,
+  onSettled,
+  Show,
+  type ParentProps,
+} from "solid-js";
 
 import { Container, Wordmark } from "~/components/site/section";
-import { Button } from "~/components/ui/button";
 import {
-  NavigationMenu,
-  NavigationMenuContent,
-  NavigationMenuItem,
-  NavigationMenuLink,
-  NavigationMenuLinkIcon,
-  NavigationMenuList,
-  NavigationMenuTrigger,
-  NavigationMenuViewport,
-} from "~/components/ui/navigation-menu";
+  DesktopNavigation,
+  MobileNavigation,
+} from "~/components/site/site-navigation";
+import { Button } from "~/components/ui/button";
 import { loadAccountId } from "~/data/auth/flows";
 
 import marketing from "~/styles/marketing.module.css";
 
 export { Wordmark };
 
-const productLinks = [
-  {
-    href: "/#workspace",
-    title: "Editor workspace",
-    detail: "Split source and SyncTeX PDF with live CRDT cursors.",
-    icon: FileCode2,
-  },
-  {
-    href: "/#agent",
-    title: "Reviews & AI assistant",
-    detail: "Inline suggestions, citation lookups, and verified LaTeX edits.",
-    icon: Bot,
-  },
-  {
-    href: "/#collaboration",
-    title: "GitHub & GitLab sync",
-    detail: "Switch branches, review diffs, and push straight from the IDE.",
-    icon: GitBranch,
-  },
-  {
-    href: "/#compiler",
-    title: "Cloud TeX Live",
-    detail: "Isolated pdfLaTeX, XeLaTeX, and LuaLaTeX build workers.",
-    icon: Cpu,
-  },
-] as const;
-
-const developerLinks = [
-  {
-    href: "/#developers",
-    title: "CLI & formatter",
-    detail: "Rust linter and formatter for terminals and CI checks.",
-    icon: Terminal,
-  },
-  {
-    href: "https://docs.texfolia.com/developers/lsp/",
-    title: "Language server",
-    detail: "Diagnostics, outline, and completions in Zed and VS Code.",
-    icon: Code2,
-    external: true,
-  },
-  {
-    href: "https://docs.texfolia.com/developers/compile-api/",
-    title: "Compile API",
-    detail: "POST projects from CI and receive PDFs or TeX logs.",
-    icon: Cpu,
-    external: true,
-  },
-  {
-    href: "https://docs.texfolia.com/mcp/",
-    title: "MCP server",
-    detail: "Connect Claude, Cursor, or Codex to your manuscripts.",
-    icon: Plug,
-    external: true,
-  },
-] as const;
-
 const footerColumns = [
   {
     heading: "Product",
     links: [
-      { label: "Editor workspace", href: "/#workspace" },
-      { label: "AI agent", href: "/#agent" },
-      { label: "Cloud compiler", href: "/#compiler" },
+      { label: "Editor", href: "/#workspace" },
+      { label: "Agent", href: "/#agent" },
+      { label: "Compiler", href: "/#compiler" },
       { label: "Pricing", href: "/pricing" },
     ],
   },
@@ -163,117 +95,26 @@ function SiteHeader() {
   const navigate = useNavigate();
   const signedIn = createMemo(() => loadAccountId());
   const isPricing = () => location.pathname === "/pricing";
+  const [scrolled, setScrolled] = createSignal(false);
+
+  onSettled(() => {
+    const updateHeader = () => setScrolled(window.scrollY > 0);
+    updateHeader();
+    window.addEventListener("scroll", updateHeader, { passive: true });
+    return () => window.removeEventListener("scroll", updateHeader);
+  });
 
   return (
-    <header class={marketing.header}>
+    <header class={marketing.header} data-scrolled={scrolled() || undefined}>
       <Container class={marketing.headerInner}>
         <Wordmark />
 
         <div class={marketing.headerRight}>
-          <NavigationMenu aria-label="Main" class="hidden sm:flex">
-            <NavigationMenuList>
-              <NavigationMenuItem value="product">
-                <NavigationMenuTrigger>Product</NavigationMenuTrigger>
-                <NavigationMenuContent keepMounted>
-                  <ul class={marketing.navGridWide}>
-                    <For each={productLinks}>
-                      {(item) => {
-                        const Icon = item.icon;
-                        return (
-                          <li>
-                            <NavigationMenuLink
-                              href={item.href}
-                              target="_self"
-                              class={marketing.navCardLink}
-                            >
-                              <NavigationMenuLinkIcon
-                                class={marketing.navCardIcon}
-                              >
-                                <Icon aria-hidden="true" />
-                              </NavigationMenuLinkIcon>
-                              <span class="min-w-0">
-                                <span class={marketing.navCardTitle}>
-                                  {item.title}
-                                </span>
-                                <span class={marketing.navCardDetail}>
-                                  {item.detail}
-                                </span>
-                              </span>
-                            </NavigationMenuLink>
-                          </li>
-                        );
-                      }}
-                    </For>
-                  </ul>
-                </NavigationMenuContent>
-              </NavigationMenuItem>
-
-              <NavigationMenuItem value="developers">
-                <NavigationMenuTrigger>Developers</NavigationMenuTrigger>
-                <NavigationMenuContent keepMounted>
-                  <ul class={marketing.navGridWide}>
-                    <For each={developerLinks}>
-                      {(item) => {
-                        const Icon = item.icon;
-                        return (
-                          <li>
-                            <NavigationMenuLink
-                              href={item.href}
-                              target={
-                                "external" in item && item.external
-                                  ? undefined
-                                  : "_self"
-                              }
-                              class={marketing.navCardLink}
-                            >
-                              <NavigationMenuLinkIcon
-                                class={marketing.navCardIcon}
-                              >
-                                <Icon aria-hidden="true" />
-                              </NavigationMenuLinkIcon>
-                              <span class="min-w-0">
-                                <span class={marketing.navCardTitle}>
-                                  {item.title}
-                                </span>
-                                <span class={marketing.navCardDetail}>
-                                  {item.detail}
-                                </span>
-                              </span>
-                            </NavigationMenuLink>
-                          </li>
-                        );
-                      }}
-                    </For>
-                  </ul>
-                </NavigationMenuContent>
-              </NavigationMenuItem>
-
-              <NavigationMenuItem>
-                <NavigationMenuLink href="/pricing" current={isPricing()}>
-                  Pricing
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-
-              <NavigationMenuItem>
-                <NavigationMenuLink href="https://docs.texfolia.com/">
-                  <span>Docs</span>
-                  <ArrowUpRight
-                    class="size-3"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-            </NavigationMenuList>
-            <NavigationMenuViewport
-              align="end"
-              sideOffset={10}
-              collisionPadding={12}
-            />
-          </NavigationMenu>
+          <DesktopNavigation isPricing={isPricing()} />
 
           <Button
-            class="h-8 px-3.5 text-[0.8125rem]"
+            variant="secondary"
+            class="h-10 px-4 text-sm"
             onClick={() => navigate(signedIn() ? "/projects" : "/login")}
           >
             {signedIn() ? "Projects" : "Sign in"}
@@ -309,93 +150,7 @@ function SiteHeader() {
                 </DialogClose>
               </div>
 
-              <nav aria-label="Mobile" class={marketing.mobileMenuBody}>
-                <div class={marketing.mobileMenuGroup}>
-                  <span class={marketing.mobileMenuLabel}>Product</span>
-                  <For each={productLinks}>
-                    {(item) => (
-                      <DialogClose
-                        render={(closeProps) => (
-                          <a
-                            {...closeProps}
-                            href={item.href}
-                            target="_self"
-                            class={marketing.mobileMenuLink}
-                          >
-                            <span>{item.title}</span>
-                          </a>
-                        )}
-                      />
-                    )}
-                  </For>
-                </div>
-
-                <Separator decorative />
-
-                <div class={marketing.mobileMenuGroup}>
-                  <span class={marketing.mobileMenuLabel}>Developers</span>
-                  <For each={developerLinks}>
-                    {(item) => (
-                      <DialogClose
-                        render={(closeProps) => (
-                          <a
-                            {...closeProps}
-                            href={item.href}
-                            target={
-                              "external" in item && item.external
-                                ? undefined
-                                : "_self"
-                            }
-                            class={marketing.mobileMenuLink}
-                          >
-                            <span>{item.title}</span>
-                            <Show when={"external" in item && item.external}>
-                              <ArrowUpRight
-                                class="text-muted-foreground size-4"
-                                strokeWidth={1.75}
-                                aria-hidden="true"
-                              />
-                            </Show>
-                          </a>
-                        )}
-                      />
-                    )}
-                  </For>
-                </div>
-
-                <Separator decorative />
-
-                <div class={marketing.mobileMenuGroup}>
-                  <DialogClose
-                    render={(closeProps) => (
-                      <a
-                        {...closeProps}
-                        href="/pricing"
-                        aria-current={isPricing() ? "page" : undefined}
-                        class={marketing.mobileMenuLink}
-                      >
-                        <span>Pricing</span>
-                      </a>
-                    )}
-                  />
-                  <DialogClose
-                    render={(closeProps) => (
-                      <a
-                        {...closeProps}
-                        href="https://docs.texfolia.com/"
-                        class={marketing.mobileMenuLink}
-                      >
-                        <span>Docs</span>
-                        <ArrowUpRight
-                          class="text-muted-foreground size-4"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
-                      </a>
-                    )}
-                  />
-                </div>
-              </nav>
+              <MobileNavigation isPricing={isPricing()} />
 
               <div class={marketing.mobileMenuFooter}>
                 <DialogClose

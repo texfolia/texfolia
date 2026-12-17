@@ -19,7 +19,7 @@ export default function Home() {
     {
       tag: "title",
       props: {
-        children: "Texfolia — Write, review, and compile LaTeX together",
+        children: "Texfolia — Where researchers and agents write together.",
       },
     },
     {
@@ -27,7 +27,7 @@ export default function Home() {
       props: {
         name: "description",
         content:
-          "Write, review, and compile LaTeX papers in one collaborative workspace with real-time editing, inline reviews, AI assistance, Git sync, and cloud TeX Live builds.",
+          "Write research papers with coauthors and AI agents. Review suggested edits together, compile LaTeX to PDF and sync with GitHub or GitLab.",
       },
     },
   ]);
@@ -41,17 +41,17 @@ export default function Home() {
           <Container class="relative z-10">
             <header class="max-w-4xl">
               <h1 class={marketing.heroTitle}>
-                Write, review, and compile LaTeX together.
+                Where researchers and agents write together.
               </h1>
               <p class={marketing.heroSubtitle}>
-                Bring coauthors, inline reviews, AI edits, and cloud TeX Live
-                builds into one fast workspace—backed by Git and an open-source
-                LaTeX toolchain.
+                Draft your paper with coauthors in real time. Ask an agent to
+                revise a section or check citations, then review each change
+                together.
               </p>
-              <div class="mt-9 flex flex-wrap items-center gap-3">
+              <div class="mt-7 flex flex-wrap items-center gap-2">
                 <Button
                   size="lg"
-                  class="h-11 px-6"
+                  class="h-10 px-5 text-sm font-medium"
                   render={(props) => (
                     <a {...props} href="/projects">
                       {props.children}
@@ -62,8 +62,8 @@ export default function Home() {
                 </Button>
                 <Button
                   size="lg"
-                  variant="ghost"
-                  class="text-muted-foreground hover:text-foreground h-11 px-5"
+                  variant="secondary"
+                  class="h-10 px-5 text-sm font-medium"
                   render={(props) => (
                     <a {...props} href="/pricing">
                       {props.children}

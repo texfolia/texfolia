@@ -35,6 +35,20 @@ assert.ok(
   `The browser suite requires a local HTTP endpoint, got ${origin.origin}.`,
 );
 
+function hasSharedButtonShape(button: Element) {
+  const style = getComputedStyle(button);
+  const radius = Number.parseFloat(style.borderRadius);
+  return (
+    style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+    radius > 0 &&
+    radius < button.getBoundingClientRect().height / 2 &&
+    (!CSS.supports("corner-shape", "squircle") ||
+      ["squircle", "superellipse(2)"].includes(
+        style.getPropertyValue("corner-shape"),
+      ))
+  );
+}
+
 async function verifySiteNavigation(page: Page) {
   await page.goto(origin.href, { waitUntil: "networkidle" });
   const demo = page.getByRole("region", {
@@ -52,30 +66,44 @@ async function verifySiteNavigation(page: Page) {
   const signIn = page
     .getByRole("banner")
     .getByRole("button", { name: "Sign in" });
-  assert.ok(
-    await signIn.evaluate((button) => {
-      const style = getComputedStyle(button);
-      return (
-        style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
-        Number.parseFloat(style.borderRadius) >=
-          button.getBoundingClientRect().height / 2
-      );
-    }),
-    "The marketing header button has fully rounded ends",
-  );
+  assert.ok(await signIn.evaluate(hasSharedButtonShape));
   const nav = page.getByRole("navigation", { name: "Main" });
   const product = nav.getByRole("button", { name: "Product" });
-  const developers = nav.getByRole("button", { name: "Developers" });
+  const useCases = nav.getByRole("button", { name: "Use cases" });
+  const resources = nav.getByRole("button", { name: "Resources" });
   const pricing = nav.getByRole("link", { name: "Pricing" });
   await product.press("ArrowRight");
-  assert.ok(await developers.evaluate((button) => button.matches(":focus")));
-  await developers.press("ArrowRight");
+  assert.ok(await useCases.evaluate((button) => button.matches(":focus")));
+  await useCases.press("ArrowDown");
+  const research = nav.getByRole("link", { name: /^Research/ });
+  await research.waitFor();
+  assert.ok(await research.evaluate((link) => link.matches(":focus")));
+  await page.keyboard.press("Escape");
+  await research.waitFor({ state: "hidden" });
+  assert.ok(await useCases.evaluate((button) => button.matches(":focus")));
+  await useCases.press("ArrowRight");
+  assert.ok(await resources.evaluate((button) => button.matches(":focus")));
+  assert.equal(
+    await nav.getByRole("button", { name: "Developers" }).count(),
+    0,
+  );
+  const docs = nav.getByRole("link", { name: /^Docs/ });
+  assert.equal(await docs.count(), 0);
+  await resources.press("ArrowDown");
+  await docs.waitFor();
+  assert.equal(await docs.getAttribute("href"), "https://docs.texfolia.com/");
+  assert.ok(await docs.evaluate((link) => link.matches(":focus")));
+  await page.keyboard.press("Escape");
+  await docs.waitFor({ state: "hidden" });
+  assert.ok(await resources.evaluate((button) => button.matches(":focus")));
+  await resources.press("ArrowRight");
   assert.ok(await pricing.evaluate((link) => link.matches(":focus")));
   await pricing.press("ArrowLeft");
-  await developers.press("ArrowLeft");
+  await resources.press("ArrowLeft");
+  await useCases.press("ArrowLeft");
   assert.ok(await product.evaluate((button) => button.matches(":focus")));
   await product.press("ArrowDown");
-  const editor = nav.getByRole("link", { name: /^Editor workspace/ });
+  const editor = nav.getByRole("link", { name: /^Editor\b/ });
   await editor.waitFor();
   assert.ok(await editor.evaluate((link) => link.matches(":focus")));
   await page.keyboard.press("Escape");
@@ -91,13 +119,48 @@ async function verifySiteNavigation(page: Page) {
   const menu = page.getByRole("button", { name: "Navigation menu" });
   await menu.click();
   const mobileNav = page.getByRole("navigation", { name: "Mobile" });
+  await mobileNav.getByText("Use cases", { exact: true }).waitFor();
+  for (const [name, href] of [
+    ["Research", "/#agent"],
+    ["Reports", "/#collaboration"],
+    ["Presentations", "/#compiler"],
+  ] as const) {
+    assert.equal(
+      await mobileNav
+        .getByRole("link", { name, exact: true })
+        .getAttribute("href"),
+      href,
+    );
+  }
+  await mobileNav.getByText("Resources", { exact: true }).waitFor();
+  assert.equal(
+    await mobileNav.getByText("Developers", { exact: true }).count(),
+    0,
+  );
   await mobileNav.getByRole("link", { name: "Pricing" }).waitFor();
   assert.equal(
     await mobileNav.getByRole("link", { name: "Docs" }).getAttribute("href"),
     "https://docs.texfolia.com/",
   );
-  await mobileNav.getByRole("link", { name: "Editor workspace" }).click();
+  await mobileNav.getByRole("link", { name: "Reports" }).click();
+  await page.waitForURL(new URL("/#collaboration", origin).href);
+  const reports = page.getByRole("heading", {
+    name: "Two ways to write together.",
+  });
+  await reports.waitFor();
+  const heading = await reports.boundingBox();
+  const header = await page.getByRole("banner").boundingBox();
+  assert.ok(
+    heading &&
+      header &&
+      heading.y >= header.y + header.height &&
+      heading.y < 760,
+    "Reports opens below the sticky header",
+  );
+  await menu.click();
+  await mobileNav.getByRole("link", { name: "Editor", exact: true }).click();
   await page.waitForURL(new URL("/#workspace", origin).href);
+  await mobileNav.waitFor({ state: "hidden" });
   await page.setViewportSize(desktop);
   await signIn.click();
   await page.waitForURL(new URL("/login", origin).href);
@@ -212,13 +275,7 @@ async function verifyThemeBoundary(page: Page) {
       ),
       "rgb(12, 13, 15)",
     );
-    assert.ok(
-      await projects.evaluate(
-        (button) =>
-          Number.parseFloat(getComputedStyle(button).borderRadius) >=
-          button.getBoundingClientRect().height / 2,
-      ),
-    );
+    assert.ok(await projects.evaluate(hasSharedButtonShape));
   };
   await page.goto(new URL("/pricing", origin).href, {
     waitUntil: "networkidle",

@@ -19,7 +19,20 @@
   --ui-radius: 0.25rem;
   --ui-spacing: var(--app-spacing, 0.25rem);
   --ui-font-size: 0.8125rem;
-  --control-radius: var(--ui-radius);
+  --control-radius: var(--squircle-radius, 0.5rem);
+  --control-border: color-mix(
+    in oklab,
+    var(--ui-foreground) 50%,
+    var(--ui-background)
+  );
+  --control-track: color-mix(
+    in oklab,
+    var(--ui-foreground) 6%,
+    var(--ui-background)
+  );
+  --control-inset-radius: calc(var(--control-radius) - 2px);
+  --control-selection-shadow: 0 1px 3px rgb(0 0 0 / 0.09);
+  --control-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
   --accent: var(--ui-muted);
   --accent-foreground: var(--ui-foreground);
   --popover: var(--ui-background);
