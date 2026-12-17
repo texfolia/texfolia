@@ -105,11 +105,22 @@
     @apply h-5 w-8;
     & [data-slot="switch-thumb"] {
       @apply size-3.5;
+      margin-inline-start: 0;
+      transform: translateX(0);
+      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+
+      &[data-checked] {
+        margin-inline-start: 0;
+        transform: translateX(0.75rem);
+      }
     }
     &[data-size="sm"] {
       @apply h-4 w-6;
       & [data-slot="switch-thumb"] {
         @apply size-2.5;
+        &[data-checked] {
+          transform: translateX(0.5rem);
+        }
       }
     }
   }
@@ -132,20 +143,21 @@
   }
 
   .tabsIndicator {
-    @apply pointer-events-none absolute z-0;
+    @apply pointer-events-none absolute top-0 left-0 z-0;
     border-radius: var(--control-radius);
-    top: var(--active-tab-top);
-    left: var(--active-tab-left);
     width: var(--active-tab-width);
     height: var(--active-tab-height);
+    transform: translate3d(
+      var(--active-tab-left, 0px),
+      var(--active-tab-top, 0px),
+      0
+    );
     background: color-mix(in oklab, var(--ui-foreground) 10%, transparent);
     box-shadow: inset 0 1px 0
       color-mix(in oklab, var(--ui-foreground) 8%, transparent);
     transition:
-      top 200ms cubic-bezier(0.23, 1, 0.32, 1),
-      left 200ms cubic-bezier(0.23, 1, 0.32, 1),
-      width 200ms cubic-bezier(0.23, 1, 0.32, 1),
-      height 200ms cubic-bezier(0.23, 1, 0.32, 1);
+      transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
+      opacity 140ms cubic-bezier(0.23, 1, 0.32, 1);
 
     &:not([data-visible]) {
       opacity: 0;
@@ -167,14 +179,19 @@
   }
 
   .segmentedIndicator {
+    top: 0;
+    left: 0;
     border: 0;
     border-radius: var(--control-radius);
+    transform: translate3d(
+      var(--segmented-control-indicator-left, 0px),
+      var(--segmented-control-indicator-top, 0px),
+      0
+    );
     background: color-mix(in oklab, var(--ui-foreground) 12%, transparent);
     transition:
-      top 180ms cubic-bezier(0.23, 1, 0.32, 1),
-      left 180ms cubic-bezier(0.23, 1, 0.32, 1),
-      width 180ms cubic-bezier(0.23, 1, 0.32, 1),
-      height 180ms cubic-bezier(0.23, 1, 0.32, 1);
+      transform 180ms cubic-bezier(0.23, 1, 0.32, 1),
+      opacity 140ms cubic-bezier(0.23, 1, 0.32, 1);
 
     &:not([data-visible]) {
       opacity: 0;
@@ -263,6 +280,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .button,
+    .switch [data-slot="switch-thumb"],
     .tabsIndicator,
     .segmentedIndicator,
     .accordionPanel,

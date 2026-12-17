@@ -169,7 +169,79 @@ export default function Login() {
             : `Enter the verification code sent to ${destinationEmail()}.`}
         </p>
 
-        <Show when={step().step === "email"}>
+        <Show
+          when={step().step === "email"}
+          fallback={
+            <form
+              class="mt-5 grid gap-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const form = new FormData(event.currentTarget);
+                void verifyCode(String(form.get("otp") ?? ""));
+              }}
+            >
+              <Field class="grid gap-2">
+                <FieldLabel>Verification code</FieldLabel>
+                <OTPInput
+                  name="otp"
+                  maxLength={6}
+                  required
+                  onValueChange={() => setError("")}
+                >
+                  <OTPInputGroup class="flex w-full justify-between gap-1.5">
+                    <For each={slots}>
+                      {(index) => (
+                        <OTPInputSlot
+                          class="h-12 flex-1 rounded-xl text-lg"
+                          index={index}
+                        />
+                      )}
+                    </For>
+                  </OTPInputGroup>
+                </OTPInput>
+                <FieldError>Enter all six digits.</FieldError>
+              </Field>
+              <Show
+                when={
+                  error() ||
+                  (search().error && "Sign-in could not be completed.")
+                }
+              >
+                {(message) => (
+                  <p class="text-destructive text-sm" role="alert">
+                    {message()}
+                  </p>
+                )}
+              </Show>
+              <Button
+                size="lg"
+                class="h-11 w-full"
+                type="submit"
+                disabled={busy()}
+              >
+                Verify code
+              </Button>
+              <div class="flex justify-between gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy()}
+                  onClick={resendCode}
+                >
+                  Resend code
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy()}
+                  onClick={changeEmail}
+                >
+                  Change email
+                </Button>
+              </div>
+            </form>
+          }
+        >
           <div class="mt-6 grid grid-cols-2 gap-2.5">
             <For each={providers}>
               {(provider) => (
@@ -191,43 +263,13 @@ export default function Login() {
             <span>or</span>
             <Separator decorative class="flex-1" />
           </div>
-        </Show>
-
-        <form
-          class="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            if (step().step === "email")
+          <form
+            class="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
               void sendCode(String(form.get("email") ?? ""));
-            else void verifyCode(String(form.get("otp") ?? ""));
-          }}
-        >
-          <Show
-            when={step().step === "email"}
-            fallback={
-              <Field class="mt-5 grid gap-2">
-                <FieldLabel>Verification code</FieldLabel>
-                <OTPInput
-                  name="otp"
-                  maxLength={6}
-                  required
-                  onValueChange={() => setError("")}
-                >
-                  <OTPInputGroup class="flex w-full justify-between gap-1.5">
-                    <For each={slots}>
-                      {(index) => (
-                        <OTPInputSlot
-                          class="h-12 flex-1 rounded-xl text-lg"
-                          index={index}
-                        />
-                      )}
-                    </For>
-                  </OTPInputGroup>
-                </OTPInput>
-                <FieldError>Enter all six digits.</FieldError>
-              </Field>
-            }
+            }}
           >
             <Field class="grid gap-2">
               <FieldLabel>Email</FieldLabel>
@@ -246,42 +288,27 @@ export default function Login() {
                 Enter a valid email address.
               </FieldError>
             </Field>
-          </Show>
-          <Show
-            when={
-              error() || (search().error && "Sign-in could not be completed.")
-            }
-          >
-            {(message) => (
-              <p class="text-destructive text-sm" role="alert">
-                {message()}
-              </p>
-            )}
-          </Show>
-          <Button size="lg" class="h-11 w-full" type="submit" disabled={busy()}>
-            {step().step === "email" ? "Send sign-in code" : "Verify code"}
-          </Button>
-          <Show when={step().step === "code"}>
-            <div class="flex justify-between gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy()}
-                onClick={resendCode}
-              >
-                Resend code
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy()}
-                onClick={changeEmail}
-              >
-                Change email
-              </Button>
-            </div>
-          </Show>
-        </form>
+            <Show
+              when={
+                error() || (search().error && "Sign-in could not be completed.")
+              }
+            >
+              {(message) => (
+                <p class="text-destructive text-sm" role="alert">
+                  {message()}
+                </p>
+              )}
+            </Show>
+            <Button
+              size="lg"
+              class="h-11 w-full"
+              type="submit"
+              disabled={busy()}
+            >
+              Send sign-in code
+            </Button>
+          </form>
+        </Show>
       </section>
     </main>
   );

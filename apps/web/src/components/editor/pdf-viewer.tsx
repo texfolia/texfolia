@@ -125,7 +125,7 @@ export function PdfViewer(props: {
           >
             <ChevronLeft aria-hidden="true" />
           </ToolbarButton>
-          <output class="px-1 text-xs tabular-nums">
+          <output class="min-w-[3.5rem] px-1 text-center text-xs tabular-nums">
             {count() ? `${page()} / ${count()}` : "…"}
           </output>
           <ToolbarButton

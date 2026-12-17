@@ -83,7 +83,7 @@ export function CommandPalette() {
         title="Command palette"
       >
         <Search aria-hidden="true" />
-        <DialogShortcut class="hidden sm:inline-flex" />
+        <DialogShortcut class="hidden min-w-[2.4rem] justify-center tabular-nums sm:inline-flex" />
       </DialogTrigger>
       <DialogBackdrop />
       <DialogContent>

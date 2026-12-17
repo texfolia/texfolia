@@ -77,7 +77,17 @@ export function SidebarProvider(
 export function SidebarTrigger() {
   const { drawer, label, mobile } = useSidebar();
   return (
-    <Show when={mobile()}>
+    <Show
+      when={mobile()}
+      fallback={
+        <span
+          aria-hidden="true"
+          class="inline-flex size-10 shrink-0 items-center justify-center md:hidden"
+        >
+          <Menu class="size-5" />
+        </span>
+      }
+    >
       <DrawerTrigger
         controller={drawer}
         class="size-10 border-0 bg-transparent p-0 md:hidden"

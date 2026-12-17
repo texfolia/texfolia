@@ -1,24 +1,15 @@
 import {
-  ArrowLeft,
   Bot,
   Check,
   ChevronDown,
   CircleAlert,
   CircleX,
   FileCode2,
-  Files,
   FileText,
-  FolderOpen,
   GitBranch,
-  ListTree,
   LoaderCircle,
-  Play,
+  MessageSquare,
   RotateCcw,
-  Save,
-  Search,
-  Settings,
-  Share2,
-  Terminal,
 } from "@lucide/solid";
 import { Button as UiButton } from "@ui-sdk/solid/button";
 import {
@@ -28,8 +19,9 @@ import {
   TabsTab,
   TabsTabIcon,
 } from "@ui-sdk/solid/tabs";
-import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
+import { createMiniatureSequence } from "~/components/site/miniature-motion";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
@@ -39,17 +31,32 @@ import {
 import ws from "~/styles/workspace-showcase.module.css";
 
 type FileId = "main.tex" | "sections/proofs.tex" | "refs.bib";
-type RightTab = "project" | "outline" | "git";
 type MobilePane = "agent" | "source" | "pdf";
 type SyncAnchor = "equation" | "lemma" | "figure";
-type TexEngine = "pdflatex" | "xelatex" | "lualatex";
+type HeroStage = "request" | "propose" | "accept" | "updated";
 
-const engines: readonly TexEngine[] = ["pdflatex", "xelatex", "lualatex"];
+const heroSteps: readonly {
+  readonly id: HeroStage;
+  readonly label: string;
+  readonly mobilePane: MobilePane;
+}[] = [
+  { id: "request", label: "Request", mobilePane: "agent" },
+  { id: "propose", label: "Propose", mobilePane: "source" },
+  { id: "accept", label: "Accept", mobilePane: "agent" },
+  { id: "updated", label: "PDF updated", mobilePane: "pdf" },
+];
+
+const stageOrder: Record<HeroStage, number> = {
+  request: 0,
+  propose: 1,
+  accept: 2,
+  updated: 3,
+};
 
 const syncLines: Record<SyncAnchor, string> = {
   equation: "main.tex:9",
   lemma: "main.tex:11",
-  figure: "main.tex:15",
+  figure: "main.tex:14",
 };
 
 function wavePath(envelope: boolean) {
@@ -64,10 +71,13 @@ const dampedWave = wavePath(false);
 const decayEnvelope = wavePath(true);
 
 function MainTexSource(props: {
-  applied: boolean;
+  stage: HeroStage;
   syncAnchor: SyncAnchor;
   onSync: (anchor: SyncAnchor) => void;
 }) {
+  const proposed = () => props.stage === "propose";
+  const accepted = () => props.stage === "accept" || props.stage === "updated";
+
   return (
     <div class={ws.editorSurface} translate="no">
       <ol class={ws.codeList} aria-label="main.tex source">
@@ -84,7 +94,7 @@ function MainTexSource(props: {
           {"{document}"}
         </li>
         <li class={ws.codeLine}>
-          <span class={ws.tokComment}>% Click Equation, Lemma, or Figure</span>
+          <span class={ws.tokComment}>% Revision: add ±Ae^(-γt) bounds</span>
         </li>
         <li class={ws.codeLine}>
           <span class={ws.tokCmd}>\section</span>
@@ -148,8 +158,8 @@ function MainTexSource(props: {
         <li
           class={[
             ws.codeLine,
-            ws.codeLineActive,
-            props.syncAnchor === "figure" && !props.applied
+            props.stage === "request" ? ws.codeLineReview : undefined,
+            props.syncAnchor === "figure" && !proposed() && !accepted()
               ? ws.codeLineSynced
               : undefined,
           ]}
@@ -162,17 +172,24 @@ function MainTexSource(props: {
             {"  "}
             <span class={ws.tokKw}>\input</span>
             {"{figures/wave.tex}"}
-            <span class={ws.cursorCaret} aria-hidden="true" />
+            <Show when={props.stage === "request"}>
+              <span class={ws.cursorCaret} aria-hidden="true" />
+            </Show>
           </button>
         </li>
-        <Show when={props.applied}>
-          <li
-            class={[
-              ws.codeLine,
-              props.syncAnchor === "figure"
-                ? ws.codeLineSynced
-                : ws.codeLineAdded,
-            ]}
+        <li
+          class={[
+            ws.codeLine,
+            proposed()
+              ? ws.codeLineProposed
+              : accepted()
+                ? ws.codeLineAdded
+                : undefined,
+          ]}
+        >
+          <Show
+            when={proposed() || accepted()}
+            fallback={<span class={ws.tokComment}>{"  "}% decay envelope</span>}
           >
             <button
               type="button"
@@ -182,14 +199,29 @@ function MainTexSource(props: {
               {"  "}
               <span class={ws.tokKw}>\input</span>
               {"{figures/envelope.tex}"}
+              <Show
+                when={proposed()}
+                fallback={<span class={ws.diffTagAccepted}>accepted</span>}
+              >
+                <span class={ws.diffTag}>proposed</span>
+              </Show>
             </button>
-          </li>
-        </Show>
-        <li class={ws.codeLine}>
+          </Show>
+        </li>
+        <li
+          class={[
+            ws.codeLine,
+            proposed()
+              ? ws.codeLineProposed
+              : accepted()
+                ? ws.codeLineAdded
+                : undefined,
+          ]}
+        >
           {"  "}
           <span class={ws.tokCmd}>\caption</span>
           {"{"}
-          {props.applied
+          {proposed() || accepted()
             ? "Displacement and spectral decay bounds."
             : "Displacement over time."}
           {"}"}
@@ -298,13 +330,18 @@ function RefsBibSource() {
 }
 
 function TypesetPdf(props: {
-  applied: boolean;
+  pdfUpdated: boolean;
+  compiling: boolean;
   syncAnchor: SyncAnchor;
   onSync: (anchor: SyncAnchor) => void;
 }) {
   return (
     <div class={ws.pdfCanvas}>
-      <article class={ws.paper} aria-label="Compiled PDF preview">
+      <article
+        class={ws.paper}
+        data-compiling={props.compiling ? "true" : undefined}
+        aria-label="Compiled PDF preview"
+      >
         <h3>Spectral Bounds for Damped Oscillators</h3>
         <p class={ws.paperAuthors}>Maya Chen, Alex Park, Kai Rivera</p>
         <p class={ws.paperAffil}>Department of Applied Mathematics</p>
@@ -353,16 +390,23 @@ function TypesetPdf(props: {
             class={[
               ws.paperFigure,
               ws.paperTarget,
-              props.syncAnchor === "figure" ? ws.paperTargetSynced : undefined,
+              props.pdfUpdated
+                ? ws.paperFigureUpdated
+                : props.syncAnchor === "figure"
+                  ? ws.paperTargetSynced
+                  : undefined,
             ]}
             onClick={() => props.onSync("figure")}
           >
+            <Show when={props.pdfUpdated}>
+              <span class={ws.paperUpdatedBadge}>Updated PDF</span>
+            </Show>
             <svg
               viewBox="-28 -82 396 184"
               class="mx-auto w-[92%]"
               role="img"
               aria-label={
-                props.applied
+                props.pdfUpdated
                   ? "Damped oscillation with dashed decay envelope"
                   : "Damped oscillation plot"
               }
@@ -402,12 +446,12 @@ function TypesetPdf(props: {
                   stroke-width="2.1"
                   stroke-linecap="round"
                 />
-                <Show when={props.applied}>
+                <Show when={props.pdfUpdated}>
                   <g
-                    stroke="#525660"
+                    class={ws.envelopeGroup}
+                    stroke="#2b7a57"
                     stroke-dasharray="5 4"
-                    stroke-width="1.5"
-                    opacity="0.9"
+                    stroke-width="1.65"
                   >
                     <path d={decayEnvelope} />
                     <path d={decayEnvelope} transform="scale(1 -1)" />
@@ -418,7 +462,7 @@ function TypesetPdf(props: {
           </button>
           <figcaption class={ws.paperCaption}>
             <strong>Figure 1.</strong>{" "}
-            {props.applied
+            {props.pdfUpdated
               ? "Displacement and spectral decay bounds ±Ae^(−γt)."
               : "Displacement over time."}
           </figcaption>
@@ -429,56 +473,66 @@ function TypesetPdf(props: {
 }
 
 export function WorkspaceShowcase() {
+  const sequence = createMiniatureSequence<HeroStage>({
+    initial: "request",
+    final: "updated",
+    immediate: true,
+    beats: [
+      { state: "propose", delayMs: 1150 },
+      { state: "accept", delayMs: 2100 },
+      { state: "updated", delayMs: 950 },
+    ],
+  });
+
   const [activeFile, setActiveFile] = createSignal<FileId>("main.tex");
-  const [rightTab, setRightTab] = createSignal<RightTab>("project");
-  const [agentOpen, setAgentOpen] = createSignal(true);
-  const [applied, setApplied] = createSignal(true);
-  const [compiling, setCompiling] = createSignal(false);
-  const [buildTime, setBuildTime] = createSignal("1.1s");
-  const [engine, setEngine] = createSignal<TexEngine>("pdflatex");
   const [syncAnchor, setSyncAnchor] = createSignal<SyncAnchor>("figure");
-  const [engaged, setEngaged] = createSignal(false);
-  const [mobilePane, setMobilePane] = createSignal<MobilePane>("source");
+  const [manualMobilePane, setManualMobilePane] = createSignal<
+    MobilePane | undefined
+  >(undefined);
 
-  let compileTimer: ReturnType<typeof setTimeout> | undefined;
+  const stage = () => sequence.state();
+  const stageIdx = () => stageOrder[stage()];
+  const hasProposal = () => stageIdx() >= 1;
+  const isAccepted = () => stageIdx() >= 2;
+  const isCompiling = () => stage() === "accept";
+  const isPdfUpdated = () => stage() === "updated";
 
-  function triggerCompile() {
-    clearTimeout(compileTimer);
-    setEngaged(true);
-    setCompiling(true);
-    return new Promise<void>((resolve) => {
-      compileTimer = setTimeout(() => {
-        setCompiling(false);
-        const speed =
-          engine() === "lualatex"
-            ? "1.4s"
-            : engine() === "xelatex"
-              ? "1.2s"
-              : applied()
-                ? "1.1s"
-                : "0.9s";
-        setBuildTime(speed);
-        resolve();
-      }, 420);
-    });
-  }
+  const mobilePane = createMemo<MobilePane>(() => {
+    const manual = manualMobilePane();
+    if (manual) return manual;
+    const matched = heroSteps.find((item) => item.id === stage());
+    return matched?.mobilePane ?? "pdf";
+  });
 
-  function toggleApply() {
-    const next = !applied();
-    setApplied(next);
+  let manualAcceptTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(manualAcceptTimer));
+
+  function handleAcceptClick() {
+    clearTimeout(manualAcceptTimer);
     setActiveFile("main.tex");
     setSyncAnchor("figure");
-    void triggerCompile();
+    sequence.jumpTo("accept");
+    manualAcceptTimer = setTimeout(() => {
+      sequence.jumpTo("updated");
+    }, 650);
   }
 
-  function cycleEngine() {
-    const next = engines[(engines.indexOf(engine()) + 1) % engines.length]!;
-    setEngine(next);
-    void triggerCompile();
+  function handleReplay() {
+    clearTimeout(manualAcceptTimer);
+    setActiveFile("main.tex");
+    setSyncAnchor("figure");
+    setManualMobilePane(undefined);
+    sequence.replay();
+  }
+
+  function handleJump(next: HeroStage) {
+    clearTimeout(manualAcceptTimer);
+    setActiveFile("main.tex");
+    setSyncAnchor("figure");
+    sequence.jumpTo(next);
   }
 
   function jumpSync(anchor: SyncAnchor) {
-    setEngaged(true);
     setSyncAnchor(anchor);
     setActiveFile("main.tex");
   }
@@ -487,18 +541,12 @@ export function WorkspaceShowcase() {
     <section
       id="workspace"
       class={ws.stage}
-      aria-label="Interactive editor demo"
+      aria-label="Texfolia workspace workflow preview"
+      ref={(el) => sequence.bind(el)}
     >
-      <div
-        class={ws.window}
-        data-mobile-pane={mobilePane()}
-        data-engaged={engaged() ? "true" : undefined}
-      >
+      <div class={ws.window} data-mobile-pane={mobilePane()}>
         <div class={ws.titlebar}>
           <div class={ws.crumbGroup}>
-            <span class={ws.iconBtn} aria-hidden="true">
-              <ArrowLeft />
-            </span>
             <span class={ws.crumbBtn}>
               <span>spectral-bounds</span>
               <ChevronDown aria-hidden="true" />
@@ -524,41 +572,42 @@ export function WorkspaceShowcase() {
                 KR
               </span>
             </div>
-            <span class={ws.kbdPill} aria-hidden="true">
-              <Search />
-              <span>Search files</span>
-            </span>
             <span
-              class={[ws.iconBtn, "hidden sm:inline-flex"]}
-              aria-hidden="true"
+              class={ws.compilePill}
+              data-state={
+                isCompiling()
+                  ? "compiling"
+                  : isPdfUpdated()
+                    ? "updated"
+                    : "idle"
+              }
+              role="status"
+              aria-live="polite"
             >
-              <Save />
-            </span>
-            <span
-              class={[ws.iconBtn, "hidden sm:inline-flex"]}
-              aria-hidden="true"
-            >
-              <Share2 />
-            </span>
-            <span
-              class={[ws.iconBtn, "hidden md:inline-flex"]}
-              aria-hidden="true"
-            >
-              <Settings />
-            </span>
-            <UiButton
-              class={ws.compileBtn}
-              pendingAnnouncement="Compiling"
-              onClick={triggerCompile}
-            >
-              <Play data-show="idle" fill="currentColor" aria-hidden="true" />
-              <LoaderCircle
-                data-show="pending"
-                class="motion-safe:animate-spin"
+              <span
+                class="inline-grid size-3 shrink-0 place-items-center"
                 aria-hidden="true"
-              />
-              <span>Compile</span>
-            </UiButton>
+              >
+                <Show
+                  when={isCompiling()}
+                  fallback={
+                    <span
+                      class={ws.statusOkDot}
+                      data-busy={isCompiling() ? "true" : undefined}
+                    />
+                  }
+                >
+                  <LoaderCircle class="motion-safe:animate-spin" />
+                </Show>
+              </span>
+              <span>
+                {isCompiling()
+                  ? "Compiling pdflatex…"
+                  : isPdfUpdated()
+                    ? "pdflatex · 0.9s"
+                    : "pdflatex · ready"}
+              </span>
+            </span>
           </div>
         </div>
 
@@ -568,42 +617,77 @@ export function WorkspaceShowcase() {
             value={mobilePane()}
             onValueChange={(value) => {
               if (value === "agent" || value === "source" || value === "pdf") {
-                setMobilePane(value);
+                setManualMobilePane(value);
               }
             }}
           >
             <SegmentedControlIndicator />
-            <SegmentedControlItem value="agent">Agent</SegmentedControlItem>
+            <SegmentedControlItem value="agent">Review</SegmentedControlItem>
             <SegmentedControlItem value="source">Source</SegmentedControlItem>
             <SegmentedControlItem value="pdf">PDF</SegmentedControlItem>
           </SegmentedControl>
         </div>
 
-        <div class={[ws.body, !agentOpen() ? ws.bodyNoLeft : undefined]}>
-          <Show when={agentOpen()}>
-            <aside
-              class={[ws.pane, ws.sidebar, ws.agentPane]}
-              aria-label="Agent"
-            >
-              <div class={ws.paneHeader}>
-                <span class="inline-flex items-center gap-1.5">
-                  <Bot aria-hidden="true" />
-                  <span>Agent</span>
-                </span>
-                <span class="font-mono text-[10px]">Figure 1</span>
+        <div class={ws.body}>
+          <aside
+            class={[ws.pane, ws.sidebar, ws.agentPane]}
+            aria-label="Review and assistant"
+          >
+            <div class={ws.paneHeader}>
+              <span class="inline-flex items-center gap-1.5">
+                <MessageSquare aria-hidden="true" />
+                <span>Review &amp; AI</span>
+              </span>
+              <span class="font-mono text-[10px]">main.tex:14</span>
+            </div>
+
+            <div class={ws.agentScroll}>
+              <div
+                class={ws.reviewCard}
+                data-active={stage() === "request" ? "true" : undefined}
+              >
+                <div class={ws.reviewHeader}>
+                  <span class={ws.reviewAuthor}>
+                    <span
+                      class={ws.miniAvatar}
+                      style={{ background: "var(--ws-author)" }}
+                      aria-hidden="true"
+                    >
+                      MC
+                    </span>
+                    <span>Maya Chen</span>
+                  </span>
+                  <span class={ws.reviewAnchor}>L14</span>
+                </div>
+                <p class={ws.reviewBody}>
+                  Overlay the ±Ae^(−γt) decay envelope on Figure 1 so Lemma 1.1
+                  is clear visually.
+                </p>
               </div>
 
-              <div class={ws.agentScroll}>
-                <div class={ws.promptCard}>
-                  Add the exponential decay envelope to Figure 1 and verify the{" "}
-                  {engine()} build.
-                </div>
-
-                <div class="grid gap-2">
-                  <div class={ws.agentLabel}>
-                    <Terminal aria-hidden="true" />
-                    <span>Texfolia Agent</span>
+              <Show
+                when={hasProposal()}
+                fallback={
+                  <div class={ws.waitingHint}>
+                    Waiting for Texfolia Assistant to draft a LaTeX patch for
+                    Figure 1…
                   </div>
+                }
+              >
+                <div class={ws.agentCard}>
+                  <div class={ws.agentLabel}>
+                    <span class="inline-flex items-center gap-1.5">
+                      <Bot aria-hidden="true" />
+                      <span>Texfolia Assistant</span>
+                    </span>
+                    <span
+                      class={ws.agentStatusTag}
+                      data-accepted={isAccepted() ? "true" : undefined}
+                    >
+                      {isAccepted() ? "Accepted" : "Proposed"}
+                    </span>
+                  </div>
+
                   <div class={ws.toolList}>
                     <div class={ws.toolRow}>
                       <Check aria-hidden="true" />
@@ -616,42 +700,40 @@ export function WorkspaceShowcase() {
                     </div>
                     <div class={ws.toolRow}>
                       <Check aria-hidden="true" />
-                      <span class={ws.toolFile}>
-                        {compiling()
-                          ? `compiling ${engine()}…`
-                          : `${engine()} · ${buildTime()}`}
-                      </span>
+                      <span class={ws.toolFile}>pdflatex · 0 errors</span>
                     </div>
                   </div>
+
                   <p class={ws.agentNote}>
-                    {applied()
-                      ? `Included figures/envelope.tex in Figure 1 and verified zero warnings with ${engine()}.`
-                      : "Envelope patch reverted. Re-apply to plot ±Ae^(−γt) bounds on Figure 1."}
+                    {isPdfUpdated()
+                      ? "Applied figures/envelope.tex and recompiled main.pdf with zero warnings."
+                      : "Proposed adding figures/envelope.tex and updating the Figure 1 caption."}
                   </p>
+
                   <div class={ws.agentActions}>
-                    <UiButton class={ws.agentPrimaryBtn} onClick={toggleApply}>
-                      {applied() ? "Revert edit" : "Apply edit"}
-                    </UiButton>
-                    <UiButton
-                      class={ws.agentGhostBtn}
-                      aria-label="Recompile preview"
-                      onClick={triggerCompile}
+                    <Show
+                      when={!isAccepted()}
+                      fallback={
+                        <span class={ws.acceptedChip}>
+                          <Check aria-hidden="true" />
+                          <span>Accepted by Alex Park</span>
+                        </span>
+                      }
                     >
-                      <RotateCcw class="size-3" aria-hidden="true" />
-                      <span>Rebuild</span>
-                    </UiButton>
+                      <UiButton
+                        class={ws.acceptBtn}
+                        data-pulse={stage() === "propose" ? "true" : undefined}
+                        onClick={handleAcceptClick}
+                      >
+                        <Check aria-hidden="true" />
+                        <span>Accept edit</span>
+                      </UiButton>
+                    </Show>
                   </div>
                 </div>
-              </div>
-
-              <div class={ws.agentComposer}>
-                <div class={ws.composerBox} aria-hidden="true">
-                  <span>Ask agent to edit or cite…</span>
-                  <span class="font-mono text-[10px]">⏎</span>
-                </div>
-              </div>
-            </aside>
-          </Show>
+              </Show>
+            </div>
+          </aside>
 
           <Tabs
             value={activeFile()}
@@ -661,15 +743,10 @@ export function WorkspaceShowcase() {
                 value === "sections/proofs.tex" ||
                 value === "refs.bib"
               ) {
-                setEngaged(true);
                 setActiveFile(value);
               }
             }}
-            class={[
-              ws.pane,
-              agentOpen() ? ws.paneBorderStart : undefined,
-              ws.sourcePane,
-            ]}
+            class={[ws.pane, ws.paneBorderStart, ws.sourcePane]}
           >
             <TabsList aria-label="Open files" class={ws.tabBar}>
               <TabsTab value="main.tex" class={ws.docTab}>
@@ -677,9 +754,12 @@ export function WorkspaceShowcase() {
                   <FileCode2 aria-hidden="true" />
                 </TabsTabIcon>
                 <span>main.tex</span>
-                <Show when={applied()}>
-                  <span class={ws.modifiedDot} aria-hidden="true" />
-                </Show>
+                <span
+                  class={ws.modifiedDot}
+                  data-visible={hasProposal() ? "true" : undefined}
+                  data-accepted={isAccepted() ? "true" : undefined}
+                  aria-hidden="true"
+                />
               </TabsTab>
               <TabsTab value="sections/proofs.tex" class={ws.docTab}>
                 <TabsTabIcon>
@@ -699,7 +779,7 @@ export function WorkspaceShowcase() {
               class="flex min-h-0 min-w-0 flex-1 flex-col"
             >
               <MainTexSource
-                applied={applied()}
+                stage={stage()}
                 syncAnchor={syncAnchor()}
                 onSync={jumpSync}
               />
@@ -730,216 +810,53 @@ export function WorkspaceShowcase() {
                 </span>
                 <span>1 / 1</span>
               </div>
+              <Show when={isCompiling()}>
+                <span class={ws.compileBar} aria-hidden="true" />
+              </Show>
             </div>
             <TypesetPdf
-              applied={applied()}
+              pdfUpdated={isPdfUpdated()}
+              compiling={isCompiling()}
               syncAnchor={syncAnchor()}
               onSync={jumpSync}
             />
           </div>
-
-          <aside
-            class={[ws.pane, ws.sidebar, ws.paneBorderStart, ws.rightPane]}
-            aria-label="Project sidebar"
-          >
-            <div class={ws.paneHeader}>
-              <span>
-                {rightTab() === "project"
-                  ? "Project"
-                  : rightTab() === "outline"
-                    ? "Outline"
-                    : "Git"}
-              </span>
-            </div>
-            <Switch>
-              <Match when={rightTab() === "project"}>
-                <div class={ws.treeList}>
-                  <button
-                    type="button"
-                    class={ws.treeItem}
-                    data-active={activeFile() === "main.tex"}
-                    onClick={() => setActiveFile("main.tex")}
-                  >
-                    <FileCode2 aria-hidden="true" />
-                    <span class="truncate">main.tex</span>
-                    <Show when={applied()}>
-                      <span class={ws.gitBadgeM}>M</span>
-                    </Show>
-                  </button>
-                  <div class={ws.treeDir}>
-                    <FolderOpen aria-hidden="true" />
-                    <span>sections</span>
-                  </div>
-                  <button
-                    type="button"
-                    class={[ws.treeItem, ws.treeIndent]}
-                    data-active={activeFile() === "sections/proofs.tex"}
-                    onClick={() => setActiveFile("sections/proofs.tex")}
-                  >
-                    <FileCode2 aria-hidden="true" />
-                    <span class="truncate">proofs.tex</span>
-                  </button>
-                  <div class={ws.treeDir}>
-                    <FolderOpen aria-hidden="true" />
-                    <span>figures</span>
-                  </div>
-                  <div class={[ws.treeItem, ws.treeIndent]}>
-                    <FileText aria-hidden="true" />
-                    <span class="truncate">wave.tex</span>
-                  </div>
-                  <Show when={applied()}>
-                    <div class={[ws.treeItem, ws.treeIndent]}>
-                      <FileText aria-hidden="true" />
-                      <span class="truncate">envelope.tex</span>
-                      <span class={ws.gitBadgeA}>A</span>
-                    </div>
-                  </Show>
-                  <button
-                    type="button"
-                    class={ws.treeItem}
-                    data-active={activeFile() === "refs.bib"}
-                    onClick={() => setActiveFile("refs.bib")}
-                  >
-                    <FileText aria-hidden="true" />
-                    <span class="truncate">refs.bib</span>
-                  </button>
-                  <div class={ws.treeItem}>
-                    <FileText aria-hidden="true" />
-                    <span class="truncate">texfolia.toml</span>
-                  </div>
-                </div>
-              </Match>
-              <Match when={rightTab() === "outline"}>
-                <div class={ws.treeList}>
-                  <button
-                    type="button"
-                    class={ws.treeItem}
-                    data-active={syncAnchor() === "equation"}
-                    onClick={() => jumpSync("equation")}
-                  >
-                    <span class="truncate">Equation (1)</span>
-                  </button>
-                  <button
-                    type="button"
-                    class={[ws.treeItem, ws.treeIndent]}
-                    data-active={syncAnchor() === "lemma"}
-                    onClick={() => jumpSync("lemma")}
-                  >
-                    <span class="truncate">Lemma 1.1</span>
-                  </button>
-                  <button
-                    type="button"
-                    class={[ws.treeItem, ws.treeIndent]}
-                    data-active={syncAnchor() === "figure"}
-                    onClick={() => jumpSync("figure")}
-                  >
-                    <span class="truncate">Figure 1</span>
-                  </button>
-                </div>
-              </Match>
-              <Match when={rightTab() === "git"}>
-                <div class={ws.treeList}>
-                  <div class={ws.treeDir}>
-                    <GitBranch aria-hidden="true" />
-                    <span>main · origin/main</span>
-                  </div>
-                  <Show
-                    when={applied()}
-                    fallback={
-                      <p class="text-muted-foreground px-2 py-1 text-[11px]">
-                        Working tree clean.
-                      </p>
-                    }
-                  >
-                    <button
-                      type="button"
-                      class={ws.treeItem}
-                      onClick={() => setActiveFile("main.tex")}
-                    >
-                      <span class="truncate">main.tex</span>
-                      <span class={ws.gitBadgeM}>M</span>
-                    </button>
-                    <div class={ws.treeItem}>
-                      <span class="truncate">figures/envelope.tex</span>
-                      <span class={ws.gitBadgeA}>A</span>
-                    </div>
-                  </Show>
-                </div>
-              </Match>
-            </Switch>
-          </aside>
         </div>
 
-        <div class={ws.statusBar} aria-label="Workspace status">
+        <div class={ws.statusBar} aria-label="Workflow playback">
           <div class={ws.statusGroup}>
-            <button
-              type="button"
-              class={[ws.statusBtn, "hidden lg:inline-flex"]}
-              aria-label="Toggle agent sidebar"
-              aria-pressed={agentOpen() ? "true" : "false"}
-              onClick={() => setAgentOpen((open) => !open)}
-            >
-              <Bot aria-hidden="true" />
-            </button>
-            <span class="inline-flex items-center gap-1 px-1.5">
+            <span class="hidden items-center gap-1 sm:inline-flex">
               <CircleX class="size-3" aria-hidden="true" />
               <span>0</span>
               <CircleAlert class="ms-1 size-3" aria-hidden="true" />
               <span>0</span>
             </span>
-            <span
-              class="inline-flex items-center gap-1.5 truncate px-1.5"
-              role="status"
-              aria-live="polite"
-            >
-              <span class={ws.statusOkDot} aria-hidden="true" />
-              <span class="truncate">
-                {compiling()
-                  ? `Compiling with ${engine()}…`
-                  : `${engine()} · ${buildTime()}`}
-              </span>
-            </span>
+            <div class={ws.timeline} role="group" aria-label="Workflow steps">
+              <For each={heroSteps}>
+                {(step, index) => (
+                  <UiButton
+                    class={ws.stepBtn}
+                    aria-current={stage() === step.id ? "step" : undefined}
+                    data-done={stageIdx() > index() ? "true" : undefined}
+                    onClick={() => handleJump(step.id)}
+                  >
+                    <span class={ws.stepDot} aria-hidden="true" />
+                    <span>{step.label}</span>
+                  </UiButton>
+                )}
+              </For>
+            </div>
           </div>
 
           <div class={ws.statusGroup}>
-            <button
-              type="button"
-              class={[ws.statusBtn, "hidden font-mono sm:inline-flex"]}
-              aria-label="Switch TeX engine"
-              onClick={cycleEngine}
+            <UiButton
+              class={ws.replayBtn}
+              aria-label="Replay workflow preview"
+              onClick={handleReplay}
             >
-              {engine()}
-            </button>
-            <span class="hidden px-1.5 font-mono text-[10.5px] md:inline">
-              {activeFile()}
-            </span>
-            <button
-              type="button"
-              class={[ws.statusBtn, "hidden xl:inline-flex"]}
-              aria-label="Outline panel"
-              aria-pressed={rightTab() === "outline" ? "true" : "false"}
-              onClick={() => setRightTab("outline")}
-            >
-              <ListTree aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              class={[ws.statusBtn, "hidden xl:inline-flex"]}
-              aria-label="Git panel"
-              aria-pressed={rightTab() === "git" ? "true" : "false"}
-              onClick={() => setRightTab("git")}
-            >
-              <GitBranch aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              class={[ws.statusBtn, "hidden xl:inline-flex"]}
-              aria-label="Project files panel"
-              aria-pressed={rightTab() === "project" ? "true" : "false"}
-              onClick={() => setRightTab("project")}
-            >
-              <Files aria-hidden="true" />
-            </button>
+              <RotateCcw aria-hidden="true" />
+              <span>Replay</span>
+            </UiButton>
           </div>
         </div>
       </div>
