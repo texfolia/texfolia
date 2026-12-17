@@ -14,13 +14,12 @@ import type { ResolvedTheme } from "~/lib/editor/themes/themes";
 import styles from "~/styles/appearance.module.css";
 
 const sampleLatex = [
-  "\\section{Introduction}",
-  "% TODO: cite the survey",
-  "Let $x^2 + y^2 = 1$ on the unit circle.",
-  "\\begin{theorem}",
-  "  Every bounded sequence has a convergent subsequence.",
-  "\\end{theorem}",
-  "\\includegraphics[width=0.8\\linewidth]{plot.pdf}",
+  "\\section{Wave motion}",
+  "% Periodic solution",
+  "For frequency $f$,",
+  "\\begin{equation}",
+  "  y = A \\sin(2 \\pi f t)",
+  "\\end{equation}",
 ].join("\n");
 
 const fontSizeTheme = (fontSize: number) =>
@@ -41,12 +40,15 @@ export function EditorPreview(props: {
     if (!host) return;
     const state = EditorState.create({
       doc: sampleLatex,
-      selection: { anchor: 117 },
+      selection: { anchor: sampleLatex.indexOf("y =") },
       extensions: [
         latex({ enableAutocomplete: false }),
         lineNumbers(),
         highlightActiveLine(),
         highlightActiveLineGutter(),
+        EditorView.contentAttributes.of({
+          "aria-label": `${props.theme.mode === "light" ? "Light" : "Dark"} theme editor preview`,
+        }),
         EditorState.readOnly.of(true),
         EditorView.editable.of(false),
         themeCompartment.of(editorTheme(props.theme)),
@@ -96,7 +98,6 @@ export function EditorPreview(props: {
         host = element;
       }}
       class={styles.editorPreview}
-      aria-label="LaTeX editor preview"
     />
   );
 }

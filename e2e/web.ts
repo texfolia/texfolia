@@ -218,37 +218,59 @@ async function saveAppearance(page: Page, action: () => Promise<void>) {
 
 async function createCustomTheme(page: Page) {
   await page.goto(new URL("/settings/appearance", origin).href);
-  const darkScheme = page.getByRole("radio", { name: "Dark", exact: true });
+  const desktop = page.viewportSize();
+  assert.ok(desktop);
+  await page.setViewportSize({ width: 320, height: 740 });
+  const schemes = page.getByRole("radiogroup", { name: "Color scheme" });
+  const darkScheme = schemes.getByRole("radio", { name: "Dark", exact: true });
+  await darkScheme.waitFor();
+  const choices = await schemes
+    .getByRole("radio")
+    .evaluateAll((radios) =>
+      radios.map((radio) => radio.getBoundingClientRect().toJSON()),
+    );
+  assert.equal(choices.length, 3);
+  assert.ok(
+    choices.every(
+      (choice, i) =>
+        choice.top === choices[0].top &&
+        choice.right <= 320 &&
+        (i === 0 || choice.left > choices[i - 1].right),
+    ),
+    "Color schemes fit in one row without overlapping",
+  );
+  await page.setViewportSize(desktop);
   await saveAppearance(page, () => darkScheme.click());
-  const mocha = page.getByRole("button", {
-    name: "Catppuccin Mocha",
-    exact: true,
-  });
-  await saveAppearance(page, () => mocha.click());
+  const darkTheme = page.getByRole("combobox", { name: "Dark theme" });
+  async function chooseDarkTheme(name: string) {
+    await darkTheme.fill(name);
+    const option = page.getByRole("option", { name, exact: true });
+    await saveAppearance(page, () => option.click());
+  }
+  await chooseDarkTheme("Catppuccin Mocha");
   await page.reload();
-  await page
-    .getByRole("button", { name: "Catppuccin Mocha", pressed: true })
-    .waitFor();
-  const midnight = page.getByRole("button", {
-    name: "Midnight Dark",
+  assert.equal(await darkTheme.inputValue(), "Catppuccin Mocha");
+  await chooseDarkTheme("Midnight");
+  await chooseDarkTheme("Custom");
+  await page.setViewportSize({ width: 320, height: 740 });
+  const editPrimary = page.getByRole("button", {
+    name: "Edit Primary color",
     exact: true,
   });
-  await saveAppearance(page, () => midnight.click());
-  const customDark = page.getByRole("button", {
-    name: "Custom Dark",
-    exact: true,
-  });
-  await saveAppearance(page, () => customDark.click());
-  await page
-    .getByRole("button", { name: "Edit Primary color", exact: true })
-    .click();
+  await editPrimary.waitFor();
+  assert.ok(
+    await editPrimary.evaluate(
+      (button) => button.getBoundingClientRect().right <= window.innerWidth,
+    ),
+    "Custom color controls fit on a phone",
+  );
+  await page.setViewportSize(desktop);
+  await editPrimary.click();
   const primaryHex = page.getByLabel("Primary hex");
   await primaryHex.fill("#a2e2f0");
   await saveAppearance(page, () => primaryHex.press("Enter"));
   await page.reload();
-  await page
-    .getByRole("button", { name: "Custom Dark", pressed: true })
-    .waitFor();
+  assert.equal(await darkTheme.inputValue(), "Custom");
   await page.getByRole("link", { name: "Back to projects" }).click();
   await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   assert.equal(

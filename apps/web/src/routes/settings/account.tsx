@@ -55,7 +55,7 @@ export default function Account() {
             }}
           >
             <SettingsGroup title="Profile">
-              <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+              <div class={[styles.item, "flex-wrap"]}>
                 <span class="font-medium">Email</span>
                 <span class="text-muted-foreground">{user().email}</span>
               </div>
