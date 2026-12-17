@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Editor } from "@tiptap/core";
+import type { Schema } from "@tiptap/pm/model";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 
+import { latexSchema } from "~/lib/rich-text/latex/schema";
+import { serializeLatex } from "~/lib/rich-text/latex/serialize";
 import { serializeMarkdown } from "~/lib/rich-text/markdown/convert";
 import { markdownSchema } from "~/lib/rich-text/markdown/schema";
 
@@ -15,7 +18,8 @@ import {
   sourceSyncMeta,
   textChanges,
 } from "./binding";
-import { markdownFormat } from "./formats";
+import { latexFormat, markdownFormat } from "./formats";
+import { visualModeFor } from "./visual-mode";
 
 class FakeEditor {
   state: EditorState;
@@ -41,9 +45,9 @@ class FakeEditor {
     },
   };
 
-  constructor(source: string) {
+  constructor(source: string, format: SourceFormat, schema: Schema) {
     this.state = EditorState.create({
-      doc: markdownFormat.parse(source, markdownSchema),
+      doc: format.parse(source, schema),
     });
   }
 
@@ -71,17 +75,26 @@ class FakeEditor {
   }
 }
 
-function setup(source: string, format: SourceFormat = markdownFormat) {
-  const doc = new Y.Doc();
-  const text = doc.getText("source");
-  text.insert(0, source);
-  const undoManager = new Y.UndoManager(text);
-  const editor = new FakeEditor(source);
+function setup(
+  source: string,
+  format: SourceFormat = markdownFormat,
+  schema: Schema = markdownSchema,
+  existing?: { doc: Y.Doc; text: Y.Text; undoManager: Y.UndoManager },
+) {
+  const doc = existing?.doc ?? new Y.Doc();
+  const text = existing?.text ?? doc.getText("source");
+  if (!existing) text.insert(0, source);
+  const undoManager = existing?.undoManager ?? new Y.UndoManager(text);
+  const current = text.toString();
+  const editor = new FakeEditor(current, format, schema);
   const awareness = new Awareness(doc);
   const binding = new SourceBinding(
     editor as unknown as Editor,
     { doc, text, undoManager, awareness },
     format,
+    800,
+    current,
+    0,
   );
   return { doc, text, undoManager, editor, awareness, binding };
 }
@@ -98,6 +111,18 @@ function find(editor: FakeEditor, needle: string) {
 
   return found;
 }
+
+describe("visualModeFor", () => {
+  test("selects latex and markdown source files and leaves others source-only", () => {
+    expect(visualModeFor("main.tex")).toBe("latex");
+    expect(visualModeFor("chapters/intro.LTX")).toBe("latex");
+    expect(visualModeFor("README.md")).toBe("markdown");
+    expect(visualModeFor("notes/plan.markdown")).toBe("markdown");
+    expect(visualModeFor("refs.bib")).toBeNull();
+    expect(visualModeFor("custom.sty")).toBeNull();
+    expect(visualModeFor("texfolia.toml")).toBeNull();
+  });
+});
 
 describe("textChanges", () => {
   test("computes minimal diffs and applies them", () => {
@@ -160,5 +185,99 @@ describe("SourceBinding (markdown)", () => {
     expect(text.toString()).toBe(
       "Ask @[Ann](mention:u1) @[Bo](mention:u2)today.\n",
     );
+  });
+});
+
+describe("SourceBinding (latex)", () => {
+  const article = String.raw`\documentclass{article}
+\usepackage{amsmath} % keep verbatim
+\begin{document}
+
+\section{Intro}\label{sec:intro}
+Hello \textbf{world} and $E = mc^2$.
+
+\begin{figure}[htbp]
+  \centering
+  \caption{Untouched figure}\label{fig:a}
+\end{figure}
+
+Second paragraph.
+\end{document}
+`;
+
+  test("edits prose visually while preserving preamble, math, labels, and figures verbatim", () => {
+    const { editor, text } = setup(article, latexFormat, latexSchema);
+    const pos = find(editor, "Second");
+    editor.dispatch(editor.state.tr.insertText("Updated ", pos));
+
+    expect(text.toString()).toBe(
+      article.replace("Second paragraph.", "Updated Second paragraph."),
+    );
+    expect(text.toString()).toContain("\\usepackage{amsmath} % keep verbatim");
+    expect(text.toString()).toContain(
+      "\\caption{Untouched figure}\\label{fig:a}",
+    );
+  });
+
+  test("syncs two collaborative clients (visual and source) and survives reload and view switches", () => {
+    // Client A edits in visual mode; Client B edits the same Yjs doc in source mode.
+    const clientA = setup(article, latexFormat, latexSchema);
+    const docB = new Y.Doc();
+    Y.applyUpdate(docB, Y.encodeStateAsUpdate(clientA.doc));
+    const textB = docB.getText("source");
+
+    clientA.doc.on("update", (update: Uint8Array, origin: unknown) => {
+      if (origin !== "remote") Y.applyUpdate(docB, update, "remote");
+    });
+    docB.on("update", (update: Uint8Array, origin: unknown) => {
+      if (origin !== "remote") Y.applyUpdate(clientA.doc, update, "remote");
+    });
+
+    // Visual edit on Client A
+    const posA = find(clientA.editor, "world");
+    clientA.editor.dispatch(clientA.editor.state.tr.insertText("new ", posA));
+
+    expect(textB.toString()).toContain("Hello new \\textbf{world}");
+
+    // Source edit on Client B
+    const idxB = textB.toString().indexOf("Second paragraph.");
+    textB.insert(idxB, "Peer ");
+
+    expect(serializeLatex(clientA.editor.state.doc)).toContain(
+      "Peer Second paragraph.",
+    );
+
+    // Switch Client A from visual -> source -> visual on the same collaborative doc
+    clientA.binding.destroy();
+    const beforeSwitch = clientA.text.toString();
+    const reopened = setup("", latexFormat, latexSchema, {
+      doc: clientA.doc,
+      text: clientA.text,
+      undoManager: clientA.undoManager,
+    });
+
+    expect(reopened.text.toString()).toBe(beforeSwitch);
+    expect(serializeLatex(reopened.editor.state.doc)).toBe(beforeSwitch);
+
+    // Reload into a fresh Y.Doc from encoded state
+    const reloadedDoc = new Y.Doc();
+    Y.applyUpdate(reloadedDoc, Y.encodeStateAsUpdate(clientA.doc));
+    const reloadedText = reloadedDoc.getText("source");
+
+    expect(reloadedText.toString()).toBe(beforeSwitch);
+    expect(reloadedText.toString()).toContain(
+      "\\begin{figure}[htbp]\n  \\centering\n  \\caption{Untouched figure}\\label{fig:a}\n\\end{figure}",
+    );
+
+    reopened.binding.destroy();
+  });
+
+  test("maps LaTeX visual selections and cursor lines back to source offsets", () => {
+    const { editor, binding } = setup(article, latexFormat, latexSchema);
+    const from = find(editor, "Second");
+    const range = binding.sourceRange(from, from + "Second".length);
+
+    expect(article.slice(range.from, range.to)).toBe("Second");
+    expect(binding.cursorPosition(from).line).toBe(13);
   });
 });

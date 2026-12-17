@@ -1,15 +1,25 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
+import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, lazy, Loading, Show } from "solid-js";
 
 import {
   SourceEditor,
   type SourceReveal,
 } from "~/components/editor/source-editor";
-import { Button } from "~/components/ui/button";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "~/components/ui/segmented-control";
 import type { MemberProject } from "~/data/projects/load";
 import type { CollaborativeFile } from "~/lib/collaboration/file";
 import type { FileProfile } from "~/lib/editor/file-profile";
 import type { FileDiagnostic } from "~/lib/editor/latex/analysis/analysis";
+import type {
+  EditorAnnotations,
+  SourceSelectionRange,
+} from "~/lib/editor/source-annotations";
+import { visualModeFor } from "~/lib/rich-text/visual-mode";
 import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 
 const VisualEditor = lazy(() => import("~/components/editor/visual-editor"));
@@ -28,39 +38,43 @@ export function Editor(props: {
   onLocate?: (line: number) => void;
   toolchain: MemberProject["toolchain"];
   problems: readonly FileDiagnostic[];
+  annotations?: EditorAnnotations;
+  renderToolbarExtra?: (
+    getSelection: (
+      fallbackToBlock: boolean,
+    ) => SourceSelectionRange | undefined,
+    separator?: boolean,
+  ) => JSX.Element;
 }) {
   const [visual, setVisual] = createSignal(false);
-  const supportsVisualEditing = () => props.profile.markdown;
+  const mode = () => visualModeFor(props.path);
 
   createEffect(
     () => props.reveal,
     (anchor) => {
-      if (anchor && !supportsVisualEditing()) setVisual(false);
+      if (anchor && !mode()) setVisual(false);
     },
   );
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col gap-2">
-      <Show when={supportsVisualEditing()}>
-        <div class="flex gap-1.5">
-          <Button
-            variant="outline"
-            aria-pressed={!visual() ? "true" : "false"}
-            onClick={() => setVisual(false)}
+    <div class="flex min-h-0 flex-1 flex-col">
+      <Show when={mode()}>
+        <div class="border-border bg-chrome flex shrink-0 items-center justify-end border-b px-2 py-1">
+          <SegmentedControl
+            aria-label="Editor view"
+            value={visual() ? "visual" : "source"}
+            onValueChange={(next) => {
+              if (next) setVisual(next === "visual");
+            }}
           >
-            Source
-          </Button>
-          <Button
-            variant="outline"
-            aria-pressed={visual() ? "true" : "false"}
-            onClick={() => setVisual(true)}
-          >
-            Visual
-          </Button>
+            <SegmentedControlIndicator />
+            <SegmentedControlItem value="source">Source</SegmentedControlItem>
+            <SegmentedControlItem value="visual">Visual</SegmentedControlItem>
+          </SegmentedControl>
         </div>
       </Show>
       <Show
-        when={visual() && supportsVisualEditing()}
+        when={visual() && mode()}
         fallback={
           <SourceEditor
             savedText={props.savedText}
@@ -76,17 +90,25 @@ export function Editor(props: {
             onLocate={props.onLocate}
             toolchain={props.toolchain}
             problems={props.problems}
+            annotations={props.annotations}
+            renderToolbarExtra={props.renderToolbarExtra}
           />
         }
       >
-        <Loading fallback={<p>Loading visual editor…</p>}>
-          <VisualEditor
-            file={props.file}
-            path={props.path}
-            reveal={props.reveal}
-            onError={props.onError}
-          />
-        </Loading>
+        {(activeMode) => (
+          <Loading fallback={<p class="p-3 text-sm">Loading visual editor…</p>}>
+            <VisualEditor
+              file={props.file}
+              path={props.path}
+              mode={activeMode()}
+              reveal={props.reveal}
+              onError={props.onError}
+              onLocate={props.onLocate}
+              annotations={props.annotations}
+              renderToolbarExtra={props.renderToolbarExtra}
+            />
+          </Loading>
+        )}
       </Show>
     </div>
   );

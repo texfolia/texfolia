@@ -3,12 +3,10 @@ import * as v from "valibot";
 
 import { requireSession } from "~/lib/auth/session";
 import {
-  acceptSuggestion,
   createCommentThread,
   deleteComment,
   deleteCommentThread,
   listCommentThreads,
-  rejectSuggestion,
   replyToCommentThread,
   resolveCommentThread,
 } from "~/lib/comments/comments.server";
@@ -19,7 +17,6 @@ import {
   listCommentThreadsSchema,
   replyToCommentThreadSchema,
   resolveCommentThreadSchema,
-  reviewSuggestionSchema,
 } from "~/lib/comments/schema";
 import { withBuckets } from "~/lib/storage/buckets";
 
@@ -35,7 +32,6 @@ export type ReplyToCommentThreadInput = v.InferInput<
 export type ResolveCommentThreadInput = v.InferInput<
   typeof resolveCommentThreadSchema
 >;
-export type ReviewSuggestionInput = v.InferInput<typeof reviewSuggestionSchema>;
 export type DeleteCommentThreadInput = v.InferInput<
   typeof deleteCommentThreadSchema
 >;
@@ -71,7 +67,6 @@ export async function createProjectCommentThread(
     userId,
     authorName: user.name || user.email,
     nodeId: data.nodeId,
-    kind: data.kind,
     body: data.body,
     quote: data.quote,
     contextBefore: data.contextBefore,
@@ -80,7 +75,6 @@ export async function createProjectCommentThread(
     toOffset: data.toOffset,
     startLine: data.startLine,
     endLine: data.endLine,
-    suggestedText: data.suggestedText,
     bucket: withBuckets(env).SOURCES,
     collaboration: env.COLLABORATION,
   });
@@ -120,39 +114,6 @@ export async function resolveProjectCommentThread(
     actorName: user.name || user.email,
     threadId: data.threadId,
     resolved: data.resolved,
-    collaboration: env.COLLABORATION,
-  });
-}
-
-export async function acceptProjectSuggestion(input: ReviewSuggestionInput) {
-  "use server";
-  const data = v.parse(reviewSuggestionSchema, input);
-  const { db, userId, user } = await requireSession(
-    `/project/${data.projectId}`,
-  );
-  return acceptSuggestion({
-    db,
-    projectId: data.projectId,
-    userId,
-    actorName: user.name || user.email,
-    threadId: data.threadId,
-    bucket: withBuckets(env).SOURCES,
-    collaboration: env.COLLABORATION,
-  });
-}
-
-export async function rejectProjectSuggestion(input: ReviewSuggestionInput) {
-  "use server";
-  const data = v.parse(reviewSuggestionSchema, input);
-  const { db, userId, user } = await requireSession(
-    `/project/${data.projectId}`,
-  );
-  return rejectSuggestion({
-    db,
-    projectId: data.projectId,
-    userId,
-    actorName: user.name || user.email,
-    threadId: data.threadId,
     collaboration: env.COLLABORATION,
   });
 }

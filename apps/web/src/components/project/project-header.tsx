@@ -23,8 +23,8 @@ import {
 } from "@ui-sdk/solid/toolbar";
 import { createMemo, For, Loading } from "solid-js";
 
-import { PresenceFacepile } from "~/components/collaboration/project-presence";
-import { CommandPalette } from "~/components/projects/command-palette";
+import { ProjectCommandPalette } from "~/components/project/project-command-palette";
+import { ProjectPresenceFacepile } from "~/components/project/project-presence-facepile";
 import { ShareDialog } from "~/components/sharing/share-dialog";
 import { Breadcrumb, BreadcrumbItem } from "~/components/ui/breadcrumb";
 import { Button } from "~/components/ui/button";
@@ -159,9 +159,9 @@ export function ProjectHeader() {
         </Breadcrumb>
       </div>
       <div class="flex min-w-0 items-center gap-2">
-        <PresenceFacepile />
+        <ProjectPresenceFacepile />
         <Toolbar aria-label="Project actions" class={workspace.actions}>
-          <CommandPalette />
+          <ProjectCommandPalette />
           <ToolbarSeparator class="hidden sm:block" />
           <ToolbarButton
             aria-label="Save"

@@ -1,111 +1,26 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import type { Db } from "~/db";
-import { projectComment, projectCommentThread, projectNode } from "~/db/schema";
-import { encodeReviewEvent } from "~/lib/collaboration/protocol";
+import { projectComment, projectCommentThread } from "~/db/schema";
 import { requireProjectAccess } from "~/lib/projects/access";
 import { projectNodePaths } from "~/lib/projects/paths";
-import { encodeSource } from "~/lib/storage";
+import {
+  type CollaborationNamespace,
+  loadThreadItem,
+  notifyReviewChanged,
+  requireReviewableTextNode,
+  resolveNormalizedAnchor,
+  serializeComment,
+  serializeThread,
+  type SourceBucket,
+} from "~/lib/review/store.server";
 
-import { anchorFromQuote, resolveAnchor } from "./anchor";
 import type {
   CommentKind,
   CommentStatus,
   ProjectCommentItem,
   ProjectCommentThreadItem,
 } from "./schema";
-
-type SourceBucket = Env["SOURCES"];
-type CollaborationNamespace = Env["COLLABORATION"];
-
-async function notifyReviewChanged(
-  collaboration: CollaborationNamespace | undefined,
-  projectId: string,
-  nodeId?: string,
-) {
-  if (!collaboration) return;
-  try {
-    await collaboration
-      .getByName(projectId)
-      .publishEvents([{ frame: encodeReviewEvent(nodeId) }]);
-  } catch (error) {
-    console.error("Failed to broadcast review update", {
-      projectId,
-      nodeId,
-      error,
-    });
-  }
-}
-
-function serializeComment(
-  row: typeof projectComment.$inferSelect,
-): ProjectCommentItem {
-  return {
-    id: row.id,
-    threadId: row.threadId,
-    authorId: row.authorId,
-    authorName: row.authorName,
-    createdByAgent: row.createdByAgent,
-    body: row.body,
-    createdAt: row.createdAt.getTime(),
-    updatedAt: row.updatedAt.getTime(),
-  };
-}
-
-function serializeThread(
-  row: typeof projectCommentThread.$inferSelect,
-  path: string | null,
-  comments: ProjectCommentItem[],
-): ProjectCommentThreadItem {
-  return {
-    id: row.id,
-    projectId: row.projectId,
-    nodeId: row.nodeId,
-    path,
-    kind: row.kind,
-    status: row.status,
-    quote: row.quote,
-    contextBefore: row.contextBefore,
-    contextAfter: row.contextAfter,
-    fromOffset: row.fromOffset,
-    toOffset: row.toOffset,
-    startLine: row.startLine,
-    endLine: row.endLine,
-    suggestedText: row.suggestedText,
-    authorId: row.authorId,
-    authorName: row.authorName,
-    createdByAgent: row.createdByAgent,
-    resolvedById: row.resolvedById,
-    resolvedByName: row.resolvedByName,
-    resolvedAt: row.resolvedAt ? row.resolvedAt.getTime() : null,
-    createdAt: row.createdAt.getTime(),
-    updatedAt: row.updatedAt.getTime(),
-    comments,
-  };
-}
-
-async function loadThreadItem(
-  db: Db,
-  projectId: string,
-  threadRow: typeof projectCommentThread.$inferSelect,
-): Promise<ProjectCommentThreadItem> {
-  const [nodes, replies] = await Promise.all([
-    db.query.projectNode.findMany({
-      where: { projectId, deletedAt: { isNull: true } },
-    }),
-    db
-      .select()
-      .from(projectComment)
-      .where(eq(projectComment.threadId, threadRow.id))
-      .orderBy(asc(projectComment.createdAt)),
-  ]);
-  const paths = projectNodePaths(nodes);
-  return serializeThread(
-    threadRow,
-    paths.get(threadRow.nodeId) ?? null,
-    replies.map(serializeComment),
-  );
-}
 
 export async function listCommentThreads({
   db,
@@ -163,6 +78,10 @@ export async function listCommentThreads({
   );
 }
 
+/**
+ * Creates an anchored or file-level comment thread. Comments never modify the
+ * underlying source document.
+ */
 export async function createCommentThread({
   db,
   projectId,
@@ -170,7 +89,6 @@ export async function createCommentThread({
   authorName,
   createdByAgent = false,
   nodeId,
-  kind = "comment",
   body,
   quote,
   contextBefore,
@@ -179,7 +97,6 @@ export async function createCommentThread({
   toOffset,
   startLine,
   endLine,
-  suggestedText,
   bucket,
   collaboration,
 }: {
@@ -189,8 +106,7 @@ export async function createCommentThread({
   authorName: string;
   createdByAgent?: boolean;
   nodeId: string;
-  kind?: CommentKind;
-  body?: string;
+  body: string;
   quote?: string | null;
   contextBefore?: string | null;
   contextAfter?: string | null;
@@ -198,97 +114,28 @@ export async function createCommentThread({
   toOffset?: number | null;
   startLine?: number | null;
   endLine?: number | null;
-  suggestedText?: string | null;
   bucket?: SourceBucket;
   collaboration?: CollaborationNamespace;
 }): Promise<ProjectCommentThreadItem> {
   await requireProjectAccess({ tx: db, projectId, userId, access: "review" });
 
-  const [node] = await db
-    .select()
-    .from(projectNode)
-    .where(
-      and(
-        eq(projectNode.id, nodeId),
-        eq(projectNode.projectId, projectId),
-        isNull(projectNode.deletedAt),
-      ),
-    );
-  if (!node || node.kind !== "text")
-    throw new Error("Only text files can have comments or suggestions.");
+  const node = await requireReviewableTextNode(db, projectId, nodeId);
 
-  const trimmedBody = body?.trim() ?? "";
-  if (kind === "comment" && trimmedBody.length === 0)
-    throw new Error("Comment cannot be empty.");
+  const trimmedBody = body.trim();
+  if (trimmedBody.length === 0) throw new Error("Comment cannot be empty.");
 
-  if (kind === "suggestion") {
-    if (quote === null || quote === undefined || quote.length === 0)
-      throw new Error("A suggestion must quote the text to replace.");
-    if (suggestedText === null || suggestedText === undefined)
-      throw new Error("A suggestion must include replacement text.");
-    if (suggestedText === quote)
-      throw new Error("Suggested text must differ from the original passage.");
-  }
-
-  let finalQuote = quote ?? null;
-  let finalContextBefore = contextBefore ?? null;
-  let finalContextAfter = contextAfter ?? null;
-  let finalFrom = fromOffset ?? null;
-  let finalTo = toOffset ?? null;
-  let finalStartLine = startLine ?? null;
-  let finalEndLine = endLine ?? null;
-
-  // When an anchor quote is provided without offsets (e.g. from an AI/MCP agent),
-  // resolve it against the saved file so editor highlights & acceptance work.
-  if (
-    finalQuote !== null &&
-    finalQuote.length > 0 &&
-    (finalFrom === null || finalTo === null) &&
-    bucket
-  ) {
-    const text = node.objectKey
-      ? await bucket.get(node.objectKey).then((obj) => (obj ? obj.text() : ""))
-      : "";
-    const resolved = anchorFromQuote(
-      text,
-      finalQuote,
-      finalStartLine ?? undefined,
-    );
-    if (!resolved.ok) {
-      if (kind === "suggestion") {
-        throw new Error(
-          resolved.reason === "not-found"
-            ? "Could not find the quoted passage in the file."
-            : `The quoted passage appears ${resolved.count} times. Include more surrounding text or specify startLine.`,
-        );
-      }
-    } else {
-      finalQuote = resolved.anchor.quote;
-      finalContextBefore = resolved.anchor.contextBefore;
-      finalContextAfter = resolved.anchor.contextAfter;
-      finalFrom = resolved.anchor.fromOffset;
-      finalTo = resolved.anchor.toOffset;
-      finalStartLine = resolved.anchor.startLine;
-      finalEndLine = resolved.anchor.endLine;
-    }
-  }
-
-  if (
-    (finalFrom === null) !== (finalTo === null) ||
-    (finalFrom !== null && finalTo !== null && finalTo < finalFrom)
-  ) {
-    finalFrom = null;
-    finalTo = null;
-  }
-  if (
-    (finalStartLine === null) !== (finalEndLine === null) ||
-    (finalStartLine !== null &&
-      finalEndLine !== null &&
-      finalEndLine < finalStartLine)
-  ) {
-    finalStartLine = null;
-    finalEndLine = null;
-  }
+  const anchor = await resolveNormalizedAnchor({
+    node,
+    bucket,
+    quote,
+    contextBefore,
+    contextAfter,
+    fromOffset,
+    toOffset,
+    startLine,
+    endLine,
+    requireQuoteMatch: false,
+  });
 
   const created = await db.transaction(async (tx) => {
     const [thread] = await tx
@@ -296,16 +143,16 @@ export async function createCommentThread({
       .values({
         projectId,
         nodeId,
-        kind,
+        kind: "comment",
         status: "open",
-        quote: finalQuote,
-        contextBefore: finalContextBefore,
-        contextAfter: finalContextAfter,
-        fromOffset: finalFrom,
-        toOffset: finalTo,
-        startLine: finalStartLine,
-        endLine: finalEndLine,
-        suggestedText: kind === "suggestion" ? (suggestedText ?? "") : null,
+        quote: anchor.quote,
+        contextBefore: anchor.contextBefore,
+        contextAfter: anchor.contextAfter,
+        fromOffset: anchor.fromOffset,
+        toOffset: anchor.toOffset,
+        startLine: anchor.startLine,
+        endLine: anchor.endLine,
+        suggestedText: null,
         authorId: userId,
         authorName,
         createdByAgent,
@@ -313,16 +160,14 @@ export async function createCommentThread({
       .returning();
     if (!thread) throw new Error("Failed to create comment thread.");
 
-    if (trimmedBody.length > 0) {
-      await tx.insert(projectComment).values({
-        threadId: thread.id,
-        projectId,
-        authorId: userId,
-        authorName,
-        createdByAgent,
-        body: trimmedBody,
-      });
-    }
+    await tx.insert(projectComment).values({
+      threadId: thread.id,
+      projectId,
+      authorId: userId,
+      authorName,
+      createdByAgent,
+      body: trimmedBody,
+    });
     return thread;
   });
 
@@ -436,154 +281,6 @@ export async function resolveCommentThread({
             updatedAt: new Date(),
           },
     )
-    .where(eq(projectCommentThread.id, thread.id))
-    .returning();
-
-  await notifyReviewChanged(collaboration, projectId, thread.nodeId);
-  return loadThreadItem(db, projectId, updated ?? thread);
-}
-
-export async function acceptSuggestion({
-  db,
-  projectId,
-  userId,
-  actorName,
-  threadId,
-  bucket,
-  collaboration,
-}: {
-  db: Db;
-  projectId: string;
-  userId: string;
-  actorName: string;
-  threadId: string;
-  bucket: SourceBucket;
-  collaboration: CollaborationNamespace;
-}): Promise<ProjectCommentThreadItem> {
-  await requireProjectAccess({ tx: db, projectId, userId, access: "write" });
-
-  const [thread] = await db
-    .select()
-    .from(projectCommentThread)
-    .where(
-      and(
-        eq(projectCommentThread.id, threadId),
-        eq(projectCommentThread.projectId, projectId),
-      ),
-    );
-  if (!thread) throw new Error("Suggestion not found.");
-  if (thread.kind !== "suggestion")
-    throw new Error("Only suggestions can be accepted.");
-  if (thread.status !== "open")
-    throw new Error(`Suggestion is already ${thread.status}.`);
-  if (thread.suggestedText === null || thread.quote === null)
-    throw new Error("Suggestion is missing replacement text.");
-
-  const [node] = await db
-    .select()
-    .from(projectNode)
-    .where(
-      and(
-        eq(projectNode.id, thread.nodeId),
-        eq(projectNode.projectId, projectId),
-        isNull(projectNode.deletedAt),
-      ),
-    );
-  if (!node || node.kind !== "text")
-    throw new Error("Target file no longer exists.");
-
-  const currentText = node.objectKey
-    ? await bucket.get(node.objectKey).then((obj) => (obj ? obj.text() : ""))
-    : "";
-
-  const resolved = resolveAnchor(currentText, thread);
-  if (!resolved)
-    throw new Error(
-      "Could not apply suggestion because the original passage changed. Resolve or reject it manually.",
-    );
-
-  const updatedText =
-    currentText.slice(0, resolved.from) +
-    thread.suggestedText +
-    currentText.slice(resolved.to);
-
-  await collaboration.getByName(projectId).saveSource({
-    userId,
-    name: actorName,
-    data: {
-      projectId,
-      nodeId: node.id,
-      expectedObjectKey: node.objectKey,
-      content: encodeSource(new TextEncoder().encode(updatedText)),
-    },
-  });
-
-  const [updated] = await db
-    .update(projectCommentThread)
-    .set({
-      status: "accepted",
-      resolvedById: userId,
-      resolvedByName: actorName,
-      resolvedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(eq(projectCommentThread.id, thread.id))
-    .returning();
-
-  await notifyReviewChanged(collaboration, projectId, thread.nodeId);
-  return loadThreadItem(db, projectId, updated ?? thread);
-}
-
-export async function rejectSuggestion({
-  db,
-  projectId,
-  userId,
-  actorName,
-  threadId,
-  collaboration,
-}: {
-  db: Db;
-  projectId: string;
-  userId: string;
-  actorName: string;
-  threadId: string;
-  collaboration?: CollaborationNamespace;
-}): Promise<ProjectCommentThreadItem> {
-  const access = await requireProjectAccess({
-    tx: db,
-    projectId,
-    userId,
-    access: "review",
-  });
-
-  const [thread] = await db
-    .select()
-    .from(projectCommentThread)
-    .where(
-      and(
-        eq(projectCommentThread.id, threadId),
-        eq(projectCommentThread.projectId, projectId),
-      ),
-    );
-  if (!thread) throw new Error("Suggestion not found.");
-  if (thread.kind !== "suggestion")
-    throw new Error("Only suggestions can be rejected.");
-  if (thread.status !== "open")
-    throw new Error(`Suggestion is already ${thread.status}.`);
-  if (!access.canWrite && thread.authorId !== userId)
-    throw new Error(
-      "Only editors or the suggestion author can reject a suggestion.",
-    );
-
-  const [updated] = await db
-    .update(projectCommentThread)
-    .set({
-      status: "rejected",
-      resolvedById: userId,
-      resolvedByName: actorName,
-      resolvedAt: new Date(),
-      updatedAt: new Date(),
-    })
     .where(eq(projectCommentThread.id, thread.id))
     .returning();
 

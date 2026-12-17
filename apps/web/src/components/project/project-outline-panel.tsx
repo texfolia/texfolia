@@ -49,7 +49,7 @@ function OutlineItems(props: {
   );
 }
 
-export function OutlinePanel() {
+export function ProjectOutlinePanel() {
   const project = useProject();
   const [entries, setEntries] = createSignal<OutlineEntry[]>([]);
   const [loading, setLoading] = createSignal(false);

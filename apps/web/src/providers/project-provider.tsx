@@ -42,7 +42,6 @@ import { changeFile } from "~/data/projects/files";
 import { projectDocuments, type MemberProject } from "~/data/projects/load";
 import { CollaborationConnection } from "~/lib/collaboration/connection";
 import { CollaborativeDocuments } from "~/lib/collaboration/documents";
-import type { TextAnchor } from "~/lib/comments/anchor";
 import type {
   CommentKind,
   ProjectCommentThreadItem,
@@ -73,6 +72,7 @@ import { projectMainFile } from "~/lib/projects/main-file";
 import { projectMetadataSchema } from "~/lib/projects/metadata";
 import { projectPaths } from "~/lib/projects/paths";
 import type { ProjectRole } from "~/lib/projects/roles";
+import type { TextAnchor } from "~/lib/review/anchor";
 import { holdAccountSettings } from "~/lib/settings/account-settings.browser";
 import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 import { encodeSource } from "~/lib/storage";

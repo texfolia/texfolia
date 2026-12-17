@@ -5,10 +5,9 @@ import {
   createAnchor,
   lineNumberAt,
   resolveAnchor,
-  resolveReviewHighlights,
 } from "./anchor";
 
-describe("comments anchor", () => {
+describe("review anchor primitives", () => {
   test("lineNumberAt computes 1-based line numbers", () => {
     const doc = "first\nsecond\nthird";
 
@@ -87,54 +86,5 @@ describe("comments anchor", () => {
     });
 
     expect(resolveAnchor("Completely different content", anchor)).toBeNull();
-  });
-
-  test("resolveReviewHighlights resolves only open anchored threads sorted by offset", () => {
-    const doc = "First paragraph.\nSecond paragraph.\nThird paragraph.";
-    const thirdAnchor = createAnchor(
-      doc,
-      doc.indexOf("Third"),
-      doc.indexOf("Third") + 5,
-    );
-    const firstAnchor = createAnchor(
-      doc,
-      doc.indexOf("First"),
-      doc.indexOf("First") + 5,
-    );
-    const highlights = resolveReviewHighlights(
-      doc,
-      [
-        {
-          id: "t-third",
-          kind: "suggestion",
-          status: "open",
-          ...thirdAnchor,
-        },
-        {
-          id: "t-resolved",
-          kind: "comment",
-          status: "resolved",
-          ...firstAnchor,
-        },
-        {
-          id: "t-first",
-          kind: "comment",
-          status: "open",
-          ...firstAnchor,
-        },
-      ],
-      "t-third",
-    );
-
-    expect(
-      highlights.map((h) => ({
-        id: h.thread.id,
-        from: h.from,
-        selected: h.selected,
-      })),
-    ).toEqual([
-      { id: "t-first", from: 0, selected: false },
-      { id: "t-third", from: doc.indexOf("Third"), selected: true },
-    ]);
   });
 });

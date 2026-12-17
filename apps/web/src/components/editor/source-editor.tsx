@@ -16,11 +16,10 @@ import {
   AlignLeft,
   CircleAlert,
   FileOutput,
-  FilePenLine,
-  MessageSquarePlus,
   Omega,
   Search,
 } from "@lucide/solid";
+import type { JSX } from "@solidjs/web";
 import { toCodeMirrorDiagnostic } from "@texfolia/codemirror-lang-latex";
 import { CONFIG_FILENAME } from "@texfolia/latex";
 import {
@@ -48,7 +47,6 @@ import { DockPanelTools } from "~/components/ui/dock/dock";
 import { Input } from "~/components/ui/input";
 import type { MemberProject } from "~/data/projects/load";
 import type { CollaborativeFile } from "~/lib/collaboration/file";
-import { createAnchor } from "~/lib/comments/anchor";
 import type { FileProfile } from "~/lib/editor/file-profile";
 import {
   keymapHistory,
@@ -62,9 +60,11 @@ import {
 } from "~/lib/editor/latex/format";
 import { cachedLatexMacros, mathPreview } from "~/lib/editor/math/preview";
 import {
-  reviewDecorationsExtension,
-  setReviewThreadsEffect,
-} from "~/lib/editor/review-decorations";
+  setSourceAnnotationsEffect,
+  sourceAnnotationsExtension,
+  type EditorAnnotations,
+  type SourceSelectionRange,
+} from "~/lib/editor/source-annotations";
 import { sourceExtensions } from "~/lib/editor/source-extensions";
 import {
   searchLatexSymbols,
@@ -81,7 +81,6 @@ import {
   addPersonalWord,
   personalDictionaryHas,
 } from "~/lib/settings/settings.schema";
-import { useProject } from "~/providers/project-provider";
 import { useTheme } from "~/providers/theme-provider";
 
 import workspace from "~/styles/workspace.module.css";
@@ -102,13 +101,19 @@ export function SourceEditor(props: {
   onLocate?: (line: number) => void;
   toolchain: MemberProject["toolchain"];
   problems: readonly FileDiagnostic[];
+  annotations?: EditorAnnotations;
+  renderToolbarExtra?: (
+    getSelection: (
+      fallbackToBlock: boolean,
+    ) => SourceSelectionRange | undefined,
+    separator?: boolean,
+  ) => JSX.Element;
 }) {
   const [opening, setOpening] = createSignal(true);
   const [openError, setOpenError] = createSignal("");
   let container: HTMLDivElement | undefined;
   let view: EditorView | undefined;
   const { theme } = useTheme();
-  const project = useProject();
   const themeCompartment = new Compartment();
   createEffect(theme, (value) => {
     view?.dispatch({
@@ -206,32 +211,26 @@ export function SourceEditor(props: {
     () => refreshLint?.(),
   );
 
-  const fileReviewThreads = createMemo(() =>
-    project
-      .reviewThreads()
-      .filter((t) => t.nodeId === props.file.nodeId && t.status === "open"),
-  );
-
-  function captureSelectionAnchor(fallbackToLine: boolean) {
+  function captureSelection(
+    fallbackToLine: boolean,
+  ): SourceSelectionRange | undefined {
     if (!view) return undefined;
-    const doc = view.state.doc.toString();
+    const source = view.state.doc.toString();
     const { from, to } = view.state.selection.main;
-    if (from !== to) return createAnchor(doc, from, to);
+    if (from !== to) return { source, from, to };
     if (!fallbackToLine) return undefined;
     const line = view.state.doc.lineAt(from);
     return line.from < line.to
-      ? createAnchor(doc, line.from, line.to)
+      ? { source, from: line.from, to: line.to }
       : undefined;
   }
 
   createEffect(
-    () => ({
-      threads: fileReviewThreads(),
-      selectedId: project.selectedReviewThreadId(),
-    }),
-    (value) => {
+    () => props.annotations?.version(),
+    () => {
+      if (!props.annotations) return;
       view?.dispatch({
-        effects: setReviewThreadsEffect.of(value),
+        effects: setSourceAnnotationsEffect.of(props.annotations.resolve),
       });
     },
   );
@@ -341,18 +340,21 @@ export function SourceEditor(props: {
           compartment.of(writable()),
           collaboration.of(attached ? sync() : []),
           languageExtension.of(language),
-          reviewDecorationsExtension({
-            onSelect: (id) => project.selectReviewThread(id),
-          }),
+          ...(props.annotations
+            ? [
+                sourceAnnotationsExtension({
+                  onSelect: (id) => props.annotations?.onSelect?.(id),
+                }),
+              ]
+            : []),
         ],
       });
       const editor = view;
-      editor.dispatch({
-        effects: setReviewThreadsEffect.of({
-          threads: fileReviewThreads(),
-          selectedId: project.selectedReviewThreadId(),
-        }),
-      });
+      if (props.annotations) {
+        editor.dispatch({
+          effects: setSourceAnnotationsEffect.of(props.annotations.resolve),
+        });
+      }
       setOpening(false);
       if (props.path === CONFIG_FILENAME) {
         refreshLint = () =>
@@ -527,38 +529,7 @@ export function SourceEditor(props: {
             <Search aria-hidden="true" />
             <span>Find</span>
           </ToolbarButton>
-          <Show when={project.state.canReview}>
-            <ToolbarButton
-              title="Add review comment"
-              aria-label="Add review comment"
-              onClick={() =>
-                project.startReviewDraft({
-                  nodeId: props.file.nodeId,
-                  path: props.path,
-                  kind: "comment",
-                  anchor: captureSelectionAnchor(false),
-                })
-              }
-            >
-              <MessageSquarePlus aria-hidden="true" />
-              <span>Comment</span>
-            </ToolbarButton>
-            <ToolbarButton
-              title="Propose text suggestion"
-              aria-label="Propose text suggestion"
-              onClick={() =>
-                project.startReviewDraft({
-                  nodeId: props.file.nodeId,
-                  path: props.path,
-                  kind: "suggestion",
-                  anchor: captureSelectionAnchor(true),
-                })
-              }
-            >
-              <FilePenLine aria-hidden="true" />
-              <span>Suggest</span>
-            </ToolbarButton>
-          </Show>
+          {props.renderToolbarExtra?.(captureSelection)}
           <Show when={latex}>
             <ToolbarButton
               title="Format document"
@@ -581,14 +552,15 @@ export function SourceEditor(props: {
               open={symbolsOpen()}
               onOpenChange={(next) => setSymbolsOpen(next)}
             >
-              <DialogTrigger
+              <ToolbarButton
+                render={(trigger) => <DialogTrigger {...trigger} />}
                 title="Symbols"
                 aria-label="Symbols"
                 disabled={!editable()}
               >
                 <Omega aria-hidden="true" />
                 <span>Symbols</span>
-              </DialogTrigger>
+              </ToolbarButton>
               <DialogBackdrop />
               <DialogContent>
                 <DialogTitle class="text-xl font-semibold">

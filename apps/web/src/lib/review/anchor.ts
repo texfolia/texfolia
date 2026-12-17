@@ -24,44 +24,6 @@ export type ResolvedAnchor = {
   exact: boolean;
 };
 
-export type HighlightableThread = StoredAnchor & {
-  id: string;
-  kind: "comment" | "suggestion";
-  status: "open" | "resolved" | "accepted" | "rejected";
-};
-
-export type ResolvedReviewHighlight<T extends HighlightableThread> = {
-  thread: T;
-  from: number;
-  to: number;
-  selected: boolean;
-};
-
-/**
- * Single source of truth for mapping open review threads onto character ranges
- * in a file's canonical source text (shared by both CodeMirror and TipTap).
- */
-export function resolveReviewHighlights<T extends HighlightableThread>(
-  text: string,
-  threads: readonly T[],
-  selectedId: string | null,
-): ResolvedReviewHighlight<T>[] {
-  const highlights: ResolvedReviewHighlight<T>[] = [];
-  for (const thread of threads) {
-    if (thread.status !== "open" || !thread.quote) continue;
-    const resolved = resolveAnchor(text, thread);
-    if (!resolved || resolved.from >= resolved.to) continue;
-    highlights.push({
-      thread,
-      from: resolved.from,
-      to: resolved.to,
-      selected: thread.id === selectedId,
-    });
-  }
-  highlights.sort((a, b) => a.from - b.from || a.to - b.to);
-  return highlights;
-}
-
 /** 1-based line number for a 0-based character offset in `text`. */
 export function lineNumberAt(text: string, offset: number): number {
   const clamped = Math.max(0, Math.min(offset, text.length));
@@ -103,7 +65,7 @@ export function createAnchor(
   };
 }
 
-function commonSuffixLength(a: string, b: string): number {
+export function commonSuffixLength(a: string, b: string): number {
   const max = Math.min(a.length, b.length);
   let matched = 0;
   while (
@@ -115,7 +77,7 @@ function commonSuffixLength(a: string, b: string): number {
   return matched;
 }
 
-function commonPrefixLength(a: string, b: string): number {
+export function commonPrefixLength(a: string, b: string): number {
   const max = Math.min(a.length, b.length);
   let matched = 0;
   while (matched < max && a.charCodeAt(matched) === b.charCodeAt(matched))
@@ -123,7 +85,7 @@ function commonPrefixLength(a: string, b: string): number {
   return matched;
 }
 
-function allOccurrences(text: string, needle: string): number[] {
+export function allOccurrences(text: string, needle: string): number[] {
   if (!needle) return [];
   const positions: number[] = [];
   let index = text.indexOf(needle, 0);

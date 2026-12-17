@@ -22,7 +22,7 @@ import { createSignal, For } from "solid-js";
 
 import { useProject } from "~/providers/project-provider";
 
-export function CommandPalette() {
+export function ProjectCommandPalette() {
   const project = useProject();
   const [open, setOpen] = createSignal(false);
 

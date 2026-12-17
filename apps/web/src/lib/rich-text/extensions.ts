@@ -1,12 +1,26 @@
 import {
   Extension,
   type Extensions,
+  InputRule,
   textblockTypeInputRule,
 } from "@tiptap/core";
 import { Dropcursor, Gapcursor, Placeholder } from "@tiptap/extensions";
 import type { NodeType } from "@tiptap/pm/model";
+import {
+  liftListItem,
+  sinkListItem,
+  splitListItem,
+} from "@tiptap/pm/schema-list";
 import type * as Y from "yjs";
 
+import {
+  headingLevels,
+  latexExtensions,
+  LatexHeading,
+  LatexInline,
+  LatexMathBlock,
+  LatexRawBlock,
+} from "~/lib/rich-text/latex/schema";
 import {
   markdownExtensions,
   MarkdownInline,
@@ -14,6 +28,7 @@ import {
 } from "~/lib/rich-text/markdown/schema";
 
 import {
+  HeadingView,
   openSelectedSource,
   type SourceEditing,
   sourceViewRenderer,
@@ -40,6 +55,79 @@ const SourceHistory = Extension.create<{
     return { "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo };
   },
 });
+
+const LatexKeymap = Extension.create({
+  name: "latexKeymap",
+  addKeyboardShortcuts() {
+    const item = () => this.editor.schema.nodes.item as NodeType;
+    return {
+      Enter: ({ editor }) =>
+        openSelectedSource(editor.view) ||
+        splitListItem(item())(editor.state, editor.view.dispatch),
+      Tab: ({ editor }) =>
+        sinkListItem(item())(editor.state, editor.view.dispatch),
+      "Shift-Tab": ({ editor }) =>
+        liftListItem(item())(editor.state, editor.view.dispatch),
+      "Mod-b": ({ editor }) => editor.commands.toggleMark("bold"),
+      "Mod-i": ({ editor }) => editor.commands.toggleMark("italic"),
+      "Mod-e": ({ editor }) => editor.commands.toggleMark("code"),
+    };
+  },
+  addInputRules() {
+    const latex = this.editor.schema.nodes.latex as NodeType;
+    return [
+      // `$x$` typed in visual mode is math, not dollar signs.
+      new InputRule({
+        find: /(?:^|[^\\$])(\$([^$\s\\](?:[^$]*[^$\s])?)\$)$/,
+        handler: ({ state, range, match }) => {
+          const whole = match[1] ?? "";
+          const start = range.from + (match[0]?.length ?? 0) - whole.length;
+          state.tr.replaceWith(
+            start,
+            range.to,
+            latex.create({ kind: "math", raw: whole }),
+          );
+        },
+      }),
+    ];
+  },
+});
+
+/** Rich-text editor extensions for LaTeX source files. */
+export function latexEditorExtensions({
+  editing,
+  undoManager,
+  placeholder,
+}: {
+  editing: SourceEditing;
+  undoManager: Y.UndoManager;
+  placeholder: string;
+}): Extensions {
+  const views = sourceViewRenderer(editing);
+  const replaced = new Set<unknown>([
+    LatexHeading,
+    LatexInline,
+    LatexMathBlock,
+    LatexRawBlock,
+  ]);
+  return [
+    ...latexExtensions.filter((extension) => !replaced.has(extension)),
+    LatexHeading.extend({
+      addNodeView:
+        () =>
+        ({ node }) =>
+          new HeadingView(node, headingLevels),
+    }),
+    LatexInline.extend({ addNodeView: () => views }),
+    LatexMathBlock.extend({ addNodeView: () => views }),
+    LatexRawBlock.extend({ addNodeView: () => views }),
+    SourceHistory.configure({ undoManager }),
+    LatexKeymap,
+    Gapcursor,
+    Dropcursor,
+    Placeholder.configure({ placeholder }),
+  ];
+}
 
 function nextMarker(marker: string) {
   const ordered = /^(\d+)([.)])(\s+)/.exec(marker);

@@ -8,7 +8,7 @@ import { createSearchWorker } from "~/lib/editor/latex/workers";
 import type { ProjectSearchResult } from "~/lib/projects/search";
 import { createProjectSearchClient } from "~/lib/projects/search-client";
 
-export function SearchPanel(props: {
+export function ProjectSearchPanel(props: {
   sources: (signal: AbortSignal) => Promise<{ path: string; text: string }[]>;
   reveal: (path: string, line: number) => void;
 }) {
