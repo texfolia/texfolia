@@ -1,3 +1,5 @@
+import { projectDockLayoutPrefix } from "~/lib/projects/dock-layout";
+
 export function collaborationCachePrefix(userId: string) {
   return `texfolia.yjs.${userId}.`;
 }
@@ -103,12 +105,14 @@ async function deleteCaches(userId: string) {
         : [],
     ),
   );
-  const layoutPrefix = `texfolia.workspace.layout.v1:${userId}:`;
+  const dockPrefix = projectDockLayoutPrefix(userId);
+  const legacyLayoutPrefix = `texfolia.workspace.layout.v1:${userId}:`;
   const recentKey = `texfolia.recent-projects.v1:${userId}`;
   for (const key of Object.keys(localStorage)) {
     if (
       key.startsWith(unsyncedPrefix(userId)) ||
-      key.startsWith(layoutPrefix) ||
+      key.startsWith(dockPrefix) ||
+      key.startsWith(legacyLayoutPrefix) ||
       key === recentKey ||
       (key.startsWith("texfolia.project.") && key.endsWith(".sources"))
     )

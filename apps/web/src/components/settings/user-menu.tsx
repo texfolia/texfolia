@@ -21,6 +21,10 @@ import { createMemo, For, Loading, Show } from "solid-js";
 import { SidebarLabel, useSidebarHold } from "~/components/ui/sidebar";
 import { loadSettingsUser } from "~/data/settings/session";
 import { authClient } from "~/lib/auth/client";
+import {
+  clearCollaborationCaches,
+  stopDocumentCaching,
+} from "~/lib/collaboration/cache";
 
 const links = [
   { href: "/settings/account", label: "Account", icon: UserRound },
@@ -37,9 +41,11 @@ function initials(name: string) {
     .join("");
 }
 
-async function signOut() {
+async function signOut(userId: string) {
+  stopDocumentCaching();
   const { error } = await authClient.signOut();
   if (error) throw new Error(error.message ?? "Could not sign out.");
+  await clearCollaborationCaches(userId).catch(() => undefined);
   window.location.assign("/login");
 }
 
@@ -51,7 +57,9 @@ export function UserMenu() {
     <Loading fallback={<div class="h-12" />}>
       <Menu
         onOpenChange={(open) => hold(open)}
-        onAction={(value) => (value === "sign-out" ? signOut() : undefined)}
+        onAction={(value) =>
+          value === "sign-out" ? signOut(user().id) : undefined
+        }
       >
         <MenuTrigger class="text-foreground hover:bg-background/70 data-open:bg-background flex h-12 w-full justify-start gap-2 overflow-hidden rounded-md border-0 bg-transparent px-2 text-left font-normal in-data-collapsed:size-10 in-data-collapsed:justify-center in-data-collapsed:p-0">
           <Avatar class="bg-foreground/10 size-8 shrink-0 rounded-full">

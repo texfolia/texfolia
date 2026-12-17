@@ -23,7 +23,6 @@ import type { SourceReveal } from "~/components/editor/source-editor";
 import {
   activateDockPanel,
   addDockPanel,
-  createEmptyDockLayout,
   findDockEmpty,
   findDockGroup,
   keepDockPanel,
@@ -32,7 +31,6 @@ import {
   setDockPanelTitle,
   startDockPanelDrag,
   toggleDockPanel,
-  type DockDropZone,
   type DockLayout,
   type DockPanel,
   type OpenDockPanelOptions,
@@ -68,6 +66,17 @@ import {
   createSyncTexWorker,
 } from "~/lib/editor/latex/workers";
 import { createProjectPdf } from "~/lib/editor/project-pdf";
+import {
+  createDockLayoutPersistence,
+  defaultProjectDockLayout,
+  filePanel,
+  isToolPanelId,
+  outputPanel,
+  previewPanel,
+  toolPanel,
+  toolPanels,
+  type ToolPanelId,
+} from "~/lib/projects/dock-layout";
 import { projectMainFile } from "~/lib/projects/main-file";
 import { projectMetadataSchema } from "~/lib/projects/metadata";
 import { projectPaths } from "~/lib/projects/paths";
@@ -83,37 +92,7 @@ const newConfigText = `# Texfolia project settings, shared by everyone in this p
 # the texfolia command.
 `;
 
-export type ToolPanelId =
-  | "chats"
-  | "agent"
-  | "search"
-  | "outline"
-  | "git"
-  | "review"
-  | "project"
-  | "settings";
-
-const toolPanels: Record<
-  ToolPanelId,
-  { title: string; position: DockDropZone; size?: number }
-> = {
-  chats: { title: "Chats", position: "left", size: 20 },
-  agent: { title: "Agent", position: "left", size: 28 },
-  search: { title: "Search", position: "right", size: 28 },
-  outline: { title: "Outline", position: "right", size: 24 },
-  git: { title: "Git", position: "right", size: 26 },
-  review: { title: "Review", position: "right", size: 28 },
-  project: { title: "Project", position: "right", size: 24 },
-  settings: { title: "Settings", position: "right", size: 42 },
-};
-
-export function isToolPanelId(value: string): value is ToolPanelId {
-  return Object.hasOwn(toolPanels, value);
-}
-
-function toolPanel(id: ToolPanelId): DockPanel {
-  return { id, component: id, title: toolPanels[id].title };
-}
+export { isToolPanelId, type ToolPanelId };
 
 export type ReviewDraft = {
   nodeId: string;
@@ -150,17 +129,7 @@ type ProjectState = {
 };
 
 function initialLayout(data: MemberProject) {
-  const first =
-    data.documents.find((file) => file.id === data.mainFile?.id) ??
-    data.documents[0];
-  const base = first
-    ? previewDockPanel(createEmptyDockLayout(), filePanel(first))
-    : createEmptyDockLayout();
-  return addDockPanel(base, toolPanel("project"), {
-    position: "right",
-    size: toolPanels.project.size,
-    activate: !first,
-  });
+  return defaultProjectDockLayout(data.documents, data.mainFile?.id);
 }
 
 function hasDocumentPanel(layout: DockLayout, tabs: readonly string[]) {
@@ -185,24 +154,6 @@ function documentTarget(layout: DockLayout): OpenDockPanelOptions {
   return { position: "left" };
 }
 
-function filePanel(file: ProjectFile): DockPanel {
-  return {
-    id: file.id,
-    title: file.path,
-    component: "editor",
-    params: { node: { id: file.id, name: file.path, kind: file.kind } },
-  };
-}
-
-function outputPanel(path: string): DockPanel {
-  return {
-    id: `out:${path}`,
-    component: "generated",
-    title: path,
-    params: { path },
-  };
-}
-
 function createProjectValue(data: MemberProject) {
   const [compact, setCompact] = createSignal(true);
 
@@ -219,7 +170,18 @@ function createProjectValue(data: MemberProject) {
     bottomOpen: false,
     bottomPanel: "problems",
   });
-  const [layout, setLayout] = createSignal<DockLayout>(initialLayout(data));
+  const layoutPersistence = createDockLayoutPersistence({
+    userId: data.userId,
+    projectId: data.id,
+  });
+  const [layout, setRawLayout] = createSignal<DockLayout>(initialLayout(data));
+  function setLayout(next: DockLayout | ((current: DockLayout) => DockLayout)) {
+    const updated = setRawLayout((current) =>
+      typeof next === "function" ? next(current) : next,
+    );
+    layoutPersistence.scheduleSave(updated);
+    return updated;
+  }
   const [session, setSession] = createSignal<ProjectSession>();
   const [openDocuments, setOpenDocuments] = createSignal<
     ReturnType<CollaborativeDocuments["snapshot"]>
@@ -512,12 +474,7 @@ function createProjectValue(data: MemberProject) {
   function previewSource(id: string) {
     const file = filesById().get(id);
     if (!file) return;
-    showPanel({
-      id: `preview:${id}`,
-      component: "preview",
-      title: `Preview ${file.path}`,
-      params: { path: file.path },
-    });
+    showPanel(previewPanel(file));
   }
 
   function revealFile(id: string, target: SourceReveal) {
@@ -888,6 +845,17 @@ function createProjectValue(data: MemberProject) {
   }
 
   onSettled(() => {
+    const outputPaths = new Set(
+      data.initialBuild?.artifacts?.files.map((file) => file.path),
+    );
+    setRawLayout(
+      layoutPersistence.restore({ filesById: filesById(), outputPaths }, () =>
+        defaultProjectDockLayout(files(), mainFile()?.id),
+      ),
+    );
+    const flushLayout = () => layoutPersistence.flush();
+    window.addEventListener("pagehide", flushLayout);
+
     const narrow = window.matchMedia("(width < 48rem)");
     function resize() {
       setCompact(narrow.matches);
@@ -970,6 +938,8 @@ function createProjectValue(data: MemberProject) {
     });
 
     return () => {
+      window.removeEventListener("pagehide", flushLayout);
+      layoutPersistence.dispose();
       narrow.removeEventListener("change", resize);
       clearTimeout(pendingAutoCompile);
       unsubscribePreferences();
