@@ -88,7 +88,7 @@ export default function Usage() {
             </a>
           </div>
         </header>
-        <dl class={[styles.panel, "sm:grid-cols-3"]}>
+        <dl class={[styles.panel, "tabular-nums sm:grid-cols-3"]}>
           <div>
             <dt>AI spend</dt>
             <dd class="text-xl font-semibold">

@@ -3,22 +3,19 @@
 @layer components {
   .stage {
     @apply relative;
-    perspective: 2000px;
-    perspective-origin: 50% 12%;
 
-    /* Achromatic overhead studio light catching the IDE plane */
     &::before {
       content: "";
       pointer-events: none;
       position: absolute;
-      inset: -3.5rem 6% auto;
-      height: 12rem;
+      inset: -3rem 8% auto;
+      height: 11rem;
       background: radial-gradient(
-        ellipse 60% 60% at 50% 60%,
-        rgba(255, 255, 255, 0.08) 0%,
+        ellipse 62% 60% at 50% 60%,
+        rgba(255, 255, 255, 0.065) 0%,
         transparent 74%
       );
-      filter: blur(22px);
+      filter: blur(24px);
     }
   }
 
@@ -29,7 +26,7 @@
     --ws-editor: #0c0d0f;
     --ws-canvas: #181a1e;
     --ws-hairline: rgba(255, 255, 255, 0.085);
-    --ws-border: rgba(255, 255, 255, 0.14);
+    --ws-border: rgba(255, 255, 255, 0.13);
     --ws-hover: rgba(255, 255, 255, 0.06);
     --ws-active: rgba(255, 255, 255, 0.11);
     --ws-ink: #f0f2f5;
@@ -44,23 +41,20 @@
     --ws-author-2: #d8b577;
     --ws-author-3: #b0b6c2;
     --ws-green: #52b788;
+    --ws-amber: #d8a657;
+    --ws-red: #e87070;
+    --ws-ease: cubic-bezier(0.23, 1, 0.32, 1);
 
-    @apply relative z-10 overflow-hidden rounded-xl border text-[12px] antialiased;
+    @apply relative z-10 overflow-hidden rounded-2xl border text-[12px] antialiased;
     background: var(--ws-bg);
     border-color: var(--ws-border);
     color: var(--ws-ink);
-    transform-origin: 50% 6%;
-    transition:
-      transform 520ms cubic-bezier(0.23, 1, 0.32, 1),
-      box-shadow 520ms cubic-bezier(0.23, 1, 0.32, 1),
-      border-color 260ms cubic-bezier(0.23, 1, 0.32, 1);
     box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.16) inset,
-      0 0 0 1px rgba(255, 255, 255, 0.04) inset,
-      0 42px 100px -24px rgba(0, 0, 0, 0.94),
-      0 18px 40px -12px rgba(0, 0, 0, 0.78);
+      0 1px 0 rgba(255, 255, 255, 0.14) inset,
+      0 0 0 1px rgba(255, 255, 255, 0.035) inset,
+      0 36px 90px -24px rgba(0, 0, 0, 0.88),
+      0 16px 36px -12px rgba(0, 0, 0, 0.72);
 
-    /* Crisp Linear-style silver specular beam along the top bezel */
     &::before {
       content: "";
       pointer-events: none;
@@ -71,52 +65,22 @@
       background: linear-gradient(
         90deg,
         transparent 0%,
-        rgba(255, 255, 255, 0.35) 28%,
-        rgba(255, 255, 255, 0.68) 50%,
-        rgba(255, 255, 255, 0.35) 72%,
+        rgba(255, 255, 255, 0.28) 28%,
+        rgba(255, 255, 255, 0.62) 50%,
+        rgba(255, 255, 255, 0.28) 72%,
         transparent 100%
       );
     }
   }
 
-  @media (width >= 64rem) {
-    .window {
-      transform: rotateX(10deg) rotateY(-3.2deg) rotateZ(0.75deg) scale(0.992);
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.2) inset,
-        1px 0 0 rgba(255, 255, 255, 0.08) inset,
-        -24px 62px 124px -26px rgba(0, 0, 0, 0.96),
-        0 28px 56px -18px rgba(0, 0, 0, 0.84);
-    }
-
-    .window:is(:hover, :focus-within, [data-engaged="true"]) {
-      transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1);
-      border-color: rgba(255, 255, 255, 0.2);
-      box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.16) inset,
-        0 0 0 1px rgba(255, 255, 255, 0.04) inset,
-        0 38px 96px -22px rgba(0, 0, 0, 0.92),
-        0 16px 34px -10px rgba(0, 0, 0, 0.74);
-    }
-  }
-
   .titlebar {
-    @apply flex h-9 items-center justify-between gap-2 border-b px-2.5 select-none;
+    @apply flex h-10 items-center justify-between gap-2 border-b px-3 select-none;
     background: var(--ws-chrome);
     border-color: var(--ws-hairline);
   }
 
   .crumbGroup {
-    @apply flex min-w-0 items-center gap-1;
-  }
-
-  .iconBtn {
-    @apply inline-flex size-6 items-center justify-center rounded border-0 bg-transparent;
-    color: var(--ws-muted);
-    & svg {
-      @apply size-3.5;
-      stroke-width: 1.75;
-    }
+    @apply flex min-w-0 items-center gap-1.5;
   }
 
   .crumbBtn {
@@ -130,7 +94,7 @@
   }
 
   .crumbMuted {
-    @apply hidden items-center gap-1 rounded px-1.5 text-xs sm:inline-flex;
+    @apply hidden items-center gap-1 rounded px-1.5 font-mono text-[11px] sm:inline-flex;
     color: var(--ws-muted);
     & svg {
       @apply size-3;
@@ -144,11 +108,11 @@
   }
 
   .titleActions {
-    @apply flex items-center gap-1.5;
+    @apply flex items-center gap-2;
   }
 
   .facepile {
-    @apply hidden items-center pe-1 sm:flex;
+    @apply hidden items-center sm:flex;
   }
 
   .avatar {
@@ -168,46 +132,30 @@
     }
   }
 
-  .kbdPill {
-    @apply hidden h-6 items-center gap-1.5 rounded border px-2 text-[11px] md:inline-flex;
-    background: var(--ws-bg);
+  .compilePill {
+    @apply inline-flex h-6 w-[11rem] items-center justify-start gap-1.5 rounded-md border px-2 font-mono text-[10.5px] tabular-nums;
+    background: rgba(255, 255, 255, 0.04);
     border-color: var(--ws-hairline);
     color: var(--ws-muted);
-    & svg {
-      @apply size-3;
-      stroke-width: 1.75;
-    }
-  }
-
-  .compileBtn {
-    @apply inline-flex h-6 cursor-pointer items-center gap-1.5 rounded border-0 px-2.5 text-[11px] font-semibold;
-    background: #f4f5f6;
-    color: #0c0d0f;
     transition:
-      opacity 140ms ease,
-      transform 140ms ease;
+      border-color 220ms var(--ws-ease),
+      color 220ms var(--ws-ease),
+      background-color 220ms var(--ws-ease);
 
-    &:hover:not(:disabled) {
-      opacity: 0.9;
+    &[data-state="compiling"] {
+      border-color: rgba(216, 166, 87, 0.4);
+      background: rgba(216, 166, 87, 0.09);
+      color: #f3d59c;
     }
 
-    &:active:not(:disabled) {
-      transform: scale(0.97);
-    }
-
-    &:disabled,
-    &[data-pending] {
-      opacity: 0.7;
-      cursor: default;
-    }
-
-    &:not([data-pending]) [data-show="pending"],
-    &[data-pending] [data-show="idle"] {
-      display: none;
+    &[data-state="updated"] {
+      border-color: rgba(82, 183, 136, 0.38);
+      background: rgba(82, 183, 136, 0.09);
+      color: #9be2be;
     }
 
     & svg {
-      @apply size-2.5;
+      @apply size-3 shrink-0;
     }
   }
 
@@ -219,12 +167,8 @@
 
   .body {
     @apply grid;
-    min-height: 33rem;
-    grid-template-columns: 15.5rem minmax(0, 1.05fr) minmax(0, 1fr) 12.5rem;
-  }
-
-  .bodyNoLeft {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) 12.5rem;
+    height: 33.5rem;
+    grid-template-columns: 18rem minmax(0, 1.08fr) minmax(0, 1fr);
   }
 
   .pane {
@@ -240,7 +184,7 @@
   }
 
   .paneHeader {
-    @apply flex h-8 shrink-0 items-center justify-between gap-2 border-b px-3 text-[11px] font-medium;
+    @apply relative flex h-8.5 shrink-0 items-center justify-between gap-2 border-b px-3 text-[11px] font-medium;
     background: var(--ws-chrome);
     border-color: var(--ws-hairline);
     color: var(--ws-muted);
@@ -250,35 +194,110 @@
     }
   }
 
-  .agentScroll {
-    @apply flex flex-1 flex-col gap-3.5 overflow-y-auto p-3;
+  .compileBar {
+    pointer-events: none;
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 2px;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      var(--ws-amber) 45%,
+      var(--ws-green) 100%
+    );
+    transform-origin: left center;
+    animation: ws-compile-sweep 900ms var(--ws-ease) infinite;
   }
 
-  .promptCard {
-    @apply rounded-lg border px-2.5 py-2 text-[11.5px] leading-relaxed;
-    background: rgba(255, 255, 255, 0.03);
+  .agentScroll {
+    @apply flex flex-1 flex-col gap-3 overflow-y-auto p-3;
+  }
+
+  .reviewCard {
+    @apply rounded-xl border p-2.5;
+    background: rgba(255, 255, 255, 0.028);
     border-color: var(--ws-hairline);
+    transition:
+      border-color 240ms var(--ws-ease),
+      background-color 240ms var(--ws-ease);
+
+    &[data-active="true"] {
+      border-color: rgba(102, 199, 168, 0.36);
+      background: rgba(102, 199, 168, 0.055);
+    }
+  }
+
+  .reviewHeader {
+    @apply mb-1.5 flex items-center justify-between gap-2 text-[11px];
+  }
+
+  .reviewAuthor {
+    @apply inline-flex items-center gap-1.5 font-medium;
     color: var(--ws-ink);
+  }
+
+  .miniAvatar {
+    @apply inline-grid size-4.5 shrink-0 place-items-center rounded-full text-[8.5px] font-semibold;
+    color: #0c0d0f;
+  }
+
+  .reviewAnchor {
+    @apply rounded px-1.5 py-0.5 font-mono text-[10px];
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--ws-muted);
+  }
+
+  .reviewBody {
+    @apply text-[11.5px] leading-relaxed text-pretty;
+    color: #cfd3dc;
+  }
+
+  .agentCard {
+    @apply grid gap-2.5 rounded-xl border p-2.5;
+    background: rgba(255, 255, 255, 0.022);
+    border-color: var(--ws-hairline);
+    animation: ws-enter 320ms var(--ws-ease) both;
   }
 
   .agentLabel {
-    @apply flex items-center gap-1.5 text-[11px] font-medium;
+    @apply flex items-center justify-between gap-2 text-[11px] font-medium;
     color: var(--ws-ink);
     & svg {
-      @apply size-3;
+      @apply size-3.5;
       color: var(--ws-muted);
-      stroke-width: 1.85;
+      stroke-width: 1.75;
+    }
+  }
+
+  .agentStatusTag {
+    @apply rounded-full px-2 py-0.5 text-[10px] font-medium;
+    background: rgba(216, 166, 87, 0.14);
+    color: #f3d59c;
+
+    &[data-accepted="true"] {
+      background: rgba(82, 183, 136, 0.14);
+      color: #9be2be;
     }
   }
 
   .toolList {
-    @apply grid gap-1.5;
+    @apply grid gap-1;
   }
 
   .toolRow {
-    @apply flex items-center gap-1.5 rounded px-1.5 py-1 font-mono text-[10.5px];
-    background: rgba(255, 255, 255, 0.025);
+    @apply flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[10.5px];
+    background: rgba(255, 255, 255, 0.028);
     color: var(--ws-muted);
+    animation: ws-enter 280ms var(--ws-ease) both;
+
+    &:nth-child(2) {
+      animation-delay: 70ms;
+    }
+
+    &:nth-child(3) {
+      animation-delay: 140ms;
+    }
+
     & svg {
       @apply size-3 shrink-0;
       color: var(--ws-green);
@@ -302,54 +321,57 @@
   }
 
   .agentActions {
-    @apply flex flex-wrap items-center gap-1.5;
+    @apply flex flex-wrap items-center gap-2 pt-0.5;
   }
 
-  .agentPrimaryBtn {
-    @apply inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-[11px] font-medium;
+  .acceptBtn {
+    @apply inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-[11px] font-semibold;
     background: #f4f5f6;
     color: #0c0d0f;
     transition:
-      opacity 140ms ease,
-      transform 140ms ease;
+      opacity 150ms var(--ws-ease),
+      transform 140ms var(--ws-ease),
+      box-shadow 220ms var(--ws-ease);
 
     &:hover:not(:disabled) {
-      opacity: 0.9;
+      opacity: 0.92;
     }
+
     &:active:not(:disabled) {
       transform: scale(0.97);
     }
-  }
 
-  .agentGhostBtn {
-    @apply inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium;
-    background: transparent;
-    border-color: var(--ws-hairline);
-    color: var(--ws-muted);
-    transition:
-      color 140ms ease,
-      background-color 140ms ease;
+    &[data-pulse="true"] {
+      box-shadow: 0 0 0 3px rgba(244, 245, 246, 0.22);
+    }
 
-    &:hover {
-      color: var(--ws-ink);
-      background: var(--ws-hover);
+    & svg {
+      @apply size-3;
+      stroke-width: 2.25;
     }
   }
 
-  .agentComposer {
-    @apply mt-auto border-t p-2.5;
-    border-color: var(--ws-hairline);
+  .acceptedChip {
+    @apply inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium;
+    background: rgba(82, 183, 136, 0.12);
+    border-color: rgba(82, 183, 136, 0.34);
+    color: #9be2be;
+    animation: ws-enter 240ms var(--ws-ease) both;
+
+    & svg {
+      @apply size-3;
+      stroke-width: 2.25;
+    }
   }
 
-  .composerBox {
-    @apply flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-[11px];
-    background: var(--ws-editor);
+  .waitingHint {
+    @apply mt-auto rounded-lg border border-dashed px-2.5 py-2 text-[11px] leading-relaxed;
     border-color: var(--ws-hairline);
     color: var(--ws-dim);
   }
 
   .tabBar {
-    @apply flex h-8 shrink-0 items-center overflow-x-auto border-b select-none;
+    @apply flex h-8.5 shrink-0 items-center overflow-x-auto border-b select-none;
     background: var(--ws-chrome);
     border-color: var(--ws-hairline);
   }
@@ -358,7 +380,7 @@
     @apply inline-flex h-full cursor-pointer items-center gap-1.5 border-0 border-e bg-transparent px-3 text-[11.5px] whitespace-nowrap;
     border-color: var(--ws-hairline);
     color: var(--ws-muted);
-    transition: color 140ms ease;
+    transition: color 140ms var(--ws-ease);
 
     &:hover {
       color: var(--ws-ink);
@@ -377,12 +399,23 @@
   }
 
   .modifiedDot {
-    @apply size-1.5 rounded-full;
-    background: var(--ws-ink);
+    @apply size-1.5 rounded-full opacity-0;
+    background: var(--ws-amber);
+    transition:
+      opacity 180ms var(--ws-ease),
+      background-color 180ms var(--ws-ease);
+
+    &[data-visible="true"] {
+      opacity: 1;
+    }
+
+    &[data-accepted="true"] {
+      background: var(--ws-green);
+    }
   }
 
   .editorSurface {
-    @apply min-w-0 flex-1 overflow-x-auto py-3.5 font-mono text-[11.5px] leading-[1.75];
+    @apply min-w-0 flex-1 overflow-x-auto py-3.5 font-mono text-[11.5px] leading-[1.78];
     background: var(--ws-editor);
   }
 
@@ -392,11 +425,12 @@
   }
 
   .codeLine {
-    @apply relative flex items-baseline pe-4 whitespace-pre transition-colors duration-150;
+    @apply relative flex items-baseline pe-4 whitespace-pre;
     counter-increment: ws-line;
+    transition: background-color 220ms var(--ws-ease);
 
     &::before {
-      @apply me-3.5 inline-block w-9 shrink-0 text-end select-none;
+      @apply me-3.5 inline-block w-8 shrink-0 text-end select-none;
       content: counter(ws-line);
       color: var(--ws-dim);
     }
@@ -412,17 +446,47 @@
   }
 
   .codeLineSynced {
-    background: rgba(255, 255, 255, 0.085);
-    box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.65);
+    background: rgba(255, 255, 255, 0.075);
+    box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.62);
   }
 
-  .codeLineActive {
-    background: rgba(102, 199, 168, 0.07);
+  .codeLineReview {
+    background: rgba(102, 199, 168, 0.08);
+    box-shadow: inset 2px 0 0 var(--ws-author);
+  }
+
+  .codeLineProposed {
+    background: rgba(216, 166, 87, 0.13);
+    box-shadow: inset 2px 0 0 var(--ws-amber);
+    animation: ws-enter 280ms var(--ws-ease) both;
+  }
+
+  .codeLineRemoved {
+    background: rgba(232, 112, 112, 0.1);
+    box-shadow: inset 2px 0 0 var(--ws-red);
+    color: rgba(232, 112, 112, 0.88);
+    text-decoration: line-through;
+    animation: ws-enter 240ms var(--ws-ease) both;
   }
 
   .codeLineAdded {
-    background: rgba(82, 183, 136, 0.11);
+    background: rgba(82, 183, 136, 0.12);
     box-shadow: inset 2px 0 0 var(--ws-green);
+    transition:
+      background-color 260ms var(--ws-ease),
+      box-shadow 260ms var(--ws-ease);
+  }
+
+  .diffTag {
+    @apply ms-2 inline-flex items-center rounded px-1.5 py-px font-sans text-[9.5px] font-medium;
+    background: rgba(216, 166, 87, 0.18);
+    color: #f3d59c;
+  }
+
+  .diffTagAccepted {
+    @apply ms-2 inline-flex items-center rounded px-1.5 py-px font-sans text-[9.5px] font-medium;
+    background: rgba(82, 183, 136, 0.16);
+    color: #9be2be;
   }
 
   .tokKw {
@@ -477,26 +541,31 @@
   }
 
   .paper {
-    @apply mx-auto rounded-xs shadow-2xl;
+    @apply mx-auto rounded-sm shadow-2xl;
     background: #fbfaf8;
     color: #16171a;
     font-family: Georgia, "Times New Roman", Times, serif;
-    padding: 8% 10% 9%;
-    font-size: clamp(0.62rem, 2.75cqw, 0.82rem);
-    line-height: 1.45;
+    padding: 7.5% 9.5% 8.5%;
+    font-size: clamp(0.66rem, 2.75cqw, 0.83rem);
+    line-height: 1.46;
     box-shadow:
       0 1px 2px rgba(0, 0, 0, 0.3),
       0 14px 36px -8px rgba(0, 0, 0, 0.55);
+    transition: opacity 220ms var(--ws-ease);
+
+    &[data-compiling="true"] {
+      opacity: 0.72;
+    }
 
     & h3 {
       @apply text-center font-normal;
-      font-size: 1.45em;
+      font-size: 1.42em;
       letter-spacing: -0.015em;
     }
 
     & h4 {
-      margin: 1.05em 0 0.35em;
-      font-size: 1.05em;
+      margin: 1em 0 0.35em;
+      font-size: 1.04em;
       font-weight: 700;
     }
   }
@@ -514,17 +583,27 @@
   }
 
   .paperTarget {
-    @apply block w-full cursor-pointer rounded border-0 bg-transparent text-left transition-colors duration-150;
+    @apply block w-full cursor-pointer rounded border-0 bg-transparent text-left;
     color: inherit;
     font: inherit;
+    transition:
+      background-color 180ms var(--ws-ease),
+      box-shadow 220ms var(--ws-ease);
+
     &:hover {
-      background: rgba(22, 23, 26, 0.05);
+      background: rgba(22, 23, 26, 0.045);
     }
   }
 
   .paperTargetSynced {
-    background: rgba(22, 23, 26, 0.08);
-    box-shadow: inset 0 0 0 1px rgba(22, 23, 26, 0.28);
+    background: rgba(22, 23, 26, 0.065);
+    box-shadow: inset 0 0 0 1px rgba(22, 23, 26, 0.24);
+  }
+
+  .paperFigureUpdated {
+    box-shadow: inset 0 0 0 1.5px rgba(82, 183, 136, 0.65);
+    background: rgba(82, 183, 136, 0.06);
+    animation: ws-pdf-flash 900ms var(--ws-ease) both;
   }
 
   .paperLemma {
@@ -537,12 +616,16 @@
   }
 
   .paperEquation {
-    @apply my-2.5 flex items-center justify-between px-2 py-1 font-serif;
-    font-size: 1.08em;
+    @apply my-2 flex items-center justify-between px-2 py-1 font-serif;
+    font-size: 1.06em;
   }
 
   .paperFigure {
-    @apply relative mt-3 p-1.5;
+    @apply relative mt-2.5 p-1.5;
+  }
+
+  .envelopeGroup {
+    animation: ws-envelope-reveal 620ms var(--ws-ease) both;
   }
 
   .paperCaption {
@@ -551,109 +634,157 @@
     color: #33363d;
   }
 
-  .treeList {
-    @apply grid gap-0.5 p-2;
-  }
-
-  .treeItem {
-    @apply flex w-full cursor-pointer items-center gap-1.5 rounded border-0 bg-transparent px-2 py-1 text-left text-[11.5px];
-    color: var(--ws-muted);
-    transition:
-      background-color 120ms ease,
-      color 120ms ease;
-
-    &:hover {
-      background: var(--ws-hover);
-      color: var(--ws-ink);
-    }
-
-    &[data-active="true"] {
-      background: var(--ws-active);
-      color: var(--ws-ink);
-    }
-
-    & svg {
-      @apply size-3.5 shrink-0;
-      stroke-width: 1.75;
-    }
-  }
-
-  .treeDir {
-    @apply flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium;
-    color: var(--ws-dim);
-    & svg {
-      @apply size-3 shrink-0;
-      stroke-width: 1.75;
-    }
-  }
-
-  .treeIndent {
-    @apply ps-5;
-  }
-
-  .gitBadgeM {
-    @apply ms-auto font-mono text-[10px] font-semibold;
-    color: #d8a657;
-  }
-
-  .gitBadgeA {
-    @apply ms-auto font-mono text-[10px] font-semibold;
-    color: var(--ws-green);
+  .paperUpdatedBadge {
+    @apply absolute top-1.5 right-2 rounded px-1.5 py-0.5 font-sans text-[9px] font-semibold tracking-tight;
+    background: rgba(22, 101, 52, 0.12);
+    color: #166534;
+    animation: ws-enter 280ms var(--ws-ease) both;
   }
 
   .statusBar {
-    @apply flex h-7 items-center justify-between gap-2 border-t px-2 text-[11px] tabular-nums select-none;
+    @apply flex min-h-9 flex-wrap items-center justify-between gap-2 border-t px-3 py-1.5 text-[11px] tabular-nums select-none;
     background: var(--ws-chrome);
     border-color: var(--ws-hairline);
     color: var(--ws-muted);
   }
 
   .statusGroup {
-    @apply flex min-w-0 items-center gap-1;
-  }
-
-  .statusBtn {
-    @apply inline-flex h-5 cursor-pointer items-center gap-1 rounded border-0 bg-transparent px-1.5 text-[11px];
-    color: var(--ws-muted);
-    transition:
-      background-color 120ms ease,
-      color 120ms ease;
-
-    &:hover {
-      background: var(--ws-hover);
-      color: var(--ws-ink);
-    }
-
-    &[aria-pressed="true"] {
-      background: var(--ws-active);
-      color: var(--ws-ink);
-    }
-
-    & svg {
-      @apply size-3;
-      stroke-width: 1.8;
-    }
+    @apply flex min-w-0 items-center gap-2;
   }
 
   .statusOkDot {
     @apply inline-block size-1.5 rounded-full;
     background: var(--ws-green);
+
+    &[data-busy="true"] {
+      background: var(--ws-amber);
+    }
   }
 
-  @media (width < 76rem) {
-    .body {
-      grid-template-columns: 14.5rem minmax(0, 1.05fr) minmax(0, 1fr);
+  .timeline {
+    @apply flex flex-wrap items-center gap-1;
+  }
+
+  .stepBtn {
+    @apply inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full border border-transparent bg-transparent px-2 text-[11px] font-medium;
+    color: var(--ws-muted);
+    transition:
+      color 150ms var(--ws-ease),
+      background-color 150ms var(--ws-ease),
+      border-color 150ms var(--ws-ease),
+      transform 140ms var(--ws-ease);
+
+    &:hover {
+      color: var(--ws-ink);
+      background: var(--ws-hover);
     }
-    .rightPane {
-      display: none;
+
+    &:active {
+      transform: scale(0.97);
+    }
+
+    &[aria-current="step"] {
+      color: var(--ws-ink);
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    &[data-done="true"] {
+      color: #b7c0ce;
+    }
+  }
+
+  .stepDot {
+    @apply inline-block size-1.5 rounded-full;
+    background: currentColor;
+    opacity: 0.45;
+
+    .stepBtn[aria-current="step"] & {
+      background: var(--ws-green);
+      opacity: 1;
+    }
+
+    .stepBtn[data-done="true"] & {
+      background: var(--ws-green);
+      opacity: 0.72;
+    }
+  }
+
+  .replayBtn {
+    @apply inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium;
+    background: rgba(255, 255, 255, 0.05);
+    border-color: var(--ws-border);
+    color: var(--ws-ink);
+    transition:
+      background-color 150ms var(--ws-ease),
+      border-color 150ms var(--ws-ease),
+      transform 140ms var(--ws-ease);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    &:active {
+      transform: scale(0.97);
+    }
+
+    & svg {
+      @apply size-3;
+      stroke-width: 1.9;
+    }
+  }
+
+  @keyframes ws-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes ws-compile-sweep {
+    0% {
+      transform: scaleX(0.15) translateX(-20%);
+      opacity: 0.4;
+    }
+    50% {
+      transform: scaleX(0.65) translateX(35%);
+      opacity: 1;
+    }
+    100% {
+      transform: scaleX(0.2) translateX(460%);
+      opacity: 0.3;
+    }
+  }
+
+  @keyframes ws-envelope-reveal {
+    from {
+      opacity: 0;
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      opacity: 1;
+      clip-path: inset(0 0 0 0);
+    }
+  }
+
+  @keyframes ws-pdf-flash {
+    0% {
+      background: rgba(82, 183, 136, 0.16);
+    }
+    100% {
+      background: rgba(82, 183, 136, 0.05);
     }
   }
 
   @media (width < 64rem) {
-    .body,
-    .bodyNoLeft {
+    .body {
       grid-template-columns: minmax(0, 1fr);
-      min-height: 29rem;
+      height: 30.5rem;
     }
 
     .paneBorderStart {
@@ -668,8 +799,24 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .window {
-      transform: none;
+    .agentCard,
+    .toolRow,
+    .acceptedChip,
+    .codeLineProposed,
+    .codeLineRemoved,
+    .paperFigureUpdated,
+    .envelopeGroup,
+    .paperUpdatedBadge,
+    .compileBar {
+      animation: none;
+    }
+
+    .acceptBtn,
+    .stepBtn,
+    .replayBtn,
+    .paper,
+    .reviewCard,
+    .compilePill {
       transition: none;
     }
   }

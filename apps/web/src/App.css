@@ -3,6 +3,17 @@
 @import "@fontsource-variable/inter";
 @import "@ui-sdk/core/web.css" layer(components);
 
+@font-face {
+  font-family: "Inter Fallback";
+  font-style: normal;
+  font-weight: 100 900;
+  src: local("Helvetica Neue"), local("Arial");
+  ascent-override: 91.5%;
+  descent-override: 22.8%;
+  line-gap-override: 0%;
+  size-adjust: 105.8%;
+}
+
 :root {
   --ui-font-sans: var(--font-sans);
   --ui-radius: 0.25rem;
@@ -62,7 +73,8 @@
 }
 
 @theme inline {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans:
+    "Inter Variable", "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--ui-background);
   --color-foreground: var(--ui-foreground);
   --color-muted: var(--ui-muted);

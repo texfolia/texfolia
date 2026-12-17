@@ -48,8 +48,8 @@ const productLinks = [
   },
   {
     href: "/#agent",
-    title: "AI agent",
-    detail: "Patch equations, check citations, and verify pdflatex builds.",
+    title: "Reviews & AI assistant",
+    detail: "Inline suggestions, citation lookups, and verified LaTeX edits.",
     icon: Bot,
   },
   {
@@ -442,8 +442,8 @@ function SiteFooter() {
           <div class="flex flex-col justify-between gap-6">
             <div class="grid gap-3">
               <Wordmark />
-              <p class="text-muted-foreground max-w-[26ch] text-[0.8125rem] leading-relaxed">
-                The agentic workspace for collective scientific writing.
+              <p class="text-muted-foreground max-w-[14.5rem] text-[0.8125rem] leading-relaxed">
+                Collaborative LaTeX editing, review, and cloud TeX Live builds.
               </p>
             </div>
             <div class="text-muted-foreground inline-flex items-center gap-2 text-xs">

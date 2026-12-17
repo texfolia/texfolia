@@ -46,7 +46,7 @@ export function UsageTable(props: {
                 </For>
               </tr>
             </thead>
-            <tbody class="divide-divider divide-y">
+            <tbody class="divide-divider divide-y tabular-nums">
               <For each={props.rows}>
                 {(row) => (
                   <tr>

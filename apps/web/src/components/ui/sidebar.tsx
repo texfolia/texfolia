@@ -75,17 +75,15 @@ export function SidebarProvider(
 }
 
 export function SidebarTrigger() {
-  const { drawer, label, mobile } = useSidebar();
+  const { drawer, label } = useSidebar();
   return (
-    <Show when={mobile()}>
-      <DrawerTrigger
-        controller={drawer}
-        class="size-10 border-0 bg-transparent p-0 md:hidden"
-        aria-label={`Open ${label().toLowerCase()} navigation`}
-      >
-        <Menu aria-hidden="true" class="size-5" />
-      </DrawerTrigger>
-    </Show>
+    <DrawerTrigger
+      controller={drawer}
+      class="size-10 border-0 bg-transparent p-0 md:hidden"
+      aria-label={`Open ${label().toLowerCase()} navigation`}
+    >
+      <Menu aria-hidden="true" class="size-5" />
+    </DrawerTrigger>
   );
 }
 

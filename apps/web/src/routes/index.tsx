@@ -6,7 +6,6 @@ import {
   CollaborationSection,
   CompilerSection,
   DeveloperSection,
-  ThesisStrip,
 } from "~/components/site/landing-sections";
 import { Container } from "~/components/site/section";
 import { SiteLayout } from "~/components/site/site-layout";
@@ -19,14 +18,16 @@ export default function Home() {
   useHead([
     {
       tag: "title",
-      props: { children: "Texfolia | A new era of scientific writing" },
+      props: {
+        children: "Texfolia — Write, review, and compile LaTeX together",
+      },
     },
     {
       tag: "meta",
       props: {
         name: "description",
         content:
-          "Texfolia brings researchers, coauthors, and autonomous agents into one living LaTeX workspace.",
+          "Write, review, and compile LaTeX papers in one collaborative workspace with real-time editing, inline reviews, AI assistance, Git sync, and cloud TeX Live builds.",
       },
     },
   ]);
@@ -36,21 +37,16 @@ export default function Home() {
       <main id="main">
         <div class={marketing.hero}>
           <div class={marketing.heroAtmosphere} aria-hidden="true" />
-          <div class={marketing.heroGridBackdrop} aria-hidden="true" />
 
           <Container class="relative z-10">
             <header class="max-w-4xl">
-              <p class={marketing.heroEyebrow}>
-                <span class={marketing.heroEyebrowDot} aria-hidden="true" />
-                <span>Agentic LaTeX workspace</span>
-              </p>
               <h1 class={marketing.heroTitle}>
-                A new era of scientific writing.
+                Write, review, and compile LaTeX together.
               </h1>
               <p class={marketing.heroSubtitle}>
-                Texfolia brings researchers, coauthors, and autonomous agents
-                into one living workspace. Think clearly, write together, and
-                move from rough proof to published paper without friction.
+                Bring coauthors, inline reviews, AI edits, and cloud TeX Live
+                builds into one fast workspace—backed by Git and an open-source
+                LaTeX toolchain.
               </p>
               <div class="mt-9 flex flex-wrap items-center gap-3">
                 <Button
@@ -62,7 +58,7 @@ export default function Home() {
                     </a>
                   )}
                 >
-                  Open Texfolia
+                  Start writing
                 </Button>
                 <Button
                   size="lg"
@@ -74,16 +70,14 @@ export default function Home() {
                     </a>
                   )}
                 >
-                  Pricing
+                  View pricing
                 </Button>
               </div>
             </header>
 
-            <div class="mt-16 sm:mt-20">
+            <div class="mt-14 sm:mt-18">
               <WorkspaceShowcase />
             </div>
-
-            <ThesisStrip />
           </Container>
         </div>
 

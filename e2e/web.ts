@@ -37,14 +37,17 @@ assert.ok(
 
 async function verifySiteNavigation(page: Page) {
   await page.goto(origin.href, { waitUntil: "networkidle" });
-  const demo = page.getByRole("region", { name: "Interactive editor demo" });
+  const demo = page.getByRole("region", {
+    name: "Texfolia workspace workflow preview",
+  });
   await demo.getByRole("img", { name: /dashed decay envelope/ }).waitFor();
   await demo.getByText(/input.*figures\/envelope\.tex/).waitFor();
-  await demo.getByRole("button", { name: "Revert edit" }).click();
+  await demo.getByRole("button", { name: "Replay workflow preview" }).click();
   await demo
     .getByRole("img", { name: "Damped oscillation plot", exact: true })
     .waitFor();
-  await demo.getByRole("button", { name: "Apply edit" }).click();
+  await demo.getByRole("button", { name: "Propose" }).click();
+  await demo.getByRole("button", { name: "Accept edit" }).click();
   await demo.getByRole("img", { name: /dashed decay envelope/ }).waitFor();
   const signIn = page
     .getByRole("banner")

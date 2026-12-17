@@ -110,7 +110,7 @@ export function ProjectCover(props: { id: string }) {
         hidden={status() !== "ready"}
       />
       <Show when={status() !== "ready"}>
-        <span class="text-muted-foreground flex flex-col items-center gap-3 text-xs">
+        <span class="text-muted-foreground flex w-full flex-col items-center gap-3 text-center text-xs">
           <FileText class="size-8" strokeWidth={1.25} aria-hidden="true" />
           {status() === "loading"
             ? "Loading preview…"
