@@ -144,7 +144,9 @@ function dropOverlayClass(state: { zone: DockDropZone | null }) {
   }
 }
 
-const PanelToolsHost = createContext<() => HTMLElement | undefined>();
+const PanelToolsHost = createContext<(() => HTMLElement | undefined) | null>(
+  null,
+);
 
 export function DockPanelTools(props: ParentProps) {
   const host = useContext(PanelToolsHost);

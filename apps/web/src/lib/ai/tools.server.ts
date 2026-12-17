@@ -5,10 +5,8 @@ import * as v from "valibot";
 
 import type { Db } from "~/db";
 import {
-  acceptSuggestion,
   createCommentThread,
   listCommentThreads,
-  rejectSuggestion,
   replyToCommentThread,
   resolveCommentThread,
 } from "~/lib/comments/comments.server";
@@ -17,7 +15,6 @@ import {
   commentStatuses,
   maxCommentBodyLength,
   maxQuoteLength,
-  maxSuggestedTextLength,
 } from "~/lib/comments/schema";
 import { readCompileJob } from "~/lib/compile/jobs.server";
 import { submitCompile } from "~/lib/compile/submit.server";
@@ -37,6 +34,12 @@ import { savedProjectSettings } from "~/lib/projects/project-config.server";
 import { deleteProjectNode } from "~/lib/projects/project-source.server";
 import type { ProjectAccessLevel } from "~/lib/projects/roles";
 import { encodeSource } from "~/lib/storage";
+import { maxSuggestedTextLength } from "~/lib/suggestions/schema";
+import {
+  acceptSuggestion,
+  createSuggestion,
+  rejectSuggestion,
+} from "~/lib/suggestions/suggestions.server";
 
 import { chooseDiagnostics } from "./compile-diagnostics";
 import { resolveReference, searchScholarly } from "./research.server";
@@ -711,7 +714,6 @@ export const projectToolDefinitions = [
         authorName: context.agentName,
         createdByAgent: true,
         nodeId: node.id,
-        kind: "comment",
         body,
         quote: quote ?? null,
         startLine: startLine ?? null,
@@ -742,14 +744,13 @@ export const projectToolDefinitions = [
     },
     async execute(context, { path, quote, suggestedText, body, startLine }) {
       const { node } = await workspaceFiles(context).readFile(path);
-      const thread = await createCommentThread({
+      const thread = await createSuggestion({
         db: context.db,
         projectId: context.projectId,
         userId: context.userId,
         authorName: context.agentName,
         createdByAgent: true,
         nodeId: node.id,
-        kind: "suggestion",
         body,
         quote,
         suggestedText,

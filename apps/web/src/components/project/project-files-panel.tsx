@@ -42,13 +42,13 @@ import {
   ProjectContextMenu,
   type ProjectMenuController,
   type projectShortcuts,
-} from "~/components/projects/project-context-menu";
+} from "~/components/project/project-context-menu";
 import {
   type ProjectFilesDrag,
   ProjectFilesSelection,
   ProjectFilesSelectionItem,
   ProjectFilesSelectionLasso,
-} from "~/components/projects/project-files-selection";
+} from "~/components/project/project-files-selection";
 import { InlineName, InlineNameInput } from "~/components/ui/inline-name";
 import { changeFile } from "~/data/projects/files";
 import { nodeNameSchema } from "~/lib/projects/path-policy";

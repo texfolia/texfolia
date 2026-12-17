@@ -22,13 +22,16 @@ import {
   SegmentedControlItem,
 } from "~/components/ui/segmented-control";
 import {
-  acceptProjectSuggestion,
   createProjectCommentThread,
-  rejectProjectSuggestion,
   removeProjectCommentThread,
   replyProjectCommentThread,
   resolveProjectCommentThread,
 } from "~/data/projects/comments";
+import {
+  acceptProjectSuggestion,
+  createProjectSuggestion,
+  rejectProjectSuggestion,
+} from "~/data/projects/suggestions";
 import type { ProjectCommentThreadItem } from "~/lib/comments/schema";
 import { renderMarkdown } from "~/lib/markdown";
 import { useProject } from "~/providers/project-provider";
@@ -126,20 +129,33 @@ export function ReviewPanel() {
     setError(null);
     setBusyId("draft");
     try {
-      const created = await createProjectCommentThread({
-        projectId: project.id,
-        nodeId: draft.nodeId,
-        kind: draft.kind,
-        body: draftBody().trim() || undefined,
-        quote: draft.anchor?.quote ?? null,
-        contextBefore: draft.anchor?.contextBefore ?? null,
-        contextAfter: draft.anchor?.contextAfter ?? null,
-        fromOffset: draft.anchor?.fromOffset ?? null,
-        toOffset: draft.anchor?.toOffset ?? null,
-        startLine: draft.anchor?.startLine ?? null,
-        endLine: draft.anchor?.endLine ?? null,
-        suggestedText: draft.kind === "suggestion" ? draftSuggestion() : null,
-      });
+      const created =
+        draft.kind === "suggestion"
+          ? await createProjectSuggestion({
+              projectId: project.id,
+              nodeId: draft.nodeId,
+              body: draftBody().trim() || undefined,
+              quote: draft.anchor?.quote ?? "",
+              contextBefore: draft.anchor?.contextBefore ?? null,
+              contextAfter: draft.anchor?.contextAfter ?? null,
+              fromOffset: draft.anchor?.fromOffset ?? null,
+              toOffset: draft.anchor?.toOffset ?? null,
+              startLine: draft.anchor?.startLine ?? null,
+              endLine: draft.anchor?.endLine ?? null,
+              suggestedText: draftSuggestion(),
+            })
+          : await createProjectCommentThread({
+              projectId: project.id,
+              nodeId: draft.nodeId,
+              body: draftBody().trim(),
+              quote: draft.anchor?.quote ?? null,
+              contextBefore: draft.anchor?.contextBefore ?? null,
+              contextAfter: draft.anchor?.contextAfter ?? null,
+              fromOffset: draft.anchor?.fromOffset ?? null,
+              toOffset: draft.anchor?.toOffset ?? null,
+              startLine: draft.anchor?.startLine ?? null,
+              endLine: draft.anchor?.endLine ?? null,
+            });
       project.clearReviewDraft();
       setDraftBody("");
       setDraftSuggestion("");

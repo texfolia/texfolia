@@ -1,15 +1,19 @@
 import {
   Bot,
+  FilePenLine,
   Files,
   FileText,
   GitBranch,
   ListTree,
+  MessageSquarePlus,
   MessageSquareText,
   MessagesSquare,
   Search,
   Settings,
 } from "@lucide/solid";
+import { ToolbarButton, ToolbarSeparator } from "@ui-sdk/solid/toolbar";
 import {
+  createMemo,
   lazy,
   Loading,
   Match,
@@ -21,17 +25,23 @@ import {
 
 import { AgentPanel } from "~/components/ai/agent-panel";
 import { Editor } from "~/components/editor/editor";
-import { OutlinePanel } from "~/components/editor/outline-panel";
 import { GitPanel } from "~/components/git/git-panel";
-import { ProjectFilesPanel } from "~/components/projects/project-files-panel";
-import { ProjectThreadsPanel } from "~/components/projects/project-threads-panel";
-import { SearchPanel } from "~/components/projects/search-panel";
+import { ProjectFilesPanel } from "~/components/project/project-files-panel";
+import { ProjectOutlinePanel } from "~/components/project/project-outline-panel";
+import { ProjectSearchPanel } from "~/components/project/project-search-panel";
+import { ProjectSettingsPanel } from "~/components/project/project-settings-panel";
+import { ProjectThreadsPanel } from "~/components/project/project-threads-panel";
 import { ReviewPanel } from "~/components/review/review-panel";
-import { ProjectSettingsPanel } from "~/components/settings/project-settings-panel";
 import { Button } from "~/components/ui/button";
 import { Dock, type DockPanel } from "~/components/ui/dock/dock";
 import type { CollaborativeDocuments } from "~/lib/collaboration/documents";
 import { fileProfile } from "~/lib/editor/file-profile";
+import type {
+  EditorAnnotations,
+  SourceSelectionRange,
+} from "~/lib/editor/source-annotations";
+import { createAnchor } from "~/lib/review/anchor";
+import { resolveReviewAnnotations } from "~/lib/review/annotations";
 import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 import {
   isToolPanelId,
@@ -95,6 +105,79 @@ function ProjectDockPanel(props: {
       : binary
         ? `/api/sources/${project.id}/${id}`
         : undefined;
+  const fileThreads = createMemo(() =>
+    editableSource
+      ? project
+          .reviewThreads()
+          .filter((t) => t.nodeId === id && t.status === "open")
+      : [],
+  );
+  const annotations: EditorAnnotations | undefined = editableSource
+    ? {
+        resolve: (source) =>
+          resolveReviewAnnotations(
+            source,
+            fileThreads(),
+            project.selectedReviewThreadId(),
+          ),
+        version: () => ({
+          threads: fileThreads(),
+          selectedId: project.selectedReviewThreadId(),
+        }),
+        onSelect: (threadId) => project.selectReviewThread(threadId),
+      }
+    : undefined;
+
+  function renderReviewToolbar(
+    getSelection: (
+      fallbackToBlock: boolean,
+    ) => SourceSelectionRange | undefined,
+    separator?: boolean,
+  ) {
+    return (
+      <Show when={project.state.canReview}>
+        <Show when={separator}>
+          <ToolbarSeparator />
+        </Show>
+        <ToolbarButton
+          title="Add review comment"
+          aria-label="Add review comment"
+          onClick={() => {
+            const selection = getSelection(false);
+            project.startReviewDraft({
+              nodeId: id,
+              path: path(),
+              kind: "comment",
+              anchor: selection
+                ? createAnchor(selection.source, selection.from, selection.to)
+                : undefined,
+            });
+          }}
+        >
+          <MessageSquarePlus class="size-3.5" aria-hidden="true" />
+          <span>Comment</span>
+        </ToolbarButton>
+        <ToolbarButton
+          title="Propose text suggestion"
+          aria-label="Propose text suggestion"
+          onClick={() => {
+            const selection = getSelection(true);
+            project.startReviewDraft({
+              nodeId: id,
+              path: path(),
+              kind: "suggestion",
+              anchor: selection
+                ? createAnchor(selection.source, selection.from, selection.to)
+                : undefined,
+            });
+          }}
+        >
+          <FilePenLine class="size-3.5" aria-hidden="true" />
+          <span>Suggest</span>
+        </ToolbarButton>
+      </Show>
+    );
+  }
 
   return (
     <section
@@ -124,7 +207,7 @@ function ProjectDockPanel(props: {
             </Match>
             <Match when={toolPanel === "search"}>
               <div class="h-full min-h-0 overflow-y-auto p-4">
-                <SearchPanel
+                <ProjectSearchPanel
                   sources={project.searchSources}
                   reveal={project.revealSource}
                 />
@@ -132,7 +215,7 @@ function ProjectDockPanel(props: {
             </Match>
             <Match when={toolPanel === "outline"}>
               <div class="flex h-full min-h-0 flex-col overflow-y-auto p-3">
-                <OutlinePanel />
+                <ProjectOutlinePanel />
               </div>
             </Match>
             <Match when={toolPanel === "git"}>
@@ -215,6 +298,10 @@ function ProjectDockPanel(props: {
                       project.state.reveal?.id === props.panel.id
                         ? project.state.reveal?.target
                         : undefined
+                    }
+                    annotations={annotations}
+                    renderToolbarExtra={
+                      editableSource ? renderReviewToolbar : undefined
                     }
                   />
                 )}

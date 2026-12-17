@@ -7,15 +7,13 @@ import {
 } from "@ui-sdk/solid/resizable";
 import { createMemo, Match, Show, Switch } from "solid-js";
 
-import {
-  PresenceScope,
-  ProjectPresence,
-} from "~/components/collaboration/project-presence";
-import { GuestProjectView } from "~/components/projects/guest-project-view";
-import { ProjectBottomPanel } from "~/components/projects/project-bottom-panel";
-import { ProjectDock } from "~/components/projects/project-dock";
-import { ProjectFooter } from "~/components/projects/project-footer";
-import { ProjectHeader } from "~/components/projects/project-header";
+import { GuestProjectView } from "~/components/project/guest-project-view";
+import { ProjectBottomPanel } from "~/components/project/project-bottom-panel";
+import { ProjectDock } from "~/components/project/project-dock";
+import { ProjectFooter } from "~/components/project/project-footer";
+import { ProjectHeader } from "~/components/project/project-header";
+import { ProjectPresence } from "~/components/project/project-presence";
+import { ProjectPresenceScope } from "~/components/project/project-presence-scope";
 import { loadProject, type MemberProject } from "~/data/projects/load";
 import { AgentThreadsProvider } from "~/providers/agent-threads-provider";
 import { ProjectProvider, useProject } from "~/providers/project-provider";
@@ -48,9 +46,9 @@ function ProjectLayout() {
           minSize={20}
           class="flex min-h-0 flex-col overflow-hidden p-0"
         >
-          <PresenceScope>
+          <ProjectPresenceScope>
             <ProjectDock />
-          </PresenceScope>
+          </ProjectPresenceScope>
         </ResizablePanel>
         <Show when={project.state.bottomOpen}>
           <ResizableHandle
