@@ -35,6 +35,20 @@ assert.ok(
   `The browser suite requires a local HTTP endpoint, got ${origin.origin}.`,
 );
 
+function hasSharedButtonShape(button: Element) {
+  const style = getComputedStyle(button);
+  const radius = Number.parseFloat(style.borderRadius);
+  return (
+    style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+    radius > 0 &&
+    radius < button.getBoundingClientRect().height / 2 &&
+    (!CSS.supports("corner-shape", "squircle") ||
+      ["squircle", "superellipse(2)"].includes(
+        style.getPropertyValue("corner-shape"),
+      ))
+  );
+}
+
 async function verifySiteNavigation(page: Page) {
   await page.goto(origin.href, { waitUntil: "networkidle" });
   const demo = page.getByRole("region", {
@@ -52,30 +66,44 @@ async function verifySiteNavigation(page: Page) {
   const signIn = page
     .getByRole("banner")
     .getByRole("button", { name: "Sign in" });
-  assert.ok(
-    await signIn.evaluate((button) => {
-      const style = getComputedStyle(button);
-      return (
-        style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
-        Number.parseFloat(style.borderRadius) >=
-          button.getBoundingClientRect().height / 2
-      );
-    }),
-    "The marketing header button has fully rounded ends",
-  );
+  assert.ok(await signIn.evaluate(hasSharedButtonShape));
   const nav = page.getByRole("navigation", { name: "Main" });
   const product = nav.getByRole("button", { name: "Product" });
-  const developers = nav.getByRole("button", { name: "Developers" });
+  const useCases = nav.getByRole("button", { name: "Use cases" });
+  const resources = nav.getByRole("button", { name: "Resources" });
   const pricing = nav.getByRole("link", { name: "Pricing" });
   await product.press("ArrowRight");
-  assert.ok(await developers.evaluate((button) => button.matches(":focus")));
-  await developers.press("ArrowRight");
+  assert.ok(await useCases.evaluate((button) => button.matches(":focus")));
+  await useCases.press("ArrowDown");
+  const research = nav.getByRole("link", { name: /^Research/ });
+  await research.waitFor();
+  assert.ok(await research.evaluate((link) => link.matches(":focus")));
+  await page.keyboard.press("Escape");
+  await research.waitFor({ state: "hidden" });
+  assert.ok(await useCases.evaluate((button) => button.matches(":focus")));
+  await useCases.press("ArrowRight");
+  assert.ok(await resources.evaluate((button) => button.matches(":focus")));
+  assert.equal(
+    await nav.getByRole("button", { name: "Developers" }).count(),
+    0,
+  );
+  const docs = nav.getByRole("link", { name: /^Docs/ });
+  assert.equal(await docs.count(), 0);
+  await resources.press("ArrowDown");
+  await docs.waitFor();
+  assert.equal(await docs.getAttribute("href"), "https://docs.texfolia.com/");
+  assert.ok(await docs.evaluate((link) => link.matches(":focus")));
+  await page.keyboard.press("Escape");
+  await docs.waitFor({ state: "hidden" });
+  assert.ok(await resources.evaluate((button) => button.matches(":focus")));
+  await resources.press("ArrowRight");
   assert.ok(await pricing.evaluate((link) => link.matches(":focus")));
   await pricing.press("ArrowLeft");
-  await developers.press("ArrowLeft");
+  await resources.press("ArrowLeft");
+  await useCases.press("ArrowLeft");
   assert.ok(await product.evaluate((button) => button.matches(":focus")));
   await product.press("ArrowDown");
-  const editor = nav.getByRole("link", { name: /^Editor workspace/ });
+  const editor = nav.getByRole("link", { name: /^Editor\b/ });
   await editor.waitFor();
   assert.ok(await editor.evaluate((link) => link.matches(":focus")));
   await page.keyboard.press("Escape");
@@ -91,13 +119,48 @@ async function verifySiteNavigation(page: Page) {
   const menu = page.getByRole("button", { name: "Navigation menu" });
   await menu.click();
   const mobileNav = page.getByRole("navigation", { name: "Mobile" });
+  await mobileNav.getByText("Use cases", { exact: true }).waitFor();
+  for (const [name, href] of [
+    ["Research", "/#agent"],
+    ["Reports", "/#collaboration"],
+    ["Presentations", "/#compiler"],
+  ] as const) {
+    assert.equal(
+      await mobileNav
+        .getByRole("link", { name, exact: true })
+        .getAttribute("href"),
+      href,
+    );
+  }
+  await mobileNav.getByText("Resources", { exact: true }).waitFor();
+  assert.equal(
+    await mobileNav.getByText("Developers", { exact: true }).count(),
+    0,
+  );
   await mobileNav.getByRole("link", { name: "Pricing" }).waitFor();
   assert.equal(
     await mobileNav.getByRole("link", { name: "Docs" }).getAttribute("href"),
     "https://docs.texfolia.com/",
   );
-  await mobileNav.getByRole("link", { name: "Editor workspace" }).click();
+  await mobileNav.getByRole("link", { name: "Reports" }).click();
+  await page.waitForURL(new URL("/#collaboration", origin).href);
+  const reports = page.getByRole("heading", {
+    name: "Two ways to write together.",
+  });
+  await reports.waitFor();
+  const heading = await reports.boundingBox();
+  const header = await page.getByRole("banner").boundingBox();
+  assert.ok(
+    heading &&
+      header &&
+      heading.y >= header.y + header.height &&
+      heading.y < 760,
+    "Reports opens below the sticky header",
+  );
+  await menu.click();
+  await mobileNav.getByRole("link", { name: "Editor", exact: true }).click();
   await page.waitForURL(new URL("/#workspace", origin).href);
+  await mobileNav.waitFor({ state: "hidden" });
   await page.setViewportSize(desktop);
   await signIn.click();
   await page.waitForURL(new URL("/login", origin).href);
@@ -155,37 +218,59 @@ async function saveAppearance(page: Page, action: () => Promise<void>) {
 
 async function createCustomTheme(page: Page) {
   await page.goto(new URL("/settings/appearance", origin).href);
-  const darkScheme = page.getByRole("radio", { name: "Dark", exact: true });
+  const desktop = page.viewportSize();
+  assert.ok(desktop);
+  await page.setViewportSize({ width: 320, height: 740 });
+  const schemes = page.getByRole("radiogroup", { name: "Color scheme" });
+  const darkScheme = schemes.getByRole("radio", { name: "Dark", exact: true });
+  await darkScheme.waitFor();
+  const choices = await schemes
+    .getByRole("radio")
+    .evaluateAll((radios) =>
+      radios.map((radio) => radio.getBoundingClientRect().toJSON()),
+    );
+  assert.equal(choices.length, 3);
+  assert.ok(
+    choices.every(
+      (choice, i) =>
+        choice.top === choices[0].top &&
+        choice.right <= 320 &&
+        (i === 0 || choice.left > choices[i - 1].right),
+    ),
+    "Color schemes fit in one row without overlapping",
+  );
+  await page.setViewportSize(desktop);
   await saveAppearance(page, () => darkScheme.click());
-  const mocha = page.getByRole("button", {
-    name: "Catppuccin Mocha",
-    exact: true,
-  });
-  await saveAppearance(page, () => mocha.click());
+  const darkTheme = page.getByRole("combobox", { name: "Dark theme" });
+  async function chooseDarkTheme(name: string) {
+    await darkTheme.fill(name);
+    const option = page.getByRole("option", { name, exact: true });
+    await saveAppearance(page, () => option.click());
+  }
+  await chooseDarkTheme("Catppuccin Mocha");
   await page.reload();
-  await page
-    .getByRole("button", { name: "Catppuccin Mocha", pressed: true })
-    .waitFor();
-  const midnight = page.getByRole("button", {
-    name: "Midnight Dark",
+  assert.equal(await darkTheme.inputValue(), "Catppuccin Mocha");
+  await chooseDarkTheme("Midnight");
+  await chooseDarkTheme("Custom");
+  await page.setViewportSize({ width: 320, height: 740 });
+  const editPrimary = page.getByRole("button", {
+    name: "Edit Primary color",
     exact: true,
   });
-  await saveAppearance(page, () => midnight.click());
-  const customDark = page.getByRole("button", {
-    name: "Custom Dark",
-    exact: true,
-  });
-  await saveAppearance(page, () => customDark.click());
-  await page
-    .getByRole("button", { name: "Edit Primary color", exact: true })
-    .click();
+  await editPrimary.waitFor();
+  assert.ok(
+    await editPrimary.evaluate(
+      (button) => button.getBoundingClientRect().right <= window.innerWidth,
+    ),
+    "Custom color controls fit on a phone",
+  );
+  await page.setViewportSize(desktop);
+  await editPrimary.click();
   const primaryHex = page.getByLabel("Primary hex");
   await primaryHex.fill("#a2e2f0");
   await saveAppearance(page, () => primaryHex.press("Enter"));
   await page.reload();
-  await page
-    .getByRole("button", { name: "Custom Dark", pressed: true })
-    .waitFor();
+  assert.equal(await darkTheme.inputValue(), "Custom");
   await page.getByRole("link", { name: "Back to projects" }).click();
   await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   assert.equal(
@@ -212,13 +297,7 @@ async function verifyThemeBoundary(page: Page) {
       ),
       "rgb(12, 13, 15)",
     );
-    assert.ok(
-      await projects.evaluate(
-        (button) =>
-          Number.parseFloat(getComputedStyle(button).borderRadius) >=
-          button.getBoundingClientRect().height / 2,
-      ),
-    );
+    assert.ok(await projects.evaluate(hasSharedButtonShape));
   };
   await page.goto(new URL("/pricing", origin).href, {
     waitUntil: "networkidle",
@@ -273,23 +352,32 @@ async function verifyEditorTheme(page: Page) {
   console.log("Custom theme persistence and editor settings passed.");
 }
 
+const projectName =
+  "Solid Worker smoke test with a long manuscript title for a narrow workspace";
+
 async function verifyWorkspace(page: Page, browser: Browser) {
   await page.getByRole("button", { name: "New project" }).click();
   const dialog = page.getByRole("dialog", { name: "New project" });
-  await dialog
-    .getByLabel("Project name")
-    .fill("Solid Worker smoke test", { timeout: 7000 });
+  await dialog.getByLabel("Project name").fill(projectName, { timeout: 7000 });
   await dialog.getByRole("button", { name: "Create project" }).click();
   await page.waitForURL(/\/project\/[0-9a-f-]+$/, { timeout: 15000 });
-  await page
-    .getByRole("heading", { name: "Solid Worker smoke test" })
-    .waitFor();
+  await page.getByRole("heading", { name: projectName }).waitFor();
   const editor = page.getByLabel("Source for main.tex");
   await editor.waitFor({ timeout: 15000 });
 
   const breadcrumb = page.getByRole("navigation", {
     name: "Project navigation",
   });
+  const desktop = page.viewportSize();
+  assert.ok(desktop);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const compile = page.getByRole("button", { name: "Compile", exact: true });
+  const bounds = await compile.boundingBox();
+  assert.ok(
+    bounds && bounds.x + bounds.width <= 375,
+    "Compile fits beside the project title",
+  );
+  await page.setViewportSize(desktop);
   await verifyEditorTheme(page);
   const peer = await page.context().newPage();
   await peer.goto(page.url());
@@ -374,11 +462,21 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   await cards
     .getByRole("img", { name: "First PDF page" })
     .waitFor({ timeout: 15000 });
+  await page.setViewportSize({ width: 375, height: 812 });
+  const card = projectRow(page, projectName);
+  const cardBox = await card.boundingBox();
+  const actions = await card
+    .getByRole("button", { name: `Actions for ${projectName}` })
+    .boundingBox();
+  assert.ok(
+    cardBox &&
+      actions &&
+      actions.x + actions.width / 2 <= cardBox.x + cardBox.width,
+    "Long titles keep the menu on its own card",
+  );
+  await page.setViewportSize(desktop);
   await page.getByRole("button", { name: "List view" }).click();
-  await page
-    .getByRole("row")
-    .filter({ hasText: "Solid Worker smoke test" })
-    .waitFor();
+  await page.getByRole("row").filter({ hasText: projectName }).waitFor();
   await page.getByRole("button", { name: "Card view" }).click();
   await cards.waitFor();
   console.log(
@@ -681,7 +779,7 @@ async function verifyImportAndTags(page: Page) {
 }
 
 async function verifyProjectActions(page: Page) {
-  await projectAction(page, "Solid Worker smoke test", "Rename…");
+  await projectAction(page, projectName, "Rename…");
   const rename = page.getByRole("dialog", { name: "Rename project" });
   await rename.getByLabel("Name").fill("Renamed Solid project");
   await rename.getByRole("button", { name: "Save", exact: true }).click();

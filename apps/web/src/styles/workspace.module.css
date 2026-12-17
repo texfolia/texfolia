@@ -34,6 +34,9 @@
     }
 
     & .actions {
+      & > button {
+        @apply max-sm:h-9 max-sm:min-w-9;
+      }
       & [data-slot="dialog-shortcut"] {
         @apply text-muted-foreground m-0 text-[11px] tabular-nums;
       }
@@ -41,7 +44,7 @@
         @apply w-auto gap-1.5 px-1.5 text-xs font-medium sm:w-auto;
       }
       & > button[data-variant="solid"] {
-        @apply text-primary-foreground ms-1 h-6 w-auto gap-1.5 px-2 text-xs font-semibold;
+        @apply text-primary-foreground ms-1 h-9 w-auto gap-1.5 px-2 text-xs font-semibold sm:h-6;
         background: var(--primary);
         &:hover:not(:disabled) {
           color: var(--primary-foreground);
@@ -56,6 +59,16 @@
         }
       }
     }
+  }
+
+  .titlebar,
+  .tabBar {
+    --ui-muted-foreground: color-mix(
+      in oklab,
+      var(--muted-foreground) 85%,
+      var(--foreground)
+    );
+    --ui-ring: var(--foreground);
   }
 
   .titlebar {
@@ -79,16 +92,16 @@
     }
   }
 
-  .titleIcon {
-    @apply text-muted-foreground size-6;
+  .titlebar .titleIcon {
+    @apply text-muted-foreground size-9 sm:size-6;
     & svg {
       @apply size-3.5;
       stroke-width: 1.75;
     }
   }
 
-  .titleButton {
-    @apply h-6 gap-1 px-1.5;
+  .titlebar .titleButton {
+    @apply h-9 gap-1 px-1.5 sm:h-6;
     & svg {
       stroke-width: 1.75;
     }
@@ -183,13 +196,13 @@
   .tab {
     @apply relative inline-flex h-9 max-w-56 shrink-0 items-center select-none data-dragging:opacity-50 sm:h-8;
     border-inline-end: 1px solid var(--hairline);
-    color: var(--muted-foreground);
+    color: var(--ui-muted-foreground);
 
     &:has([aria-selected="true"]) {
       z-index: 1;
       background: var(--background);
       color: var(--foreground);
-      box-shadow: inset 0 -1px 0 var(--background);
+      box-shadow: inset 0 2px 0 var(--primary);
     }
     &:hover {
       color: var(--foreground);
@@ -199,7 +212,8 @@
       @apply flex h-full min-w-0 flex-1 items-center gap-1.5 truncate border-0 bg-transparent ps-3 pe-1 text-[13px] font-normal outline-none;
       color: inherit;
       &:focus-visible {
-        @apply outline-ring outline-1 -outline-offset-2;
+        outline: 2px solid var(--foreground);
+        outline-offset: -2px;
       }
     }
   }
@@ -242,7 +256,7 @@
   }
 
   .tabClose {
-    @apply me-1 grid size-5 shrink-0 place-items-center rounded-sm border-0 bg-transparent p-0 opacity-0;
+    @apply me-1 grid size-6 shrink-0 place-items-center rounded-sm border-0 bg-transparent p-0 opacity-0;
     color: var(--muted-foreground);
     & svg {
       @apply size-3;

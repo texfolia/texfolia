@@ -166,11 +166,8 @@ test("an agent can find every control on Appearance and change themes and editor
   const labels = components.map((entry) => entry.label);
   for (const label of [
     "Color scheme",
-    "Search themes",
-    "Custom Light",
-    "Custom Dark",
-    "Texfolia Light",
-    "Texfolia Dark",
+    "Light theme",
+    "Dark theme",
     "Wrap long lines",
     "Inline equation preview",
   ]) {
@@ -178,30 +175,23 @@ test("an agent can find every control on Appearance and change themes and editor
   }
 
   const first = await agent.act({
-    steps: [
-      { ref: "Color scheme", action: "setValue", args: ["Dark"] },
-      { ref: "Search themes", action: "setValue", args: ["Dracula"] },
-    ],
+    steps: [{ ref: "Color scheme", action: "setValue", args: ["Dark"] }],
   });
 
   expect(first.ok, first.error?.message).toBe(true);
   expect(store.get().appearance.scheme).toBe("dark");
 
   const pickDracula = await agent.act({
-    steps: [{ ref: "Dracula Dark", action: "toggle" }],
+    steps: [{ ref: "Dark theme", action: "setValue", args: ["Dracula"] }],
   });
 
   expect(pickDracula.ok, pickDracula.error?.message).toBe(true);
   expect(store.get().appearance.dark).toBe("dracula/dark" as VariantId);
 
-  const filterCatppuccin = await agent.act({
-    steps: [{ ref: "Search themes", action: "setValue", args: ["Catppuccin"] }],
-  });
-
-  expect(filterCatppuccin.ok, filterCatppuccin.error?.message).toBe(true);
-
   const pickMocha = await agent.act({
-    steps: [{ ref: "Catppuccin Mocha", action: "toggle" }],
+    steps: [
+      { ref: "Dark theme", action: "setValue", args: ["Catppuccin Mocha"] },
+    ],
   });
 
   expect(pickMocha.ok, pickMocha.error?.message).toBe(true);
@@ -209,7 +199,6 @@ test("an agent can find every control on Appearance and change themes and editor
 
   const switches = await agent.act({
     steps: [
-      { ref: "Search themes", action: "setValue", args: [""] },
       { ref: "Font size", action: "setValue", args: [16] },
       { ref: "Wrap long lines", action: "toggle" },
       { ref: "Inline equation preview", action: "toggle" },
@@ -221,7 +210,7 @@ test("an agent can find every control on Appearance and change themes and editor
   expect(store.get().editor.equationPreview).toBe(false);
 
   const selectCustom = await agent.act({
-    steps: [{ ref: "Custom Dark", action: "toggle" }],
+    steps: [{ ref: "Dark theme", action: "setValue", args: ["Custom"] }],
   });
 
   expect(selectCustom.ok, selectCustom.error?.message).toBe(true);

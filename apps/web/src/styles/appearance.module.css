@@ -2,11 +2,11 @@
 
 @layer components {
   .stack {
-    @apply grid min-w-0 grid-cols-1 gap-8;
+    @apply grid min-w-0 grid-cols-1 gap-8 sm:gap-10;
   }
 
   .section {
-    @apply grid min-w-0 grid-cols-1 gap-3;
+    @apply grid min-w-0 grid-cols-1 gap-4;
   }
 
   .sectionHeader {
@@ -14,229 +14,55 @@
   }
 
   .sectionCopy {
-    @apply grid gap-0.5;
-    & p {
-      @apply text-muted-foreground text-[0.8125rem] leading-5;
+    @apply grid min-w-0 flex-1 basis-72 gap-1;
+  }
+
+  .schemes,
+  .segmented {
+    @apply grid w-full;
+    & [data-slot="segmented-control-item"] {
+      @apply h-9 px-2 text-[0.8125rem] sm:h-8 sm:px-3;
     }
   }
 
   .schemes {
-    @apply flex flex-wrap gap-3;
+    @apply grid-cols-3 sm:w-auto;
   }
 
-  .schemeTile {
-    all: unset;
-    box-sizing: border-box;
-    @apply text-muted-foreground grid cursor-pointer justify-items-start gap-1.5 text-[0.8125rem];
-    height: auto;
-    width: auto;
-    border-radius: 0;
-    &[data-checked] {
-      @apply text-foreground font-medium;
-      & .schemeWindow {
-        box-shadow:
-          0 0 0 2px var(--background),
-          0 0 0 4px var(--ring);
-      }
+  .segmented {
+    @apply grid-cols-2 sm:w-40;
+  }
+
+  .themePair {
+    @apply grid min-w-0 grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-5;
+  }
+
+  .themeChoice {
+    @apply grid min-w-0 grid-cols-1 content-start gap-2;
+    & [data-slot="combobox-label"] {
+      @apply text-sm font-medium;
     }
-    &:focus-visible .schemeWindow {
-      outline: 2px solid var(--ring);
-      outline-offset: 4px;
+    & [data-slot="combobox-input"] {
+      @apply text-base sm:text-sm;
     }
-  }
-
-  .schemeWindow {
-    position: relative;
-    display: flex;
-    width: 8.25rem;
-    height: 5rem;
-    overflow: hidden;
-    border-radius: 0.5rem;
-    &::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.3);
-      pointer-events: none;
+    & [data-slot="combobox-trigger"] {
+      @apply h-full;
     }
-    @media (width < 40rem) {
-      width: 6rem;
-      height: 3.75rem;
-    }
-  }
-
-  .tile {
-    display: grid;
-    flex: 1;
-    min-width: 0;
-    align-content: center;
-    gap: 5px;
-    padding: 0 10px;
-  }
-
-  .stripeRow {
-    display: flex;
-    gap: 4px;
-    height: 4px;
-  }
-
-  .stripe {
-    display: block;
-    height: 4px;
-    border-radius: 2px;
-  }
-
-  .searchWrap {
-    @apply relative flex w-full items-center sm:w-56;
-    & > svg {
-      @apply text-muted-foreground pointer-events-none absolute start-2.5 size-3.5;
-    }
-    & [data-slot="input"] {
-      @apply w-full ps-8;
-    }
-  }
-
-  .picks {
-    @apply flex flex-wrap gap-2;
-  }
-
-  .pickChip {
-    @apply bg-muted/40 border-border inline-flex items-center gap-1.5 rounded-full border py-1 ps-2 pe-2.5 text-xs;
-    & > svg {
-      @apply text-muted-foreground size-3.5 shrink-0;
-    }
-  }
-
-  .pickSwatch {
-    width: 0.875rem;
-    height: 0.875rem;
-    border-radius: 0.25rem;
-    box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.35);
-    flex: none;
-  }
-
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
-    gap: 0.625rem;
-  }
-
-  .familyCard {
-    @apply border-border grid content-start gap-2.5 rounded-xl border p-3;
-  }
-
-  .familyWide {
-    @media (width >= 36rem) {
-      grid-column: span 2;
-    }
-  }
-
-  .familyHeader {
-    @apply flex min-h-6 items-center justify-between gap-2;
-  }
-
-  .familyName {
-    @apply text-[0.8125rem] font-medium;
-  }
-
-  .variants {
-    display: flex;
-    gap: 0.5rem;
-  }
-
-  .variantButton {
-    all: unset;
-    box-sizing: border-box;
-    cursor: pointer;
-    flex: 1;
-    min-width: 0;
-    display: grid;
-    gap: 0.3125rem;
-    &:hover .variantRect {
-      box-shadow: 0 0 0 1px var(--input);
-    }
-    &[data-pressed] .variantRect {
-      box-shadow:
-        0 0 0 2px var(--background),
-        0 0 0 4px var(--ring);
-    }
-    &[data-pressed] .variantLabel {
-      @apply text-foreground font-medium;
-    }
-    &:focus-visible .variantRect {
-      outline: 2px solid var(--ring);
-      outline-offset: 4px;
-    }
-  }
-
-  .variantRect {
-    position: relative;
-    display: flex;
-    height: 3.625rem;
-    border-radius: 0.375rem;
-    overflow: hidden;
-    &::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.3);
-      pointer-events: none;
-    }
-  }
-
-  .variantLabel {
-    @apply text-muted-foreground flex items-center gap-1 text-[0.75rem] leading-4;
-    & > svg {
-      @apply size-3 shrink-0;
-    }
-  }
-
-  .emptyState {
-    @apply text-muted-foreground border-border rounded-xl border border-dashed px-4 py-8 text-center text-[0.8125rem];
   }
 
   .customPanel {
-    @apply border-border bg-muted/20 grid gap-4 rounded-xl border p-4;
+    @apply border-border bg-muted/20 grid grid-cols-1 gap-4 rounded-lg border;
+    padding: var(--settings-inset);
   }
 
   .customBar {
     @apply flex flex-wrap items-center gap-2;
   }
 
-  .segmented {
-    @apply bg-muted/60 border-border relative isolate grid w-40 grid-cols-2 rounded-lg border p-0.5;
-    & [data-slot="segmented-control-indicator"] {
-      @apply bg-background border-border absolute -z-1 rounded-md border shadow-xs;
-      top: var(--segmented-control-indicator-top);
-      left: var(--segmented-control-indicator-left);
-      width: var(--segmented-control-indicator-width);
-      height: var(--segmented-control-indicator-height);
-      transition-property: top, left, width, height;
-      transition-duration: 180ms;
-      &:not([data-visible]) {
-        opacity: 0;
-      }
-      &[data-activation-direction="none"] {
-        transition: none;
-      }
-    }
-    & [data-slot="segmented-control-item"] {
-      @apply text-muted-foreground inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md text-xs font-medium;
-      &[data-checked] {
-        @apply text-foreground;
-      }
-      & > svg {
-        @apply size-3.5 shrink-0;
-      }
-    }
-  }
-
   .customActions {
-    @apply flex min-w-0 flex-1 flex-wrap items-center gap-1.5;
+    @apply flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-1.5;
     & [data-slot="select-trigger"] {
-      @apply min-w-40 flex-1 sm:max-w-56;
+      @apply min-w-40 flex-1 basis-full sm:max-w-56 sm:basis-40;
     }
     & [data-slot="select-value"] {
       @apply truncate;
@@ -252,12 +78,20 @@
   }
 
   .tokenGrid {
-    @apply grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2;
+    @apply grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-x-4 gap-y-1;
   }
 
   .tokenRow {
     @apply hover:bg-muted/40 grid items-center gap-2 rounded-md px-2 py-1;
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    @media (width < 24rem) {
+      & .tokenLabel {
+        grid-column: 1 / -1;
+      }
+      & .tokenMeta {
+        grid-column: span 2;
+      }
+    }
+    grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
     min-height: 2.25rem;
   }
 
@@ -283,6 +117,10 @@
 
   .contrastWarn {
     @apply text-destructive font-mono text-[0.6875rem] font-medium tabular-nums;
+  }
+
+  .tokenPicker {
+    @apply w-fit;
   }
 
   .swatchTrigger {
@@ -324,49 +162,46 @@
   }
 
   .editorCard {
-    @apply border-border bg-muted/25 min-w-0 overflow-hidden rounded-xl border;
+    @apply border-border bg-muted/50 min-w-0 overflow-hidden rounded-lg border;
   }
 
   .editorPreview {
-    @apply border-border border-b;
-    & .cm-editor {
+    @apply border-border mt-1 min-w-0 overflow-hidden border;
+    border-radius: var(--control-radius);
+    corner-shape: squircle;
+    & :global(.cm-editor) {
       font-family:
         "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
         monospace;
       line-height: 1.65;
     }
-    & .cm-scroller {
+    & :global(.cm-scroller) {
       overflow-x: auto;
       padding: 0.5rem 0;
     }
-    & .cm-gutters {
+    & :global(.cm-gutters) {
       border-right: 0;
       padding-inline: 0.25rem;
     }
-    & .cm-content {
+    & :global(.cm-content) {
       padding-inline: 0.5rem 1rem;
     }
   }
 
   .editorRows {
     @apply divide-border divide-y;
-  }
-
-  .sliderRow {
-    @apply flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5;
-    & [data-slot="field-label"] {
-      @apply text-[length:var(--ui-font-size)] font-medium;
-    }
+    padding-inline: var(--settings-inset);
   }
 
   .sliderControlWrap {
-    @apply flex items-center gap-3;
-    min-width: 14rem;
-    max-width: 18rem;
-    flex: 1;
+    @apply flex min-w-0 flex-1 items-center gap-3;
+    max-width: 16rem;
+    & [data-slot="slider"] {
+      @apply min-w-0 flex-1;
+    }
   }
 
   .sliderValue {
-    @apply text-muted-foreground w-11 shrink-0 text-end text-xs tabular-nums;
+    @apply text-muted-foreground shrink-0 text-end text-xs tabular-nums;
   }
 }

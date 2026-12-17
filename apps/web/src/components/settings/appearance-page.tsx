@@ -1,9 +1,9 @@
 import {
   Copy,
   Download,
+  Monitor,
   Moon,
   RotateCcw,
-  Search,
   Sun,
   Upload,
 } from "@lucide/solid";
@@ -19,19 +19,21 @@ import {
   ColorPickerSwatches,
   ColorPickerSwatchItem,
 } from "@ui-sdk/solid/color-picker";
-import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import {
+  Combobox,
+  ComboboxLabel,
+  ComboboxInput,
+  ComboboxTrigger,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxList,
+} from "@ui-sdk/solid/combobox";
 import {
   Popover,
   PopoverContent,
   PopoverTitle,
   PopoverTrigger,
 } from "@ui-sdk/solid/popover";
-import { Radio, RadioGroup } from "@ui-sdk/solid/radio";
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from "@ui-sdk/solid/segmented-control";
 import {
   Select,
   SelectContent,
@@ -47,7 +49,6 @@ import {
   SliderTrack,
 } from "@ui-sdk/solid/slider";
 import { Textarea } from "@ui-sdk/solid/textarea";
-import { Toggle } from "@ui-sdk/solid/toggle";
 import {
   createEffect,
   createMemo,
@@ -60,10 +61,13 @@ import {
 import { EditorPreview } from "~/components/settings/editor-preview";
 import { SettingsItem } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "~/components/ui/segmented-control";
 import { Switch } from "~/components/ui/switch";
 import {
-  activeMode,
   chooseVariant,
   customSource,
   editCustom,
@@ -75,7 +79,6 @@ import {
   type Scheme,
 } from "~/lib/editor/themes/appearance";
 import {
-  isCustomId,
   themeFamilies,
   variantName,
   type SlotId,
@@ -116,54 +119,16 @@ const presetsByMode: Record<Mode, { value: VariantId; label: string }[]> = {
   ),
 };
 
-function TokenTile(props: { palette: Palette }) {
-  return (
-    <span
-      class={styles.tile}
-      style={{ background: props.palette.background }}
-      aria-hidden="true"
-    >
-      <span class={styles.stripeRow}>
-        <i
-          class={styles.stripe}
-          style={{ width: "22%", background: props.palette.keyword }}
-        />
-        <i
-          class={styles.stripe}
-          style={{ width: "30%", background: props.palette.string }}
-        />
-      </span>
-      <span class={styles.stripeRow}>
-        <i
-          class={styles.stripe}
-          style={{
-            width: "14%",
-            background: props.palette.foreground,
-            opacity: "0.55",
-          }}
-        />
-        <i
-          class={styles.stripe}
-          style={{ width: "26%", background: props.palette.variable }}
-        />
-        <i
-          class={styles.stripe}
-          style={{
-            width: "12%",
-            background: props.palette.foreground,
-            opacity: "0.55",
-          }}
-        />
-      </span>
-      <span class={styles.stripeRow}>
-        <i
-          class={styles.stripe}
-          style={{ width: "44%", background: props.palette.comment }}
-        />
-      </span>
-    </span>
-  );
-}
+const schemes = [
+  { value: "system", label: "System", icon: Monitor },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+] as const;
+
+const themesByMode: Record<Mode, { value: SlotId; label: string }[]> = {
+  light: [{ value: "custom/light", label: "Custom" }, ...presetsByMode.light],
+  dark: [{ value: "custom/dark", label: "Custom" }, ...presetsByMode.dark],
+};
 
 function TokenRow(props: {
   role: Role;
@@ -221,6 +186,7 @@ function TokenRow(props: {
         </Button>
       </Show>
       <ColorPicker
+        class={styles.tokenPicker}
         aria-label={props.role.label}
         format="hex"
         value={color()}
@@ -272,18 +238,13 @@ function TokenRow(props: {
   );
 }
 
-function slotLabel(id: SlotId) {
-  return isCustomId(id) ? "Custom" : variantName(id);
-}
-
 export function AppearancePage(props: { store: AccountSettingsStore }) {
-  const { dark, preview } = useTheme();
+  const { preview } = useTheme();
   const [settings, setSettings] = createSignal(props.store.get());
   const [draftAppearance, setDraftAppearance] = createSignal<
     Appearance | undefined
   >();
   const [draftFontSize, setDraftFontSize] = createSignal<number | undefined>();
-  const [query, setQuery] = createSignal("");
   const [editMode, setEditMode] = createSignal<Mode>("light");
   const [importOpen, setImportOpen] = createSignal(false);
   const [importText, setImportText] = createSignal("");
@@ -310,19 +271,6 @@ export function AppearancePage(props: { store: AccountSettingsStore }) {
   const appearance = () => draftAppearance() ?? settings().appearance;
   const editor = () => settings().editor;
   const fontSize = () => draftFontSize() ?? editor().fontSize;
-
-  const lightPalette = createMemo(
-    () => resolveVariant(slotSource(appearance(), "light")).colors,
-  );
-  const darkPalette = createMemo(
-    () => resolveVariant(slotSource(appearance(), "dark")).colors,
-  );
-  const activeTheme = createMemo(() => {
-    const current = appearance();
-    return resolveVariant(
-      slotSource(current, activeMode(current.scheme, dark())),
-    );
-  });
 
   const custom = createMemo(() => seedCustom(appearance()));
   const customPalettes = createMemo(() => ({
@@ -508,37 +456,13 @@ export function AppearancePage(props: { store: AccountSettingsStore }) {
     });
   }
 
-  const normalizedQuery = () => query().trim().toLowerCase();
-  const showCustom = createMemo(() => {
-    const q = normalizedQuery();
-    return (
-      !q || "custom".includes(q) || "light".includes(q) || "dark".includes(q)
-    );
-  });
-  const filteredFamilies = createMemo(() => {
-    const q = normalizedQuery();
-    if (!q) return themeFamilies;
-    return themeFamilies.filter(
-      (family) =>
-        family.name.toLowerCase().includes(q) ||
-        family.variants.some((variant) =>
-          variant.label.toLowerCase().includes(q),
-        ),
-    );
-  });
-
   return (
     <div class={styles.stack}>
       <Show when={error()}>{(message) => <p role="alert">{message()}</p>}</Show>
 
-      <section class={styles.section}>
-        <div class={styles.sectionHeader}>
-          <div class={styles.sectionCopy}>
-            <h2>Color scheme</h2>
-            <p>Follow your system, or always use light or dark.</p>
-          </div>
-        </div>
-        <RadioGroup
+      <section class={styles.sectionHeader}>
+        <h2>Color scheme</h2>
+        <SegmentedControl
           class={styles.schemes}
           aria-label="Color scheme"
           value={appearance().scheme}
@@ -548,160 +472,55 @@ export function AppearancePage(props: { store: AccountSettingsStore }) {
             }
           }}
         >
-          <Radio value="system" class={styles.schemeTile}>
-            <span class={styles.schemeWindow}>
-              <TokenTile palette={lightPalette()} />
-              <TokenTile palette={darkPalette()} />
-            </span>
-            System
-          </Radio>
-          <Radio value="light" class={styles.schemeTile}>
-            <span class={styles.schemeWindow}>
-              <TokenTile palette={lightPalette()} />
-            </span>
-            Light
-          </Radio>
-          <Radio value="dark" class={styles.schemeTile}>
-            <span class={styles.schemeWindow}>
-              <TokenTile palette={darkPalette()} />
-            </span>
-            Dark
-          </Radio>
-        </RadioGroup>
+          <SegmentedControlIndicator />
+          <For each={schemes}>
+            {(scheme) => (
+              <SegmentedControlItem value={scheme.value}>
+                <scheme.icon aria-hidden="true" />
+                {scheme.label}
+              </SegmentedControlItem>
+            )}
+          </For>
+        </SegmentedControl>
       </section>
 
       <section class={styles.section}>
-        <div class={styles.sectionHeader}>
-          <div class={styles.sectionCopy}>
-            <h2>Themes</h2>
-            <p>
-              Choose one for light and one for dark. They can come from
-              different themes.
-            </p>
-          </div>
-          <div class={styles.searchWrap}>
-            <Search aria-hidden="true" />
-            <Input
-              type="search"
-              aria-label="Search themes"
-              placeholder="Search themes"
-              value={query()}
-              onValueChange={setQuery}
-            />
-          </div>
-        </div>
-
-        <div class={styles.picks} aria-label="Selected themes">
-          <span class={styles.pickChip}>
-            <Sun aria-hidden="true" />
-            <span
-              class={styles.pickSwatch}
-              style={{ background: lightPalette().background }}
-              aria-hidden="true"
-            />
-            <span>{slotLabel(appearance().light)}</span>
-          </span>
-          <span class={styles.pickChip}>
-            <Moon aria-hidden="true" />
-            <span
-              class={styles.pickSwatch}
-              style={{ background: darkPalette().background }}
-              aria-hidden="true"
-            />
-            <span>{slotLabel(appearance().dark)}</span>
-          </span>
-        </div>
-
-        <Show
-          when={showCustom() || filteredFamilies().length > 0}
-          fallback={
-            <p class={styles.emptyState}>No themes match “{query().trim()}”.</p>
-          }
-        >
-          <div class={styles.grid}>
-            <Show when={showCustom()}>
-              <div class={styles.familyCard}>
-                <div class={styles.familyHeader}>
-                  <span class={styles.familyName}>Custom</span>
-                </div>
-                <div class={styles.variants}>
-                  <Toggle
-                    class={styles.variantButton}
-                    aria-label="Custom Light"
-                    pressed={appearance().light === "custom/light"}
-                    onPressedChange={() => selectVariant("custom/light")}
+        <div class={styles.themePair}>
+          <For each={["light", "dark"] as const}>
+            {(mode) => {
+              const label = mode === "light" ? "Light theme" : "Dark theme";
+              const theme = createMemo(() =>
+                resolveVariant(slotSource(appearance(), mode)),
+              );
+              return (
+                <div class={styles.themeChoice}>
+                  <Combobox
+                    items={themesByMode[mode]}
+                    value={appearance()[mode]}
+                    onValueChange={(id) => {
+                      if (id) selectVariant(id);
+                    }}
                   >
-                    <span class={styles.variantRect}>
-                      <TokenTile palette={customPalettes().light} />
-                    </span>
-                    <span class={styles.variantLabel}>
-                      <Sun aria-hidden="true" />
-                      Light
-                    </span>
-                  </Toggle>
-                  <Toggle
-                    class={styles.variantButton}
-                    aria-label="Custom Dark"
-                    pressed={appearance().dark === "custom/dark"}
-                    onPressedChange={() => selectVariant("custom/dark")}
-                  >
-                    <span class={styles.variantRect}>
-                      <TokenTile palette={customPalettes().dark} />
-                    </span>
-                    <span class={styles.variantLabel}>
-                      <Moon aria-hidden="true" />
-                      Dark
-                    </span>
-                  </Toggle>
+                    <ComboboxLabel>{label}</ComboboxLabel>
+                    <div>
+                      <ComboboxInput placeholder="Search themes" />
+                      <ComboboxTrigger aria-label={`Show ${mode} themes`} />
+                    </div>
+                    <ComboboxContent>
+                      <ComboboxEmpty>No matching themes</ComboboxEmpty>
+                      <ComboboxList />
+                    </ComboboxContent>
+                  </Combobox>
+                  <EditorPreview
+                    theme={theme()}
+                    fontSize={fontSize()}
+                    wrapLines={editor().wrapLines}
+                  />
                 </div>
-              </div>
-            </Show>
-
-            <For each={filteredFamilies()}>
-              {(family) => (
-                <div
-                  class={
-                    family.variants.length > 3
-                      ? `${styles.familyCard} ${styles.familyWide}`
-                      : styles.familyCard
-                  }
-                >
-                  <div class={styles.familyHeader}>
-                    <span class={styles.familyName}>{family.name}</span>
-                  </div>
-                  <div class={styles.variants}>
-                    <For each={family.variants}>
-                      {(variant) => {
-                        const palette = resolveVariant(variant).colors;
-                        return (
-                          <Toggle
-                            class={styles.variantButton}
-                            aria-label={`${family.name} ${variant.label}`}
-                            pressed={appearance()[variant.mode] === variant.id}
-                            onPressedChange={() => selectVariant(variant.id)}
-                          >
-                            <span class={styles.variantRect}>
-                              <TokenTile palette={palette} />
-                            </span>
-                            <span class={styles.variantLabel}>
-                              <Show
-                                when={variant.mode === "light"}
-                                fallback={<Moon aria-hidden="true" />}
-                              >
-                                <Sun aria-hidden="true" />
-                              </Show>
-                              {variant.label}
-                            </span>
-                          </Toggle>
-                        );
-                      }}
-                    </For>
-                  </div>
-                </div>
-              )}
-            </For>
-          </div>
-        </Show>
+              );
+            }}
+          </For>
+        </div>
 
         <Show when={customSelected()}>
           <div class={styles.customPanel}>
@@ -909,14 +728,8 @@ export function AppearancePage(props: { store: AccountSettingsStore }) {
           </div>
         </div>
         <div class={styles.editorCard}>
-          <EditorPreview
-            theme={activeTheme()}
-            fontSize={fontSize()}
-            wrapLines={editor().wrapLines}
-          />
           <div class={styles.editorRows}>
-            <Field class={styles.sliderRow}>
-              <FieldLabel>Font size</FieldLabel>
+            <SettingsItem label="Font size">
               <div class={styles.sliderControlWrap}>
                 <Slider
                   min={editorFontSizes.min}
@@ -941,7 +754,7 @@ export function AppearancePage(props: { store: AccountSettingsStore }) {
                 </Slider>
                 <span class={styles.sliderValue}>{fontSize()} px</span>
               </div>
-            </Field>
+            </SettingsItem>
 
             <SettingsItem label="Wrap long lines">
               <Switch

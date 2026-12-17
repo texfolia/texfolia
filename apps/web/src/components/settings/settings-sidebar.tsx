@@ -59,17 +59,17 @@ export function SettingsSidebar() {
   const location = useLocation();
   return (
     <Sidebar>
-      <SidebarHeader>
+      <SidebarHeader class="md:p-3">
         <SidebarMenuLink href="/projects">
           <ArrowLeft aria-hidden="true" class="rtl:rotate-180" />
           <SidebarLabel>Back to projects</SidebarLabel>
         </SidebarMenuLink>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent class="gap-6 py-5 md:px-3">
         <For each={groups}>
           {(group) => (
             <SidebarGroup value={group.label}>
-              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+              <SidebarGroupLabel class="mb-2">{group.label}</SidebarGroupLabel>
               <SidebarMenu>
                 <For each={group.pages}>
                   {(page) => {
@@ -78,6 +78,7 @@ export function SettingsSidebar() {
                     return (
                       <SidebarMenuItem>
                         <SidebarMenuLink
+                          class="md:min-h-9"
                           href={path}
                           current={
                             location.pathname === path ||

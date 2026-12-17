@@ -80,12 +80,17 @@
   }
 
   .layout {
-    @apply flex h-8 gap-0 rounded-md p-0.5;
-    border: 1px solid var(--ui-input);
+    @apply flex h-8 gap-0.5 border-0 p-0.5;
+    background: var(--control-track);
+    border-radius: var(--control-radius);
+    corner-shape: squircle;
     & [data-slot="toggle"] {
-      @apply text-muted-foreground grid size-7 place-items-center rounded border-0 bg-transparent p-0;
+      @apply text-muted-foreground grid size-7 place-items-center border-0 bg-transparent p-0;
+      border-radius: var(--control-inset-radius);
+      corner-shape: squircle;
       &[data-pressed] {
-        background: var(--pressed);
+        background: var(--ui-background);
+        box-shadow: var(--control-selection-shadow);
         @apply text-foreground;
       }
       & svg {

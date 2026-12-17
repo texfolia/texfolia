@@ -36,7 +36,7 @@ const workspaceCapabilities = [
   {
     icon: Keyboard,
     title: "Keyboard-first editor",
-    body: "Fast LaTeX and BibTeX syntax trees, completions for labels and citations, command palette, and Vim mode.",
+    body: "Complete labels and citations as you type. Use the command palette or switch to Vim keybindings.",
   },
   {
     icon: SpellCheck,
@@ -51,7 +51,7 @@ const workspaceCapabilities = [
   {
     icon: Users,
     title: "Organization workspaces",
-    body: "Shared billing, pooled compile hours and AI credits, and role-based permissions across every paper in your group.",
+    body: "Share compile hours and AI credits with your group and set permissions by role.",
   },
 ] as const;
 
@@ -87,26 +87,25 @@ const compilerSpecs = [
   {
     value: "3 engines",
     label: "pdfLaTeX, XeLaTeX, LuaLaTeX",
-    detail:
-      "Choose the TeX Live engine per project without installing local distributions or managing packages.",
+    detail: "Choose the engine that matches your document class and packages.",
   },
   {
     value: "5 min",
     label: "Priority build timeout",
     detail:
-      "Headroom for dense TikZ diagrams, PGFPlots figures, and multi-chapter theses on Pro and Team.",
+      "Pro and Team plans give long documents and complex figures more time to compile.",
   },
   {
     value: "50 MiB",
-    label: "Source workspace limit",
+    label: "Project size limit",
     detail:
       "Keep chapters, high-resolution figures, custom class files, and bibliographies in one repository.",
   },
   {
     value: "$0.10/hr",
-    label: "Transparent overage rate",
+    label: "Extra compile time",
     detail:
-      "Monthly compile allowances are included on every plan; extra compute draws from prepaid credit.",
+      "Every plan includes compile time. Extra time comes out of your prepaid credit.",
   },
 ] as const;
 
@@ -114,8 +113,8 @@ export function AgentSection() {
   return (
     <Section id="agent">
       <SectionHeader
-        title="Review changes faster with built-in AI and inline suggestions."
-        subtitle="Propose direct LaTeX replacements, delegate citation and figure updates, and confirm every edit compiles cleanly before it lands in your manuscript."
+        title="Review edits in the source."
+        subtitle="Ask an agent to check a citation or revise a figure in your research paper. Read the proposed LaTeX and decide which changes to keep."
         action={
           <a
             href="https://docs.texfolia.com/ai-assistant/"
@@ -130,13 +129,10 @@ export function AgentSection() {
       <div class={marketing.featurePair}>
         <div class={marketing.featureCard}>
           <div>
-            <h3 class={marketing.cellTitle}>
-              Inline reviews and suggested changes
-            </h3>
+            <h3 class={marketing.cellTitle}>Suggest a change</h3>
             <p class={marketing.cellLead}>
-              Highlight any equation, table, or paragraph to leave a comment or
-              propose an exact LaTeX edit. Accept suggestions in one click and
-              keep the build green.
+              Select an equation or paragraph to leave a comment. If you know
+              the fix, suggest the replacement directly.
             </p>
           </div>
           <ReviewSuggestionMiniature />
@@ -144,12 +140,10 @@ export function AgentSection() {
 
         <div class={marketing.featureCard}>
           <div>
-            <h3 class={marketing.cellTitle}>
-              Connect Claude, Cursor, and Codex over MCP
-            </h3>
+            <h3 class={marketing.cellTitle}>Bring your own AI assistant</h3>
             <p class={marketing.cellLead}>
-              Give external coding agents scoped access to your live projects
-              over Texfolia&apos;s OAuth 2.1 Model Context Protocol server.
+              Connect Claude, Cursor or Codex through MCP. Choose which projects
+              your assistant can access.
             </p>
           </div>
           <McpAgentMiniature />
@@ -163,8 +157,8 @@ export function CollaborationSection() {
   return (
     <Section id="collaboration">
       <SectionHeader
-        title="Collaborate in real time. Stay synced with Git."
-        subtitle="Edit the same manuscript together without merge conflicts, jump between source and PDF with SyncTeX, and push clean revisions to GitHub or GitLab."
+        title="Two ways to write together."
+        subtitle="Draft a report together in the browser, or use your local editor and sync through GitHub or GitLab."
         action={
           <a
             href="https://docs.texfolia.com/collaboration/"
@@ -179,13 +173,10 @@ export function CollaborationSection() {
       <div class={marketing.featurePair}>
         <div class={marketing.featureCard}>
           <div>
-            <h3 class={marketing.cellTitle}>
-              Multiplayer editing with instant SyncTeX
-            </h3>
+            <h3 class={marketing.cellTitle}>Edit in real time</h3>
             <p class={marketing.cellLead}>
-              CRDT-backed editing merges keystrokes across browsers while live
-              cursors show where coauthors are working. Click any LaTeX line to
-              highlight its matching block in the PDF.
+              Follow your coauthors’ cursors as they type. Click a line of LaTeX
+              to find it in the PDF, or jump back from the PDF to the source.
             </p>
           </div>
           <LiveCoeditMiniature />
@@ -193,10 +184,10 @@ export function CollaborationSection() {
 
         <div class={marketing.featureCard}>
           <div>
-            <h3 class={marketing.cellTitle}>Two-way GitHub and GitLab sync</h3>
+            <h3 class={marketing.cellTitle}>Sync with Git</h3>
             <p class={marketing.cellLead}>
-              Branch for peer-review revisions, review file diffs before
-              committing, and pull updates from teammates working locally.
+              Create a branch for reviewer feedback, compare edits before
+              committing and pull in your coauthors’ changes.
             </p>
           </div>
           <GitSyncMiniature />
@@ -227,8 +218,8 @@ export function DeveloperSection() {
   return (
     <Section id="developers">
       <SectionHeader
-        title="One open toolchain, from browser to CI."
-        subtitle="Format, lint, and compile with the same configuration locally, in your editor, and in automated pipelines—powered by MIT-licensed packages."
+        title="Check your LaTeX before you commit."
+        subtitle="Share formatting and lint rules across the web editor, your terminal and your build pipeline. The tools are open source under the MIT license."
         action={
           <a
             href="https://docs.texfolia.com/developers/"
@@ -280,7 +271,7 @@ export function DeveloperSection() {
             <div class="grid gap-8 p-6 sm:p-8 lg:grid-cols-12 lg:items-center">
               <div class="lg:col-span-5">
                 <h3 class={marketing.cellTitle}>
-                  Enforce clean LaTeX in terminal and CI
+                  Catch errors before you compile
                 </h3>
                 <p class={marketing.cellLead}>
                   Run the{" "}
@@ -444,13 +435,10 @@ export function DeveloperSection() {
           <TabsPanel value="mcp">
             <div class="grid gap-8 p-6 sm:p-8 lg:grid-cols-12 lg:items-center">
               <div class="lg:col-span-5">
-                <h3 class={marketing.cellTitle}>
-                  First-party Model Context Protocol endpoint
-                </h3>
+                <h3 class={marketing.cellTitle}>Connect an MCP client</h3>
                 <p class={marketing.cellLead}>
-                  Authorize any MCP-compatible client to inspect chapters, apply
-                  scoped edits, and trigger verified builds under your account
-                  permissions.
+                  Give your assistant permission to read chapters, suggest edits
+                  and compile the project.
                 </p>
                 <div class="mt-6">
                   <a
@@ -513,8 +501,8 @@ export function CompilerSection() {
   return (
     <Section id="compiler">
       <SectionHeader
-        title="Cloud TeX Live without local setup."
-        subtitle="Compile on isolated cloud workers with pdfLaTeX, XeLaTeX, and LuaLaTeX preinstalled. Stream updated PDFs straight to the preview as soon as builds finish."
+        title="Compile without installing TeX."
+        subtitle="Build papers, reports and presentation slides with TeX Live in the cloud. The PDF updates beside your source after each build."
         action={
           <a
             href="https://docs.texfolia.com/cloud-compilation/"
@@ -549,12 +537,10 @@ export function ClosingCta() {
       <div class={marketing.manifestoGlow} aria-hidden="true" />
       <Container class="relative z-10">
         <div class="mx-auto flex max-w-2xl flex-col items-center">
-          <h2 class={marketing.manifestoTitle}>
-            Start your next paper in seconds.
-          </h2>
+          <h2 class={marketing.manifestoTitle}>Already have a draft?</h2>
           <p class="text-muted-foreground mt-5 max-w-lg text-base leading-relaxed text-pretty sm:text-lg">
-            Create a project from scratch, link a Git repository, or upload an
-            existing LaTeX folder—free to start.
+            Upload your LaTeX files, import a Git repository or start with a
+            blank project for free.
           </p>
           <div class="mt-9 flex flex-wrap items-center justify-center gap-3">
             <Button

@@ -116,6 +116,7 @@ const {
 const { WorkspaceShowcase } =
   await import("~/components/site/workspace-showcase");
 
+const { DesktopNavigation } = await import("~/components/site/site-navigation");
 const agent = createAgent();
 let dispose: (() => void) | undefined;
 let host: HTMLDivElement | undefined;
@@ -336,4 +337,26 @@ test("reusable ui accordion expands items through ui-sdk", async () => {
 
   expect(openSecond.ok, openSecond.error?.message).toBe(true);
   expect(host.textContent).toContain("Second answer.");
+});
+
+test("an agent can open Resources and find Docs", async () => {
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  dispose = render(() => DesktopNavigation({ isPricing: false }), host);
+  const menu = agent.snapshot().find((entry) => entry.label === "Main");
+
+  expect(menu?.items?.map((item) => item.label)).toEqual([
+    "Product",
+    "Use cases",
+    "Resources",
+  ]);
+
+  const opened = await agent.act({
+    steps: [{ ref: "Main", action: "setValue", args: ["Resources"] }],
+  });
+
+  expect(opened.ok, opened.error?.message).toBe(true);
+  expect(
+    host.querySelector('a[href="https://docs.texfolia.com/"]')?.textContent,
+  ).toStartWith("Docs");
 });
