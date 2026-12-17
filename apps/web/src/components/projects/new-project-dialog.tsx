@@ -160,7 +160,7 @@ export function NewProjectDialog() {
     >
       <DialogTrigger
         render={(triggerProps) => (
-          <Button {...triggerProps}>
+          <Button {...triggerProps} class="max-sm:h-10">
             <Plus aria-hidden="true" />
             New project
           </Button>

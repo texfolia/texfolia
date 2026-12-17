@@ -431,7 +431,7 @@ export function ProjectsTable(props: {
               ? "Try another search, or clear the filters."
               : props.trashed
                 ? "Projects you move to the trash show up here."
-                : "Create a blank project, upload your .tex files, or import a Git repository."}
+                : "Choose New project to start from scratch, upload .tex files, or import a Git repository."}
           </p>
           <Show when={props.filtered && !props.trashed}>
             <Button variant="outline" size="sm" onClick={props.onClearFilters}>

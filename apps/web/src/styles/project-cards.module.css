@@ -17,7 +17,7 @@
     @apply relative flex min-w-0 flex-col;
 
     &:has(.nameLink:focus-visible) .cover {
-      @apply outline-ring outline-2 outline-offset-2;
+      @apply outline-foreground outline-2 outline-offset-2;
     }
     &:hover .cover {
       border-color: color-mix(in oklab, var(--ui-foreground) 22%, transparent);
@@ -26,6 +26,11 @@
 
   .cover {
     @apply relative grid place-items-start justify-items-center overflow-hidden rounded-lg px-6 pt-6;
+    --ui-muted-foreground: color-mix(
+      in oklab,
+      var(--muted-foreground) 85%,
+      var(--foreground)
+    );
     aspect-ratio: 4 / 3;
     width: 100%;
     flex: none;
@@ -41,17 +46,24 @@
         0 0 0 1px color-mix(in oklab, black 8%, transparent),
         0 6px 16px -6px color-mix(in oklab, black 30%, transparent);
     }
+    &:has(canvas[hidden]) {
+      @apply pt-0;
+    }
     & > span {
       @apply self-center;
     }
   }
 
   .cardBody {
-    @apply grid gap-1.5 pt-3;
+    @apply grid grid-cols-1 gap-1.5 pt-3;
   }
 
   .cardTitle {
     @apply flex items-start justify-between gap-2;
+  }
+
+  .cardTitle .nameLink {
+    @apply line-clamp-2 wrap-anywhere whitespace-normal;
   }
 
   .cardMeta {
@@ -107,8 +119,8 @@
     background: var(--pressed);
   }
 
-  .actions {
-    @apply relative z-10 -me-1.5 -mt-0.5 size-7;
+  .actions[data-size] {
+    @apply relative z-10 -me-1.5 -mt-2 size-9 sm:-mt-1 sm:size-7;
   }
 
   .table {
@@ -135,7 +147,7 @@
       background: var(--hover);
     }
     &:has(.nameLink:focus-visible) td {
-      @apply outline-ring outline-2 -outline-offset-2;
+      @apply outline-foreground outline-2 -outline-offset-2;
     }
   }
 
@@ -181,10 +193,10 @@
   }
 
   .emptyTitle {
-    @apply m-0 text-sm font-semibold;
+    @apply m-0 text-base font-semibold wrap-anywhere;
   }
 
   .emptyHint {
-    @apply text-muted-foreground m-0 mb-2 text-[13px] leading-relaxed;
+    @apply text-muted-foreground m-0 mb-2 text-sm leading-relaxed text-balance;
   }
 }

@@ -4,11 +4,6 @@ import { useHead } from "@solidjs/web";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { InputClear, InputGroup } from "@ui-sdk/solid/input";
 import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from "@ui-sdk/solid/segmented-control";
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -32,6 +27,11 @@ import { ProjectsSidebar } from "~/components/projects/projects-sidebar";
 import { ProjectsTable } from "~/components/projects/projects-table";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "~/components/ui/segmented-control";
 import {
   SidebarProvider,
   SidebarInset,

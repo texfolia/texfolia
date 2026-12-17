@@ -96,7 +96,10 @@ export function ProjectHeader() {
                       {...trigger}
                       variant="ghost"
                       size="xs"
-                      class={[workspace.titleButton, "max-w-full font-medium"]}
+                      class={[
+                        workspace.titleButton,
+                        "max-w-full text-[13px] font-semibold",
+                      ]}
                     >
                       <span class="truncate">{project.name}</span>
                       <ChevronDown
@@ -158,7 +161,7 @@ export function ProjectHeader() {
           </BreadcrumbItem>
         </Breadcrumb>
       </div>
-      <div class="flex min-w-0 items-center gap-2">
+      <div class="flex shrink-0 items-center gap-2">
         <ProjectPresenceFacepile />
         <Toolbar aria-label="Project actions" class={workspace.actions}>
           <ProjectCommandPalette />

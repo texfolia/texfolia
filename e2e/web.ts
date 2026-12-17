@@ -352,23 +352,32 @@ async function verifyEditorTheme(page: Page) {
   console.log("Custom theme persistence and editor settings passed.");
 }
 
+const projectName =
+  "Solid Worker smoke test with a long manuscript title for a narrow workspace";
+
 async function verifyWorkspace(page: Page, browser: Browser) {
   await page.getByRole("button", { name: "New project" }).click();
   const dialog = page.getByRole("dialog", { name: "New project" });
-  await dialog
-    .getByLabel("Project name")
-    .fill("Solid Worker smoke test", { timeout: 7000 });
+  await dialog.getByLabel("Project name").fill(projectName, { timeout: 7000 });
   await dialog.getByRole("button", { name: "Create project" }).click();
   await page.waitForURL(/\/project\/[0-9a-f-]+$/, { timeout: 15000 });
-  await page
-    .getByRole("heading", { name: "Solid Worker smoke test" })
-    .waitFor();
+  await page.getByRole("heading", { name: projectName }).waitFor();
   const editor = page.getByLabel("Source for main.tex");
   await editor.waitFor({ timeout: 15000 });
 
   const breadcrumb = page.getByRole("navigation", {
     name: "Project navigation",
   });
+  const desktop = page.viewportSize();
+  assert.ok(desktop);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const compile = page.getByRole("button", { name: "Compile", exact: true });
+  const bounds = await compile.boundingBox();
+  assert.ok(
+    bounds && bounds.x + bounds.width <= 375,
+    "Compile fits beside the project title",
+  );
+  await page.setViewportSize(desktop);
   await verifyEditorTheme(page);
   const peer = await page.context().newPage();
   await peer.goto(page.url());
@@ -453,11 +462,21 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   await cards
     .getByRole("img", { name: "First PDF page" })
     .waitFor({ timeout: 15000 });
+  await page.setViewportSize({ width: 375, height: 812 });
+  const card = projectRow(page, projectName);
+  const cardBox = await card.boundingBox();
+  const actions = await card
+    .getByRole("button", { name: `Actions for ${projectName}` })
+    .boundingBox();
+  assert.ok(
+    cardBox &&
+      actions &&
+      actions.x + actions.width / 2 <= cardBox.x + cardBox.width,
+    "Long titles keep the menu on its own card",
+  );
+  await page.setViewportSize(desktop);
   await page.getByRole("button", { name: "List view" }).click();
-  await page
-    .getByRole("row")
-    .filter({ hasText: "Solid Worker smoke test" })
-    .waitFor();
+  await page.getByRole("row").filter({ hasText: projectName }).waitFor();
   await page.getByRole("button", { name: "Card view" }).click();
   await cards.waitFor();
   console.log(
@@ -760,7 +779,7 @@ async function verifyImportAndTags(page: Page) {
 }
 
 async function verifyProjectActions(page: Page) {
-  await projectAction(page, "Solid Worker smoke test", "Rename…");
+  await projectAction(page, projectName, "Rename…");
   const rename = page.getByRole("dialog", { name: "Rename project" });
   await rename.getByLabel("Name").fill("Renamed Solid project");
   await rename.getByRole("button", { name: "Save", exact: true }).click();
