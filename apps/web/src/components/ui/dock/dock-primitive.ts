@@ -216,7 +216,11 @@ function normalizeNode(
   if (node.type === "group") {
     const tabs: string[] = [];
     for (const tabId of node.tabs) {
-      if (panels[tabId] && !seenPanels.has(tabId)) {
+      if (
+        Object.hasOwn(panels, tabId) &&
+        panels[tabId] &&
+        !seenPanels.has(tabId)
+      ) {
         seenPanels.add(tabId);
         tabs.push(tabId);
       }
@@ -270,7 +274,9 @@ export function normalizeDockLayout(layout: DockLayout): DockLayout {
   const root = normalizeNode(layout.root, layout.panels, seenPanels);
   const panels: Record<string, DockPanel> = {};
   for (const id of seenPanels) {
-    const panel = layout.panels[id];
+    const panel = Object.hasOwn(layout.panels, id)
+      ? layout.panels[id]
+      : undefined;
     if (panel) panels[id] = panel;
   }
   const groups = listDockGroups(root);
