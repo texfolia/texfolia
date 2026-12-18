@@ -907,7 +907,7 @@ async function verifySettings(page: Page) {
   await page.getByRole("button", { name: "Save cap", exact: true }).click();
   await page.getByText("Usage settings saved.", { exact: true }).waitFor();
   await page.reload();
-  assert.equal(await cap.inputValue(), "15.25");
+  assert.equal(await cap.inputValue(), "$15.25");
   await page.getByRole("link", { name: "AI runs", exact: true }).click();
   await page.getByText("No AI runs in this period.", { exact: true }).waitFor();
   await verifyOrganization(page);
