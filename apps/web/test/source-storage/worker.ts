@@ -19,27 +19,30 @@ import {
   sourceContentSchema,
   sourceHashFromKey,
 } from "~/lib/storage";
-import { collectSourceGarbage, type SourceBucket } from "~/lib/storage/server";
 
-import { readSourceTree } from "../../src/lib/builds/source-tree";
-import { lockProject } from "../../src/lib/projects/access";
-import { getProjectMetadata } from "../../src/lib/projects/metadata.server";
+import { readSourceTree } from "../../src/data/builds/source-tree";
+import { lockProject } from "../../src/data/projects/access";
+import { getProjectMetadata } from "../../src/data/projects/metadata.server";
 import {
   createProjectNode,
   renameProjectNode,
-} from "../../src/lib/projects/nodes.server";
+} from "../../src/data/projects/nodes.server";
 import {
   deleteProjectNode,
   readProjectSource,
-} from "../../src/lib/projects/project-source.server";
+} from "../../src/data/projects/project-source.server";
 import {
   createProject,
   getProject,
-} from "../../src/lib/projects/projects.server";
+} from "../../src/data/projects/projects.server";
 import {
   deleteTrashedProject,
   trashProject,
-} from "../../src/lib/projects/trash.server";
+} from "../../src/data/projects/trash.server";
+import {
+  collectSourceGarbage,
+  type SourceBucket,
+} from "../../src/data/storage/server";
 import { collectProjectSources } from "../collection";
 import { saveProjectSource } from "../save-source";
 

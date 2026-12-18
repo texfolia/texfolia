@@ -10,9 +10,10 @@ import {
   compileRequestDigest,
   type CompileResult,
 } from "~/lib/builds/compile-request";
-import { reserveProjectJob } from "~/lib/builds/job-persistence.server";
-import { readSourceTree } from "~/lib/builds/source-tree";
 import { defaultCompileEngine } from "~/lib/compile/engines";
+
+import { reserveProjectJob } from "../../src/data/builds/job-persistence.server";
+import { readSourceTree } from "../../src/data/builds/source-tree";
 
 type Options = Parameters<typeof convertV4MiniflareOptions>[0];
 type WorkerOptions = Exclude<Options, { workers: unknown }>;

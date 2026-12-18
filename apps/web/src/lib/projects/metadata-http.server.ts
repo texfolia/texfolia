@@ -1,9 +1,9 @@
 import * as v from "valibot";
 
+import { getProjectMetadata } from "~/data/projects/metadata.server";
 import { requestPrincipal } from "~/lib/auth/request-principal.server";
 import { matchesEtag, weakEtag } from "~/lib/etag";
 import { projectMetadataHash } from "~/lib/projects/metadata";
-import { getProjectMetadata } from "~/lib/projects/metadata.server";
 import type { WebHttpHandler } from "~/lib/web-request.server";
 
 export const handlers: Record<"GET", WebHttpHandler<"projectId">> = {

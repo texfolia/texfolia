@@ -14,7 +14,7 @@ import {
 } from "~/lib/collaboration/protocol";
 import { sourceHashFromKey } from "~/lib/storage";
 
-import { createProject } from "../../src/lib/projects/projects.server";
+import { createProject } from "../../src/data/projects/projects.server";
 import { connectDocument, eventually } from "./client";
 
 // Cmd+S: one message on the project's socket saves every unsaved document,

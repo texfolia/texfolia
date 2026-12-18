@@ -1,8 +1,7 @@
-import { count, eq, inArray } from "drizzle-orm";
 import type Stripe from "stripe";
 
+import { saveSeatCount, teamSeatCounts } from "~/data/billing/seats";
 import type { Db } from "~/db";
-import { member, subscription as subscriptionTable } from "~/db/schema";
 
 import { entitledStatuses } from "./subscription-status";
 
@@ -41,36 +40,7 @@ export async function reconcileTeamSeats({
   teamPriceId: string;
   logger?: Logger;
 }) {
-  const subscriptions = await db.query.subscription.findMany({
-    columns: {
-      id: true,
-      referenceId: true,
-      stripeSubscriptionId: true,
-      seats: true,
-    },
-    where: {
-      plan: "team",
-      status: { in: [...entitledStatuses] },
-      stripeSubscriptionId: { isNotNull: true },
-    },
-  });
-  // Every organization's member count in one query, not one per subscription.
-  const memberCounts = new Map(
-    subscriptions.length
-      ? (
-          await db
-            .select({ organizationId: member.organizationId, count: count() })
-            .from(member)
-            .where(
-              inArray(
-                member.organizationId,
-                subscriptions.map((row) => row.referenceId),
-              ),
-            )
-            .groupBy(member.organizationId)
-        ).map((row) => [row.organizationId, row.count])
-      : [],
-  );
+  const { subscriptions, memberCounts } = await teamSeatCounts(db);
   const results: SeatReconciliation[] = [];
   for (const row of subscriptions) {
     const stripeSubscriptionId = row.stripeSubscriptionId!;
@@ -115,10 +85,7 @@ export async function reconcileTeamSeats({
             `Stripe kept ${quantity ?? "no"} seats after the repair`,
           );
       }
-      await db
-        .update(subscriptionTable)
-        .set({ seats: result.members })
-        .where(eq(subscriptionTable.id, row.id));
+      await saveSeatCount(db, row.id, result.members);
       result.outcome = "repaired";
     } catch (error) {
       result.outcome = "failed";

@@ -1,5 +1,10 @@
 import * as v from "valibot";
 
+import {
+  listAgentThreads,
+  manageAgentThread,
+  readAgentThread,
+} from "~/data/ai/threads.server";
 import { readAgentResponse } from "~/lib/ai/agent-client";
 import { agentRequest, reconcileAgent } from "~/lib/ai/agent.server";
 import {
@@ -14,11 +19,6 @@ import {
   threadHistorySchema,
   threadListSchema,
 } from "~/lib/ai/threads";
-import {
-  listAgentThreads,
-  manageAgentThread,
-  readAgentThread,
-} from "~/lib/ai/threads.server";
 import { requestEvent } from "~/lib/auth/session";
 import { projectIdSchema } from "~/lib/projects/project.schema";
 

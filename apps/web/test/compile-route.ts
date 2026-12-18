@@ -21,7 +21,6 @@ import { plans } from "~/lib/billing/plans";
 import { msPerHour } from "~/lib/billing/prepaid-pricing";
 import { buildSnapshotSchema } from "~/lib/builds/build-schema";
 import { compileHeaders } from "~/lib/builds/compiler-protocol";
-import { readSourceTree } from "~/lib/builds/source-tree";
 import {
   compileHistoryLimit,
   compileHistorySchema,
@@ -29,7 +28,6 @@ import {
   sessionHistoryParam,
   timelineRetentionMs,
 } from "~/lib/compile/compile-history";
-import { createCompileKey } from "~/lib/compile/keys.server";
 import { projectMetadataVersion } from "~/lib/projects/metadata";
 import {
   maxProjectFiles,
@@ -37,15 +35,17 @@ import {
 } from "~/lib/projects/path-policy";
 import { hashSource } from "~/lib/storage";
 
-import { lockProject, sharePrincipal } from "../src/lib/projects/access";
-import { getProjectMetadata } from "../src/lib/projects/metadata.server";
-import { createProject } from "../src/lib/projects/projects.server";
+import { readSourceTree } from "../src/data/builds/source-tree";
+import { createCompileKey } from "../src/data/compile/keys.server";
+import { lockProject, sharePrincipal } from "../src/data/projects/access";
+import { getProjectMetadata } from "../src/data/projects/metadata.server";
+import { createProject } from "../src/data/projects/projects.server";
 import {
   createShareLink,
   getSharedProject,
   listShareLinks,
   revokeShareLink,
-} from "../src/lib/sharing/project-share-links.server";
+} from "../src/data/sharing/project-share-links.server";
 import { shareCookieName } from "../src/lib/sharing/share-token";
 import {
   createCompilerFixture,

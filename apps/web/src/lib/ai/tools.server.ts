@@ -1,45 +1,47 @@
 import { toolDefinition } from "@tanstack/ai";
-import { CONFIG_FILENAME } from "@texfolia/latex";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
-import type { Db } from "~/db";
+import {
+  workspaceFiles,
+  maxEditBytes,
+  readWorkspaceSource,
+} from "~/data/ai/workspace.server";
+import { readCompileJob } from "~/data/compile/jobs.server";
+import { gitIdentity } from "~/data/git/accounts.server";
+import { requireProjectAccess } from "~/data/projects/access";
 import {
   createCommentThread,
   listCommentThreads,
   replyToCommentThread,
   resolveCommentThread,
-} from "~/lib/comments/comments.server";
+} from "~/data/projects/comments.server";
+import {
+  createProjectNode,
+  ensureProjectFileParent,
+  indexProjectFileTree,
+  renameProjectNode,
+} from "~/data/projects/nodes.server";
+import { deleteProjectNode } from "~/data/projects/project-source.server";
+import {
+  createSuggestion,
+  rejectSuggestion,
+} from "~/data/projects/suggestions.server";
+import type { Db } from "~/db";
 import {
   commentKinds,
   commentStatuses,
   maxCommentBodyLength,
   maxQuoteLength,
 } from "~/lib/comments/schema";
-import { readCompileJob } from "~/lib/compile/jobs.server";
 import { submitCompile } from "~/lib/compile/submit.server";
-import { gitIdentity, runGitAction } from "~/lib/git/git-action.server";
+import { runGitAction } from "~/lib/git/git-action.server";
 import type { GitAction } from "~/lib/git/schema";
 import { mapLimit } from "~/lib/map-limit";
-import { requireProjectAccess } from "~/lib/projects/access";
-import { projectMainFile } from "~/lib/projects/main-file";
-import {
-  createProjectNode,
-  ensureProjectFileParent,
-  indexProjectFileTree,
-  renameProjectNode,
-} from "~/lib/projects/nodes.server";
-import { projectNodePaths, projectPaths } from "~/lib/projects/paths";
-import { savedProjectSettings } from "~/lib/projects/project-config.server";
-import { deleteProjectNode } from "~/lib/projects/project-source.server";
 import type { ProjectAccessLevel } from "~/lib/projects/roles";
 import { encodeSource } from "~/lib/storage";
 import { maxSuggestedTextLength } from "~/lib/suggestions/schema";
-import {
-  acceptSuggestion,
-  createSuggestion,
-  rejectSuggestion,
-} from "~/lib/suggestions/suggestions.server";
+import { acceptSuggestion } from "~/lib/suggestions/suggestions.server";
 
 import { chooseDiagnostics } from "./compile-diagnostics";
 import { resolveReference, searchScholarly } from "./research.server";
@@ -52,7 +54,6 @@ import type { ThreadMode } from "./threads";
 export type AgentEnv = Pick<Env, "SOURCES" | "COLLABORATION"> &
   Partial<Pick<Env, "REFERENCE_LOOKUPS">>;
 
-const maxEditBytes = 64 * 1024;
 const pathSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(1024));
 const maxSkills = 100;
 const maxAgentsFiles = 100;
@@ -70,76 +71,6 @@ export type ProjectToolContext = {
   /** Replaces fetch for scholarly lookups in tests. */
   researchFetch?: typeof fetch;
 };
-
-function workspaceFiles({ db, env, projectId, signal }: ProjectToolContext) {
-  async function files() {
-    signal.throwIfAborted();
-    const [project, nodes] = await Promise.all([
-      db.query.project.findFirst({
-        columns: { id: true },
-        where: { id: projectId, deletedAt: { isNull: true } },
-      }),
-      db.query.projectNode.findMany({
-        where: { projectId, deletedAt: { isNull: true } },
-      }),
-    ]);
-    if (!project) throw new Error("Project not found");
-    const paths = projectPaths(nodes);
-    const configNode = nodes.find(
-      (node) => node.kind === "text" && paths.get(node.id) === CONFIG_FILENAME,
-    );
-    const settings = await savedProjectSettings(
-      env.SOURCES,
-      configNode?.objectKey,
-    );
-    return {
-      main: projectMainFile(paths, settings.mainFile)?.path,
-      nodes: nodes.flatMap((node) => {
-        const path = paths.get(node.id);
-        return path ? [{ ...node, path }] : [];
-      }),
-    };
-  }
-  function requireMain(main: string | undefined) {
-    if (!main) throw new Error("This project has no .tex file to compile.");
-    return main;
-  }
-  /** Every live node, folders included, with paths keyed by node ID. */
-  async function tree() {
-    signal.throwIfAborted();
-    const nodes = await db.query.projectNode.findMany({
-      where: { projectId, deletedAt: { isNull: true } },
-    });
-    return { nodes, paths: projectNodePaths(nodes) };
-  }
-  function findPath(
-    { nodes, paths }: Awaited<ReturnType<typeof tree>>,
-    path: string,
-  ) {
-    const node = nodes.find((n) => n.parentId && paths.get(n.id) === path);
-    if (!node) throw new Error("File or folder not found");
-    return node;
-  }
-  async function readFile(path: string) {
-    signal.throwIfAborted();
-    const nodes = await db.query.projectNode.findMany({
-      where: { projectId, deletedAt: { isNull: true } },
-    });
-    const paths = projectPaths(nodes);
-    const node = nodes.find(
-      (n) => paths.get(n.id) === path && n.kind === "text",
-    );
-    if (!node) throw new Error("Text file not found");
-    if (node.sizeBytes > BigInt(maxEditBytes))
-      throw new Error("File exceeds the agent's 64 KiB read limit");
-    const object = node.objectKey
-      ? await env.SOURCES.get(node.objectKey)
-      : null;
-    if (node.objectKey && !object) throw new Error("Saved source is missing");
-    return { node, content: object ? await object.text() : "" };
-  }
-  return { files, tree, findPath, readFile, requireMain };
-}
 
 /**
  * One project tool for every caller: the in-app agent and MCP clients
@@ -360,10 +291,10 @@ export const projectToolDefinitions = [
               ...parseSkill(node.path, ""),
               problems: ["SKILL.md exceeds the agent's 64 KiB read limit."],
             };
-          const object = node.objectKey
-            ? await env.SOURCES.get(node.objectKey)
-            : null;
-          return parseSkill(node.path, object ? await object.text() : "");
+          return parseSkill(
+            node.path,
+            (await readWorkspaceSource(env.SOURCES, node.objectKey)) ?? "",
+          );
         },
       );
       const agentsFiles = nodes
@@ -398,8 +329,7 @@ export const projectToolDefinitions = [
         files: nodes.filter((node) => node.kind === "text"),
         async read({ objectKey }) {
           signal.throwIfAborted();
-          const object = objectKey ? await env.SOURCES.get(objectKey) : null;
-          return object ? object.text() : "";
+          return (await readWorkspaceSource(env.SOURCES, objectKey)) ?? "";
         },
         query,
         matchCase,
@@ -602,8 +532,8 @@ export const projectToolDefinitions = [
     },
     async execute(context, { mainFile }) {
       const { db, projectId, userId, userName } = context;
-      const { files, requireMain } = workspaceFiles(context);
-      const main = mainFile ?? requireMain((await files()).main);
+      const main = mainFile ?? (await workspaceFiles(context).files()).main;
+      if (!main) throw new Error("This project has no .tex file to compile.");
       return submitCompile({
         db,
         projectId,

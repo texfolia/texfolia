@@ -1,19 +1,30 @@
 import { DurableObject } from "cloudflare:workers";
-import { eq, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import { createDb, type Db } from "~/db";
-import { project } from "~/db/schema";
-import { aiConfig, gatewayRequestCost } from "~/lib/ai/gateway.server";
-import { compilePlan } from "~/lib/billing/entitlements";
-import { reconcileAiUsage } from "~/lib/billing/metering";
-import type { ProductPlan } from "~/lib/billing/plans";
+import { compilePlan } from "~/data/billing/entitlements";
+import { reconcileAiUsage } from "~/data/billing/metering";
 import {
   type CompileSettlement,
   prepaidCompileAdmission,
   settleCompileUsage,
-  withPrepaidCompile,
-} from "~/lib/billing/prepaid-compile.server";
+} from "~/data/billing/prepaid-compile.server";
+import {
+  reconcileProjectJob,
+  reserveProjectJob,
+} from "~/data/builds/job-persistence.server";
+import { ProjectBuildStore } from "~/data/builds/project-store.server";
+import {
+  readSourceTree,
+  cacheProjectSettings,
+} from "~/data/builds/source-tree";
+import { artifactStore } from "~/data/builds/storage";
+import { CompileUsageStore } from "~/data/builds/usage-store.server";
+import { lockProject } from "~/data/projects/access";
+import { savedProjectSettings } from "~/data/projects/project-config.server";
+import { createDb, type Db } from "~/db";
+import { aiConfig, gatewayRequestCost } from "~/lib/ai/gateway.server";
+import type { ProductPlan } from "~/lib/billing/plans";
+import { withPrepaidCompile } from "~/lib/billing/prepaid-compile.server";
 import { compileJobSchema, jobIdSchema } from "~/lib/builds/build-schema";
 import type { ProjectEventDelivery } from "~/lib/collaboration/protocol";
 import {
@@ -23,12 +34,10 @@ import {
 import { encodePdfFrame } from "~/lib/compile/pdf-frame";
 import { DutyAlarm } from "~/lib/duty-alarm";
 import { sendEmail } from "~/lib/email/delivery";
-import { lockProject } from "~/lib/projects/access";
 import {
   maxProjectFiles,
   projectFileLimitMessage,
 } from "~/lib/projects/path-policy";
-import { savedProjectSettings } from "~/lib/projects/project-config.server";
 import { InvalidSourcePathError } from "~/lib/storage";
 import { withBuckets } from "~/lib/storage/buckets";
 import { env as serverEnv } from "~/server-env";
@@ -48,18 +57,12 @@ import {
 import {
   compactWireSnapshot,
   type editorVersionSchema,
-  parseCoordinatorBuild,
   ProjectCoordinatorCore,
 } from "./coordinator";
-import {
-  reconcileProjectJob,
-  reserveProjectJob,
-} from "./job-persistence.server";
 import { checkCompileAdmission, CompileUsageCore, type Plan } from "./limits";
 import { LiveAccess } from "./live-access";
 import { compileQueue, processQueueMessage } from "./queues";
-import { readSourceTree, type SourceTree } from "./source-tree";
-import { artifactStore } from "./storage";
+import type { SourceTree } from "./source-tree";
 import { type BuildSubmission, submitBuild } from "./submission";
 
 const usageFor = (env: Env) => (userId: string) =>
@@ -67,29 +70,15 @@ const usageFor = (env: Env) => (userId: string) =>
 
 /** One user's compile admission state and completed usage awaiting settlement. */
 export class CompileUsage extends DurableObject<Env> {
+  private readonly store: CompileUsageStore;
   private usage: CompileUsageCore;
   private alarms: DutyAlarm<"billing">;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.alarms = new DutyAlarm(ctx.storage);
-    ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS usage (id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL)",
-    );
-    this.usage = new CompileUsageCore({
-      read: () =>
-        [
-          ...ctx.storage.sql.exec<{ value: string }>(
-            "SELECT value FROM usage WHERE id = 1",
-          ),
-        ][0]?.value ?? null,
-      write: (value) => {
-        ctx.storage.sql.exec(
-          "INSERT OR REPLACE INTO usage VALUES (1, ?)",
-          value,
-        );
-      },
-    });
+    this.store = new CompileUsageStore(ctx.storage.sql);
+    this.usage = new CompileUsageCore(this.store);
   }
 
   async check(plan: Plan) {
@@ -103,28 +92,14 @@ export class CompileUsage extends DurableObject<Env> {
     this.usage.finish(id, compileMs);
   }
 
-  async recordCompileSettlement({ id, units, cost }: CompileSettlement) {
-    const sql = this.ctx.storage.sql;
-    sql.exec(
-      "CREATE TABLE IF NOT EXISTS compile_settlement (id TEXT PRIMARY KEY, units TEXT NOT NULL, cost TEXT NOT NULL)",
-    );
-    sql.exec(
-      "INSERT OR IGNORE INTO compile_settlement VALUES (?, ?, ?)",
-      id,
-      String(units),
-      String(cost),
-    );
+  async recordCompileSettlement(settlement: CompileSettlement) {
+    this.store.recordSettlement(settlement);
     await this.alarms.planBy("billing", Date.now());
   }
 
   override async alarm() {
     const now = Date.now();
-    const sql = this.ctx.storage.sql;
-    const rows = sql
-      .exec<{ id: string; units: string; cost: string }>(
-        "SELECT id, units, cost FROM compile_settlement",
-      )
-      .toArray();
+    const rows = this.store.pendingSettlements();
     if (rows.length) {
       const db = createDb(this.env.HYPERDRIVE.connectionString);
       try {
@@ -134,7 +109,7 @@ export class CompileUsage extends DurableObject<Env> {
             units: BigInt(units),
             cost: BigInt(cost),
           });
-          sql.exec("DELETE FROM compile_settlement WHERE id = ?", id);
+          this.store.removeSettlement(id);
         }
       } catch (error) {
         console.error("Compile settlement will retry", { error });
@@ -145,7 +120,7 @@ export class CompileUsage extends DurableObject<Env> {
       }
     }
     this.alarms.done("billing", now);
-    if (sql.exec("SELECT 1 FROM compile_settlement LIMIT 1").toArray().length)
+    if (this.store.hasPendingSettlements())
       await this.alarms.planBy("billing", Date.now());
     else await this.alarms.setNext();
   }
@@ -201,7 +176,7 @@ export class ProjectBuilds extends DurableObject<Env> {
   // Events waiting for the room, sent in order, in batches.
   private outbox: ProjectEventDelivery[] = [];
   private publishing = false;
-  private cachedMetadataVersion: number | null = null;
+  private readonly store: ProjectBuildStore;
   private compilerFetch: FetchCompiler | undefined;
   private lastWarmAt = 0;
   // The project's files as of the last build. Saves update it; other changes
@@ -212,50 +187,11 @@ export class ProjectBuilds extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, withBuckets(env));
     this.alarms = new DutyAlarm(ctx.storage);
-    ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS identity (projectId TEXT PRIMARY KEY)",
-    );
-    ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS state_chunks (part INTEGER PRIMARY KEY, value TEXT NOT NULL)",
-    );
-    ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS recent_jobs (id TEXT PRIMARY KEY, seq INTEGER NOT NULL, data TEXT NOT NULL)",
-    );
-    ctx.storage.sql.exec(
-      "CREATE INDEX IF NOT EXISTS recent_jobs_by_seq ON recent_jobs (seq)",
-    );
-    ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS metadata (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)",
-    );
-    // Cloud Run's session-affinity cookie, so a build after hibernation still
-    // reaches the instance that holds the project warm.
-    ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS compiler_cookies (id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL)",
-    );
-  }
-
-  private metadataVersion(): number {
-    if (this.cachedMetadataVersion !== null) return this.cachedMetadataVersion;
-    const version =
-      this.ctx.storage.sql
-        .exec<{ version: number }>("SELECT version FROM metadata WHERE id = 1")
-        .toArray()[0]?.version ?? 0;
-    this.cachedMetadataVersion = version;
-    return version;
-  }
-
-  private bumpMetadataVersion(): number {
-    const next = this.metadataVersion() + 1;
-    this.ctx.storage.sql.exec(
-      "INSERT OR REPLACE INTO metadata (id, version) VALUES (1, ?)",
-      next,
-    );
-    this.cachedMetadataVersion = next;
-    return next;
+    this.store = new ProjectBuildStore(ctx.storage);
   }
 
   private metadataFrame(
-    version = this.metadataVersion(),
+    version = this.store.metadataVersion(),
     source?: MetadataSourceUpdate,
   ): string {
     return JSON.stringify(
@@ -315,13 +251,13 @@ export class ProjectBuilds extends DurableObject<Env> {
 
   /** The version the next listening workspace tab would be sent. */
   metadataEventsVersion(): number {
-    return this.metadataVersion();
+    return this.store.metadataVersion();
   }
 
   /** Metadata event version and latest build snapshot for opening a workspace. */
   openState(projectId: string) {
     return {
-      eventsVersion: this.metadataVersion(),
+      eventsVersion: this.store.metadataVersion(),
       build: compactWireSnapshot(this.coordinator(projectId).snapshot(), {
         includeCurrentOutput: false,
       }),
@@ -365,7 +301,7 @@ export class ProjectBuilds extends DurableObject<Env> {
     userIds?: readonly string[],
     source?: MetadataSourceUpdate,
   ) {
-    const version = this.bumpMetadataVersion();
+    const version = this.store.bumpMetadataVersion();
     this.publish(projectId, {
       frame: this.metadataFrame(version, source),
       ...(userIds ? { userIds } : {}),
@@ -383,23 +319,9 @@ export class ProjectBuilds extends DurableObject<Env> {
 
   private stickyCompiler(projectId: string): FetchCompiler {
     if (!this.compilerFetch) {
-      const { sql } = this.ctx.storage;
       this.compilerFetch = createStickyCompilerFetch({
         projectId,
-        cookies: {
-          load: () =>
-            sql
-              .exec<{ value: string }>(
-                "SELECT value FROM compiler_cookies WHERE id = 1",
-              )
-              .toArray()[0]?.value ?? null,
-          save: (value) => {
-            sql.exec(
-              "INSERT OR REPLACE INTO compiler_cookies (id, value) VALUES (1, ?)",
-              value,
-            );
-          },
-        },
+        cookies: this.store.cookies(),
       });
     }
     return this.compilerFetch;
@@ -407,23 +329,7 @@ export class ProjectBuilds extends DurableObject<Env> {
 
   private coordinator(projectId: string) {
     if (this.core) return this.core;
-    const { sql } = this.ctx.storage;
-    const rows = sql
-      .exec<{ part: number; value: string }>(
-        "SELECT part, value FROM state_chunks ORDER BY part",
-      )
-      .toArray();
-    const savedChunks = new Map<number, string>(
-      rows.map((row) => [row.part, row.value]),
-    );
-    let lastSaved = rows.map((row) => row.value).join("");
-    let identitySaved = rows.length > 0;
-    let recentJobSeq =
-      sql
-        .exec<{ maxSeq: number }>(
-          "SELECT coalesce(max(seq), 0) AS maxSeq FROM recent_jobs",
-        )
-        .toArray()[0]?.maxSeq ?? 0;
+    const state = this.store.coordinatorState(projectId);
     const store = artifactStore(this.env.BUILD_ARTIFACTS);
     const stickyFetch = this.stickyCompiler(projectId);
     const compile = createCompilerEngine({
@@ -435,69 +341,7 @@ export class ProjectBuilds extends DurableObject<Env> {
     });
     this.core = new ProjectCoordinatorCore({
       projectId,
-      saved: lastSaved || null,
-      recentJobs: {
-        get: (id) => {
-          const row = sql
-            .exec<{ data: string }>(
-              "SELECT data FROM recent_jobs WHERE id = ?",
-              id,
-            )
-            .toArray()[0];
-          return row ? parseCoordinatorBuild(row.data) : null;
-        },
-        put: (job, maxCount) => {
-          const seq = ++recentJobSeq;
-          this.ctx.storage.transactionSync(() => {
-            sql.exec(
-              "INSERT OR REPLACE INTO recent_jobs (id, seq, data) VALUES (?, ?, ?)",
-              job.id,
-              seq,
-              JSON.stringify(job),
-            );
-            sql.exec(
-              "DELETE FROM recent_jobs WHERE id NOT IN (SELECT id FROM recent_jobs ORDER BY seq DESC LIMIT ?)",
-              maxCount,
-            );
-          });
-        },
-        clear: () => {
-          sql.exec("DELETE FROM recent_jobs");
-        },
-      },
-      save: (value) => {
-        if (value === lastSaved) return;
-        const nextChunks = new Map<number, string>();
-        for (let offset = 0; offset < value.length;) {
-          let end = Math.min(offset + 64_000, value.length);
-          const last = value.charCodeAt(end - 1);
-          if (last >= 0xd800 && last <= 0xdbff) end--;
-          nextChunks.set(offset, value.slice(offset, end));
-          offset = end;
-        }
-        // Chunk snapshots below SQLite's per-row limit, writing only changed chunks.
-        this.ctx.storage.transactionSync(() => {
-          for (const part of savedChunks.keys()) {
-            if (!nextChunks.has(part))
-              sql.exec("DELETE FROM state_chunks WHERE part = ?", part);
-          }
-          for (const [part, chunk] of nextChunks) {
-            if (savedChunks.get(part) !== chunk)
-              sql.exec(
-                "INSERT OR REPLACE INTO state_chunks VALUES (?, ?)",
-                part,
-                chunk,
-              );
-          }
-          if (!identitySaved) {
-            sql.exec("INSERT OR IGNORE INTO identity VALUES (?)", projectId);
-            identitySaved = true;
-          }
-        });
-        savedChunks.clear();
-        for (const [part, chunk] of nextChunks) savedChunks.set(part, chunk);
-        lastSaved = value;
-      },
+      ...state,
       publish: (snapshot, detail) =>
         this.publish(projectId, {
           frame: this.buildFrame(projectId, snapshot, detail.currentTerminal),
@@ -720,16 +564,7 @@ export class ProjectBuilds extends DurableObject<Env> {
     // Opening the project reads this cache too.
     this.ctx.waitUntil(
       this.withDb((db) =>
-        db
-          .update(project)
-          .set({
-            configEngine: engine,
-            configMainFile: mainFile,
-            configObjectKey: configKey,
-            // A cache fill is not activity: keep the dashboard order.
-            updatedAt: sql`${project.updatedAt}`,
-          })
-          .where(eq(project.id, projectId)),
+        cacheProjectSettings(db, projectId, configKey, engine, mainFile),
       ).catch((error: unknown) => {
         console.error("Failed to cache project engine", { projectId, error });
       }),
@@ -902,10 +737,8 @@ export class ProjectBuilds extends DurableObject<Env> {
 
   // Null until the project's state is first saved, so there is nothing to do.
   private project() {
-    const [identity] = this.ctx.storage.sql
-      .exec<{ projectId: string }>("SELECT projectId FROM identity LIMIT 1")
-      .toArray();
-    return identity ? this.coordinator(identity.projectId) : null;
+    const projectId = this.store.projectId();
+    return projectId === null ? null : this.coordinator(projectId);
   }
 
   async consume(revision: number) {

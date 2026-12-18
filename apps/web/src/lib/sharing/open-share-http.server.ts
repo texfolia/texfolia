@@ -21,9 +21,9 @@ export async function openShareLink({
     { CollaboratorLimitError },
   ] = await Promise.all([
     import("cloudflare:workers"),
-    import("~/lib/sharing/project-share-links.server"),
+    import("~/data/sharing/project-share-links.server"),
     import("~/lib/sharing/share-cookie.server"),
-    import("~/lib/sharing/collaborator-limits.server"),
+    import("~/data/sharing/collaborator-limits.server"),
   ]);
   const session = await context.auth.api.getSession({
     headers: request.headers,

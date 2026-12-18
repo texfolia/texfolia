@@ -18,13 +18,18 @@ import {
   type AiFetch,
   gatewayRequestCost,
 } from "~/lib/ai/gateway.server";
+import { plans } from "~/lib/billing/plans";
+import { reconcileTeamSeats } from "~/lib/billing/seats";
+import { BillingError, nanoDollars } from "~/lib/billing/usage";
+import { formatUsageRunsCsv } from "~/lib/billing/usage-analytics";
+
 import {
   saveOrganizationAiChatTitles,
   saveOrganizationAiMember,
   saveOrganizationAiModels,
   setOrganizationAiCap,
-} from "~/lib/billing/ai-controls";
-import { aiEntitlement, compilePlan } from "~/lib/billing/entitlements";
+} from "../src/data/billing/ai-controls";
+import { aiEntitlement, compilePlan } from "../src/data/billing/entitlements";
 import {
   aiSpend,
   getAiSettings,
@@ -34,24 +39,22 @@ import {
   recordRequestUsage,
   reserveAiRequest,
   saveAiPreferences,
-} from "~/lib/billing/metering";
+} from "../src/data/billing/metering";
 import {
   billingOverview,
   paymentIssues,
   saveOrganizationAiCap,
-} from "~/lib/billing/overview";
-import { plans } from "~/lib/billing/plans";
-import { billingPeriod, type BillingScope } from "~/lib/billing/prepaid.server";
-import { reconcileTeamSeats } from "~/lib/billing/seats";
-import { BillingError, nanoDollars } from "~/lib/billing/usage";
-import { formatUsageRunsCsv } from "~/lib/billing/usage-analytics";
-import { getUsageDashboard } from "~/lib/billing/usage-analytics.server";
+} from "../src/data/billing/overview";
+import {
+  billingPeriod,
+  type BillingScope,
+} from "../src/data/billing/prepaid.server";
+import { getUsageDashboard } from "../src/data/billing/usage-analytics.server";
 import {
   exportUsageRuns,
   getUsageRunRequests,
   getUsageRuns,
-} from "~/lib/billing/usage-runs.server";
-
+} from "../src/data/billing/usage-runs.server";
 import { testDatabase } from "./test-database";
 
 const { db } = await testDatabase();

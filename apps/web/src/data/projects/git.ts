@@ -2,8 +2,8 @@ import { query } from "@solidjs/router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
+import { gitAccounts } from "~/data/git/accounts.server";
 import { requireSession } from "~/lib/auth/session";
-import { gitAccounts } from "~/lib/git/actions";
 import { runGitAction } from "~/lib/git/git-action.server";
 import { importRepository } from "~/lib/git/git-project-import.server";
 import { gitActionSchema, gitRemoteSchema } from "~/lib/git/schema";

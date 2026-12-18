@@ -7,11 +7,9 @@ import {
   createSuggestionSchema,
   reviewSuggestionSchema,
 } from "~/lib/suggestions/schema";
-import {
-  acceptSuggestion,
-  createSuggestion,
-  rejectSuggestion,
-} from "~/lib/suggestions/suggestions.server";
+import { acceptSuggestion } from "~/lib/suggestions/suggestions.server";
+
+import { createSuggestion, rejectSuggestion } from "./suggestions.server";
 
 export type CreateSuggestionInput = v.InferInput<typeof createSuggestionSchema>;
 export type ReviewSuggestionInput = v.InferInput<typeof reviewSuggestionSchema>;

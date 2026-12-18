@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 
 import {
-  buildFileResponse,
   isBuildFileKey,
   readBuildFile,
   readBuildFileObject,
-} from "./storage";
+} from "~/data/builds/storage";
+
+import { buildFileResponse } from "./storage";
 
 const projectId = "6f1c1d8e-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
 const build = "0b7e6d5c-4b3a-4291-8f7e-6d5c4b3a2910";

@@ -6,8 +6,8 @@ import { projectTools } from "~/lib/ai/tools.server";
 import { editorVersionSchema } from "~/lib/builds/coordinator";
 import type { BuildSubmission } from "~/lib/builds/submission";
 import { publicCompile } from "~/lib/compile/public.server";
-import { lockProject } from "~/lib/projects/access";
 
+import { lockProject } from "../../src/data/projects/access";
 import { createAuth } from "../../src/lib/auth/auth";
 import {
   CompileUsage,

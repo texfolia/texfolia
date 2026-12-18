@@ -1,6 +1,6 @@
+import { sharePrincipal } from "~/data/projects/access";
+import { resolveShareToken } from "~/data/sharing/project-share-links.server";
 import type { Db } from "~/db";
-import { sharePrincipal } from "~/lib/projects/access";
-import { resolveShareToken } from "~/lib/sharing/project-share-links.server";
 import { readShareCookie } from "~/lib/sharing/share-cookie.server";
 
 import type { createAuth } from "./auth";

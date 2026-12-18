@@ -8,18 +8,26 @@ import {
 } from "@tanstack/ai";
 import { createCloudflareText } from "@tanstack/ai-cloudflare";
 import { DurableObject } from "cloudflare:workers";
-import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import { createDb, type Db } from "~/db";
-import { aiThread, aiTurn } from "~/db/schema";
-import type { AiPayer } from "~/lib/billing/entitlements";
+import {
+  AgentRuns,
+  type RunRecord,
+  type ReplayChunk,
+} from "~/data/ai/runs.server";
+import {
+  saveTurnReply,
+  releaseTurn,
+  type TurnOutcome,
+} from "~/data/ai/turns.server";
+import type { AiPayer } from "~/data/billing/entitlements";
 import {
   reconcileAiUsage,
   recordRequestLog,
   recordRequestUsage,
   reserveAiRequest,
-} from "~/lib/billing/metering";
+} from "~/data/billing/metering";
+import { createDb, type Db } from "~/db";
 import { aiPrice } from "~/lib/billing/prepaid-pricing";
 import { nanoDollars } from "~/lib/billing/usage";
 import { withBuckets } from "~/lib/storage/buckets";
@@ -47,7 +55,6 @@ const chunkRetentionMs = 10 * 60 * 1000;
 const chunkFlushMs = 250;
 const chunkBatchSize = 32;
 const chunkBatchBytes = 512 * 1024;
-const replayPageSize = 100;
 const noStore = { "Cache-Control": "no-store" };
 
 const skillsPrompt =
@@ -186,12 +193,7 @@ export type ActiveAgentRunSummary = {
   status: "running" | "succeeded" | "failed" | "aborted";
 };
 
-type LiveRun = {
-  threadId: string;
-  runId: string;
-  clientRunId: string;
-  startedBy: string;
-  startedAt: number;
+type LiveRun = RunRecord & {
   status: "running" | "succeeded" | "failed" | "aborted";
   abort: AbortController;
   chunks: StreamChunk[];
@@ -205,27 +207,12 @@ type LiveRun = {
  * reconnect, enforce per-project concurrency limits, and accept explicit cancel.
  */
 export class ProjectAgents extends DurableObject<Env> {
+  private readonly runs: AgentRuns;
   private live = new Map<string, LiveRun>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    const { sql: sqlite } = ctx.storage;
-    sqlite.exec(`CREATE TABLE IF NOT EXISTS agent_runs (
-      thread_id TEXT PRIMARY KEY,
-      run_id TEXT NOT NULL,
-      client_run_id TEXT NOT NULL,
-      started_by TEXT NOT NULL,
-      started_at INTEGER NOT NULL,
-      status TEXT NOT NULL,
-      finished_at INTEGER
-    )`);
-    sqlite.exec(`CREATE TABLE IF NOT EXISTS agent_chunks (
-      thread_id TEXT NOT NULL,
-      run_id TEXT NOT NULL,
-      seq INTEGER NOT NULL,
-      payload TEXT NOT NULL,
-      PRIMARY KEY (thread_id, run_id, seq)
-    )`);
+    this.runs = new AgentRuns(ctx.storage.sql);
   }
 
   private activeCount() {
@@ -243,11 +230,11 @@ export class ProjectAgents extends DurableObject<Env> {
 
   private streamResponse(threadId: string, runId: string, afterSeq = 0) {
     const liveRuns = this.live;
-    const sqlite = this.ctx.storage.sql;
+    const runs = this.runs;
     const iterable: AsyncIterable<StreamChunk> = {
       [Symbol.asyncIterator]() {
         let index = Math.max(0, afterSeq);
-        let replay: { seq: number; payload: string }[] = [];
+        let replay: ReplayChunk[] = [];
         let closed = false;
         let currentWaiter: (() => void) | undefined;
 
@@ -273,16 +260,7 @@ export class ProjectAgents extends DurableObject<Env> {
               // Fall back to SQLite replay for a recently finished run, a page
               // of chunks per query.
               if (!replay.length) {
-                replay = sqlite
-                  .exec<{ seq: number; payload: string }>(
-                    "SELECT seq, payload FROM agent_chunks WHERE thread_id = ? AND run_id = ? AND seq >= ? ORDER BY seq ASC LIMIT ?",
-                    threadId,
-                    runId,
-                    index,
-                    replayPageSize,
-                  )
-                  .toArray()
-                  .reverse();
+                replay = runs.readChunks(threadId, runId, index).reverse();
               }
               const row = replay.pop();
               if (!row) return { value: undefined, done: true };
@@ -320,7 +298,7 @@ export class ProjectAgents extends DurableObject<Env> {
       );
 
     const timeout = setTimeout(() => live.abort.abort(), maxRunDurationMs);
-    let outcome: "succeeded" | "failed" | "aborted" = "aborted";
+    let outcome: TurnOutcome = "aborted";
     const transcript = new StreamProcessor({
       initialMessages: payload.history,
     });
@@ -337,23 +315,7 @@ export class ProjectAgents extends DurableObject<Env> {
         .map((value) => v.parse(storedMessageSchema, value));
       const json = JSON.stringify(reply);
       if (json === savedReply && !finished) return;
-      await db.transaction(async (tx) => {
-        const [owned] = await tx
-          .update(aiTurn)
-          .set({
-            reply,
-            ...(finished ? { status: outcome, finishedAt: new Date() } : {}),
-          })
-          .where(
-            and(eq(aiTurn.id, payload.runId), eq(aiTurn.status, "running")),
-          )
-          .returning({ id: aiTurn.id });
-        if (owned)
-          await tx
-            .update(aiThread)
-            .set({ updatedAt: new Date() })
-            .where(eq(aiThread.id, payload.threadId));
-      });
+      await saveTurnReply(db, payload, reply, finished ? outcome : undefined);
       savedReply = json;
     };
 
@@ -394,13 +356,7 @@ export class ProjectAgents extends DurableObject<Env> {
           flushed++;
         }
         try {
-          this.ctx.storage.sql.exec(
-            "INSERT OR REPLACE INTO agent_chunks (thread_id, run_id, seq, payload) SELECT ?, ?, ? + key, value FROM json_each(?)",
-            payload.threadId,
-            payload.runId,
-            start,
-            `[${batch.join(",")}]`,
-          );
+          this.runs.saveChunks(payload, start, batch);
         } catch (error) {
           // Live readers still have them; only a later replay misses them.
           console.error({
@@ -515,13 +471,7 @@ export class ProjectAgents extends DurableObject<Env> {
       clearTimeout(timeout);
       flushChunks();
       live.status = outcome;
-      this.ctx.storage.sql.exec(
-        "UPDATE agent_runs SET status = ?, finished_at = ? WHERE thread_id = ? AND run_id = ?",
-        outcome,
-        Date.now(),
-        payload.threadId,
-        payload.runId,
-      );
+      this.runs.finish(payload, outcome);
 
       // Save before the stream ends, so a client that reads the chat or sends
       // its next message once the reply finishes sees the saved thread, with
@@ -535,19 +485,15 @@ export class ProjectAgents extends DurableObject<Env> {
           runId: payload.runId,
           error,
         });
-        await db
-          .update(aiTurn)
-          .set({ status: outcome, finishedAt: new Date() })
-          .where(
-            and(eq(aiTurn.id, payload.runId), eq(aiTurn.status, "running")),
-          )
-          .catch((releaseError: unknown) => {
+        await releaseTurn(db, payload.runId, outcome).catch(
+          (releaseError: unknown) => {
             console.error({
               event: "ai_thread_release_failed",
               runId: payload.runId,
               error: releaseError,
             });
-          });
+          },
+        );
       }
 
       live.done = true;
@@ -622,32 +568,14 @@ export class ProjectAgents extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     const cutoff = Date.now() - chunkRetentionMs;
-    const stale = this.ctx.storage.sql
-      .exec<{ thread_id: string; run_id: string }>(
-        "SELECT thread_id, run_id FROM agent_runs WHERE finished_at IS NOT NULL AND finished_at <= ?",
-        cutoff,
-      )
-      .toArray();
+    const stale = this.runs.expired(cutoff);
     for (const row of stale) {
       const live = this.live.get(row.thread_id);
       if (live && live.runId === row.run_id && live.done)
         this.live.delete(row.thread_id);
-      this.ctx.storage.sql.exec(
-        "DELETE FROM agent_chunks WHERE thread_id = ? AND run_id = ?",
-        row.thread_id,
-        row.run_id,
-      );
-      this.ctx.storage.sql.exec(
-        "DELETE FROM agent_runs WHERE thread_id = ? AND run_id = ?",
-        row.thread_id,
-        row.run_id,
-      );
+      this.runs.remove(row.thread_id, row.run_id);
     }
-    const remaining = this.ctx.storage.sql
-      .exec<{ next_at: number | null }>(
-        "SELECT MIN(finished_at) AS next_at FROM agent_runs WHERE finished_at IS NOT NULL",
-      )
-      .toArray()[0]?.next_at;
+    const remaining = this.runs.oldestFinishedAt();
     if (remaining !== null && remaining !== undefined)
       await this.ctx.storage.setAlarm(remaining + chunkRetentionMs);
   }
@@ -684,18 +612,7 @@ export class ProjectAgents extends DurableObject<Env> {
         done: false,
       };
       this.live.set(payload.threadId, live);
-      this.ctx.storage.sql.exec(
-        "DELETE FROM agent_chunks WHERE thread_id = ?",
-        payload.threadId,
-      );
-      this.ctx.storage.sql.exec(
-        "INSERT OR REPLACE INTO agent_runs (thread_id, run_id, client_run_id, started_by, started_at, status, finished_at) VALUES (?, ?, ?, ?, ?, 'running', NULL)",
-        payload.threadId,
-        payload.runId,
-        payload.clientRunId,
-        payload.userId,
-        startedAt,
-      );
+      this.runs.start(live);
       this.ctx.waitUntil(this.executeRun(payload, live));
       return this.streamResponse(payload.threadId, payload.runId, 0);
     }
@@ -710,12 +627,7 @@ export class ProjectAgents extends DurableObject<Env> {
       const after = Number(url.searchParams.get("after") ?? "0") || 0;
       const live = this.live.get(threadId);
       if (live) return this.streamResponse(threadId, live.runId, after);
-      const saved = this.ctx.storage.sql
-        .exec<{ run_id: string; status: string }>(
-          "SELECT run_id, status FROM agent_runs WHERE thread_id = ?",
-          threadId,
-        )
-        .toArray()[0];
+      const saved = this.runs.find(threadId);
       if (!saved || saved.status !== "running")
         return new Response(null, { status: 204, headers: noStore });
       return this.streamResponse(threadId, saved.run_id, after);

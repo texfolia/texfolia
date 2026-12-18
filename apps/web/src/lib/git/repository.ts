@@ -2,10 +2,10 @@ import { createPatch } from "diff";
 import * as git from "isomorphic-git";
 import * as v from "valibot";
 
+import { readArchive } from "~/data/git/archive";
 import { mapLimit } from "~/lib/map-limit";
 import { sourcePathSchema } from "~/lib/projects/path-policy";
 
-import { readArchive } from "./archive";
 import { GitFs } from "./git-fs";
 import { gitBranchSchema, type GitStatus } from "./schema";
 

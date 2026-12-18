@@ -1,9 +1,8 @@
 import * as v from "valibot";
 
+import { readBuildFile } from "~/data/builds/storage";
+import { findSuccessfulCompile } from "~/data/compile/jobs.server";
 import type { Db } from "~/db";
-import { readBuildFile } from "~/lib/builds/storage";
-
-import { findSuccessfulCompile } from "./jobs.server";
 
 /**
  * Short-lived signed links to one build's PDF or SyncTeX file, for MCP

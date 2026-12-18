@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 
 import * as v from "valibot";
 
+import { compileKeyOwner } from "~/data/compile/keys.server";
 import type { Db } from "~/db";
 import type { Auth } from "~/lib/auth/auth";
 import { withPrepaidCompile } from "~/lib/billing/prepaid-compile.server";
@@ -24,7 +25,6 @@ import {
 import { maxProjectFiles, sourcePathSchema } from "~/lib/projects/path-policy";
 
 import { readJsonBody } from "./json-body";
-import { compileKeyOwner } from "./keys.server";
 
 const uploadSchema = v.strictObject({
   mainFile: v.pipe(sourcePathSchema, v.endsWith(".tex")),

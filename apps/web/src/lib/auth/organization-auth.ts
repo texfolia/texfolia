@@ -1,13 +1,13 @@
 import { organization } from "better-auth/plugins/organization";
 import * as v from "valibot";
 
+import type { deletionNotice, teamAccessNotice } from "~/data/projects/live";
 import {
   type AuthContext,
   notifyMemberRemoval,
 } from "~/lib/auth/organization-policy";
 import type { DeliverEmail } from "~/lib/email/delivery";
 import { invitationEmail } from "~/lib/email/messages";
-import type { deletionNotice, teamAccessNotice } from "~/lib/projects/live";
 
 import { accountSettingsField } from "./account-settings";
 

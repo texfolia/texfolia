@@ -1,7 +1,7 @@
+import { lockProject } from "~/data/projects/access";
 import type { Db } from "~/db";
 import type { RequestPrincipal } from "~/lib/auth/request-principal.server";
 import { buildsFor } from "~/lib/builds/client";
-import { lockProject } from "~/lib/projects/access";
 
 /**
  * Builds the saved project for the agent or an MCP client. The editor

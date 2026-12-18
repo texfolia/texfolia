@@ -2,6 +2,27 @@ import { query } from "@solidjs/router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
+import { duplicateProject } from "~/data/projects/duplicate.server";
+import { importProjectFiles } from "~/data/projects/project-import.server";
+import {
+  createProject,
+  getProject,
+  getProjects,
+  getRecentProjects,
+  renameProject,
+  setProjectTags,
+} from "~/data/projects/projects.server";
+import {
+  getTrashedProjects,
+  restoreProject,
+  trashProject,
+} from "~/data/projects/trash.server";
+import { CollaboratorLimitError } from "~/data/sharing/collaborator-limits.server";
+import {
+  getSharedProject,
+  redeemShareLink,
+  resolveShareToken,
+} from "~/data/sharing/project-share-links.server";
 import {
   loginRedirect,
   readSession,
@@ -9,10 +30,8 @@ import {
   requireSession,
 } from "~/lib/auth/session";
 import { projectOpenState } from "~/lib/builds/client";
-import { duplicateProject } from "~/lib/projects/duplicate.server";
 import { projectMainFile } from "~/lib/projects/main-file";
 import { projectPaths } from "~/lib/projects/paths";
-import { importProjectFiles } from "~/lib/projects/project-import.server";
 import {
   createProjectSchema,
   importProjectFilesSchema,
@@ -21,25 +40,6 @@ import {
   projectsPageSchema,
   renameProjectSchema,
 } from "~/lib/projects/project.schema";
-import {
-  createProject,
-  getProject,
-  getProjects,
-  getRecentProjects,
-  renameProject,
-  setProjectTags,
-} from "~/lib/projects/projects.server";
-import {
-  getTrashedProjects,
-  restoreProject,
-  trashProject,
-} from "~/lib/projects/trash.server";
-import { CollaboratorLimitError } from "~/lib/sharing/collaborator-limits.server";
-import {
-  getSharedProject,
-  redeemShareLink,
-  resolveShareToken,
-} from "~/lib/sharing/project-share-links.server";
 import {
   clearShareCookie,
   readShareCookie,

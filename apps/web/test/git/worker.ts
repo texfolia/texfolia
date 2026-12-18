@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { collectGitObjects } from "~/data/git/links.server";
 import { createDb } from "~/db";
 import { user as userTable } from "~/db/schema";
-import { collectGitObjects } from "~/lib/git/actions";
 import { gitActionSchema } from "~/lib/git/schema";
 
 import { createAuth } from "../../src/lib/auth/auth";

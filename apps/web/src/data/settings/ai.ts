@@ -1,11 +1,11 @@
 import { query } from "@solidjs/router";
 import * as v from "valibot";
 
-import { requireSession } from "~/lib/auth/session";
 import {
   getAccountAiSettings,
   saveAccountAiSettings,
-} from "~/lib/settings/account-settings.server";
+} from "~/data/settings/account-settings.server";
+import { requireSession } from "~/lib/auth/session";
 
 export async function readAiSettings() {
   "use server";

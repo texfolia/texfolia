@@ -1,8 +1,11 @@
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
+import {
+  projectSourceKey,
+  readSourceObject,
+} from "~/data/projects/project-source.server";
 import { requestPrincipal } from "~/lib/auth/request-principal.server";
-import { projectSourceKey } from "~/lib/projects/project-source.server";
 import { withBuckets } from "~/lib/storage/buckets";
 import type { WebHttpHandler } from "~/lib/web-request.server";
 
@@ -70,8 +73,7 @@ export const handlers: Record<"GET", WebHttpHandler<"projectId" | "nodeId">> = {
         : revalidate;
     if (matches(request.headers.get("If-None-Match"), etag))
       return new Response(null, { status: 304, headers });
-    const object = await withBuckets(env).SOURCES.get(objectKey);
-    if (!object) throw new Error("Saved source is missing from storage");
+    const object = await readSourceObject(withBuckets(env).SOURCES, objectKey);
     headers["Content-Length"] = String(object.size);
     return new Response(object.body, { headers });
   },

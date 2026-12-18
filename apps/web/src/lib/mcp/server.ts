@@ -4,6 +4,16 @@ import { createMCPServer } from "@tanstack/ai-mcp/server";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
+import { listUserOrganizations } from "~/data/auth/organization.server";
+import { findSuccessfulCompile } from "~/data/compile/jobs.server";
+import { requireProjectAccess } from "~/data/projects/access";
+import { createProjectFromFiles } from "~/data/projects/project-import.server";
+import { getProjects } from "~/data/projects/projects.server";
+import {
+  maxWriteFiles,
+  type ProjectFileWrite,
+  writeProjectFiles,
+} from "~/data/projects/write-files.server";
 import type { Db } from "~/db";
 import {
   type ProjectToolContext,
@@ -11,19 +21,9 @@ import {
   projectToolDefinitions,
   projectToolsByName,
 } from "~/lib/ai/tools.server";
-import { listUserOrganizations } from "~/lib/auth/organization.server";
-import { findSuccessfulCompile } from "~/lib/compile/jobs.server";
 import { signPdfLink, signSynctexLink } from "~/lib/compile/pdf-link";
-import { requireProjectAccess } from "~/lib/projects/access";
-import { createProjectFromFiles } from "~/lib/projects/project-import.server";
 import { importProjectFilesSchema } from "~/lib/projects/project.schema";
-import { getProjects } from "~/lib/projects/projects.server";
 import type { ProjectAccessLevel } from "~/lib/projects/roles";
-import {
-  maxWriteFiles,
-  type ProjectFileWrite,
-  writeProjectFiles,
-} from "~/lib/projects/write-files.server";
 import { decodeSource, encodeSource, sourceFileKind } from "~/lib/storage";
 
 import { writeScope } from "./oauth";

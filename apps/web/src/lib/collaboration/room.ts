@@ -1,4 +1,3 @@
-import { and, eq, isNull } from "drizzle-orm";
 import {
   Server,
   type Connection,
@@ -8,8 +7,31 @@ import {
 import * as v from "valibot";
 import * as Y from "yjs";
 
+import {
+  readRoomSources,
+  clearPendingCleanup,
+  collaborationAccess,
+  persistMergedSource,
+  projectCollaborationAccess,
+  type SourceNode,
+  sourceNodes,
+} from "~/data/collaboration/sources";
+import {
+  DocumentStore,
+  type DocumentRow,
+  type DocumentInfo,
+  type DocumentSave,
+  readUpdates,
+  appendUpdate,
+} from "~/data/collaboration/storage";
+import {
+  lockProject,
+  lockProjectReaders,
+  shareLinkIdOf,
+} from "~/data/projects/access";
+import { readSourceObject } from "~/data/projects/project-source.server";
+import { deletePrefix, prepareSourceBytes } from "~/data/storage/server";
 import { createDb, type Db } from "~/db";
-import { project, collaborationRoom, projectNode } from "~/db/schema";
 import {
   buildsFor,
   invalidateSourceBuild,
@@ -22,11 +44,6 @@ import { DutyAlarm } from "~/lib/duty-alarm";
 import { formatChanges } from "~/lib/editor/latex/format-changes";
 import type { GitAction } from "~/lib/git/schema";
 import { mapLimit } from "~/lib/map-limit";
-import {
-  lockProject,
-  lockProjectReaders,
-  shareLinkIdOf,
-} from "~/lib/projects/access";
 import { liveAccessMs } from "~/lib/projects/roles";
 import {
   decodeSource,
@@ -35,7 +52,6 @@ import {
   sourceHashFromKey,
 } from "~/lib/storage";
 import { withBuckets } from "~/lib/storage/buckets";
-import { deletePrefix, prepareSourceBytes } from "~/lib/storage/server";
 
 import { FileServer } from "./file-server";
 import {
@@ -50,21 +66,6 @@ import {
   type ProjectEventDelivery,
   projectEventsRequest,
 } from "./protocol";
-import {
-  collaborationAccess,
-  persistMergedSource,
-  projectCollaborationAccess,
-  type SourceNode,
-  sourceNodes,
-} from "./sources";
-import {
-  appendUpdate,
-  deleteUpdates,
-  initializeChunks,
-  readSnapshot,
-  readUpdates,
-  writeSnapshot,
-} from "./storage";
 
 const attachmentSchema = v.object({
   file: v.optional(
@@ -80,17 +81,8 @@ const attachmentSchema = v.object({
   events: v.optional(v.literal(true)),
 });
 type Attachment = v.InferOutput<typeof attachmentSchema>;
-type DocumentInfo = { nodeId: string; projectId: string };
 type Tab = Connection<Attachment>;
 
-type DocumentRow = {
-  node_id: string;
-  project_id: string;
-  object_key: string | null;
-  dirty: number;
-  updated_at: number;
-  size_bytes: number | null;
-};
 // A node read from Postgres, and the document's version before the read. It is
 // only worth applying while the document is still at that version.
 type ReadNode = { source: SourceNode; seen: number };
@@ -207,36 +199,17 @@ export class ProjectCollaboration extends Server<Env> {
     Map<string, ReturnType<typeof Promise.withResolvers<SourceNode>>[]>
   >();
   private readingSources = false;
+  private readonly store: DocumentStore;
   private alarms: DutyAlarm<"save" | "access" | "compact">;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, withBuckets(env));
-    const { sql } = ctx.storage;
-    sql.exec(`CREATE TABLE IF NOT EXISTS documents (
-      node_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, snapshot BLOB NOT NULL,
-      object_key TEXT, dirty INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)`);
-    // The saved object's size, when this room wrote it. Rooms from before it
-    // get the column here.
-    try {
-      sql.exec("ALTER TABLE documents ADD COLUMN size_bytes INTEGER");
-    } catch {
-      // Already there.
-    }
-    sql.exec(`CREATE TABLE IF NOT EXISTS updates (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, node_id TEXT NOT NULL, data BLOB NOT NULL, bytes INTEGER NOT NULL)`);
-    // Objects that unfinished saves may have made the saved version.
-    sql.exec(
-      "CREATE TABLE IF NOT EXISTS saves (node_id TEXT, object_key TEXT, PRIMARY KEY (node_id, object_key))",
-    );
-    initializeChunks(sql);
-    sql.exec(
-      "CREATE INDEX IF NOT EXISTS updates_by_node ON updates (node_id, id)",
-    );
+    this.store = new DocumentStore(ctx.storage);
     this.alarms = new DutyAlarm(ctx.storage);
     void ctx.blockConcurrencyWhile(async () => {
       if ((await ctx.storage.getAlarm()) !== null) return;
       const now = Date.now();
-      if (this.dirtyDocuments().length)
+      if (this.store.dirtyDocuments().length)
         await this.alarms.planBy("save", now + saveGapMs);
       await this.alarms.setNext();
     });
@@ -295,23 +268,6 @@ export class ProjectCollaboration extends Server<Env> {
     }
   }
 
-  private row(nodeId: string): DocumentRow | undefined {
-    return this.ctx.storage.sql
-      .exec<DocumentRow>(
-        "SELECT node_id, project_id, object_key, dirty, updated_at, size_bytes FROM documents WHERE node_id = ?",
-        nodeId,
-      )
-      .toArray()[0];
-  }
-
-  private dirtyDocuments() {
-    return this.ctx.storage.sql
-      .exec<Pick<DocumentRow, "node_id" | "project_id">>(
-        "SELECT node_id, project_id FROM documents WHERE dirty <> 0",
-      )
-      .toArray();
-  }
-
   private openSockets(nodeId?: string) {
     return [...this.getConnections<Attachment>(nodeId)].filter(
       (ws) =>
@@ -353,7 +309,7 @@ export class ProjectCollaboration extends Server<Env> {
     return (
       !this.queues.has(nodeId) &&
       !this.saving.has(nodeId) &&
-      !this.row(nodeId)?.dirty
+      !this.store.row(nodeId)?.dirty
     );
   }
 
@@ -384,24 +340,12 @@ export class ProjectCollaboration extends Server<Env> {
     this.needsCompaction.delete(nodeId);
     // Even when storage fails, nobody goes on editing a deleted file.
     for (const ws of this.openSockets(nodeId)) ws.close(4004, "File removed");
-    this.ctx.storage.transactionSync(() => {
-      const { sql } = this.ctx.storage;
-      deleteUpdates(sql, nodeId);
-      sql.exec("DELETE FROM snapshot_chunks WHERE node_id = ?", nodeId);
-      sql.exec("DELETE FROM saves WHERE node_id = ?", nodeId);
-      sql.exec("DELETE FROM documents WHERE node_id = ?", nodeId);
-    });
+    this.store.removeDocument(nodeId);
   }
 
   // Every document this room stores or has open.
   private knownDocuments() {
-    return new Set([
-      ...this.ctx.storage.sql
-        .exec<Pick<DocumentRow, "node_id">>("SELECT node_id FROM documents")
-        .toArray()
-        .map((row) => row.node_id),
-      ...this.openFiles(),
-    ]);
+    return new Set([...this.store.documentIds(), ...this.openFiles()]);
   }
 
   // The project's text files. A project in the trash keeps its documents, whose
@@ -410,24 +354,7 @@ export class ProjectCollaboration extends Server<Env> {
   private async readNodes(db: Db, projectId: string) {
     const known = this.knownDocuments();
     const seen = new Map([...known].map((id) => [id, this.version(id)]));
-    const rows = await db
-      .select({
-        id: projectNode.id,
-        objectKey: projectNode.objectKey,
-        updatedAt: projectNode.updatedAt,
-        pendingCleanupAt: collaborationRoom.pendingCleanupAt,
-      })
-      .from(project)
-      .leftJoin(
-        projectNode,
-        and(
-          eq(project.id, projectNode.projectId),
-          isNull(projectNode.deletedAt),
-          eq(projectNode.kind, "text"),
-        ),
-      )
-      .leftJoin(collaborationRoom, eq(collaborationRoom.projectId, project.id))
-      .where(eq(project.id, projectId));
+    const rows = await readRoomSources(db, projectId);
     const nodes = new Map<string, ReadNode>();
     for (const { id, objectKey, updatedAt } of rows)
       if (id && updatedAt)
@@ -457,15 +384,7 @@ export class ProjectCollaboration extends Server<Env> {
     const { pendingCleanupAt } = read;
     if (pendingCleanupAt) {
       const clear = (db: Db) =>
-        db
-          .update(collaborationRoom)
-          .set({ pendingCleanupAt: null })
-          .where(
-            and(
-              eq(collaborationRoom.projectId, projectId),
-              eq(collaborationRoom.pendingCleanupAt, pendingCleanupAt),
-            ),
-          );
+        clearPendingCleanup(db, projectId, pendingCleanupAt);
       if (existingDb) await clear(existingDb);
       else await this.withDb(clear);
     }
@@ -477,7 +396,7 @@ export class ProjectCollaboration extends Server<Env> {
     const open = new Set([...this.documents.keys(), ...this.openFiles()]);
     for (const nodeId of open) {
       const node = nodes.get(nodeId);
-      const row = node && this.row(nodeId);
+      const row = node && this.store.row(nodeId);
       if (row && !row.dirty && row.object_key !== node.source.objectKey)
         await this.enqueue(nodeId, () =>
           this.fileServer({ nodeId, projectId }, node),
@@ -498,21 +417,15 @@ export class ProjectCollaboration extends Server<Env> {
 
   // Loads a document's stored snapshot and updates.
   private load(nodeId: string) {
-    const { sql } = this.ctx.storage;
-    const { snapshot } = sql
-      .exec<{ snapshot: ArrayBuffer }>(
-        "SELECT snapshot FROM documents WHERE node_id = ?",
-        nodeId,
-      )
-      .one();
+    const snapshot = this.store.snapshot(nodeId);
     const server = new FileServer(this.ctx, this.env);
     const doc = server.document;
     let count = 0;
     let bytes = 0;
     // One transaction, so Yjs cleans up and merges structs once, not per update.
     doc.transact(() => {
-      Y.applyUpdate(doc, readSnapshot(sql, nodeId, snapshot));
-      for (const update of readUpdates(sql, nodeId)) {
+      Y.applyUpdate(doc, snapshot);
+      for (const update of readUpdates(this.ctx.storage.sql, nodeId)) {
         Y.applyUpdate(doc, update);
         count++;
         bytes += update.byteLength;
@@ -535,20 +448,11 @@ export class ProjectCollaboration extends Server<Env> {
     server: FileServer,
     objectKey: string | null,
   ) {
-    this.ctx.storage.transactionSync(() => {
-      this.ctx.storage.sql.exec(
-        "INSERT INTO documents (node_id, project_id, snapshot, object_key) VALUES (?, ?, ?, ?)",
-        info.nodeId,
-        info.projectId,
-        new Uint8Array(),
-        objectKey,
-      );
-      writeSnapshot(
-        this.ctx.storage.sql,
-        info.nodeId,
-        Y.encodeStateAsUpdate(server.document),
-      );
-    });
+    this.store.insertDocument(
+      info,
+      objectKey,
+      Y.encodeStateAsUpdate(server.document),
+    );
     this.journalStats.set(info.nodeId, { count: 0, bytes: 0 });
     this.needsCompaction.delete(info.nodeId);
     this.dirty.delete(info.nodeId);
@@ -616,13 +520,11 @@ export class ProjectCollaboration extends Server<Env> {
       return cached;
     }
     const source = node ?? (await this.readSourceNode(projectId, nodeId));
-    const row = this.row(nodeId);
+    const row = this.store.row(nodeId);
     if (!row) {
       const object = source.objectKey
-        ? await this.env.SOURCES.get(source.objectKey)
+        ? await readSourceObject(this.env.SOURCES, source.objectKey)
         : null;
-      if (source.objectKey && !object)
-        throw new Error("Saved source is missing from storage");
       const server = new FileServer(this.ctx, this.env);
       const doc = server.document;
       doc.getText("source").insert(0, object ? await object.text() : "");
@@ -648,7 +550,10 @@ export class ProjectCollaboration extends Server<Env> {
       Boolean(
         node.objectKey?.startsWith(`projects/${row.project_id}/sources/`),
       ) && sourceHashFromKey(node.objectKey) === hash;
-    if (!current && !this.unfinishedSaves(row.node_id).includes(node.objectKey))
+    if (
+      !current &&
+      !this.store.unfinishedSaves(row.node_id).includes(node.objectKey)
+    )
       throw new Error(
         "Source changed outside collaboration. Reopen the project before saving.",
       );
@@ -660,46 +565,8 @@ export class ProjectCollaboration extends Server<Env> {
     });
   }
 
-  private unfinishedSaves(nodeId: string): (string | null)[] {
-    return this.ctx.storage.sql
-      .exec<{ object_key: string }>(
-        "SELECT object_key FROM saves WHERE node_id = ?",
-        nodeId,
-      )
-      .toArray()
-      .map((row) => row.object_key);
-  }
-
-  private recordSave(
-    nodeId: string,
-    saved: {
-      objectKey: string | null;
-      updatedAt: number;
-      clean: boolean;
-      final: boolean;
-      sizeBytes?: number;
-    },
-  ) {
-    this.ctx.storage.transactionSync(() => {
-      const { sql } = this.ctx.storage;
-      sql.exec(
-        "UPDATE documents SET object_key = ?, updated_at = ?, size_bytes = ? WHERE node_id = ?",
-        saved.objectKey,
-        saved.updatedAt,
-        saved.sizeBytes ?? null,
-        nodeId,
-      );
-      if (saved.clean)
-        sql.exec("UPDATE documents SET dirty = 0 WHERE node_id = ?", nodeId);
-      // A version that replaced every other leaves none of them to commit.
-      if (saved.final) sql.exec("DELETE FROM saves WHERE node_id = ?", nodeId);
-      else
-        sql.exec(
-          "DELETE FROM saves WHERE node_id = ? AND object_key = ?",
-          nodeId,
-          saved.objectKey,
-        );
-    });
+  private recordSave(nodeId: string, saved: DocumentSave) {
+    this.store.recordSave(nodeId, saved);
     if (saved.clean) this.dirty.delete(nodeId);
     this.changed(nodeId);
   }
@@ -1037,12 +904,7 @@ export class ProjectCollaboration extends Server<Env> {
       throw new Error("Viewers cannot edit documents");
     try {
       this.ctx.storage.transactionSync(() => {
-        appendUpdate(this.ctx.storage.sql, nodeId, bytes);
-        if (markDirty)
-          this.ctx.storage.sql.exec(
-            "UPDATE documents SET dirty = 1 WHERE node_id = ?",
-            nodeId,
-          );
+        appendUpdate(this.ctx.storage.sql, nodeId, bytes, markDirty);
         server.deliverTo(peers, () => server.applyUpdate(bytes, from));
       });
       if (markDirty) this.dirty.add(nodeId);
@@ -1069,17 +931,14 @@ export class ProjectCollaboration extends Server<Env> {
 
   private compactLoaded(nodeId: string) {
     if (!this.needsCompaction.has(nodeId)) return;
-    const row = this.row(nodeId);
+    const row = this.store.row(nodeId);
     if (!row) {
       this.needsCompaction.delete(nodeId);
       return;
     }
     const server = this.documents.get(nodeId) ?? this.load(nodeId);
     const snapshot = Y.encodeStateAsUpdate(server.document);
-    this.ctx.storage.transactionSync(() => {
-      writeSnapshot(this.ctx.storage.sql, nodeId, snapshot);
-      deleteUpdates(this.ctx.storage.sql, nodeId);
-    });
+    this.store.replaceSnapshot(nodeId, snapshot);
     server.recordCompaction(snapshot.byteLength);
     this.journalStats.set(nodeId, { count: 0, bytes: 0 });
     this.needsCompaction.delete(nodeId);
@@ -1120,7 +979,7 @@ export class ProjectCollaboration extends Server<Env> {
         const access = this.verified(userId);
         if (!access) throw new Error("Project not found");
         if (data.type === "sync") {
-          const row = this.row(nodeId);
+          const row = this.store.row(nodeId);
           server.notify(ws, {
             type: "access",
             canWrite: access.canWrite,
@@ -1190,7 +1049,7 @@ export class ProjectCollaboration extends Server<Env> {
     const saved: SavedSource[] = [];
     const failures: { nodeId: string; error: unknown }[] = [];
     await Promise.all(
-      this.dirtyDocuments().map(async ({ node_id: nodeId }) => {
+      this.store.dirtyDocuments().map(async ({ node_id: nodeId }) => {
         try {
           const result = await this.save(nodeId);
           if (result)
@@ -1218,30 +1077,7 @@ export class ProjectCollaboration extends Server<Env> {
     // A save's notice reaching the builds after the build would mark it stale.
     await Promise.all(this.notifying);
     const savedIds = new Set(saved.map((source) => source.nodeId));
-    const known = this.ctx.storage.sql
-      .exec<
-        Pick<
-          DocumentRow,
-          "node_id" | "object_key" | "updated_at" | "size_bytes"
-        >
-      >(
-        "SELECT node_id, object_key, updated_at, size_bytes FROM documents WHERE dirty = 0",
-      )
-      .toArray()
-      .flatMap((row) =>
-        savedIds.has(row.node_id)
-          ? []
-          : [
-              {
-                nodeId: row.node_id,
-                objectKey: row.object_key,
-                updatedAt: row.updated_at,
-                ...(row.size_bytes === null
-                  ? {}
-                  : { sizeBytes: row.size_bytes }),
-              },
-            ],
-      );
+    const known = this.store.cleanSources(savedIds);
     let result: CompileResult;
     try {
       result = await (
@@ -1341,7 +1177,7 @@ export class ProjectCollaboration extends Server<Env> {
 
   private async persist(nodeId: string) {
     const read = await this.enqueue(nodeId, async () => {
-      const row = this.row(nodeId);
+      const row = this.store.row(nodeId);
       if (!row) return null;
       const server = this.documents.get(nodeId) ?? this.load(nodeId);
       const value = server.document.getText("source").toString();
@@ -1375,22 +1211,9 @@ export class ProjectCollaboration extends Server<Env> {
       read.projectId,
       new TextEncoder().encode(read.value),
     );
-    const pending = await this.enqueue(nodeId, async () => {
-      const row = this.row(nodeId);
-      // Removed meanwhile.
-      if (!row) return null;
-      const expectedObjectKeys = [
-        row.object_key,
-        ...this.unfinishedSaves(nodeId),
-      ];
-      // Once this commits, a lost answer must not look like a foreign change.
-      this.ctx.storage.sql.exec(
-        "INSERT OR IGNORE INTO saves VALUES (?, ?)",
-        nodeId,
-        upload.objectKey,
-      );
-      return expectedObjectKeys;
-    });
+    const pending = await this.enqueue(nodeId, async () =>
+      this.store.beginSave(nodeId, upload.objectKey),
+    );
     if (!pending) return null;
     const { projectId, value, edits, startedAt } = read;
     const expectedObjectKeys = pending;
@@ -1417,7 +1240,7 @@ export class ProjectCollaboration extends Server<Env> {
         return null;
       }
       // Otherwise the document was removed meanwhile.
-      if (this.unfinishedSaves(nodeId).includes(upload.objectKey)) {
+      if (this.store.unfinishedSaves(nodeId).includes(upload.objectKey)) {
         const clean = (this.edits.get(nodeId) ?? 0) === edits;
         this.recordSave(nodeId, {
           ...version,
@@ -1455,7 +1278,7 @@ export class ProjectCollaboration extends Server<Env> {
   // Saves a dirty document soon once nobody has it open, instead of waiting
   // out the debounce. The alarm runs it, so failures retry as usual.
   private async saveWhenClosed(nodeId: string, closing?: Tab) {
-    if (!this.row(nodeId)?.dirty) return;
+    if (!this.store.row(nodeId)?.dirty) return;
     if (this.openSockets(nodeId).some((ws) => ws !== closing)) return;
     this.unsavedEdits.delete(nodeId);
     await this.alarms.planBy(
@@ -1466,9 +1289,9 @@ export class ProjectCollaboration extends Server<Env> {
 
   private async saveDirty() {
     const now = Date.now();
-    const due = this.dirtyDocuments().filter(
-      ({ node_id }) => this.saveDueAt(node_id) <= now,
-    );
+    const due = this.store
+      .dirtyDocuments()
+      .filter(({ node_id }) => this.saveDueAt(node_id) <= now);
     await mapLimit(due, saveConcurrency, async (row) => {
       const nodeId = row.node_id;
       try {
@@ -1524,7 +1347,7 @@ export class ProjectCollaboration extends Server<Env> {
           await this.compactPending();
         },
         () => {
-          const dirty = this.dirtyDocuments();
+          const dirty = this.store.dirtyDocuments();
           return dirty.length
             ? Math.min(
                 ...dirty.map(({ node_id }) =>
@@ -1573,7 +1396,7 @@ export class ProjectCollaboration extends Server<Env> {
           source: node,
           seen,
         });
-        const row = this.row(nodeId);
+        const row = this.store.row(nodeId);
         if (!row || row.dirty || row.object_key !== data.expectedObjectKey)
           throw new Error(
             "File changed on the server. Recover your draft in the collaborative editor.",
@@ -1643,10 +1466,11 @@ export class ProjectCollaboration extends Server<Env> {
       const nodes = await this.readNodes(db, projectId);
       await this.purge(projectId, nodes, db);
     });
-    for (const { node_id } of this.dirtyDocuments()) await this.save(node_id);
+    for (const { node_id } of this.store.dirtyDocuments())
+      await this.save(node_id);
     const exclusively = async <R>(rewrite: () => Promise<R>) => {
       const result = await this.pause(async () => {
-        for (const { node_id } of this.dirtyDocuments())
+        for (const { node_id } of this.store.dirtyDocuments())
           await this.saveNow(node_id);
         const result = await rewrite();
         const read = await this.withDb(async (db) => {
@@ -1671,29 +1495,23 @@ export class ProjectCollaboration extends Server<Env> {
   ) {
     const doc = server.document;
     const { nodeId } = info;
-    const row = this.row(nodeId);
+    const row = this.store.row(nodeId);
     // A save in progress records its own version.
     if (!row || row.dirty || this.saving.has(nodeId)) return;
     if (row.object_key === node.objectKey) return;
     const object = node.objectKey
-      ? await this.env.SOURCES.get(node.objectKey)
+      ? await readSourceObject(
+          this.env.SOURCES,
+          node.objectKey,
+          "Saved source is missing",
+        )
       : null;
-    if (node.objectKey && !object) throw new Error("Saved source is missing");
     const value = object ? await object.text() : "";
     await server.start();
     const peers = await this.peers(nodeId);
     server.deliverTo(peers, () => replaceText(doc, value));
     server.resetUsage();
-    this.ctx.storage.transactionSync(() => {
-      writeSnapshot(this.ctx.storage.sql, nodeId, Y.encodeStateAsUpdate(doc));
-      deleteUpdates(this.ctx.storage.sql, nodeId);
-      this.ctx.storage.sql.exec(
-        "UPDATE documents SET object_key = ?, updated_at = ?, size_bytes = NULL WHERE node_id = ?",
-        node.objectKey,
-        node.updatedAt.getTime(),
-        nodeId,
-      );
-    });
+    this.store.replaceSnapshot(nodeId, Y.encodeStateAsUpdate(doc), node);
     this.journalStats.set(nodeId, { count: 0, bytes: 0 });
     this.needsCompaction.delete(nodeId);
     this.changed(nodeId);
