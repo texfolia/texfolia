@@ -16,6 +16,10 @@ import {
   user,
 } from "~/db/schema";
 import type { CollaborationCleanup } from "~/lib/collaboration/cleanup";
+import {
+  createCommentThread,
+  listCommentThreads,
+} from "~/lib/comments/comments.server";
 import { projectPaths } from "~/lib/projects/paths";
 import {
   projectTagsSchema,
@@ -23,6 +27,11 @@ import {
 } from "~/lib/projects/project.schema";
 import { encodeSource, maxSourceFileBytes } from "~/lib/storage";
 import type { SourceBucket } from "~/lib/storage/server";
+import {
+  acceptSuggestion,
+  createSuggestion,
+  rejectSuggestion,
+} from "~/lib/suggestions/suggestions.server";
 
 import { sharePrincipal } from "../../src/lib/projects/access";
 import { duplicateProject } from "../../src/lib/projects/duplicate.server";
@@ -922,6 +931,68 @@ export default {
           content: source("Updated nested chapter."),
         },
       });
+      const review = {
+        db,
+        bucket,
+        projectId: imported.id,
+        nodeId: intro.id,
+        userId: ownerId,
+        authorName: "Author",
+        quote: "nested",
+      };
+      const comment = await createCommentThread({
+        ...review,
+        body: "  Clarify this passage.  ",
+      });
+      assert.equal(comment.comments[0]?.body, "Clarify this passage.");
+      const first = await createSuggestion({
+        ...review,
+        suggestedText: "opening",
+      });
+      const stale = await createSuggestion({
+        ...review,
+        suggestedText: "last",
+      });
+      const decision = {
+        db,
+        bucket,
+        projectId: imported.id,
+        userId: ownerId,
+        actorName: "Editor",
+        collaboration: env.COLLABORATION,
+      };
+      await assert.rejects(
+        acceptSuggestion({
+          ...decision,
+          userId: strangerId,
+          threadId: first.id,
+        }),
+        /Project not found/,
+      );
+      const accepted = await acceptSuggestion({
+        ...decision,
+        threadId: first.id,
+      });
+      assert.equal(accepted.status, "accepted");
+      const conflict = { ...decision, threadId: stale.id };
+      await assert.rejects(
+        acceptSuggestion(conflict),
+        /original passage changed/,
+      );
+      const open = await listCommentThreads({
+        ...review,
+        kind: "suggestion",
+        status: "open",
+      });
+      assert.deepEqual(
+        open.map((thread) => thread.id),
+        [stale.id],
+      );
+      assert.equal((await rejectSuggestion(conflict)).status, "rejected");
+      assert.equal(
+        new TextDecoder().decode(await readProjectSource(review)),
+        "Updated opening chapter.",
+      );
       await checkProjectConfig({ db, bucket, ownerId });
       await checkLifecycle({
         db,
