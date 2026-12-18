@@ -80,12 +80,12 @@ export async function getOrganizationAiMember(
     );
   const settings = parseAccountSettings(row?.settings);
   return {
-    assistantEnabled: settings.aiEnabled,
+    agentEnabled: settings.aiEnabled,
     monthlyCapNanos: settings.aiCapNanos,
   };
 }
 
-export const assistantOffMessage =
+export const agentOffMessage =
   "Your organization has turned the AI agent off for you. Ask an organization owner or admin to turn it on.";
 
 /** Whether an organization's model list lets members use a model. */
@@ -221,8 +221,8 @@ export async function reserveAiRequest({
         getOrganizationAiMember(tx, organizationId, userId),
       ]);
       // Checked again for every request, so a change stops a run in progress.
-      if (!memberSettings.assistantEnabled)
-        throw new BillingError(assistantOffMessage, 403);
+      if (!memberSettings.agentEnabled)
+        throw new BillingError(agentOffMessage, 403);
       if (!organizationAllowsModel(organizationSettings.allowedModels, model))
         throw new BillingError(modelNotAllowedMessage(model), 403);
       if (

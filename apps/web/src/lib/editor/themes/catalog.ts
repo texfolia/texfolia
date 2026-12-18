@@ -57,10 +57,6 @@ export function presetVariant(id: VariantId): ThemeVariant {
   return entry.variant;
 }
 
-export function variantFamily(id: VariantId): ThemeFamily {
-  return variants.get(id)!.family;
-}
-
 /** A variant's name on its own, like "GitHub" or "Catppuccin Mocha". */
 export function variantName(id: VariantId) {
   const { family, variant } = variants.get(id)!;

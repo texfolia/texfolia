@@ -516,18 +516,18 @@ try {
   await completed(concurrent.projectId, concurrent.userId, concurrent.id);
   assert.equal(engineCalls, 3, "Concurrent identical POSTs compile once");
 
-  const assistant = await fixture();
+  const agent = await fixture();
   await db.insert(subscription).values({
     id: crypto.randomUUID(),
-    referenceId: assistant.userId,
+    referenceId: agent.userId,
     plan: "pro",
     status: "active",
-    stripeCustomerId: "cus_compile_assistant",
-    stripeSubscriptionId: "sub_compile_assistant",
+    stripeCustomerId: "cus_compile_agent",
+    stripeSubscriptionId: "sub_compile_agent",
   });
   const bucket = await mf.getR2Bucket("SOURCES");
   const nodes = await db.query.projectNode.findMany({
-    where: { projectId: assistant.projectId },
+    where: { projectId: agent.projectId },
   });
   const root = nodes.find((node) => node.kind === "folder");
   const main = nodes.find((node) => node.name === "main.tex");
@@ -542,7 +542,7 @@ try {
   const sectionId = crypto.randomUUID();
   await db.insert(projectNode).values({
     id: sectionId,
-    projectId: assistant.projectId,
+    projectId: agent.projectId,
     parentId: root.id,
     name: "sections",
     kind: "folder",
@@ -554,7 +554,7 @@ try {
       typeof content === "string"
         ? new TextEncoder().encode(content)
         : Buffer.from(content.base64, "base64");
-    const objectKey = `projects/${assistant.projectId}/sources/${await hashSource(bytes)}`;
+    const objectKey = `projects/${agent.projectId}/sources/${await hashSource(bytes)}`;
     await bucket.put(objectKey, bytes);
     savedSources.push({ path, key: objectKey, size: bytes.length });
     if (path === "main.tex")
@@ -564,7 +564,7 @@ try {
         .where(eq(projectNode.id, main.id));
     else
       await db.insert(projectNode).values({
-        projectId: assistant.projectId,
+        projectId: agent.projectId,
         parentId: path.includes("/") ? sectionId : root.id,
         name: path.split("/").at(-1) ?? path,
         kind: typeof content === "string" ? "text" : "binary",
@@ -577,12 +577,12 @@ try {
     (source) => source.path === "main.tex",
   )?.key;
   assert(mainKey);
-  const sourceUrl = `${(await mf.ready).origin}/api/sources/${assistant.projectId}/${main.id}`;
+  const sourceUrl = `${(await mf.ready).origin}/api/sources/${agent.projectId}/${main.id}`;
   const readSource = (url: string, userId: string, headers = {}) =>
     mf.dispatchFetch(url, {
       headers: { Cookie: cookies.get(userId) ?? "", ...headers },
     });
-  const fresh = await readSource(sourceUrl, assistant.userId);
+  const fresh = await readSource(sourceUrl, agent.userId);
   assert.equal(fresh.status, 200);
   assert.equal(await fresh.text(), sources["main.tex"]);
   assert.equal(fresh.headers.get("ETag"), `"${mainKey}"`);
@@ -593,14 +593,14 @@ try {
   );
   const pinned = await readSource(
     `${sourceUrl}?v=${encodeURIComponent(mainKey)}`,
-    assistant.userId,
+    agent.userId,
   );
   assert.equal(
     pinned.headers.get("Cache-Control"),
     "private, max-age=31536000, immutable",
   );
   await pinned.arrayBuffer();
-  const revalidated = await readSource(sourceUrl, assistant.userId, {
+  const revalidated = await readSource(sourceUrl, agent.userId, {
     "If-None-Match": `"${mainKey}"`,
   });
   assert.equal(revalidated.status, 304);
@@ -610,16 +610,16 @@ try {
   assert.equal(hidden.status, 404);
   await hidden.arrayBuffer();
 
-  const assistantMetadata = await getProjectMetadata({ db, ...assistant });
-  const version = await projectMetadataVersion(assistantMetadata);
-  async function assistantCompile(label: string, metadata?: string) {
+  const agentMetadata = await getProjectMetadata({ db, ...agent });
+  const version = await projectMetadataVersion(agentMetadata);
+  async function agentCompile(label: string, metadata?: string) {
     const start = submissions.length;
     const response = await mf.dispatchFetch(
-      `${(await mf.ready).origin}/api/compile/${assistant.projectId}?assistant=1`,
+      `${(await mf.ready).origin}/api/compile/${agent.projectId}?agent=1`,
       {
         method: "POST",
         headers: {
-          Cookie: cookies.get(assistant.userId) ?? "",
+          Cookie: cookies.get(agent.userId) ?? "",
           "Content-Type": "application/json",
           ...(metadata ? { "X-Source-Metadata": metadata } : {}),
         },
@@ -639,7 +639,7 @@ try {
       { engine: "pdflatex", mainFile: "main.tex", version },
       `${label}: build the saved project's version`,
     );
-    await completed(assistant.projectId, assistant.userId, job.id);
+    await completed(agent.projectId, agent.userId, job.id);
     const sentJob = compiler.requests.at(-1)?.job;
     assert.ok(sentJob, `${label}: the compiler is sent a job`);
     const { sourceDateEpoch: _, ...sent } = sentJob;
@@ -651,7 +651,7 @@ try {
         ),
       },
       {
-        projectId: assistant.projectId,
+        projectId: agent.projectId,
         engine: "pdflatex",
         mainFile: "main.tex",
         sources: savedSources.toSorted((a, b) => a.path.localeCompare(b.path)),
@@ -659,21 +659,18 @@ try {
       `${label}: the compiler is sent the saved project's sources`,
     );
   }
-  await assistantCompile("first assistant compile");
-  await assistantCompile(
-    "later assistant compile with inherited metadata",
-    version,
-  );
+  await agentCompile("first agent compile");
+  await agentCompile("later agent compile with inherited metadata", version);
   // Clearing the coordinator drops its builds, just like the 30-day wipe.
   assert.equal(
     (
       await mf.dispatchFetch(
-        `${(await mf.ready).origin}/api/compile/${assistant.projectId}?wipe=1`,
+        `${(await mf.ready).origin}/api/compile/${agent.projectId}?wipe=1`,
       )
     ).status,
     204,
   );
-  await assistantCompile("assistant compile after build wipe", version);
+  await agentCompile("agent compile after build wipe", version);
   // Opening a project prewarms the compiler with the saved sources, which the
   // compiler cannot list itself.
   const warmed = await fixture();
@@ -1305,7 +1302,7 @@ try {
   assert.equal(existingPdf.status, 200);
   assert((await existingPdf.arrayBuffer()).byteLength > 0);
   console.info(
-    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, edit links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, the engine the saved texfolia.toml chooses, and a tree change the coordinator missed, prewarms that list the saved sources, and the file limit",
+    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, agent compiles of the saved project before and after a build wipe, share links (view guests by cookie only, edit links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, the engine the saved texfolia.toml chooses, and a tree change the coordinator missed, prewarms that list the saved sources, and the file limit",
   );
 } finally {
   for (const id of cookies.keys()) await db.delete(user).where(eq(user.id, id));

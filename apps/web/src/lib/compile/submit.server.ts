@@ -4,7 +4,7 @@ import { buildsFor } from "~/lib/builds/client";
 import { lockProject } from "~/lib/projects/access";
 
 /**
- * Builds the saved project for the assistant or an MCP client. The editor
+ * Builds the saved project for the agent or an MCP client. The editor
  * compiles through its collaboration room, which saves first; both reach
  * `ProjectBuilds.compile`.
  */

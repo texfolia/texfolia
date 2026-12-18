@@ -9,18 +9,18 @@ import {
   AlertDialogTitle,
 } from "@ui-sdk/solid/alert-dialog";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { SettingsFrame } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
 import {
   addCompileKey,
   loadCompileKeys,
   removeCompileKey,
 } from "~/data/settings/compile-keys";
 
-import styles from "~/styles/settings.module.css";
+import styles from "~/components/settings/settings.module.css";
 
 export default function CompileKeys() {
   const keys = createMemo(() => loadCompileKeys());

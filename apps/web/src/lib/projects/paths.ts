@@ -17,7 +17,7 @@ export type ProjectNode = {
 
 type PathNode = Pick<ProjectNode, "id" | "parentId" | "name" | "kind">;
 
-export function projectNodePaths(nodes: PathNode[]) {
+export function projectNodePaths(nodes: readonly PathNode[]) {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const roots = nodes.filter((node) => node.parentId === null);
   const root =
@@ -54,16 +54,19 @@ export function newProjectNodePath(
   parentId: string,
   name: string,
 ) {
-  const parsed = v.safeParse(nodeNameSchema, name);
-  if (!parsed.success)
-    throw new Error(parsed.issues[0]?.message ?? "Invalid name.");
   const parent = nodes.find(
     (node) => node.id === parentId && node.kind === "folder",
   );
   if (!parent) throw new Error("Folder not found");
-  const prefix = projectNodePaths(nodes).get(parentId);
-  const path =
-    parent.parentId === null ? parsed.output : `${prefix}/${parsed.output}`;
+  return childSourcePath(projectNodePaths(nodes).get(parentId), name);
+}
+
+export function childSourcePath(prefix: string | undefined, name: string) {
+  if (!prefix) throw new Error("Folder not found");
+  const parsed = v.safeParse(nodeNameSchema, name);
+  if (!parsed.success)
+    throw new Error(parsed.issues[0]?.message ?? "Invalid name.");
+  const path = prefix === "/" ? parsed.output : `${prefix}/${parsed.output}`;
   assertSourcePath(path);
   return path;
 }

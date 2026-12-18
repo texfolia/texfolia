@@ -1,0 +1,73 @@
+@reference "../../App.css";
+
+@layer components {
+  .search {
+    @apply w-full max-md:order-last md:w-72;
+    & [data-slot="input-group"] {
+      @apply h-8;
+    }
+  }
+
+  .note,
+  .alert {
+    @apply -mt-1 mb-4 text-[13px];
+  }
+  .note {
+    @apply text-muted-foreground;
+  }
+  .alert {
+    color: var(--destructive);
+  }
+
+  .toolbar {
+    @apply sticky top-0 z-20 -mx-4 mb-5 flex flex-wrap items-center gap-2 px-4 py-2.5 md:-mx-8 md:px-8;
+    background: var(--ui-background);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .segmented {
+    @apply h-8 p-0.5 text-xs;
+    & [data-slot="segmented-control-item"] {
+      @apply h-7 px-2.5 text-xs font-medium;
+    }
+  }
+
+  .filter {
+    @apply h-8 w-auto min-w-0 gap-1.5 px-2.5 text-xs font-medium;
+    & > svg {
+      @apply text-muted-foreground size-3.5 shrink-0;
+      stroke-width: 1.75;
+    }
+    &[data-active] {
+      border-color: var(--ui-primary);
+      & > svg {
+        color: var(--ui-primary);
+      }
+    }
+  }
+
+  .menu {
+    @apply min-w-44;
+  }
+
+  .layout {
+    @apply flex h-8 gap-0.5 border-0 p-0.5;
+    background: var(--control-track);
+    border-radius: var(--control-radius);
+    corner-shape: squircle;
+    & [data-slot="toggle"] {
+      @apply text-muted-foreground grid size-7 place-items-center border-0 bg-transparent p-0;
+      border-radius: var(--control-inset-radius);
+      corner-shape: squircle;
+      &[data-pressed] {
+        background: var(--ui-background);
+        box-shadow: var(--control-selection-shadow);
+        @apply text-foreground;
+      }
+      & svg {
+        @apply size-3.5;
+        stroke-width: 1.75;
+      }
+    }
+  }
+}

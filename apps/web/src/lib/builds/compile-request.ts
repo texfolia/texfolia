@@ -9,7 +9,7 @@ import type { RejectedBuild } from "./submission";
 /**
  * A request to build the saved project. Every compile comes through
  * `ProjectBuilds.compile` with one: the collaboration room's for the editor,
- * and `submitCompile` for the assistant and MCP.
+ * and `submitCompile` for the agent and MCP.
  */
 export type CompileRequest = {
   /** The caller's ID for this build. A retry with the same ID submits once. */

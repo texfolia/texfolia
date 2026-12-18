@@ -1,18 +1,20 @@
 import { ArrowUpRight } from "@lucide/solid";
 import { useHead } from "@solidjs/web";
-import { Separator } from "@ui-sdk/solid/separator";
-import { For, Show } from "solid-js";
-
-import { ArchFrame, Container, Section } from "~/components/site/section";
-import { SiteLayout } from "~/components/site/site-layout";
 import {
   Accordion,
   AccordionHeader,
   AccordionItem,
   AccordionPanel,
   AccordionTrigger,
-} from "~/components/ui/accordion";
+} from "@ui-sdk/solid/accordion";
+import { Separator } from "@ui-sdk/solid/separator";
+import { For, Show } from "solid-js";
+
+import { SiteFooter } from "~/components/site-footer";
+import { SiteHeader } from "~/components/site-header";
+import { Container } from "~/components/site-section";
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import {
   aiMarkup,
   mebibyte,
@@ -21,7 +23,8 @@ import {
   type PlanLimits,
 } from "~/lib/billing/plans";
 
-import marketing from "~/styles/marketing.module.css";
+import styles from "~/components/pricing.module.css";
+import marketing from "~/components/site.module.css";
 
 const offers = [
   {
@@ -136,18 +139,12 @@ export default function Pricing() {
   ]);
 
   return (
-    <SiteLayout>
-      <main id="main">
+    <>
+      <SiteHeader />
+      <main id="main" class={marketing.site}>
         <div class={marketing.hero}>
-          <div class={marketing.heroAtmosphere} aria-hidden="true" />
-          <div class={marketing.heroGridBackdrop} aria-hidden="true" />
-
-          <Container class="relative z-10">
+          <Container>
             <header class="max-w-3xl">
-              <p class={marketing.heroEyebrow}>
-                <span class={marketing.heroEyebrowDot} aria-hidden="true" />
-                <span>Pricing</span>
-              </p>
               <h1 class={marketing.heroTitle}>
                 Simple plans for every stage of research.
               </h1>
@@ -157,112 +154,99 @@ export default function Pricing() {
               </p>
             </header>
 
-            <ArchFrame rim class="mt-14">
-              <ul class={marketing.pricingMatrix} style={{ "margin-top": 0 }}>
-                <For each={offers}>
-                  {(offer) => (
-                    <li
-                      class={
-                        offer.featured
-                          ? marketing.pricingCellFeatured
-                          : marketing.pricingCell
-                      }
-                    >
-                      <Show when={offer.featured}>
-                        <div class={marketing.archRim} aria-hidden="true" />
-                      </Show>
-                      <article class="flex flex-1 flex-col gap-6">
-                        <header>
-                          <div class="flex items-center justify-between gap-2">
-                            <h2 class="text-foreground text-base font-medium">
-                              {offer.plan.title}
-                            </h2>
-                            <Show when={offer.featured}>
-                              <span class={marketing.pricingBadge}>
-                                Recommended
-                              </span>
-                            </Show>
-                          </div>
-                          <p class="mt-3 flex items-baseline gap-1.5 tabular-nums">
-                            <span class="text-foreground text-4xl font-medium tracking-[-0.04em]">
-                              ${offer.plan.monthlyUsd}
+            <ul class="mt-12 grid gap-5 lg:grid-cols-3">
+              <For each={offers}>
+                {(offer) => (
+                  <li class="min-w-0">
+                    <Card class="h-full">
+                      <header class="flex-1">
+                        <div class="flex items-center justify-between gap-2">
+                          <h2 class="text-foreground text-base font-medium">
+                            {offer.plan.title}
+                          </h2>
+                          <Show when={offer.featured}>
+                            <span class="bg-foreground/10 rounded-full px-2.5 py-1 text-xs font-medium">
+                              Recommended
                             </span>
-                            <span class="text-muted-foreground text-xs">
-                              {offer.unit}
-                            </span>
-                          </p>
-                          <p class="text-muted-foreground mt-3 min-h-[2.75rem] text-sm leading-relaxed text-pretty">
-                            {offer.summary}
-                          </p>
-                        </header>
+                          </Show>
+                        </div>
+                        <p class="mt-3 flex items-baseline gap-1.5 tabular-nums">
+                          <span class="text-foreground text-4xl font-medium tracking-[-0.04em]">
+                            ${offer.plan.monthlyUsd}
+                          </span>
+                          <span class="text-muted-foreground text-xs">
+                            {offer.unit}
+                          </span>
+                        </p>
+                        <p class="text-muted-foreground mt-3 text-sm leading-relaxed text-pretty">
+                          {offer.summary}
+                        </p>
+                      </header>
 
-                        <Button
-                          variant={offer.featured ? "default" : "secondary"}
-                          size="lg"
-                          class="h-10 w-full"
-                          render={(props) => (
-                            <a {...props} href={offer.action.href}>
-                              {props.children}
-                            </a>
+                      <Button
+                        variant={offer.featured ? "default" : "secondary"}
+                        size="lg"
+                        class="h-10 w-full"
+                        render={(props) => (
+                          <a {...props} href={offer.action.href}>
+                            {props.children}
+                          </a>
+                        )}
+                      >
+                        {offer.action.label}
+                      </Button>
+
+                      <dl class="divide-border divide-y text-sm tabular-nums">
+                        <For each={rows}>
+                          {(row) => (
+                            <div class="flex items-center justify-between gap-3 py-2.5">
+                              <dt class="text-muted-foreground">{row.label}</dt>
+                              <dd class="text-foreground text-right font-mono text-xs">
+                                {row.value(offer.plan.limits)}
+                              </dd>
+                            </div>
                           )}
-                        >
-                          {offer.action.label}
-                        </Button>
+                        </For>
+                      </dl>
+                    </Card>
+                  </li>
+                )}
+              </For>
+            </ul>
 
-                        <dl class="divide-border divide-y text-sm tabular-nums">
-                          <For each={rows}>
-                            {(row) => (
-                              <div class="flex items-center justify-between gap-3 py-2.5">
-                                <dt class="text-muted-foreground">
-                                  {row.label}
-                                </dt>
-                                <dd class="text-foreground text-right font-mono text-xs">
-                                  {row.value(offer.plan.limits)}
-                                </dd>
-                              </div>
-                            )}
-                          </For>
-                        </dl>
-                      </article>
-                    </li>
-                  )}
-                </For>
-              </ul>
-
-              <div class="border-border flex flex-col justify-between gap-4 border-t p-7 sm:flex-row sm:items-center sm:px-8">
-                <div class="max-w-2xl">
-                  <h2 class="text-foreground text-sm font-medium">
-                    Transparent prepaid overages
-                  </h2>
-                  <p class="text-muted-foreground mt-1.5 text-sm leading-relaxed text-pretty">
-                    Extra usage draws on prepaid credit at cost:{" "}
-                    <span class="text-foreground font-mono text-xs">
-                      {usd.format(usagePrices.storagePerGbMonthUsd)}/GB-mo
-                    </span>{" "}
-                    for storage,{" "}
-                    <span class="text-foreground font-mono text-xs">
-                      {usd.format(usagePrices.compilePerHourUsd)}/hr
-                    </span>{" "}
-                    for compile time, and model price plus{" "}
-                    <span class="text-foreground font-mono text-xs">
-                      {Math.round((aiMarkup - 1) * 100)}%
-                    </span>{" "}
-                    for additional AI usage.
-                  </p>
-                </div>
-                <a
-                  href="https://docs.texfolia.com/billing/"
-                  class={[marketing.textLink, "shrink-0"]}
-                >
-                  Billing docs
-                  <ArrowUpRight aria-hidden="true" />
-                </a>
+            <div class="border-border flex flex-col justify-between gap-4 pt-7 sm:flex-row sm:items-center">
+              <div class="max-w-2xl">
+                <h2 class="text-foreground text-sm font-medium">
+                  Transparent prepaid overages
+                </h2>
+                <p class="text-muted-foreground mt-1.5 text-sm leading-relaxed text-pretty">
+                  Extra usage draws on prepaid credit at cost:{" "}
+                  <span class="text-foreground font-mono text-xs">
+                    {usd.format(usagePrices.storagePerGbMonthUsd)}/GB-mo
+                  </span>{" "}
+                  for storage,{" "}
+                  <span class="text-foreground font-mono text-xs">
+                    {usd.format(usagePrices.compilePerHourUsd)}/hr
+                  </span>{" "}
+                  for compile time, and model price plus{" "}
+                  <span class="text-foreground font-mono text-xs">
+                    {Math.round((aiMarkup - 1) * 100)}%
+                  </span>{" "}
+                  for additional AI usage.
+                </p>
               </div>
-            </ArchFrame>
+              <a
+                href="https://docs.texfolia.com/billing/"
+                class={[marketing.textLink, "shrink-0"]}
+              >
+                Billing docs
+                <ArrowUpRight aria-hidden="true" />
+              </a>
+            </div>
           </Container>
         </div>
 
-        <Section class="pt-4 pb-20 sm:pb-28">
+        <Container class="pb-20 sm:pb-28">
           <Separator decorative class="mb-14" />
           <div class="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16">
             <div>
@@ -273,6 +257,7 @@ export default function Pricing() {
               </p>
             </div>
             <Accordion
+              class={styles.faq}
               aria-label="Frequently asked questions"
               hiddenUntilFound
               defaultValue={["overages"]}
@@ -284,15 +269,18 @@ export default function Pricing() {
                       <AccordionTrigger>{item.question}</AccordionTrigger>
                     </AccordionHeader>
                     <AccordionPanel>
-                      <p class={marketing.accordionBody}>{item.answer}</p>
+                      <p class="text-muted-foreground max-w-[62ch] pb-5 text-sm leading-relaxed text-pretty">
+                        {item.answer}
+                      </p>
                     </AccordionPanel>
                   </AccordionItem>
                 )}
               </For>
             </Accordion>
           </div>
-        </Section>
+        </Container>
       </main>
-    </SiteLayout>
+      <SiteFooter />
+    </>
   );
 }

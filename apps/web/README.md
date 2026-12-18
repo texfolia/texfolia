@@ -17,7 +17,7 @@ bun run dev       # the same, plus the docs app
 
 Settings live in `apps/web/.env`, which `bun dev` copies from `.env.example`
 with working local defaults. See [`.env.example`](.env.example)
-for optional Stripe, OAuth, and assistant settings.
+for optional Stripe, OAuth, and agent settings.
 
 Declare settings in [env.ts](env.ts) and document them in the example file.
 Import server settings from `~/server-env`. Vite resolves that import to Solid's
@@ -87,8 +87,15 @@ Run `bun run test:e2e` from the repository root against the local Solid Worker.
   `SidebarProvider`. Compose the navigation with `SidebarHeader`, `SidebarContent`,
   and `SidebarFooter`. Put `SidebarTrigger` in the page header to open the
   mobile drawer. Projects and Settings provide examples of both layout variants.
-- `src/styles/` holds Tailwind CSS modules for the controls and each surface.
-  Use `src/App.css` for Tailwind token names and CSS modules for layout and density.
+- Pages in `src/routes/` compose their own content, header, and footer.
+  Group components by top-level route under `src/components/`. Use `home/`
+  for the landing page, `projects/` for the project list, `project/` for an
+  open project (including `git-panel.tsx`), and `settings/` for account settings.
+  Keep each directory flat, with CSS modules and tests beside their components.
+  Shared application components such as the site header and footer live at the root.
+  Reference `src/App.css` in CSS modules that use `@apply`. Apply a class to
+  the SDK part and use its documented slots and state attributes for descendants.
+  `src/App.css` defines the theme and loads the SDK base styles.
 - `src/lib/editor/themes/` supplies the shared palette for Projects,
   Settings and the editor. Marketing pages and sign-in use a fixed palette. Add presets in `theme-catalog.ts`. The
   `ThemeProvider` follows the system or the saved account selection.

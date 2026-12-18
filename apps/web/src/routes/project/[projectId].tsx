@@ -18,7 +18,8 @@ import { loadProject, type MemberProject } from "~/data/projects/load";
 import { AgentThreadsProvider } from "~/providers/agent-threads-provider";
 import { ProjectProvider, useProject } from "~/providers/project-provider";
 
-import workspace from "~/styles/workspace.module.css";
+import workspace from "~/components/project/workspace.module.css";
+import dock from "~/components/ui/dock.module.css";
 
 export const route = {
   preload: ({ params }) => {
@@ -53,7 +54,7 @@ function ProjectLayout() {
         <Show when={project.state.bottomOpen}>
           <ResizableHandle
             aria-label="Resize bottom panel"
-            class={workspace.splitHandle}
+            class={dock.splitHandle}
           />
           <ResizablePanel
             defaultSize={30}

@@ -23,7 +23,7 @@ import {
   isGitProvider,
 } from "~/lib/git/providers";
 
-import styles from "~/styles/settings.module.css";
+import styles from "~/components/settings/settings.module.css";
 
 const path = "/settings/connections";
 const providers = [

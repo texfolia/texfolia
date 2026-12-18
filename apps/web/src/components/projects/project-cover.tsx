@@ -3,7 +3,7 @@ import { createSignal, onSettled, Show } from "solid-js";
 
 import { ByteBudget } from "~/lib/map-limit";
 
-import styles from "~/styles/project-cards.module.css";
+import styles from "./projects-table.module.css";
 
 const workers = new ByteBudget({ limit: 3, maxBytes: 32 * 1024 * 1024 });
 

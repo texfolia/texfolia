@@ -1,0 +1,591 @@
+@reference "../../App.css";
+
+@layer components {
+  .stage {
+    @apply relative;
+
+    &::before {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      inset: -3rem 8% auto;
+      height: 11rem;
+      background: radial-gradient(
+        ellipse 62% 60% at 50% 60%,
+        rgba(255, 255, 255, 0.065) 0%,
+        transparent 74%
+      );
+      filter: blur(24px);
+    }
+  }
+
+  .window {
+    @apply relative z-10 overflow-hidden rounded-2xl border border-(--ws-border) bg-(--ws-bg) text-[12px] text-(--ws-ink) antialiased;
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.14) inset,
+      0 0 0 1px rgba(255, 255, 255, 0.035) inset,
+      0 36px 90px -24px rgba(0, 0, 0, 0.88),
+      0 16px 36px -12px rgba(0, 0, 0, 0.72);
+
+    &::before {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      inset: 0 14% auto;
+      height: 1px;
+      z-index: 20;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.28) 28%,
+        rgba(255, 255, 255, 0.62) 50%,
+        rgba(255, 255, 255, 0.28) 72%,
+        transparent 100%
+      );
+    }
+  }
+
+  .crumbBtn {
+    @apply inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs font-medium text-(--ws-ink);
+    & svg {
+      @apply size-3;
+      color: var(--ws-muted);
+      stroke-width: 1.75;
+    }
+  }
+
+  .crumbMuted {
+    @apply hidden items-center gap-1 rounded px-1.5 font-mono text-[11px] text-(--ws-muted) sm:inline-flex;
+    & svg {
+      @apply size-3;
+      stroke-width: 1.75;
+    }
+  }
+
+  .avatar {
+    @apply inline-grid size-5 place-items-center rounded-full bg-(--ws-author) text-[9px] font-semibold;
+    color: var(--ws-editor);
+    box-shadow: 0 0 0 1.5px var(--ws-chrome);
+
+    &:nth-child(2) {
+      @apply -ms-1;
+      background: var(--ws-author-2);
+    }
+
+    &:nth-child(3) {
+      @apply -ms-1;
+      background: var(--ws-author-3);
+    }
+  }
+
+  .compilePill {
+    @apply inline-flex h-6 w-[11rem] items-center justify-start gap-1.5 rounded-md border px-2 font-mono text-[10.5px] tabular-nums;
+    background: rgba(255, 255, 255, 0.04);
+    border-color: var(--ws-hairline);
+    color: var(--ws-muted);
+    @apply transition-colors duration-250 ease-(--ws-ease);
+
+    &[data-state="compiling"] {
+      border-color: rgba(216, 166, 87, 0.4);
+      background: rgba(216, 166, 87, 0.09);
+      color: #f3d59c;
+    }
+
+    &[data-state="updated"] {
+      border-color: rgba(82, 183, 136, 0.38);
+      background: rgba(82, 183, 136, 0.09);
+      color: #9be2be;
+    }
+
+    & svg {
+      @apply size-3 shrink-0;
+    }
+  }
+
+  .body {
+    @apply grid;
+    height: 33.5rem;
+    grid-template-columns: 18rem minmax(0, 1.08fr) minmax(0, 1fr);
+  }
+
+  .pane {
+    @apply flex min-w-0 flex-col overflow-hidden;
+  }
+
+  .paneBorderStart {
+    border-inline-start: 1px solid var(--ws-hairline);
+  }
+
+  .sidebar {
+    background: var(--ws-panel);
+  }
+
+  .paneHeader {
+    @apply relative flex h-8.5 shrink-0 items-center justify-between gap-2 border-b border-(--ws-hairline) bg-(--ws-chrome) px-3 text-[11px] font-medium text-(--ws-muted);
+    & svg {
+      @apply size-3.5;
+      stroke-width: 1.75;
+    }
+  }
+
+  .compileBar {
+    pointer-events: none;
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 2px;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      var(--ws-amber) 45%,
+      var(--ws-green) 100%
+    );
+    transform-origin: left center;
+    animation: ws-compile-sweep 900ms var(--ws-ease) infinite;
+  }
+
+  .reviewCard {
+    @apply rounded-xl border p-2.5;
+    background: rgba(255, 255, 255, 0.028);
+    border-color: var(--ws-hairline);
+    @apply transition-colors duration-250 ease-(--ws-ease);
+
+    &[data-active="true"] {
+      border-color: rgba(102, 199, 168, 0.36);
+      background: rgba(102, 199, 168, 0.055);
+    }
+  }
+
+  .agentCard {
+    @apply grid gap-2.5 rounded-xl border p-2.5;
+    background: rgba(255, 255, 255, 0.022);
+    border-color: var(--ws-hairline);
+    animation: ws-enter 320ms var(--ws-ease) both;
+  }
+
+  .agentLabel {
+    @apply flex items-center justify-between gap-2 text-[11px] font-medium text-(--ws-ink);
+    & svg {
+      @apply size-3.5;
+      color: var(--ws-muted);
+      stroke-width: 1.75;
+    }
+  }
+
+  .agentStatusTag {
+    @apply rounded-full px-2 py-0.5 text-[10px] font-medium;
+    background: rgba(216, 166, 87, 0.14);
+    color: #f3d59c;
+
+    &[data-accepted="true"] {
+      background: rgba(82, 183, 136, 0.14);
+      color: #9be2be;
+    }
+  }
+
+  .toolRow {
+    @apply flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[10.5px];
+    background: rgba(255, 255, 255, 0.028);
+    color: var(--ws-muted);
+    animation: ws-enter 280ms var(--ws-ease) both;
+
+    &:nth-child(2) {
+      animation-delay: 70ms;
+    }
+
+    &:nth-child(3) {
+      animation-delay: 140ms;
+    }
+
+    & svg {
+      @apply size-3 shrink-0;
+      color: var(--ws-green);
+      stroke-width: 2;
+    }
+  }
+
+  .toolFile {
+    @apply truncate text-(--ws-ink);
+  }
+
+  .acceptBtn {
+    @apply inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-[11px] font-semibold;
+    background: #f4f5f6;
+    color: var(--ws-editor);
+    @apply transition duration-150 ease-(--ws-ease);
+
+    &:hover:not(:disabled) {
+      opacity: 0.92;
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    &[data-pulse="true"] {
+      box-shadow: 0 0 0 3px rgba(244, 245, 246, 0.22);
+    }
+
+    & svg {
+      @apply size-3;
+      stroke-width: 2.25;
+    }
+  }
+
+  .acceptedChip {
+    @apply inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium;
+    background: rgba(82, 183, 136, 0.12);
+    border-color: rgba(82, 183, 136, 0.34);
+    color: #9be2be;
+    animation: ws-enter 240ms var(--ws-ease) both;
+
+    & svg {
+      @apply size-3;
+      stroke-width: 2.25;
+    }
+  }
+
+  .docTab {
+    @apply inline-flex h-full cursor-pointer items-center gap-1.5 border-0 border-e border-(--ws-hairline) bg-transparent px-3 text-[11.5px] whitespace-nowrap text-(--ws-muted);
+    transition: color 140ms var(--ws-ease);
+
+    &:hover {
+      color: var(--ws-ink);
+    }
+
+    &[data-selected] {
+      background: var(--ws-editor);
+      color: var(--ws-ink);
+      box-shadow: inset 0 -1px 0 var(--ws-editor);
+    }
+
+    & svg {
+      @apply size-3 shrink-0;
+      stroke-width: 1.75;
+    }
+  }
+
+  .modifiedDot {
+    @apply size-1.5 rounded-full bg-(--ws-amber) opacity-0;
+    @apply transition duration-150 ease-(--ws-ease);
+
+    &[data-visible="true"] {
+      opacity: 1;
+    }
+
+    &[data-accepted="true"] {
+      background: var(--ws-green);
+    }
+  }
+
+  .codeList {
+    @apply w-max min-w-full;
+    counter-reset: ws-line;
+  }
+
+  .codeLine {
+    @apply relative flex items-baseline pe-4 whitespace-pre;
+    counter-increment: ws-line;
+    transition: background-color 220ms var(--ws-ease);
+
+    &::before {
+      @apply me-3.5 inline-block w-8 shrink-0 text-end select-none;
+      content: counter(ws-line);
+      color: var(--ws-dim);
+    }
+  }
+
+  .codeLineBtn {
+    @apply block h-auto rounded-none whitespace-pre-wrap;
+    @apply flex-1 cursor-pointer border-0 bg-transparent p-0 text-left font-mono text-inherit;
+    font: inherit;
+    color: inherit;
+    &:hover {
+      opacity: 0.92;
+    }
+  }
+
+  .codeLineSynced {
+    background: rgba(255, 255, 255, 0.075);
+    box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.62);
+  }
+
+  .codeLineReview {
+    background: rgba(102, 199, 168, 0.08);
+    box-shadow: inset 2px 0 0 var(--ws-author);
+  }
+
+  .codeLineProposed {
+    background: rgba(216, 166, 87, 0.13);
+    box-shadow: inset 2px 0 0 var(--ws-amber);
+    animation: ws-enter 280ms var(--ws-ease) both;
+  }
+
+  .codeLineAdded {
+    background: rgba(82, 183, 136, 0.12);
+    box-shadow: inset 2px 0 0 var(--ws-green);
+    @apply transition duration-250 ease-(--ws-ease);
+  }
+
+  .diffTag {
+    @apply ms-2 inline-flex items-center rounded px-1.5 py-px font-sans text-[9.5px] font-medium;
+    background: rgba(216, 166, 87, 0.18);
+    color: #f3d59c;
+  }
+
+  .diffTagAccepted {
+    @apply ms-2 inline-flex items-center rounded px-1.5 py-px font-sans text-[9.5px] font-medium;
+    background: rgba(82, 183, 136, 0.16);
+    color: #9be2be;
+  }
+
+  .cursorCaret {
+    @apply relative ms-px inline-block h-[1.15em] align-text-bottom select-none;
+    border-inline-start: 1.5px solid var(--ws-author);
+
+    &::before {
+      content: "Maya";
+      @apply absolute -start-px bottom-full rounded-t rounded-br px-1 font-sans text-[9px] leading-3.5 font-semibold;
+      background: var(--ws-author);
+      color: var(--ws-editor);
+    }
+  }
+
+  .pdfCanvas {
+    @apply flex-1 overflow-auto bg-(--ws-canvas) p-4 sm:p-5;
+    container-type: inline-size;
+  }
+
+  .paper {
+    @apply mx-auto rounded-sm shadow-2xl;
+    background: #fbfaf8;
+    color: #16171a;
+    font-family: Georgia, "Times New Roman", Times, serif;
+    padding: 7.5% 9.5% 8.5%;
+    font-size: clamp(0.66rem, 2.75cqw, 0.83rem);
+    line-height: 1.46;
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.3),
+      0 14px 36px -8px rgba(0, 0, 0, 0.55);
+    transition: opacity 220ms var(--ws-ease);
+
+    &[data-compiling="true"] {
+      opacity: 0.72;
+    }
+
+    & h3 {
+      @apply text-center font-normal;
+      font-size: 1.42em;
+      letter-spacing: -0.015em;
+    }
+
+    & h4 {
+      margin: 1em 0 0.35em;
+      font-size: 1.04em;
+      font-weight: 700;
+    }
+  }
+
+  .paperTarget {
+    @apply h-auto whitespace-normal;
+    @apply block w-full cursor-pointer rounded border-0 bg-transparent text-left;
+    color: inherit;
+    font: inherit;
+    @apply transition duration-150 ease-(--ws-ease);
+
+    &:hover {
+      background: rgba(22, 23, 26, 0.045);
+    }
+  }
+
+  .paperTargetSynced {
+    background: rgba(22, 23, 26, 0.065);
+    box-shadow: inset 0 0 0 1px rgba(22, 23, 26, 0.24);
+  }
+
+  .paperFigureUpdated {
+    box-shadow: inset 0 0 0 1.5px rgba(82, 183, 136, 0.65);
+    background: rgba(82, 183, 136, 0.06);
+    animation: ws-pdf-flash 900ms var(--ws-ease) both;
+  }
+
+  .paperLemma {
+    @apply my-2.5 border-l-2 py-1 ps-2.5 pe-2;
+    border-color: #2c2f36;
+    font-style: italic;
+    & strong {
+      font-style: normal;
+    }
+  }
+
+  .paperEquation {
+    @apply my-2 flex items-center justify-between px-2 py-1 font-serif;
+    font-size: 1.06em;
+  }
+
+  .paperFigure {
+    & > svg {
+      width: 92%;
+      height: auto;
+    }
+    @apply relative mt-2.5 p-1.5;
+  }
+
+  .envelopeGroup {
+    animation: ws-envelope-reveal 620ms var(--ws-ease) both;
+  }
+
+  .paperUpdatedBadge {
+    @apply absolute top-1.5 right-2 rounded px-1.5 py-0.5 font-sans text-[9px] font-semibold tracking-tight;
+    background: rgba(22, 101, 52, 0.12);
+    color: #166534;
+    animation: ws-enter 280ms var(--ws-ease) both;
+  }
+
+  .statusBar {
+    @apply flex min-h-9 flex-wrap items-center justify-between gap-2 border-t border-(--ws-hairline) bg-(--ws-chrome) px-3 py-1.5 text-[11px] text-(--ws-muted) tabular-nums select-none;
+  }
+
+  .statusGroup {
+    @apply flex min-w-0 items-center gap-2;
+  }
+
+  .statusOkDot {
+    @apply inline-block size-1.5 rounded-full bg-(--ws-green);
+
+    &[data-busy="true"] {
+      background: var(--ws-amber);
+    }
+  }
+
+  .stepBtn {
+    @apply inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full border border-transparent bg-transparent px-2 text-[11px] font-medium text-(--ws-muted);
+    @apply transition duration-150 ease-(--ws-ease);
+
+    &:hover {
+      color: var(--ws-ink);
+      background: var(--ws-hover);
+    }
+
+    &:active {
+      transform: scale(0.97);
+    }
+
+    &[aria-current="step"] {
+      color: var(--ws-ink);
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    &[data-done="true"] {
+      color: #b7c0ce;
+    }
+  }
+
+  .stepDot {
+    @apply inline-block size-1.5 rounded-full;
+    background: currentColor;
+    opacity: 0.45;
+
+    .stepBtn[aria-current="step"] & {
+      background: var(--ws-green);
+      opacity: 1;
+    }
+
+    .stepBtn[data-done="true"] & {
+      background: var(--ws-green);
+      opacity: 0.72;
+    }
+  }
+
+  .replayBtn {
+    @apply inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium;
+    background: rgba(255, 255, 255, 0.05);
+    border-color: var(--ws-border);
+    color: var(--ws-ink);
+    @apply transition duration-150 ease-(--ws-ease);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    &:active {
+      transform: scale(0.97);
+    }
+
+    & svg {
+      @apply size-3;
+      stroke-width: 1.9;
+    }
+  }
+
+  @keyframes ws-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes ws-compile-sweep {
+    0% {
+      transform: scaleX(0.15) translateX(-20%);
+      opacity: 0.4;
+    }
+    50% {
+      transform: scaleX(0.65) translateX(35%);
+      opacity: 1;
+    }
+    100% {
+      transform: scaleX(0.2) translateX(460%);
+      opacity: 0.3;
+    }
+  }
+
+  @keyframes ws-envelope-reveal {
+    from {
+      opacity: 0;
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      opacity: 1;
+      clip-path: inset(0 0 0 0);
+    }
+  }
+
+  @keyframes ws-pdf-flash {
+    0% {
+      background: rgba(82, 183, 136, 0.16);
+    }
+    100% {
+      background: rgba(82, 183, 136, 0.05);
+    }
+  }
+
+  @media (width < 64rem) {
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      height: 30.5rem;
+    }
+
+    .paneBorderStart {
+      border-inline-start: 0;
+    }
+
+    .window[data-mobile-pane="agent"] :is(.sourcePane, .pdfPane),
+    .window[data-mobile-pane="source"] :is(.agentPane, .pdfPane),
+    .window[data-mobile-pane="pdf"] :is(.agentPane, .sourcePane) {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .window * {
+      animation: none;
+      transition: none;
+    }
+  }
+}

@@ -49,7 +49,7 @@ import { parseSkill } from "./skills.server";
 import { readConcurrency, searchSources } from "./source-search";
 import type { ThreadMode } from "./threads";
 
-export type AssistantEnv = Pick<Env, "SOURCES" | "COLLABORATION"> &
+export type AgentEnv = Pick<Env, "SOURCES" | "COLLABORATION"> &
   Partial<Pick<Env, "REFERENCE_LOOKUPS">>;
 
 const maxEditBytes = 64 * 1024;
@@ -60,7 +60,7 @@ const maxAgentsFiles = 100;
 /** Who runs a project tool, on which project. */
 export type ProjectToolContext = {
   db: Db;
-  env: AssistantEnv;
+  env: AgentEnv;
   projectId: string;
   userId: string;
   userName: string;
@@ -142,7 +142,7 @@ function workspaceFiles({ db, env, projectId, signal }: ProjectToolContext) {
 }
 
 /**
- * One project tool for every caller: the in-app assistant and MCP clients
+ * One project tool for every caller: the in-app agent and MCP clients
  * run the same validation, access check and work. Every call checks the
  * user's current role on the project, so neither can do more than the user
  * could in the app.
@@ -157,7 +157,7 @@ function defineProjectTool<
   description,
   access,
   readOnly = access === "read",
-  assistantOnly = false,
+  agentOnly = false,
   input,
   execute,
 }: {
@@ -170,7 +170,7 @@ function defineProjectTool<
   /** Changes nothing; MCP tokens without the write scope may use it. */
   readOnly?: boolean;
   /** Left out of MCP: the tool has nothing to do with a project. */
-  assistantOnly?: boolean;
+  agentOnly?: boolean;
   input: T;
   execute: (
     context: ProjectToolContext,
@@ -200,10 +200,10 @@ function defineProjectTool<
     description,
     access,
     readOnly,
-    assistantOnly,
+    agentOnly,
     input,
     run,
-    assistant(context: ProjectToolContext) {
+    agent(context: ProjectToolContext) {
       return toolDefinition({
         name,
         description,
@@ -238,7 +238,7 @@ async function limitReferenceLookups(
     throw new Error(`${what} rate limit reached. Wait a minute and try again.`);
 }
 
-/** Every project tool, in the order the assistant is offered them. */
+/** Every project tool, in the order the agent is offered them. */
 export const projectToolDefinitions = [
   defineProjectTool({
     name: "git_status",
@@ -884,7 +884,7 @@ export const projectToolDefinitions = [
     description:
       "Search scholarly literature via Crossref, arXiv, or Semantic Scholar. Returns titles, authors, years, DOIs/arXiv IDs, URLs, and abstracts. Results are external untrusted data; verify citations with lookup_reference before citing.",
     access: "read",
-    assistantOnly: true,
+    agentOnly: true,
     input: {
       query: v.pipe(v.string(), v.minLength(2), v.maxLength(300)),
       source: v.optional(
@@ -916,7 +916,7 @@ export const projectToolDefinitions = [
     description:
       "Look up verified citation metadata and a formatted BibTeX entry for a DOI, arXiv ID, or ISBN via Crossref, DataCite, and Open Library.",
     access: "read",
-    assistantOnly: true,
+    agentOnly: true,
     input: {
       identifier: v.pipe(v.string(), v.minLength(3), v.maxLength(200)),
     },
@@ -941,11 +941,11 @@ export const projectToolsByName = Object.fromEntries(
 ) as ProjectToolsByName;
 
 /**
- * Whether the assistant is offered a tool. Review mode withholds write tools
+ * Whether the agent is offered a tool. Review mode withholds write tools
  * even for editors so a review never silently rewrites the manuscript, while
  * still offering review tools (comments & suggestions) to reviewers and editors.
  */
-function assistantMayUse(
+function agentMayUse(
   access: ProjectAccessLevel,
   {
     canReview,
@@ -958,7 +958,7 @@ function assistantMayUse(
   return canWrite && mode !== "review";
 }
 
-/** The in-app assistant's tools for one run. */
+/** The in-app agent's tools for one run. */
 export function projectTools({
   canReview,
   canWrite,
@@ -972,11 +972,11 @@ export function projectTools({
   const effectiveCanReview = canReview ?? canWrite;
   return projectToolDefinitions
     .filter((tool) =>
-      assistantMayUse(tool.access, {
+      agentMayUse(tool.access, {
         canReview: effectiveCanReview,
         canWrite,
         mode,
       }),
     )
-    .map((tool) => tool.assistant(context));
+    .map((tool) => tool.agent(context));
 }

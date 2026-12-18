@@ -625,14 +625,14 @@ try {
   const controlsFor = (
     actor: string,
     memberId: string,
-    assistantEnabled: boolean,
+    agentEnabled: boolean,
     monthlyCapDollars: number | null,
   ) =>
     saveOrganizationAiMember(db, {
       userId: actor,
       organizationId: orgId,
       memberId,
-      assistantEnabled,
+      agentEnabled,
       monthlyCapDollars,
     });
   await assert.rejects(
@@ -698,7 +698,7 @@ try {
   await assert.rejects(
     reserveFor(1),
     (e) => e instanceof BillingError && e.status === 403,
-    "turning the assistant off stops the member's next request",
+    "turning the agent off stops the member's next request",
   );
   await controlsFor(userId, teamId, true, null);
   await saveOrganizationAiModels(db, {

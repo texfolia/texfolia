@@ -1,4 +1,5 @@
 import { useHead } from "@solidjs/web";
+import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import {
@@ -6,9 +7,8 @@ import {
   SettingsGroup,
   SettingsItem,
 } from "~/components/settings/settings-frame";
-import { SettingsSelect } from "~/components/settings/settings-select";
 import { Button } from "~/components/ui/button";
-import { Switch } from "~/components/ui/switch";
+import { SelectField } from "~/components/ui/select-field";
 import { loadSettingsUser } from "~/data/settings/session";
 import {
   editorKeymapLabels,
@@ -21,7 +21,7 @@ import {
 } from "~/lib/settings/settings.schema";
 import { useTheme } from "~/providers/theme-provider";
 
-import styles from "~/styles/settings.module.css";
+import styles from "~/components/settings/settings.module.css";
 
 const keymapOptions = editorKeymaps.map((value) => ({
   value,
@@ -87,29 +87,34 @@ function PreferencesForm(props: { store: AccountSettingsStore }) {
       }}
     >
       <SettingsGroup title="Editor">
-        <SettingsSelect
+        <SelectField
+          class={styles.item}
           name="keymap"
           label="Editor keymap"
-          current={settings().editor.keymap}
-          options={keymapOptions}
+          initial={settings().editor.keymap}
+          choices={keymapOptions}
         />
-        <SettingsSelect
+        <SelectField
+          class={styles.item}
           name="lintDelay"
           label="Lint delay"
           description="How long to wait after typing before checking for problems."
-          current={String(settings().editor.lintDelay)}
-          options={lintOptions}
+          initial={String(settings().editor.lintDelay)}
+          choices={lintOptions}
         />
       </SettingsGroup>
       <SettingsGroup title="Compilation">
         <SettingsItem label="Compile on save">
-          <Switch name="onSave" defaultChecked={settings().compile.onSave} />
+          <Switch name="onSave" defaultChecked={settings().compile.onSave}>
+            <SwitchThumb />
+          </Switch>
         </SettingsItem>
-        <SettingsSelect
+        <SelectField
+          class={styles.item}
           name="afterIdle"
           label="Compile after inactivity"
-          current={String(settings().compile.afterIdle)}
-          options={idleOptions}
+          initial={String(settings().compile.afterIdle)}
+          choices={idleOptions}
         />
         <SettingsItem
           label="Fast PDF preview"
@@ -118,7 +123,9 @@ function PreferencesForm(props: { store: AccountSettingsStore }) {
           <Switch
             name="fastPreview"
             defaultChecked={settings().compile.fastPreview}
-          />
+          >
+            <SwitchThumb />
+          </Switch>
         </SettingsItem>
       </SettingsGroup>
       <div class={styles.actions}>

@@ -1,263 +1,96 @@
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 
-import * as v from "valibot";
-
-import { nodeNameSchema } from "~/lib/projects/path-policy";
-import { encodeSource, maxSourceFileBytes } from "~/lib/storage";
+import { decodeSource, maxSourceFileBytes } from "~/lib/storage";
 
 import type { ProjectNode } from "./paths";
-import {
-  formatImageSnippet,
-  isImageFile,
-  uniqueAssetName,
-  uploadProjectAssets,
-} from "./upload";
+import { uploadProjectFiles } from "./upload";
 
-const projectId = "00000000-0000-0000-0000-000000000001";
-const rootNode: ProjectNode = {
-  id: "00000000-0000-0000-0000-000000000010",
-  projectId,
+const root: ProjectNode = {
+  projectId: "paper",
+  id: "root",
+  kind: "folder",
   parentId: null,
   name: "/",
-  kind: "folder",
+};
+const figures: ProjectNode = {
+  ...root,
+  id: "fig",
+  parentId: root.id,
+  name: "figures",
 };
 
-function makeFile(
-  name: string,
-  type: string,
-  bytes = new Uint8Array([1, 2, 3]),
-) {
-  return new File([bytes], name, { type });
+function drop(path: string, bytes = new Uint8Array([1, 2, 3])) {
+  const parts = path.split("/");
+  return { path: parts, file: new File([bytes], parts.at(-1)!) };
 }
 
-describe("isImageFile", () => {
-  test("detects image MIME types and image extensions", () => {
-    expect(isImageFile({ name: "blob", type: "image/png" })).toBe(true);
-    expect(isImageFile({ name: "photo.jpg", type: "" })).toBe(true);
-    expect(isImageFile({ name: "vector.SVG", type: "" })).toBe(true);
-    expect(isImageFile({ name: "main.tex", type: "text/plain" })).toBe(false);
-    expect(isImageFile({ name: "paper.pdf", type: "application/pdf" })).toBe(
-      false,
-    );
-  });
-});
-
-describe("uniqueAssetName", () => {
-  test("generates numbered names for generic clipboard screenshots", () => {
-    expect(uniqueAssetName([], { name: "image.png", type: "image/png" })).toBe(
-      "image-1.png",
-    );
-    expect(
-      uniqueAssetName(["image-1.png"], { name: "", type: "image/png" }),
-    ).toBe("image-2.png");
-    expect(
-      uniqueAssetName(["IMAGE-1.JPG", "image-2.jpg"], {
-        name: "blob",
-        type: "image/jpeg",
-      }),
-    ).toBe("image-3.jpg");
-  });
-
-  test("preserves sanitized filenames and suffixes on case-insensitive collision", () => {
-    expect(
-      uniqueAssetName([], {
-        name: "System Diagram (v2).png",
-        type: "image/png",
-      }),
-    ).toBe("System-Diagram-(v2).png");
-    expect(
-      uniqueAssetName(["diagram.png"], {
-        name: "Diagram.png",
-        type: "image/png",
-      }),
-    ).toBe("Diagram-2.png");
-    expect(
-      uniqueAssetName(["diagram.png", "diagram-2.png"], {
-        name: "diagram.png",
-        type: "image/png",
-      }),
-    ).toBe("diagram-3.png");
-  });
-
-  test("strips characters invalid in nodeNameSchema or LaTeX paths", () => {
-    const generated = uniqueAssetName([], {
-      name: "bad:name\\with/{braces}#%?.png",
-      type: "image/png",
-    });
-
-    expect(v.safeParse(nodeNameSchema, generated).success).toBe(true);
-    expect(generated).toBe("bad-name-with-braces.png");
-  });
-
-  test("truncates overly long names to stay within the 240-byte path limit", () => {
-    const longName = `${"a".repeat(300)}.png`;
-    const generated = uniqueAssetName([], {
-      name: longName,
-      type: "image/png",
-    });
-
-    expect(v.safeParse(nodeNameSchema, generated).success).toBe(true);
-    expect(
-      new TextEncoder().encode(`figures/${generated}`).length,
-    ).toBeLessThanOrEqual(240);
-  });
-});
-
-describe("formatImageSnippet", () => {
-  test("formats LaTeX \\includegraphics snippets", () => {
-    expect(
-      formatImageSnippet(["figures/image-1.png"], { isMarkdown: false }),
-    ).toBe("\\includegraphics[width=\\linewidth]{figures/image-1.png}");
-    expect(
-      formatImageSnippet(["figures/a.png", "figures/b.jpg"], {
-        isMarkdown: false,
-      }),
-    ).toBe(
-      [
-        "\\includegraphics[width=\\linewidth]{figures/a.png}",
-        "\\includegraphics[width=\\linewidth]{figures/b.jpg}",
-      ].join("\n"),
-    );
-  });
-
-  test("formats Markdown image snippets", () => {
-    expect(
-      formatImageSnippet(["figures/diagram.png"], { isMarkdown: true }),
-    ).toBe("![diagram](figures/diagram.png)");
-  });
-});
-
-describe("uploadProjectAssets", () => {
-  test("creates figures/ on first use and uploads with unique names", async () => {
-    const created: Array<{
-      parentId: string;
-      name: string;
-      kind: string;
-      content?: string;
-    }> = [];
-    let counter = 1;
-    const files = {
-      create: async (input: {
-        parentId: string;
-        name: string;
-        kind: "folder" | "text" | "binary";
-        content?: string;
-      }) => {
-        created.push(input);
-        return {
-          id: `00000000-0000-0000-0000-00000000010${counter++}`,
-          projectId,
-          parentId: input.parentId,
-          name: input.name,
-          kind: input.kind,
+function fixture() {
+  const created: ProjectNode[] = [];
+  const contents = new Map<string, Uint8Array>();
+  function upload(...dropped: ReturnType<typeof drop>[]) {
+    return uploadProjectFiles({
+      targetParentId: root.id,
+      nodes: [root, figures],
+      dropped,
+      async create({ content, ...input }) {
+        const node = {
+          ...input,
+          id: crypto.randomUUID(),
+          projectId: root.projectId,
         };
+        if (content) contents.set(node.name, decodeSource(content));
+        created.push(node);
+        return node;
       },
-    };
-
-    const bytes1 = new Uint8Array([10, 20, 30]);
-    const bytes2 = new Uint8Array([40, 50, 60]);
-    const paths = await uploadProjectAssets({
-      files,
-      nodes: [rootNode],
-      imageFiles: [
-        makeFile("image.png", "image/png", bytes1),
-        makeFile("chart.png", "image/png", bytes2),
-      ],
     });
+  }
+  return { created, contents, upload };
+}
 
-    expect(paths).toEqual(["figures/image-1.png", "figures/chart.png"]);
-    expect(created).toEqual([
-      { parentId: rootNode.id, name: "figures", kind: "folder" },
-      {
-        parentId: "00000000-0000-0000-0000-000000000101",
-        name: "image-1.png",
-        kind: "binary",
-        content: encodeSource(bytes1),
-      },
-      {
-        parentId: "00000000-0000-0000-0000-000000000101",
-        name: "chart.png",
-        kind: "binary",
-        content: encodeSource(bytes2),
-      },
-    ]);
+test("merges existing folders and reuses the created parent for sibling files", async () => {
+  const { created, upload, contents } = fixture();
+  const files = await upload(
+    drop("Figures/plots/a.png"),
+    drop("figures/plots/b.pdf"),
+    drop("main.tex"),
+  );
+
+  expect(created.map((n) => n.name)).toEqual([
+    "plots",
+    "a.png",
+    "b.pdf",
+    "main.tex",
+  ]);
+  expect(created[0]?.parentId).toBe(figures.id);
+  expect(files.map((n) => n.parentId)).toEqual([
+    created[0]!.id,
+    created[0]!.id,
+    root.id,
+  ]);
+  expect(files.map((n) => n.kind)).toEqual(["binary", "binary", "text"]);
+  expect(contents.get("a.png")).toEqual(new Uint8Array([1, 2, 3]));
+});
+
+for (const path of [
+  "MAIN.TEX",
+  "main.tex/nested",
+  "figures",
+  "figures/../escape.tex",
+  "bad:name",
+]) {
+  test(`validates the whole batch before writing ${path}`, async () => {
+    const { created, upload } = fixture();
+
+    await expect(upload(drop("main.tex"), drop(path))).rejects.toThrow();
+    expect(created).toEqual([]);
   });
+}
 
-  test("rejects oversized files before creating any folder or node", async () => {
-    const created: unknown[] = [];
-    const oversized = {
-      name: "huge.png",
-      type: "image/png",
-      size: maxSourceFileBytes + 1,
-      arrayBuffer: async () => new ArrayBuffer(0),
-    } as File;
+test("rejects an oversized file before writing earlier files", async () => {
+  const { created, upload } = fixture();
+  const large = drop("large.png");
+  Object.defineProperty(large.file, "size", { value: maxSourceFileBytes + 1 });
 
-    await expect(
-      uploadProjectAssets({
-        files: {
-          create: async (input) => {
-            created.push(input);
-            return {
-              id: "id",
-              projectId,
-              parentId: input.parentId,
-              name: input.name,
-              kind: input.kind,
-            };
-          },
-        },
-        nodes: [rootNode],
-        imageFiles: [oversized],
-      }),
-    ).rejects.toThrow(/exceeds 10 MiB/);
-    expect(created).toHaveLength(0);
-  });
-
-  test("reuses an existing image node with identical SHA-256 bytes", async () => {
-    const bytes = new Uint8Array([1, 2, 3, 4]);
-    const digest = await crypto.subtle.digest("SHA-256", bytes);
-    const hash = [...new Uint8Array(digest)]
-      .map((byte) => byte.toString(16).padStart(2, "0"))
-      .join("");
-    const figuresFolder: ProjectNode = {
-      id: "00000000-0000-0000-0000-000000000020",
-      projectId,
-      parentId: rootNode.id,
-      name: "figures",
-      kind: "folder",
-    };
-    const existingImage: ProjectNode = {
-      id: "00000000-0000-0000-0000-000000000021",
-      projectId,
-      parentId: figuresFolder.id,
-      name: "existing.png",
-      kind: "binary",
-    };
-    const created: unknown[] = [];
-
-    const paths = await uploadProjectAssets({
-      files: {
-        create: async (input) => {
-          created.push(input);
-          return {
-            id: "new-id",
-            projectId,
-            parentId: input.parentId,
-            name: input.name,
-            kind: input.kind,
-          };
-        },
-        sourceVersions: {
-          [existingImage.id]: {
-            objectKey: `projects/${projectId}/sources/uuid-${hash}`,
-          },
-        },
-      },
-      nodes: [rootNode, figuresFolder, existingImage],
-      imageFiles: [makeFile("image.png", "image/png", bytes)],
-    });
-
-    expect(paths).toEqual(["figures/existing.png"]);
-    expect(created).toHaveLength(0);
-  });
+  await expect(upload(drop("main.tex"), large)).rejects.toThrow("exceeds");
+  expect(created).toEqual([]);
 });

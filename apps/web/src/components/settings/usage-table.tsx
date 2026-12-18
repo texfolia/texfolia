@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
-import styles from "~/styles/settings.module.css";
+import styles from "./settings.module.css";
 
 export function usageUrl(
   path: string,

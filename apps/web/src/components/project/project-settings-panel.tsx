@@ -8,7 +8,7 @@ import {
 } from "@texfolia/latex";
 import { rulesByCode } from "@texfolia/lint";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/solid/field";
-import { InputClear, InputGroup } from "@ui-sdk/solid/input";
+import { Input, InputClear, InputGroup } from "@ui-sdk/solid/input";
 import {
   NumberInput,
   NumberInputControl,
@@ -17,24 +17,15 @@ import {
 import {
   Select,
   SelectContent,
-  SelectItem,
+  SelectList,
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/solid/select";
+import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/solid/tabs";
-import {
-  createMemo,
-  createSignal,
-  For,
-  Match,
-  onSettled,
-  Show,
-  Switch as Choose,
-} from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import { Switch } from "~/components/ui/switch";
 import { defaultCompileEngine } from "~/lib/compile/engines";
 import {
   editorKeymapLabels,
@@ -57,7 +48,8 @@ import {
 } from "~/lib/settings/settings.schema";
 import { useProject } from "~/providers/project-provider";
 
-type Option = { value: string; label: string };
+type Binding<T> = { get: () => T; set: (next: T) => void };
+type Option<T extends string | number> = { value: T; label: string };
 
 const engineLabels: Record<(typeof compileEngines)[number], string> = {
   pdflatex: "pdfLaTeX",
@@ -66,63 +58,37 @@ const engineLabels: Record<(typeof compileEngines)[number], string> = {
 };
 const languageLabel = (language: (typeof spellingLanguages)[number]) =>
   language === "off" ? "Off" : spellingLanguageLabels[language];
-const languageOptions: Option[] = spellingLanguages.map((value) => ({
+const languageOptions = spellingLanguages.map((value) => ({
   value,
   label: languageLabel(value),
 }));
-const engineOptions: Option[] = compileEngines.map((value) => ({
+const engineOptions = compileEngines.map((value) => ({
   value,
   label: engineLabels[value],
 }));
-const keymapOptions: Option[] = editorKeymaps.map((value) => ({
+const keymapOptions = editorKeymaps.map((value) => ({
   value,
   label: editorKeymapLabels[value],
 }));
-const lintDelayOptions: Option[] = editorLintDelays.map((value) => ({
-  value: String(value),
+const lintDelayOptions = editorLintDelays.map((value) => ({
+  value,
   label: value === 0 ? "Immediately" : `${value} ms`,
 }));
-const idleOptions: Option[] = autoCompileDelays.map((value) => ({
-  value: String(value),
+const idleOptions = autoCompileDelays.map((value) => ({
+  value,
   label: value === 0 ? "Off" : `${value} s`,
 }));
-const tabcharOptions: Option[] = [
+const tabcharOptions: Option<"space" | "tab">[] = [
   { value: "space", label: "Spaces" },
   { value: "tab", label: "Tabs" },
 ];
 
 export function ProjectSettingsPanel() {
-  const [scope, setScope] = createSignal<SettingScope>("project");
   const [query, setQuery] = createSignal("");
-
-  return (
-    <div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-      <SettingsBody
-        scope={scope()}
-        onScope={setScope}
-        query={query()}
-        onQuery={setQuery}
-      />
-    </div>
-  );
-}
-
-function SettingsBody(props: {
-  scope: SettingScope;
-  onScope: (scope: SettingScope) => void;
-  query: string;
-  onQuery: (query: string) => void;
-}) {
   const [error, setError] = createSignal("");
-
+  const account = useAccountSettings(setError);
   return (
-    <Tabs
-      value={props.scope}
-      onValueChange={(value) => {
-        if (value === "user" || value === "project") props.onScope(value);
-      }}
-      class="min-h-0 flex-1"
-    >
+    <Tabs defaultValue="project" class="h-full min-h-0 flex-1 overflow-hidden">
       <header class="border-border flex items-center gap-2 border-b px-3 sm:gap-4 sm:px-4">
         <h2 class="py-2.5 text-sm font-semibold">Settings</h2>
         <p class="sr-only">
@@ -147,8 +113,9 @@ function SettingsBody(props: {
           <TabsPanel value={scope} class="flex min-h-0 min-w-0 flex-1 p-0">
             <ScopeSettings
               scope={scope}
-              query={props.query}
-              onQuery={props.onQuery}
+              query={query()}
+              onQuery={setQuery}
+              account={account}
               onError={setError}
             />
           </TabsPanel>
@@ -160,6 +127,7 @@ function SettingsBody(props: {
 
 function ScopeSettings(props: {
   scope: SettingScope;
+  account: Account;
   query: string;
   onQuery: (query: string) => void;
   onError: (message: string) => void;
@@ -238,17 +206,11 @@ function ScopeSettings(props: {
               <For each={result().entries} keyed={(entry) => entry.id}>
                 {(entry) => (
                   <div class="py-4 first:pt-0">
-                    <Choose>
-                      <Match when={props.scope === "user"}>
-                        <UserSetting entry={entry()} onError={props.onError} />
-                      </Match>
-                      <Match when={props.scope === "project"}>
-                        <ProjectSetting
-                          entry={entry()}
-                          onError={props.onError}
-                        />
-                      </Match>
-                    </Choose>
+                    <SettingRow
+                      entry={entry()}
+                      account={props.account}
+                      onError={props.onError}
+                    />
                   </div>
                 )}
               </For>
@@ -257,99 +219,6 @@ function ScopeSettings(props: {
         )}
       </For>
     </Tabs>
-  );
-}
-
-function SettingSelect(props: {
-  title: string;
-  description: string;
-  value: string;
-  options: Option[];
-  disabled?: boolean;
-  onChange: (value: string) => void;
-  footer?: JSX.Element;
-}) {
-  return (
-    <Field disabled={props.disabled} class="grid gap-1.5">
-      <FieldLabel class="font-medium">{props.title}</FieldLabel>
-      <FieldDescription>{props.description}</FieldDescription>
-      <Select
-        items={props.options}
-        value={props.value}
-        onValueChange={(value) => {
-          if (typeof value === "string" && value !== props.value)
-            props.onChange(value);
-        }}
-      >
-        <SelectTrigger class="w-full max-w-64 justify-between">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <For each={props.options}>
-            {(option) => (
-              <SelectItem value={option.value}>{option.label}</SelectItem>
-            )}
-          </For>
-        </SelectContent>
-      </Select>
-      {props.footer}
-    </Field>
-  );
-}
-
-function SettingSwitch(props: {
-  title: string;
-  description: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (checked: boolean) => void;
-  footer?: JSX.Element;
-}) {
-  return (
-    <Field disabled={props.disabled} class="grid gap-1.5">
-      <div class="flex items-center gap-3">
-        <Switch
-          checked={props.checked}
-          onCheckedChange={(checked) => props.onChange(checked)}
-        />
-        <FieldLabel class="font-medium">{props.title}</FieldLabel>
-      </div>
-      <FieldDescription>{props.description}</FieldDescription>
-      {props.footer}
-    </Field>
-  );
-}
-
-function SettingNumber(props: {
-  title: string;
-  description: string;
-  value: number;
-  min: number;
-  max: number;
-  disabled?: boolean;
-  onChange: (value: number) => void;
-  footer?: JSX.Element;
-}) {
-  return (
-    <Field disabled={props.disabled} class="grid gap-1.5">
-      <NumberInput
-        value={props.value}
-        min={props.min}
-        max={props.max}
-        step={1}
-        onValueCommit={(value) => {
-          if (value !== null && value !== props.value) props.onChange(value);
-        }}
-        class="grid gap-1.5"
-      >
-        <FieldLabel class="font-medium">{props.title}</FieldLabel>
-        <FieldDescription>{props.description}</FieldDescription>
-        <NumberInputGroup class="w-32">
-          <NumberInputControl />
-        </NumberInputGroup>
-      </NumberInput>
-      {props.footer}
-    </Field>
   );
 }
 
@@ -378,182 +247,93 @@ function useAccountSettings(onError: (message: string) => void) {
   };
 }
 
-function UserSetting(props: {
-  entry: SettingEntry;
-  onError: (message: string) => void;
-}) {
-  const project = useProject();
-  const account = useAccountSettings(props.onError);
-  const settings = account.settings;
-  const editor = (patch: Partial<Settings["editor"]>) =>
-    account.save((current) => ({
-      ...current,
-      editor: { ...current.editor, ...patch },
-    }));
-  const compile = (patch: Partial<Settings["compile"]>) =>
-    account.save((current) => ({
-      ...current,
-      compile: { ...current.compile, ...patch },
-    }));
-  const spelling = (patch: Partial<Settings["spelling"]>) =>
-    account.save((current) => ({
-      ...current,
-      spelling: { ...current.spelling, ...patch },
-    }));
-  const overridden = (value: string | undefined) =>
-    value === undefined ? undefined : (
-      <p class="text-muted-foreground text-sm">
-        This project's texfolia.toml sets {value}, which takes precedence here.
-      </p>
-    );
+type Account = ReturnType<typeof useAccountSettings>;
 
+function select<T extends string | number>(
+  { get, set }: Binding<T>,
+  options: Option<T>[],
+) {
   return (
-    <Choose>
-      <Match when={props.entry.id === "appearance.theme"}>
-        <div class="grid justify-items-start gap-1.5">
-          <p class="font-medium">{props.entry.title}</p>
-          <p class="text-muted-foreground">{props.entry.description}</p>
-          <Button
-            variant="outline"
-            render={(link) => (
-              <a {...link} href="/settings/appearance">
-                {link.children}
-              </a>
-            )}
-          >
-            Open appearance settings
-          </Button>
-        </div>
-      </Match>
-      <Match when={props.entry.id === "editor.fontSize"}>
-        <SettingNumber
-          title={props.entry.title}
-          description={props.entry.description}
-          value={settings().editor.fontSize}
-          min={editorFontSizes.min}
-          max={editorFontSizes.max}
-          onChange={(fontSize) => editor({ fontSize })}
-        />
-      </Match>
-      <Match when={props.entry.id === "editor.keymap"}>
-        <SettingSelect
-          title={props.entry.title}
-          description={props.entry.description}
-          value={settings().editor.keymap}
-          options={keymapOptions}
-          onChange={(value) => {
-            const keymap = editorKeymaps.find((key) => key === value);
-            if (keymap) editor({ keymap });
-          }}
-        />
-      </Match>
-      <Match when={props.entry.id === "editor.wrapLines"}>
-        <SettingSwitch
-          title={props.entry.title}
-          description={props.entry.description}
-          checked={settings().editor.wrapLines}
-          onChange={(wrapLines) => editor({ wrapLines })}
-        />
-      </Match>
-      <Match when={props.entry.id === "editor.equationPreview"}>
-        <SettingSwitch
-          title={props.entry.title}
-          description={props.entry.description}
-          checked={settings().editor.equationPreview}
-          onChange={(equationPreview) => editor({ equationPreview })}
-        />
-      </Match>
-      <Match when={props.entry.id === "editor.lintDelay"}>
-        <SettingSelect
-          title={props.entry.title}
-          description={props.entry.description}
-          value={String(settings().editor.lintDelay)}
-          options={lintDelayOptions}
-          onChange={(value) => {
-            const lintDelay = editorLintDelays.find(
-              (delay) => String(delay) === value,
-            );
-            if (lintDelay !== undefined) editor({ lintDelay });
-          }}
-        />
-      </Match>
-      <Match when={props.entry.id === "compile.onSave"}>
-        <SettingSwitch
-          title={props.entry.title}
-          description={props.entry.description}
-          checked={settings().compile.onSave}
-          onChange={(onSave) => compile({ onSave })}
-        />
-      </Match>
-      <Match when={props.entry.id === "compile.fastPreview"}>
-        <SettingSwitch
-          title={props.entry.title}
-          description={props.entry.description}
-          checked={settings().compile.fastPreview}
-          onChange={(fastPreview) => compile({ fastPreview })}
-        />
-      </Match>
-      <Match when={props.entry.id === "compile.afterIdle"}>
-        <SettingSelect
-          title={props.entry.title}
-          description={props.entry.description}
-          value={String(settings().compile.afterIdle)}
-          options={idleOptions}
-          onChange={(value) => {
-            const afterIdle = autoCompileDelays.find(
-              (delay) => String(delay) === value,
-            );
-            if (afterIdle !== undefined) compile({ afterIdle });
-          }}
-        />
-      </Match>
-      <Match when={props.entry.id === "spelling.language"}>
-        <SettingSelect
-          title={props.entry.title}
-          description={props.entry.description}
-          value={settings().spelling.language}
-          options={languageOptions}
-          onChange={(value) => {
-            const language = spellingLanguages.find((tag) => tag === value);
-            if (language) spelling({ language });
-          }}
-          footer={overridden(
-            project.toolchain?.spelling?.language &&
-              languageLabel(project.toolchain.spelling.language),
-          )}
-        />
-      </Match>
-      <Match when={props.entry.id === "spelling.grammar"}>
-        <SettingSwitch
-          title={props.entry.title}
-          description={props.entry.description}
-          checked={settings().spelling.grammar}
-          onChange={(grammar) => spelling({ grammar })}
-          footer={overridden(
-            project.toolchain?.spelling?.grammar === undefined
-              ? undefined
-              : project.toolchain.spelling.grammar
-                ? "grammar checking on"
-                : "grammar checking off",
-          )}
-        />
-      </Match>
-    </Choose>
+    <Select
+      items={options}
+      value={get()}
+      onValueChange={(next) => {
+        if (next !== null && next !== get()) set(next);
+      }}
+    >
+      <SelectTrigger class="w-full max-w-64 justify-between">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectList />
+      </SelectContent>
+    </Select>
   );
 }
 
-function ProjectSetting(props: {
+function number({ get, set }: Binding<number>, min: number, max: number) {
+  const commit = (next: number | null) => {
+    if (next !== null && next !== get()) set(next);
+  };
+  return (
+    <NumberInput
+      value={get()}
+      min={min}
+      max={max}
+      step={1}
+      onValueChange={(next, details) => {
+        if (details.source === "agent") commit(next);
+      }}
+      onValueCommit={commit}
+    >
+      <NumberInputGroup class="w-32">
+        <NumberInputControl />
+      </NumberInputGroup>
+    </NumberInput>
+  );
+}
+
+function toggle({ get, set }: Binding<boolean>) {
+  return (
+    <Switch
+      class="col-start-1 row-start-1"
+      checked={get()}
+      onCheckedChange={set}
+    >
+      <SwitchThumb />
+    </Switch>
+  );
+}
+
+function SettingRow(props: {
   entry: SettingEntry;
+  account: Account;
   onError: (message: string) => void;
 }) {
   const project = useProject();
-  const account = useAccountSettings(props.onError);
-  const config = () => project.toolchain;
-  const disabled = () => !project.state.canWrite;
-  const write = (path: readonly string[], value: ConfigValue | undefined) => {
+  const { id, scope } = props.entry;
+  const shared = scope === "project";
+  const disabled = () => shared && !project.state.canWrite;
+  const settings = props.account.settings;
+
+  function preference<K extends keyof Settings, P extends keyof Settings[K]>(
+    group: K,
+    key: P,
+  ): Binding<Settings[K][P]> {
+    return {
+      get: () => settings()[group][key],
+      set: (value) =>
+        props.account.save((current) => ({
+          ...current,
+          [group]: { ...current[group], [key]: value },
+        })),
+    };
+  }
+
+  function write(value?: ConfigValue) {
     props.onError("");
     project
-      .editConfig(path, value)
+      .editConfig(id.split("."), value)
       .catch((error: unknown) =>
         props.onError(
           error instanceof Error
@@ -561,197 +341,222 @@ function ProjectSetting(props: {
             : "Could not change texfolia.toml.",
         ),
       );
-  };
-  const source = (
-    path: readonly string[],
-    set: boolean,
-    fallback: string,
-  ): JSX.Element => (
-    <div class="text-muted-foreground flex items-center gap-2 text-sm">
-      <Show
-        when={set}
-        fallback={<span>Not set in texfolia.toml: {fallback}.</span>}
-      >
-        <span>
-          Set in texfolia.toml as{" "}
-          <code class="text-foreground">{path.join(".")}</code>.
-        </span>
+  }
+
+  const config = () => project.toolchain;
+  const grammar = () => config()?.spelling?.grammar;
+  const language = () => config()?.spelling?.language;
+  const spelling = () => settings().spelling;
+
+  function userControl() {
+    switch (id) {
+      case "editor.fontSize":
+        return number(
+          preference("editor", "fontSize"),
+          editorFontSizes.min,
+          editorFontSizes.max,
+        );
+      case "editor.keymap":
+        return select(preference("editor", "keymap"), keymapOptions);
+      case "editor.wrapLines":
+        return toggle(preference("editor", "wrapLines"));
+      case "editor.equationPreview":
+        return toggle(preference("editor", "equationPreview"));
+      case "editor.lintDelay":
+        return select(preference("editor", "lintDelay"), lintDelayOptions);
+      case "compile.onSave":
+        return toggle(preference("compile", "onSave"));
+      case "compile.fastPreview":
+        return toggle(preference("compile", "fastPreview"));
+      case "compile.afterIdle":
+        return select(preference("compile", "afterIdle"), idleOptions);
+      case "spelling.language":
+        return select(preference("spelling", "language"), languageOptions);
+      case "spelling.grammar":
+        return toggle(preference("spelling", "grammar"));
+    }
+  }
+
+  function override() {
+    if (id === "spelling.language") {
+      const value = language();
+      if (value) return languageLabel(value);
+    }
+    if (id === "spelling.grammar" && grammar() !== undefined)
+      return grammar() ? "grammar checking on" : "grammar checking off";
+  }
+
+  function projectControl() {
+    const fmt = () => config()?.fmt;
+    const own = (label: string) =>
+      `everyone uses their own setting; yours is ${label}`;
+    switch (id) {
+      case "compile.main": {
+        const main = () => config()?.compile?.main;
+        const automatic = () =>
+          projectMainFile(project.paths(), null)?.path ?? "main.tex";
+        const options = createMemo(() => {
+          const paths = [...project.paths().values()]
+            .filter(isMainFileCandidate)
+            .sort();
+          const current = main();
+          return [
+            { value: "", label: `Automatic (${automatic()})` },
+            ...(current && !paths.includes(current)
+              ? [{ value: current, label: `${current} (missing)` }]
+              : []),
+            ...paths.map((path) => ({ value: path, label: path })),
+          ];
+        });
+        return configured(
+          main,
+          () => "",
+          () => `compiles ${automatic()}`,
+          (field) =>
+            select(
+              { ...field, set: (value) => write(value || undefined) },
+              options(),
+            ),
+        );
+      }
+      case "compile.engine":
+        return configured(
+          () => config()?.compile?.engine,
+          () => defaultCompileEngine,
+          () => `uses ${engineLabels[defaultCompileEngine]}`,
+          (field) => select(field, engineOptions),
+        );
+      case "spelling.language":
+        return configured(
+          language,
+          () => spelling().language,
+          () => own(languageLabel(spelling().language)),
+          (field) => select(field, languageOptions),
+        );
+      case "spelling.grammar":
+        return configured(
+          grammar,
+          () => spelling().grammar,
+          () => own(spelling().grammar ? "on" : "off"),
+          toggle,
+        );
+      case "fmt.wrap":
+        return configured(
+          () => fmt()?.wrap,
+          () => true,
+          () => "on by default",
+          toggle,
+        );
+      case "fmt.format-tables":
+        return configured(
+          () => fmt()?.["format-tables"],
+          () => false,
+          () => "off by default",
+          toggle,
+        );
+      case "fmt.wraplen":
+      case "fmt.tabsize": {
+        const width = id === "fmt.wraplen";
+        const fallback = width
+          ? defaultFormatSettings.width
+          : defaultFormatSettings.indent;
+        return configured(
+          () => fmt()?.[width ? "wraplen" : "tabsize"],
+          () => fallback,
+          () => `uses ${fallback}`,
+          (field) => number(field, width ? 1 : 0, width ? 1000 : 255),
+        );
+      }
+      case "fmt.tabchar":
+        return configured(
+          () => fmt()?.tabchar,
+          () => "space",
+          () => "uses spaces",
+          (field) => select(field, tabcharOptions),
+        );
+      default: {
+        const rule = rulesByCode.get(id.slice("lint.rules.".length));
+        if (!rule) return null;
+        return select(
+          {
+            get: () => config()?.lint?.rules?.[rule.code] ?? "default",
+            set: (value) => write(value === "default" ? undefined : value),
+          },
+          [
+            { value: "default", label: `Default (${rule.level})` },
+            ...ruleLevels.map((value) => ({ value, label: value })),
+          ],
+        );
+      }
+    }
+  }
+
+  function configured<T extends ConfigValue>(
+    value: () => T | undefined,
+    defaultValue: () => T,
+    fallback: () => string,
+    render: (field: Binding<T>) => JSX.Element,
+  ) {
+    return (
+      <>
+        {render({ get: () => value() ?? defaultValue(), set: write })}
+        <div class="text-muted-foreground col-span-full flex items-center gap-2 text-sm">
+          <Show
+            when={value() !== undefined}
+            fallback={<span>Not set in texfolia.toml: {fallback()}.</span>}
+          >
+            <span>
+              Set in texfolia.toml as <code class="text-foreground">{id}</code>.
+            </span>
+            <Button
+              variant="outline"
+              class="h-7 px-2"
+              disabled={disabled()}
+              onClick={() => write()}
+            >
+              Reset
+            </Button>
+          </Show>
+        </div>
+      </>
+    );
+  }
+
+  if (id === "appearance.theme")
+    return (
+      <div class="grid justify-items-start gap-1.5">
+        <p class="font-medium">{props.entry.title}</p>
+        <p class="text-muted-foreground">{props.entry.description}</p>
         <Button
           variant="outline"
-          class="h-7 px-2"
-          disabled={disabled()}
-          onClick={() => write(path, undefined)}
+          render={(link) => (
+            <a {...link} href="/settings/appearance">
+              {link.children}
+            </a>
+          )}
         >
-          Reset
+          Open appearance settings
         </Button>
-      </Show>
-    </div>
-  );
-  const fmtNumber = (key: "wraplen" | "tabsize", fallback: number) => (
-    <SettingNumber
-      title={props.entry.title}
-      description={props.entry.description}
-      value={config()?.fmt?.[key] ?? fallback}
-      min={key === "wraplen" ? 1 : 0}
-      max={key === "wraplen" ? 1000 : 255}
-      disabled={disabled()}
-      onChange={(value) => write(["fmt", key], value)}
-      footer={source(
-        ["fmt", key],
-        config()?.fmt?.[key] !== undefined,
-        `uses ${fallback}`,
-      )}
-    />
-  );
-  const fmtSwitch = (key: "wrap" | "format-tables", fallback: boolean) => (
-    <SettingSwitch
-      title={props.entry.title}
-      description={props.entry.description}
-      checked={config()?.fmt?.[key] ?? fallback}
-      disabled={disabled()}
-      onChange={(value) => write(["fmt", key], value)}
-      footer={source(
-        ["fmt", key],
-        config()?.fmt?.[key] !== undefined,
-        `${fallback ? "on" : "off"} by default`,
-      )}
-    />
-  );
-  const rule = () =>
-    props.entry.id.startsWith("lint.rules.")
-      ? rulesByCode.get(props.entry.id.slice("lint.rules.".length))
-      : undefined;
-
+      </div>
+    );
   return (
-    <Choose>
-      <Match when={props.entry.id === "compile.main"}>
-        {(() => {
-          const candidates = createMemo(() =>
-            [...project.paths().values()].filter(isMainFileCandidate).sort(),
-          );
-          const fallback = () =>
-            projectMainFile(project.paths(), null)?.path ?? "main.tex";
-          const set = () => config()?.compile?.main;
-          return (
-            <SettingSelect
-              title={props.entry.title}
-              description={props.entry.description}
-              value={set() ?? ""}
-              options={[
-                { value: "", label: `Automatic (${fallback()})` },
-                ...(set() && !candidates().includes(set()!)
-                  ? [{ value: set()!, label: `${set()} (missing)` }]
-                  : []),
-                ...candidates().map((path) => ({ value: path, label: path })),
-              ]}
-              disabled={disabled()}
-              onChange={(value) =>
-                write(["compile", "main"], value || undefined)
-              }
-              footer={source(
-                ["compile", "main"],
-                set() !== undefined,
-                `compiles ${fallback()}`,
-              )}
-            />
-          );
-        })()}
-      </Match>
-      <Match when={props.entry.id === "compile.engine"}>
-        <SettingSelect
-          title={props.entry.title}
-          description={props.entry.description}
-          value={config()?.compile?.engine ?? defaultCompileEngine}
-          options={engineOptions}
-          disabled={disabled()}
-          onChange={(value) => write(["compile", "engine"], value)}
-          footer={source(
-            ["compile", "engine"],
-            config()?.compile?.engine !== undefined,
-            `uses ${engineLabels[defaultCompileEngine]}`,
-          )}
-        />
-      </Match>
-      <Match when={props.entry.id === "spelling.language"}>
-        <SettingSelect
-          title={props.entry.title}
-          description={props.entry.description}
-          value={
-            config()?.spelling?.language ?? account.settings().spelling.language
-          }
-          options={languageOptions}
-          disabled={disabled()}
-          onChange={(value) => write(["spelling", "language"], value)}
-          footer={source(
-            ["spelling", "language"],
-            config()?.spelling?.language !== undefined,
-            `everyone uses their own setting; yours is ${languageLabel(account.settings().spelling.language)}`,
-          )}
-        />
-      </Match>
-      <Match when={props.entry.id === "spelling.grammar"}>
-        <SettingSwitch
-          title={props.entry.title}
-          description={props.entry.description}
-          checked={
-            config()?.spelling?.grammar ?? account.settings().spelling.grammar
-          }
-          disabled={disabled()}
-          onChange={(value) => write(["spelling", "grammar"], value)}
-          footer={source(
-            ["spelling", "grammar"],
-            config()?.spelling?.grammar !== undefined,
-            `everyone uses their own setting; yours is ${account.settings().spelling.grammar ? "on" : "off"}`,
-          )}
-        />
-      </Match>
-      <Match when={props.entry.id === "fmt.wrap"}>
-        {fmtSwitch("wrap", true)}
-      </Match>
-      <Match when={props.entry.id === "fmt.wraplen"}>
-        {fmtNumber("wraplen", defaultFormatSettings.width)}
-      </Match>
-      <Match when={props.entry.id === "fmt.tabsize"}>
-        {fmtNumber("tabsize", defaultFormatSettings.indent)}
-      </Match>
-      <Match when={props.entry.id === "fmt.tabchar"}>
-        <SettingSelect
-          title={props.entry.title}
-          description={props.entry.description}
-          value={config()?.fmt?.tabchar ?? "space"}
-          options={tabcharOptions}
-          disabled={disabled()}
-          onChange={(value) => write(["fmt", "tabchar"], value)}
-          footer={source(
-            ["fmt", "tabchar"],
-            config()?.fmt?.tabchar !== undefined,
-            "uses spaces",
-          )}
-        />
-      </Match>
-      <Match when={props.entry.id === "fmt.format-tables"}>
-        {fmtSwitch("format-tables", false)}
-      </Match>
-      <Match when={rule()}>
-        {(meta) => (
-          <SettingSelect
-            title={props.entry.title}
-            description={props.entry.description}
-            value={config()?.lint?.rules?.[meta().code] ?? "default"}
-            options={[
-              { value: "default", label: `Default (${meta().level})` },
-              ...ruleLevels.map((level) => ({ value: level, label: level })),
-            ]}
-            disabled={disabled()}
-            onChange={(value) =>
-              write(
-                ["lint", "rules", meta().code],
-                value === "default" ? undefined : value,
-              )
-            }
-          />
+    <Field
+      disabled={disabled()}
+      class="grid items-center gap-x-3 gap-y-1.5 has-[[data-slot=switch]]:grid-cols-[auto_1fr]"
+    >
+      <FieldLabel class="font-medium">{props.entry.title}</FieldLabel>
+      <FieldDescription class="col-span-full">
+        {props.entry.description}
+      </FieldDescription>
+      {shared ? projectControl() : userControl()}
+      <Show when={!shared && override()}>
+        {(value) => (
+          <p class="text-muted-foreground col-span-full text-sm">
+            This project's texfolia.toml sets {value()}, which takes precedence
+            here.
+          </p>
         )}
-      </Match>
-    </Choose>
+      </Show>
+    </Field>
   );
 }

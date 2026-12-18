@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@ui-sdk/solid/dialog";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
 import {
   Menu,
   MenuContent,
@@ -35,9 +36,7 @@ import {
   useContext,
 } from "solid-js";
 
-import { ProjectCover } from "~/components/projects/project-cover";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
 import { PersonAvatar } from "~/components/ui/person-avatar";
 import type {
   ProjectAction,
@@ -50,7 +49,10 @@ import {
 } from "~/lib/projects/project-filters";
 import { tagChipStyle } from "~/lib/projects/tag-colors";
 
-import styles from "~/styles/project-cards.module.css";
+import { ProjectCover } from "./project-cover";
+
+import styles from "./projects-table.module.css";
+import buttonStyles from "~/components/ui/button.module.css";
 
 const shownPeople = 4;
 
@@ -79,7 +81,9 @@ function People(props: { people: ProjectPerson[] }) {
         )}
       </For>
       <Show when={extra() > 0}>
-        <span class={styles.morePeople}>+{extra()}</span>
+        <span class="text-muted-foreground grid size-6 place-items-center rounded-full bg-(--pressed) text-[10px] font-medium">
+          +{extra()}
+        </span>
       </Show>
     </div>
   );
@@ -123,7 +127,7 @@ function useEnv() {
 function NameCell(props: { project: ProjectRow }) {
   const env = useEnv();
   return (
-    <div class={styles.name}>
+    <div class="flex min-w-0 flex-col gap-1.5">
       <Show
         when={!env.trashed()}
         fallback={<span class={styles.nameText}>{props.project.name}</span>}
@@ -133,10 +137,13 @@ function NameCell(props: { project: ProjectRow }) {
         </a>
       </Show>
       <Show when={props.project.tags.length}>
-        <ul class={styles.tags} aria-label="Tags">
+        <ul class="m-0 flex list-none flex-wrap gap-1 p-0" aria-label="Tags">
           <For each={props.project.tags} keyed={(tag) => tag.name}>
             {(tag) => (
-              <li class={styles.tag} style={tagChipStyle(tag().color)}>
+              <li
+                class="rounded px-1.5 py-px text-[11px] leading-4 font-medium"
+                style={tagChipStyle(tag().color)}
+              >
                 {tag().name}
               </li>
             )}
@@ -150,7 +157,10 @@ function NameCell(props: { project: ProjectRow }) {
 function ChangedCell(props: { date: Date }) {
   const env = useEnv();
   return (
-    <time class={styles.changed} datetime={props.date.toISOString()}>
+    <time
+      class="text-muted-foreground text-xs whitespace-nowrap"
+      datetime={props.date.toISOString()}
+    >
       {env.now() === undefined ? "" : formatChanged(props.date, env.now()!)}
     </time>
   );
@@ -182,17 +192,12 @@ function ActionsCell(props: { project: ProjectRow }) {
           <MenuTrigger
             aria-label={`Actions for ${props.project.name}`}
             disabled={env.busy()}
-            render={(triggerProps) => (
-              <Button
-                {...triggerProps}
-                variant="ghost"
-                size="icon-sm"
-                class={styles.actions}
-              >
-                <Ellipsis aria-hidden="true" />
-              </Button>
-            )}
-          />
+            data-variant="ghost"
+            data-size="icon-sm"
+            class={[buttonStyles.button, styles.actions]}
+          >
+            <Ellipsis aria-hidden="true" />
+          </MenuTrigger>
           <MenuContent align="end" class="min-w-48">
             <MenuItem value="open">
               <MenuItemIcon>
@@ -364,7 +369,7 @@ export function ProjectsTable(props: {
                       {(project) => (
                         <tr class={styles.row}>
                           <td class={columnClass.name}>
-                            <div class={styles.nameRow}>
+                            <div class="flex min-w-0 items-center gap-3">
                               <span class={styles.fileIcon} aria-hidden="true">
                                 <FileText />
                               </span>
@@ -396,12 +401,12 @@ export function ProjectsTable(props: {
               {(project) => (
                 <li class={styles.card}>
                   <ProjectCover id={project().id} />
-                  <div class={styles.cardBody}>
+                  <div class="grid grid-cols-1 gap-1.5 pt-3">
                     <div class={styles.cardTitle}>
                       <NameCell project={project()} />
                       <ActionsCell project={project()} />
                     </div>
-                    <div class={styles.cardMeta}>
+                    <div class="flex min-h-6 items-center justify-between gap-2">
                       <ChangedCell date={project().changedAt} />
                       <People people={project().people} />
                     </div>
@@ -413,11 +418,11 @@ export function ProjectsTable(props: {
         </Show>
       </Show>
       <Show when={!rows().length}>
-        <div class={styles.emptyState}>
+        <div class="mx-auto flex max-w-sm flex-col items-center gap-2 py-20 text-center">
           <span class={styles.emptyIcon} aria-hidden="true">
             <FileText />
           </span>
-          <p class={styles.emptyTitle}>
+          <p class="m-0 text-base font-semibold wrap-anywhere">
             {props.search.trim()
               ? `No projects match “${props.search.trim()}”`
               : props.filtered
@@ -426,7 +431,7 @@ export function ProjectsTable(props: {
                   ? "Trash is empty"
                   : "No projects yet"}
           </p>
-          <p class={styles.emptyHint}>
+          <p class="text-muted-foreground m-0 mb-2 text-sm leading-relaxed text-balance">
             {props.search.trim() || props.filtered
               ? "Try another search, or clear the filters."
               : props.trashed
@@ -473,12 +478,12 @@ export function ProjectsTable(props: {
               </Field>
               <div class="flex justify-end gap-2">
                 <DialogClose
-                  render={(closeProps) => (
-                    <Button {...closeProps} variant="outline">
-                      Cancel
-                    </Button>
-                  )}
-                />
+                  data-variant="outline"
+                  data-size="default"
+                  class={buttonStyles.button}
+                >
+                  Cancel
+                </DialogClose>
                 <Button type="submit" disabled={props.busy}>
                   Save
                 </Button>
@@ -530,12 +535,12 @@ export function ProjectsTable(props: {
               </Field>
               <div class="flex justify-end gap-2">
                 <DialogClose
-                  render={(closeProps) => (
-                    <Button {...closeProps} variant="outline">
-                      Cancel
-                    </Button>
-                  )}
-                />
+                  data-variant="outline"
+                  data-size="default"
+                  class={buttonStyles.button}
+                >
+                  Cancel
+                </DialogClose>
                 <Button type="submit" disabled={props.busy}>
                   Save
                 </Button>

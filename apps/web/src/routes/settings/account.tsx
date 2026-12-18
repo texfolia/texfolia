@@ -1,4 +1,5 @@
 import { useHead } from "@solidjs/web";
+import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import {
@@ -7,11 +8,10 @@ import {
   SettingsItem,
 } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
 import { loadSettingsUser } from "~/data/settings/session";
 import { authClient } from "~/lib/auth/client";
 
-import styles from "~/styles/settings.module.css";
+import styles from "~/components/settings/settings.module.css";
 
 export default function Account() {
   useHead({ tag: "title", props: { children: "Account | Texfolia" } });

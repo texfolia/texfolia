@@ -44,14 +44,6 @@ const encoder = new TextEncoder();
 const idSchema = v.pipe(v.string(), v.uuid());
 const signatureSchema = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{43}$/));
 
-export function pdfLinkPath(projectId: string, jobId: string) {
-  return artifacts.pdf.path(projectId, jobId);
-}
-
-export function synctexLinkPath(projectId: string, jobId: string) {
-  return artifacts.synctex.path(projectId, jobId);
-}
-
 function key(secret: string) {
   return crypto.subtle.importKey(
     "raw",

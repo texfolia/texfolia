@@ -88,13 +88,13 @@ export default {
         return new Response(null, { status: 204 });
       }
       const auth = createAuth(db);
-      if (new URL(request.url).searchParams.has("assistant")) {
+      if (new URL(request.url).searchParams.has("agent")) {
         const session = await auth.api.getSession({ headers: request.headers });
         if (!session) return new Response(null, { status: 401 });
         const compile = projectTools({
           db,
           userName: session.user.name,
-          agentName: "Texfolia assistant",
+          agentName: "Texfolia agent",
           env,
           projectId,
           userId: session.user.id,

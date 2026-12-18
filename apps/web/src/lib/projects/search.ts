@@ -81,165 +81,36 @@ function* eachLine(text: string) {
  * Expands JavaScript regex replacement syntax (`$$`, `$&`, `` $` ``, `$'`,
  * `$1`–`$99`, `$<name>`) against one line match.
  */
-function expandRegexReplacement(
-  template: string,
-  found: RegExpMatchArray,
-  line: string,
-) {
-  const index = found.index ?? 0;
-  const matched = found[0];
-  let out = "";
-  for (let i = 0; i < template.length; i++) {
-    const ch = template[i]!;
-    if (ch !== "$" || i + 1 >= template.length) {
-      out += ch;
-      continue;
-    }
-    const next = template[i + 1]!;
-    if (next === "$") {
-      out += "$";
-      i++;
-    } else if (next === "&") {
-      out += matched;
-      i++;
-    } else if (next === "`") {
-      out += line.slice(0, index);
-      i++;
-    } else if (next === "'") {
-      out += line.slice(index + matched.length);
-      i++;
-    } else if (next === "<") {
-      const close = template.indexOf(">", i + 2);
-      if (close !== -1 && found.groups) {
-        out += found.groups[template.slice(i + 2, close)] ?? "";
-        i = close;
-      } else {
-        out += "$";
-      }
-    } else if (next >= "0" && next <= "9") {
-      const two =
-        i + 2 < template.length &&
-        template[i + 2]! >= "0" &&
-        template[i + 2]! <= "9"
-          ? Number(template.slice(i + 1, i + 3))
-          : 0;
-      const one = Number(next);
-      if (two >= 1 && two < found.length) {
-        out += found[two] ?? "";
-        i += 2;
-      } else if (one >= 1 && one < found.length) {
-        out += found[one] ?? "";
-        i++;
-      } else {
-        out += "$";
-      }
-    } else {
-      out += "$";
-    }
-  }
-  return out;
-}
-
 function resolveReplacement(
   replacement: string,
-  found: RegExpMatchArray,
+  found: RegExpExecArray,
   line: string,
   regex: boolean,
 ) {
-  return regex ? expandRegexReplacement(replacement, found, line) : replacement;
-}
-
-/**
- * Searches one file for a literal query using whole-string `indexOf` and lazy
- * line lookup, avoiding per-line regex execution and slicing on non-matching
- * lines. Returns `null` if case-folding changes string length (rare Unicode
- * characters like `İ`), in which case the caller falls back to the regex path.
- */
-function searchLiteralInFile(
-  path: string,
-  text: string,
-  query: string,
-  matchCase: boolean,
-  replacement: string | undefined,
-  result: ProjectSearchResult,
-  limit: number,
-): boolean | null {
-  const needle = matchCase ? query : query.toLowerCase();
-  if (!matchCase && needle.length !== query.length) return null;
-  const haystack = matchCase ? text : text.toLowerCase();
-  if (!matchCase && haystack.length !== text.length) return null;
-
-  let hit = haystack.indexOf(needle, 0);
-  if (hit === -1) return false;
-
-  const matches: ProjectSearchMatch[] = [];
-  const queryLen = needle.length;
-  let line = 1;
-  let lineStart = 0;
-  let scanned = 0;
-
-  while (hit !== -1) {
-    if (result.total === limit) {
-      result.truncated = true;
-      if (matches.length) result.files.push({ path, matches });
-      return true;
+  if (!regex || !replacement.includes("$")) return replacement;
+  const tokens = found.groups
+    ? /\$(\$|&|`|'|\d{1,2}|<[^>]*>)/g
+    : /\$(\$|&|`|'|\d{1,2})/g;
+  return replacement.replace(tokens, (token: string, key: string) => {
+    switch (key) {
+      case "$":
+        return "$";
+      case "&":
+        return found[0];
+      case "`":
+        return line.slice(0, found.index);
+      case "'":
+        return line.slice(found.index + found[0].length);
     }
-
-    // Lazily advance line number and lineStart from `scanned` to `hit`.
-    while (scanned < hit) {
-      const c = text.charCodeAt(scanned);
-      if (c === 13) {
-        line++;
-        scanned += text.charCodeAt(scanned + 1) === 10 ? 2 : 1;
-        lineStart = scanned;
-      } else if (c === 10) {
-        line++;
-        scanned++;
-        lineStart = scanned;
-      } else {
-        scanned++;
-      }
-    }
-
-    // Find end of the current line.
-    let lineEnd = hit + queryLen;
-    while (lineEnd < text.length) {
-      const c = text.charCodeAt(lineEnd);
-      if (c === 10 || c === 13) break;
-      lineEnd++;
-    }
-
-    const fromInLine = hit - lineStart;
-    const lineLength = lineEnd - lineStart;
-    const sliceStart = Math.max(0, fromInLine - previewContext);
-    const sliceEnd = Math.min(
-      lineLength,
-      fromInLine + queryLen + previewContext,
-    );
-    const prefix = sliceStart > 0 ? "…" : "";
-    const matched = text.slice(hit, hit + queryLen);
-    const matchEntry: ProjectSearchMatch = {
-      path,
-      line,
-      column: fromInLine + 1,
-      from: hit,
-      to: hit + queryLen,
-      match: matched,
-      preview: `${prefix}${text.slice(lineStart + sliceStart, lineStart + sliceEnd)}${sliceEnd < lineLength ? "…" : ""}`,
-      start: prefix.length + fromInLine - sliceStart,
-      end: prefix.length + fromInLine - sliceStart + queryLen,
-    };
-    if (replacement !== undefined) {
-      matchEntry.replacement = replacement;
-    }
-    matches.push(matchEntry);
-    result.total++;
-
-    hit = haystack.indexOf(needle, hit + queryLen);
-  }
-
-  if (matches.length) result.files.push({ path, matches });
-  return false;
+    if (key.startsWith("<")) return found.groups?.[key.slice(1, -1)] ?? "";
+    const group = Number(key);
+    if (group > 0 && group < found.length) return found[group] ?? "";
+    // $12 falls back to group 1 followed by "2" when group 12 is absent.
+    const first = Number(key[0]);
+    if (first > 0 && first < found.length)
+      return (found[first] ?? "") + key.slice(1);
+    return token;
+  });
 }
 
 /**
@@ -258,74 +129,48 @@ export function searchProject(
   }: ProjectSearchOptions = {},
 ): ProjectSearchResult {
   const result: ProjectSearchResult = { files: [], total: 0, truncated: false };
-  if (!query || query.includes("\n") || query.includes("\r")) return result;
-  let pattern: RegExp | undefined;
-  if (regex) {
-    const compiled = compileSearchPattern(query, { matchCase, regex: true });
-    if (!compiled) return result;
-    if ("error" in compiled) return { ...result, error: compiled.error };
-    pattern = compiled.pattern;
-  }
+  const compiled = compileSearchPattern(query, { matchCase, regex });
+  if (!compiled) return result;
+  if ("error" in compiled) return { ...result, error: compiled.error };
   const sorted = [...sources].sort(([a], [b]) => a.localeCompare(b));
   for (const [path, text] of sorted) {
-    if (!regex) {
-      const truncated = searchLiteralInFile(
-        path,
-        text,
-        query,
-        matchCase,
-        replacement,
-        result,
-        limit,
-      );
-      if (truncated === true) return result;
-      if (truncated === false) continue;
-      // Unicode case-folding length mismatch: lazily compile regex fallback.
-      if (!pattern) {
-        const compiled = compileSearchPattern(query, {
-          matchCase,
-          regex: false,
-        });
-        if (!compiled || "error" in compiled) return result;
-        pattern = compiled.pattern;
-      }
-    }
+    // Skip files without literal hits before splitting them into lines.
+    if (!regex && text.search(compiled.pattern) === -1) continue;
     const matches: ProjectSearchMatch[] = [];
     for (const { line, offset, content } of eachLine(text)) {
-      for (const found of content.matchAll(pattern!)) {
-        const fromInLine = found.index;
-        const matched = found[0];
-        const length = matched.length;
+      for (const found of content.matchAll(compiled.pattern)) {
         if (result.total === limit) {
           result.truncated = true;
           if (matches.length) result.files.push({ path, matches });
           return result;
         }
-        const sliceStart = Math.max(0, fromInLine - previewContext);
-        const sliceEnd = Math.min(
-          content.length,
-          fromInLine + length + previewContext,
-        );
-        const prefix = sliceStart > 0 ? "…" : "";
+        const index = found.index;
+        const match = found[0];
+        const from = offset + index;
+        const left = Math.max(0, index - previewContext);
+        const right = index + match.length + previewContext;
+        const start = index - left + (left ? 1 : 0);
         const matchEntry: ProjectSearchMatch = {
           path,
           line,
-          column: fromInLine + 1,
-          from: offset + fromInLine,
-          to: offset + fromInLine + length,
-          match: matched,
-          preview: `${prefix}${content.slice(sliceStart, sliceEnd)}${sliceEnd < content.length ? "…" : ""}`,
-          start: prefix.length + fromInLine - sliceStart,
-          end: prefix.length + fromInLine - sliceStart + length,
+          column: index + 1,
+          from,
+          to: from + match.length,
+          match,
+          preview:
+            (left ? "…" : "") +
+            content.slice(left, right) +
+            (right < content.length ? "…" : ""),
+          start,
+          end: start + match.length,
         };
-        if (replacement !== undefined) {
+        if (replacement !== undefined)
           matchEntry.replacement = resolveReplacement(
             replacement,
             found,
             content,
             regex,
           );
-        }
         matches.push(matchEntry);
         result.total++;
       }
@@ -388,9 +233,12 @@ export function applyTextEdits(
   edits: readonly ProjectSearchEdit[],
 ) {
   if (!edits.length) return text;
-  let next = text;
-  for (const edit of [...edits].sort((a, b) => b.from - a.from)) {
-    next = next.slice(0, edit.from) + edit.insert + next.slice(edit.to);
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const edit of edits.toSorted((a, b) => a.from - b.from)) {
+    parts.push(text.slice(cursor, edit.from), edit.insert);
+    cursor = edit.to;
   }
-  return next;
+  parts.push(text.slice(cursor));
+  return parts.join("");
 }

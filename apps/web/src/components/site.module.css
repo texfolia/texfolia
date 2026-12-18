@@ -1,0 +1,164 @@
+@reference "../App.css";
+
+:root:has(.site) {
+  color-scheme: dark;
+  --ui-font-size: 0.875rem;
+  --ui-spacing: 0.25rem;
+  --ui-radius: var(--control-radius);
+  --ui-background: #0c0d0f;
+  --ui-foreground: #f4f5f6;
+  --ui-muted: #16171a;
+  --ui-muted-foreground: #8f949e;
+  --ui-border: rgba(255, 255, 255, 0.085);
+  --ui-input: #60636b;
+  --ui-primary: #f4f5f6;
+  --ui-primary-foreground: #0c0d0f;
+  --ui-destructive: #e87070;
+  --ui-ring: #969ba5;
+  --card: #141518;
+  --accent: rgba(255, 255, 255, 0.075);
+  --accent-foreground: #f4f5f6;
+  --popover: #141518;
+  --popover-foreground: #f4f5f6;
+  --info: #c8ccd4;
+  --success: #52b788;
+  --warning: #d8a657;
+
+  --mkt-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@layer components {
+  .site {
+    @apply flex-1;
+  }
+  .auth {
+    @apply flex items-center justify-center px-4 py-8;
+  }
+  :where(body:has(.site)) {
+    @apply flex min-h-dvh flex-col;
+    background: var(--ui-background);
+    color: var(--ui-foreground);
+
+    & :where(a) {
+      @apply no-underline;
+    }
+
+    & a:focus-visible {
+      outline: 2px solid var(--ui-foreground);
+      outline-offset: 2px;
+    }
+
+    & [data-slot="navigation-menu-content"] a:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+
+  .container {
+    width: min(76rem, 100% - clamp(2rem, 7vw, 6rem));
+    margin-inline: auto;
+  }
+
+  .containerNarrow {
+    width: min(56rem, 100% - clamp(2rem, 7vw, 6rem));
+    margin-inline: auto;
+  }
+
+  .wordmark {
+    @apply text-foreground inline-flex items-center gap-2.5 text-[0.9375rem] font-medium tracking-[-0.02em];
+    transition: opacity 150ms var(--mkt-ease-out);
+    &:hover {
+      opacity: 0.84;
+    }
+  }
+
+  .hero {
+    @apply overflow-x-clip py-16 lg:py-24;
+  }
+
+  .heroTitle {
+    @apply max-w-[22ch] text-balance;
+    font-size: clamp(min(2.25rem, 10vw), 4.75vw, 4rem);
+    line-height: 1.06;
+    font-weight: 560;
+    letter-spacing: -0.04em;
+  }
+
+  .heroSubtitle {
+    @apply text-muted-foreground mt-5 max-w-[35rem] text-base leading-relaxed text-pretty sm:text-lg;
+  }
+
+  .sectionTitle {
+    font-size: clamp(2rem, 3.6vw, 3.125rem);
+    font-weight: 540;
+    line-height: 1.07;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+
+  .sectionSubtitle {
+    @apply text-pretty;
+    font-size: clamp(0.975rem, 1.25vw, 1.0625rem);
+    line-height: 1.62;
+    color: var(--ui-muted-foreground);
+    max-width: 48ch;
+  }
+
+  .cellTitle {
+    @apply text-foreground text-xl font-medium tracking-[-0.028em];
+  }
+
+  .cellLead {
+    @apply mt-2.5 max-w-[44ch] text-sm leading-relaxed text-pretty;
+    color: var(--ui-muted-foreground);
+  }
+
+  .footerList {
+    @apply grid gap-2.5 text-[0.8125rem];
+    & a {
+      color: var(--ui-muted-foreground);
+      transition: color 140ms var(--mkt-ease-out);
+      &:hover {
+        color: var(--ui-foreground);
+      }
+    }
+  }
+
+  .textLink {
+    @apply text-foreground inline-flex items-center gap-1.5 text-sm font-medium;
+    transition: opacity 140ms var(--mkt-ease-out);
+    & svg {
+      @apply size-3.5;
+      stroke-width: 1.75;
+    }
+    &:hover {
+      opacity: 0.78;
+    }
+  }
+
+  .capabilityIcon {
+    @apply grid size-8 place-items-center rounded-lg border;
+    background: var(--ui-muted);
+    color: var(--ui-foreground);
+
+    & svg {
+      @apply size-4;
+      stroke-width: 1.65;
+      opacity: 0.86;
+    }
+  }
+
+  .metricFigure {
+    font-size: clamp(1.85rem, 3vw, 2.5rem);
+    font-weight: 540;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-foreground);
+  }
+}
+
+@layer utilities {
+  .authPanel {
+    @apply w-full max-w-[25rem] bg-linear-to-b from-white/4 to-transparent to-40% shadow-xl shadow-black/20 sm:p-8;
+  }
+}

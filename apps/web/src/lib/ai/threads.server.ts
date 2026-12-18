@@ -75,7 +75,7 @@ function formatActiveRun(run: ActiveRunRow | null) {
 }
 
 /** The most recently used chats visible to this user, and whether there are more. */
-export async function listAssistantThreads(
+export async function listAgentThreads(
   db: Db,
   projectId: string,
   userId: string,
@@ -119,7 +119,7 @@ export async function listAssistantThreads(
   return { threads, more: rows.length > count };
 }
 
-export async function readAssistantThread(
+export async function readAgentThread(
   db: Db,
   projectId: string,
   userId: string,
@@ -163,7 +163,7 @@ export async function readAssistantThread(
   };
 }
 
-export async function manageAssistantThread(
+export async function manageAgentThread(
   db: Db,
   projectId: string,
   userId: string,

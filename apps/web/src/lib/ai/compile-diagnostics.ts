@@ -1,7 +1,7 @@
 import type { Diagnostic } from "~/lib/compile/diagnostics-schema";
 
 /**
- * What the assistant reads of a build's diagnostics, in tokens. The whole
+ * What the agent reads of a build's diagnostics, in tokens. The whole
  * history has 24,000 (`context.ts`); this is about 55 diagnostics with their
  * hints, which holds every error of the documents Texfolia tests with. The
  * 527-page thesis with 32 errors needs 2,400.

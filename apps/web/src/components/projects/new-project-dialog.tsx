@@ -28,13 +28,13 @@ import {
   formatFileSize,
   relativePath,
 } from "@ui-sdk/solid/file-input";
+import { Input } from "@ui-sdk/solid/input";
 import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/solid/radio";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import * as v from "valibot";
 
-import { GitRemoteForm } from "~/components/git/git-remote-form";
+import { GitRemoteForm } from "~/components/git-remote-form";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
 import { importGitProject } from "~/data/projects/git";
 import { addProject, importProject } from "~/data/projects/load";
 import { mebibyte } from "~/lib/billing/plans";
@@ -46,6 +46,8 @@ import {
   maxSourceProjectBytes,
   sourceFileKind,
 } from "~/lib/storage";
+
+import buttonStyles from "~/components/ui/button.module.css";
 
 const maxUploadFiles = 400;
 
@@ -159,13 +161,13 @@ export function NewProjectDialog() {
       }}
     >
       <DialogTrigger
-        render={(triggerProps) => (
-          <Button {...triggerProps} class="max-sm:h-10">
-            <Plus aria-hidden="true" />
-            New project
-          </Button>
-        )}
-      />
+        data-variant="default"
+        data-size="default"
+        class={[buttonStyles.button, "max-sm:h-10"]}
+      >
+        <Plus aria-hidden="true" />
+        New project
+      </DialogTrigger>
       <DialogBackdrop />
       <DialogContent class="w-[min(34rem,calc(100%-2rem))] gap-4">
         <div class="flex items-start justify-between gap-4">
@@ -178,12 +180,12 @@ export function NewProjectDialog() {
           <DialogClose
             aria-label="Close"
             disabled={pending()}
-            render={(closeProps) => (
-              <Button {...closeProps} variant="ghost" size="icon-sm">
-                <X aria-hidden="true" />
-              </Button>
-            )}
-          />
+            data-variant="ghost"
+            data-size="icon-sm"
+            class={buttonStyles.button}
+          >
+            <X aria-hidden="true" />
+          </DialogClose>
         </div>
         <RadioGroup
           aria-label="Start from"
@@ -285,12 +287,12 @@ export function NewProjectDialog() {
                   </p>
                   <div class="mt-3 flex flex-wrap justify-center gap-2">
                     <FileInputTrigger
-                      render={(triggerProps) => (
-                        <Button {...triggerProps} variant="outline" size="sm">
-                          Choose files
-                        </Button>
-                      )}
-                    />
+                      data-variant="outline"
+                      data-size="sm"
+                      class={buttonStyles.button}
+                    >
+                      Choose files
+                    </FileInputTrigger>
                     <Button
                       type="button"
                       variant="outline"

@@ -163,3 +163,24 @@ test("accepts readonly source entry tuples", () => {
 
   expect(result.total).toBe(1);
 });
+
+test("replacement previews and edits agree with native substitution rules", () => {
+  const line = "abc abc";
+  for (const pattern of [/(a)(z)?b/g, /(?<letter>a)(z)?b/g]) {
+    const replacement = "$12 $01 $2 $00 $99 $<letter> $<missing> $$ $& $` $'";
+    const plan = planTextReplacements(line, pattern.source, replacement, {
+      regex: true,
+    });
+    const result = searchProject([["test.tex", line]], pattern.source, {
+      regex: true,
+      replacement,
+    });
+
+    expect(applyTextEdits(line, plan.edits)).toBe(
+      line.replace(pattern, replacement),
+    );
+    expect(result.files[0]?.matches.map((m) => m.replacement)).toEqual(
+      plan.edits.map((e) => e.insert),
+    );
+  }
+});

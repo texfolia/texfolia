@@ -15,7 +15,8 @@ function createState(doc: string) {
   });
   if (!ensureSyntaxTree(state, doc.length, 5000))
     throw new Error("Parser did not finish");
-  return state;
+  // A transaction publishes the completed parse to the immutable editor state.
+  return state.update({}).state;
 }
 
 describe("findMathRanges", () => {

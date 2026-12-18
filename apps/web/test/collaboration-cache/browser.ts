@@ -47,7 +47,6 @@ const api = {
       projectId: "project",
       closeDelayMs: 200,
       onChange: () => {},
-      onSaved: () => {},
       onClose: (id, file) => (closedValues[id] = file.text.toString()),
       onDocuments: () => {},
     });

@@ -2,7 +2,12 @@ import { ArrowDownUp, LayoutGrid, List, Search, Tag, X } from "@lucide/solid";
 import { revalidate, useLocation, type RouteDefinition } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { InputClear, InputGroup } from "@ui-sdk/solid/input";
+import { Input, InputClear, InputGroup } from "@ui-sdk/solid/input";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/solid/segmented-control";
 import {
   Select,
   SelectContent,
@@ -26,12 +31,6 @@ import { NewProjectDialog } from "~/components/projects/new-project-dialog";
 import { ProjectsSidebar } from "~/components/projects/projects-sidebar";
 import { ProjectsTable } from "~/components/projects/projects-table";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from "~/components/ui/segmented-control";
 import {
   SidebarProvider,
   SidebarInset,
@@ -56,7 +55,7 @@ import {
 import { trashRetentionDays } from "~/lib/projects/project.schema";
 import { tagChipStyle } from "~/lib/projects/tag-colors";
 
-import styles from "~/styles/projects.module.css";
+import styles from "~/components/projects/projects.module.css";
 
 export const route = {
   preload: ({ location }) =>
@@ -148,11 +147,13 @@ export default function Projects() {
     <SidebarProvider label="Projects" variant="inset">
       <ProjectsSidebar />
       <SidebarInset>
-        <div class={styles.scroll}>
-          <div class={styles.page}>
-            <header class={styles.header}>
+        <div class="min-h-0 flex-1 overflow-y-auto">
+          <div class="mx-auto w-full max-w-[76rem] px-4 pb-16 text-[13px] md:px-8">
+            <header class="flex flex-wrap items-center gap-x-3 gap-y-3 pt-5 pb-4 md:pt-8">
               <SidebarTrigger />
-              <h1 class={styles.title}>{trashed() ? "Trash" : "Projects"}</h1>
+              <h1 class="me-auto text-[22px] leading-tight font-semibold tracking-[-0.01em]">
+                {trashed() ? "Trash" : "Projects"}
+              </h1>
               <Field class={styles.search}>
                 <FieldLabel class="sr-only">Search projects</FieldLabel>
                 <InputGroup>
@@ -188,7 +189,13 @@ export default function Projects() {
                 </p>
               )}
             </Show>
-            <Loading fallback={<p class={styles.empty}>Loading projects…</p>}>
+            <Loading
+              fallback={
+                <p class="text-muted-foreground py-16 text-center text-[13px]">
+                  Loading projects…
+                </p>
+              }
+            >
               <Show when={!trashed()}>
                 <div class={styles.toolbar}>
                   <SegmentedControl
@@ -250,7 +257,7 @@ export default function Projects() {
                           {(tag) => (
                             <SelectItem value={tag().name}>
                               <span
-                                class={styles.swatch}
+                                class="size-2.5 shrink-0 rounded-full"
                                 style={tagChipStyle(tag().color)}
                                 aria-hidden="true"
                               />
@@ -266,13 +273,16 @@ export default function Projects() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      class={styles.clear}
+                      class="text-muted-foreground h-8 px-2 text-xs"
                       onClick={() => setFilters(noFilters)}
                     >
                       Clear filters
                     </Button>
                   </Show>
-                  <p class={styles.count} aria-live="polite">
+                  <p
+                    class="text-muted-foreground ms-auto text-xs tabular-nums"
+                    aria-live="polite"
+                  >
                     {isFiltered(filters())
                       ? `${shown().length} of ${data().projects.length}`
                       : `${data().projects.length} ${data().projects.length === 1 ? "project" : "projects"}`}

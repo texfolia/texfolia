@@ -1,16 +1,21 @@
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsiblePanel,
+} from "@ui-sdk/solid/collapsible";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
+import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { createSignal, For, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import { Switch } from "~/components/ui/switch";
 import {
   createPrepaidCheckout,
   setPrepaidAutoRefill,
   type PrepaidOverview,
 } from "~/data/settings/billing";
 
-import styles from "~/styles/settings.module.css";
+import styles from "./settings.module.css";
 
 const meterNames = { storage: "Storage", compile: "Compilation", ai: "AI" };
 
@@ -212,7 +217,9 @@ export function PrepaidBilling(props: {
             />
           </Field>
           <Field class="flex flex-row items-center gap-2 text-sm">
-            <Switch name="saveCard" />
+            <Switch name="saveCard">
+              <SwitchThumb />
+            </Switch>
             <FieldLabel>
               Save this card for optional automatic top-ups
             </FieldLabel>
@@ -325,27 +332,29 @@ export function PrepaidBilling(props: {
         </form>
       </div>
       <Show when={props.billing.recentDebits.length > 0}>
-        <details>
-          <summary class="cursor-pointer text-sm font-medium">
+        <Collapsible>
+          <CollapsibleTrigger class="cursor-pointer text-sm font-medium">
             Recent debits
-          </summary>
-          <ul class="mt-2 divide-y text-sm">
-            <For each={props.billing.recentDebits}>
-              {(debit) => (
-                <li class="flex flex-wrap items-baseline justify-between gap-2 py-2">
-                  <span>
-                    {meterNames[debit.meter]} ·{" "}
-                    {new Date(debit.at).toLocaleString()}
-                  </span>
-                  <span class="tabular-nums">
-                    {preciseMoney().format(debit.amount)}
-                  </span>
-                  <span class="w-full text-xs break-all">{debit.id}</span>
-                </li>
-              )}
-            </For>
-          </ul>
-        </details>
+          </CollapsibleTrigger>
+          <CollapsiblePanel keepMounted>
+            <ul class="mt-2 divide-y text-sm">
+              <For each={props.billing.recentDebits}>
+                {(debit) => (
+                  <li class="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                    <span>
+                      {meterNames[debit.meter]} ·{" "}
+                      {new Date(debit.at).toLocaleString()}
+                    </span>
+                    <span class="tabular-nums">
+                      {preciseMoney().format(debit.amount)}
+                    </span>
+                    <span class="w-full text-xs break-all">{debit.id}</span>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </CollapsiblePanel>
+        </Collapsible>
       </Show>
     </section>
   );

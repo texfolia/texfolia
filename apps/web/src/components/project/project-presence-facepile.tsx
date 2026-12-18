@@ -10,7 +10,7 @@ import {
   useProjectPresence,
 } from "./project-presence";
 
-import styles from "~/styles/presence.module.css";
+import styles from "./project-presence.module.css";
 
 const shown = 4;
 
@@ -26,7 +26,7 @@ export function ProjectPresenceFacepile() {
 
   return (
     <Show when={presence.people().length > 0}>
-      <PresenceList aria-label="Collaborators" class={styles.facepile}>
+      <PresenceList aria-label="Collaborators" class="flex items-center ps-1">
         <For
           each={presence.people().slice(0, shown)}
           keyed={(person) => person.value}
@@ -55,11 +55,16 @@ export function ProjectPresenceFacepile() {
                     </PresenceAvatar>
                   )}
                 />
-                <TooltipContent side="bottom" class={styles.tooltip}>
-                  <span class={styles.tooltipName}>{person().name}</span>
+                <TooltipContent
+                  side="bottom"
+                  class="flex-col items-start gap-0"
+                >
+                  <span class="font-medium">{person().name}</span>
                   <Show when={file()}>
                     {(path) => (
-                      <span class={styles.tooltipFile}>in {path()}</span>
+                      <span class="text-muted-foreground text-[11px]">
+                        in {path()}
+                      </span>
                     )}
                   </Show>
                 </TooltipContent>
@@ -69,7 +74,7 @@ export function ProjectPresenceFacepile() {
         </For>
         <Show when={extra().length > 0}>
           <span
-            class={styles.more}
+            class="text-muted-foreground ms-1 text-[11px] font-medium tabular-nums"
             title={extra()
               .map((person) => person.name)
               .join(", ")}
