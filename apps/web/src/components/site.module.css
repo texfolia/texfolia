@@ -5,21 +5,21 @@
   --ui-font-size: 0.875rem;
   --ui-spacing: 0.25rem;
   --ui-radius: var(--control-radius);
-  --ui-background: #0c0d0f;
-  --ui-foreground: #f4f5f6;
-  --ui-muted: #16171a;
-  --ui-muted-foreground: #8f949e;
-  --ui-border: rgba(255, 255, 255, 0.085);
-  --ui-input: #60636b;
-  --ui-primary: #f4f5f6;
-  --ui-primary-foreground: #0c0d0f;
+  --ui-background: #08090a;
+  --ui-foreground: #f7f8f8;
+  --ui-muted: #111316;
+  --ui-muted-foreground: #8a8f98;
+  --ui-border: rgba(255, 255, 255, 0.08);
+  --ui-input: rgba(255, 255, 255, 0.16);
+  --ui-primary: #f7f8f8;
+  --ui-primary-foreground: #08090a;
   --ui-destructive: #e87070;
   --ui-ring: #969ba5;
-  --card: #141518;
-  --accent: rgba(255, 255, 255, 0.075);
-  --accent-foreground: #f4f5f6;
-  --popover: #141518;
-  --popover-foreground: #f4f5f6;
+  --card: #0c0d10;
+  --accent: rgba(255, 255, 255, 0.065);
+  --accent-foreground: #f7f8f8;
+  --popover: #111215;
+  --popover-foreground: #f7f8f8;
   --info: #c8ccd4;
   --success: #52b788;
   --warning: #d8a657;
@@ -53,8 +53,38 @@
     }
   }
 
+  /* Fully rounded pill buttons across all marketing surfaces. */
+  body:has(.site) :is(button[data-variant], a[data-variant]) {
+    border-radius: 9999px;
+    corner-shape: round;
+  }
+
+  body:has(.site)
+    :is(button[data-variant="default"], a[data-variant="default"]) {
+    background: #f7f8f8;
+    color: #08090a;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 1px 2px rgba(0, 0, 0, 0.4);
+    &:hover:not([data-disabled]) {
+      background: #ffffff;
+    }
+  }
+
+  body:has(.site)
+    :is(button[data-variant="secondary"], a[data-variant="secondary"]) {
+    background: rgba(255, 255, 255, 0.055);
+    border-color: rgba(255, 255, 255, 0.1);
+    color: #e6e8eb;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    &:hover:not([data-disabled]) {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+  }
+
   .container {
-    width: min(76rem, 100% - clamp(2rem, 7vw, 6rem));
+    width: min(74rem, 100% - clamp(2rem, 7vw, 6rem));
     margin-inline: auto;
   }
 
@@ -64,7 +94,7 @@
   }
 
   .wordmark {
-    @apply text-foreground inline-flex items-center gap-2.5 text-[0.9375rem] font-medium tracking-[-0.02em];
+    @apply text-foreground inline-flex items-center gap-2 text-[0.9375rem] font-medium tracking-[-0.02em];
     transition: opacity 150ms var(--mkt-ease-out);
     &:hover {
       opacity: 0.84;
@@ -72,43 +102,86 @@
   }
 
   .hero {
-    @apply overflow-x-clip py-16 lg:py-24;
+    @apply relative overflow-x-clip pt-16 pb-20 lg:pt-24 lg:pb-28;
+    background: radial-gradient(
+      ellipse 75% 42% at 50% -8%,
+      rgba(255, 255, 255, 0.045),
+      transparent 72%
+    );
   }
 
   .heroTitle {
-    @apply max-w-[22ch] text-balance;
-    font-size: clamp(min(2.25rem, 10vw), 4.75vw, 4rem);
-    line-height: 1.06;
-    font-weight: 560;
-    letter-spacing: -0.04em;
+    @apply max-w-[18ch] text-balance;
+    font-size: clamp(2.125rem, 3.6vw, 3.25rem);
+    line-height: 1.08;
+    font-weight: 540;
+    letter-spacing: -0.028em;
   }
 
   .heroSubtitle {
-    @apply text-muted-foreground mt-5 max-w-[35rem] text-base leading-relaxed text-pretty sm:text-lg;
+    @apply text-muted-foreground mt-4 max-w-[34rem] text-[0.9375rem] leading-relaxed text-pretty sm:text-[1.0625rem];
   }
 
   .sectionTitle {
-    font-size: clamp(2rem, 3.6vw, 3.125rem);
+    font-size: clamp(1.625rem, 2.4vw, 2.125rem);
     font-weight: 540;
-    line-height: 1.07;
-    letter-spacing: -0.04em;
+    line-height: 1.18;
+    letter-spacing: -0.025em;
+    color: var(--ui-foreground);
+    text-wrap: balance;
+  }
+
+  .sectionLead {
+    font-size: clamp(1.625rem, 2.4vw, 2.125rem);
+    font-weight: 500;
+    line-height: 1.18;
+    letter-spacing: -0.025em;
+    color: var(--ui-muted-foreground);
     text-wrap: balance;
   }
 
   .sectionSubtitle {
     @apply text-pretty;
-    font-size: clamp(0.975rem, 1.25vw, 1.0625rem);
-    line-height: 1.62;
+    font-size: clamp(0.9375rem, 1.1vw, 1rem);
+    line-height: 1.6;
     color: var(--ui-muted-foreground);
-    max-width: 48ch;
+    max-width: 46ch;
+  }
+
+  .bentoGrid {
+    @apply overflow-hidden rounded-2xl border;
+    border-color: rgba(255, 255, 255, 0.08);
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.022) 0%,
+      rgba(255, 255, 255, 0.004) 100%
+    );
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  .bentoCell {
+    @apply relative flex flex-col justify-between overflow-hidden;
+    background: radial-gradient(
+      ellipse 90% 60% at 50% 0%,
+      rgba(255, 255, 255, 0.025),
+      transparent 70%
+    );
+  }
+
+  .bentoCaption {
+    @apply px-6 pt-2 pb-7 text-[0.9375rem] leading-relaxed text-pretty sm:px-8 sm:pb-8;
+    color: var(--ui-muted-foreground);
+    & strong {
+      @apply text-foreground font-medium;
+    }
   }
 
   .cellTitle {
-    @apply text-foreground text-xl font-medium tracking-[-0.028em];
+    @apply text-foreground text-lg font-medium tracking-[-0.02em];
   }
 
   .cellLead {
-    @apply mt-2.5 max-w-[44ch] text-sm leading-relaxed text-pretty;
+    @apply mt-2 max-w-[44ch] text-sm leading-relaxed text-pretty;
     color: var(--ui-muted-foreground);
   }
 
@@ -124,34 +197,33 @@
   }
 
   .textLink {
-    @apply text-foreground inline-flex items-center gap-1.5 text-sm font-medium;
-    transition: opacity 140ms var(--mkt-ease-out);
+    @apply inline-flex items-center gap-1.5 text-sm font-medium;
+    color: #c7cbd3;
+    transition: color 140ms var(--mkt-ease-out);
     & svg {
       @apply size-3.5;
       stroke-width: 1.75;
     }
     &:hover {
-      opacity: 0.78;
+      color: var(--ui-foreground);
     }
   }
 
   .capabilityIcon {
-    @apply grid size-8 place-items-center rounded-lg border;
-    background: var(--ui-muted);
-    color: var(--ui-foreground);
+    @apply inline-flex size-4 shrink-0 items-center justify-center;
+    color: var(--ui-muted-foreground);
 
     & svg {
       @apply size-4;
       stroke-width: 1.65;
-      opacity: 0.86;
     }
   }
 
   .metricFigure {
-    font-size: clamp(1.85rem, 3vw, 2.5rem);
-    font-weight: 540;
-    letter-spacing: -0.04em;
-    line-height: 1;
+    font-size: clamp(1.5rem, 2.2vw, 1.875rem);
+    font-weight: 520;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
     font-variant-numeric: tabular-nums;
     color: var(--ui-foreground);
   }

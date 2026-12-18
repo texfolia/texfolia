@@ -10,7 +10,6 @@ import {
 import { For } from "solid-js";
 
 import { Section } from "~/components/site-section";
-import { Card } from "~/components/ui/card";
 
 import styles from "./developer-section.module.css";
 import marketing from "~/components/site.module.css";
@@ -119,7 +118,7 @@ export function DeveloperSection() {
     <Section
       id="developers"
       title="Check your LaTeX before you commit."
-      subtitle="Share formatting and lint rules across the web editor, your terminal and your build pipeline. The tools are open source under the MIT license."
+      subtitle="Open-source tooling shared across the editor, terminal, and CI."
       href="https://docs.texfolia.com/developers/"
       link="Developer documentation"
     >
@@ -140,59 +139,63 @@ export function DeveloperSection() {
           </For>
           <TabsIndicator />
         </TabsList>
-        <Card class="justify-center overflow-hidden lg:min-h-[19.5rem]">
-          <For each={tools}>
-            {(tool) => (
-              <TabsPanel value={tool.id}>
-                <div class="grid gap-8 lg:grid-cols-12 lg:items-center">
-                  <div class="lg:col-span-5">
-                    <h3 class={marketing.cellTitle}>{tool.title}</h3>
-                    <p class={marketing.cellLead}>{tool.description}</p>
-                    <div class="mt-6 flex flex-wrap gap-5">
-                      <For each={tool.links}>
-                        {(link) => (
-                          <a
-                            href={`https://docs.texfolia.com/${link.path}`}
-                            class={marketing.textLink}
-                          >
-                            {link.label}
-                            <ArrowUpRight aria-hidden="true" />
-                          </a>
-                        )}
-                      </For>
+
+        <div class={marketing.bentoGrid}>
+          <div class="p-6 sm:p-8 lg:min-h-[18.5rem]">
+            <For each={tools}>
+              {(tool) => (
+                <TabsPanel value={tool.id}>
+                  <div class="grid gap-8 lg:grid-cols-12 lg:items-center">
+                    <div class="lg:col-span-5">
+                      <h3 class={marketing.cellTitle}>{tool.title}</h3>
+                      <p class={marketing.cellLead}>{tool.description}</p>
+                      <div class="mt-6 flex flex-wrap gap-5">
+                        <For each={tool.links}>
+                          {(link) => (
+                            <a
+                              href={`https://docs.texfolia.com/${link.path}`}
+                              class={marketing.textLink}
+                            >
+                              {link.label}
+                              <ArrowUpRight aria-hidden="true" />
+                            </a>
+                          )}
+                        </For>
+                      </div>
                     </div>
+                    <pre
+                      class={[styles.codeBlock, "lg:col-span-7"]}
+                      translate="no"
+                    >
+                      {tool.example}
+                    </pre>
                   </div>
-                  <pre
-                    class="bg-background overflow-x-auto rounded-xl border p-5 font-mono text-[0.8125rem] leading-relaxed wrap-anywhere whitespace-pre-wrap lg:col-span-7"
-                    translate="no"
-                  >
-                    <code>{tool.example}</code>
-                  </pre>
-                </div>
-              </TabsPanel>
-            )}
-          </For>
-        </Card>
-        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <For each={packages}>
-            {(pkg) => (
-              <a href={pkg.href} class={styles.packageTile}>
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-foreground font-mono text-xs font-medium">
-                    {pkg.name}
-                  </span>
-                  <ArrowUpRight
-                    class="text-muted-foreground size-3.5 shrink-0"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </div>
-                <p class="text-muted-foreground text-xs leading-relaxed">
-                  {pkg.desc}
-                </p>
-              </a>
-            )}
-          </For>
+                </TabsPanel>
+              )}
+            </For>
+          </div>
+
+          <div class="grid divide-y divide-white/[0.07] border-t border-white/[0.07] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-5 lg:divide-x">
+            <For each={packages}>
+              {(pkg) => (
+                <a href={pkg.href} class={styles.packageTile}>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-foreground font-mono text-[11.5px] font-medium">
+                      {pkg.name}
+                    </span>
+                    <ArrowUpRight
+                      class="text-muted-foreground size-3.5 shrink-0"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <p class="text-muted-foreground text-[12px] leading-relaxed">
+                    {pkg.desc}
+                  </p>
+                </a>
+              )}
+            </For>
+          </div>
         </div>
       </Tabs>
     </Section>

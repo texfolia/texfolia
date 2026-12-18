@@ -68,6 +68,7 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
+    font-optical-sizing: auto;
     /* Inter's single-storey a and open digits read as a tool, not a template. */
     font-feature-settings:
       "cv11" 1,

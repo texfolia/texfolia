@@ -8,7 +8,7 @@ import marketing from "./site.module.css";
 export function Wordmark() {
   return (
     <a class={marketing.wordmark} href="/">
-      <LogoMark class="size-5.5" />
+      <LogoMark class="size-5" />
       <span>Texfolia</span>
     </a>
   );
@@ -39,17 +39,20 @@ export function Section(
   }>,
 ) {
   return (
-    <section id={props.id} class="scroll-mt-20 pb-20 lg:pb-28">
+    <section
+      id={props.id}
+      class="scroll-mt-20 border-t border-white/[0.06] py-20 lg:py-32"
+    >
       <Container>
-        <header class="mb-8 grid items-start gap-4 sm:mb-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-14">
-          <h2 class={marketing.sectionTitle}>{props.title}</h2>
-          <div class="grid justify-items-start gap-4">
-            <p class={marketing.sectionSubtitle}>{props.subtitle}</p>
-            <a class={marketing.textLink} href={props.href}>
-              {props.link}
-              <ArrowUpRight aria-hidden="true" />
-            </a>
+        <header class="mb-10 flex flex-col justify-between gap-4 sm:mb-14 lg:flex-row lg:items-end lg:gap-12">
+          <div class="max-w-2xl">
+            <h2 class={marketing.sectionTitle}>{props.title}</h2>
+            <p class={marketing.sectionLead}>{props.subtitle}</p>
           </div>
+          <a class={[marketing.textLink, "shrink-0"]} href={props.href}>
+            {props.link}
+            <ArrowUpRight aria-hidden="true" />
+          </a>
         </header>
         {props.children}
       </Container>

@@ -35,38 +35,31 @@ assert.ok(
   `The browser suite requires a local HTTP endpoint, got ${origin.origin}.`,
 );
 
-function hasSharedButtonShape(button: Element) {
+function hasPillButtonShape(button: Element) {
   const style = getComputedStyle(button);
   const radius = Number.parseFloat(style.borderRadius);
   return (
     style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
-    radius > 0 &&
-    radius < button.getBoundingClientRect().height / 2 &&
-    (!CSS.supports("corner-shape", "squircle") ||
-      ["squircle", "superellipse(2)"].includes(
-        style.getPropertyValue("corner-shape"),
-      ))
+    radius >= button.getBoundingClientRect().height / 2
   );
 }
 
 async function verifySiteNavigation(page: Page) {
   await page.goto(origin.href, { waitUntil: "networkidle" });
-  const demo = page.getByRole("region", {
-    name: "Texfolia workspace workflow preview",
+  const demo = page.getByRole("group", {
+    name: "Shared research workspace",
   });
-  await demo.getByRole("img", { name: /dashed decay envelope/ }).waitFor();
-  await demo.getByText(/input.*figures\/envelope\.tex/).waitFor();
-  await demo.getByRole("button", { name: "Replay workflow preview" }).click();
   await demo
-    .getByRole("img", { name: "Damped oscillation plot", exact: true })
+    .getByRole("img", { name: "Damped oscillation with dashed decay bounds" })
     .waitFor();
-  await demo.getByRole("button", { name: "Propose" }).click();
-  await demo.getByRole("button", { name: "Accept edit" }).click();
-  await demo.getByRole("img", { name: /dashed decay envelope/ }).waitFor();
-  const signIn = page
-    .getByRole("banner")
-    .getByRole("button", { name: "Sign in" });
-  assert.ok(await signIn.evaluate(hasSharedButtonShape));
+  await demo.getByText("Alex Park", { exact: true }).waitFor();
+  await demo.getByText("Texfolia Agent", { exact: true }).waitFor();
+  await demo.getByText("Accepted", { exact: true }).waitFor();
+  assert.equal(await demo.getByRole("button").count(), 0);
+  const banner = page.getByRole("banner");
+  const startWriting = banner.getByRole("button", { name: "Start writing" });
+  assert.ok(await startWriting.evaluate(hasPillButtonShape));
+  const signIn = banner.getByRole("button", { name: "Log in" });
   const nav = page.getByRole("navigation", { name: "Main" });
   const product = nav.getByRole("button", { name: "Product" });
   const useCases = nav.getByRole("button", { name: "Use cases" });
@@ -321,9 +314,9 @@ async function verifyThemeBoundary(page: Page) {
       await page.evaluate(
         () => getComputedStyle(document.body).backgroundColor,
       ),
-      "rgb(12, 13, 15)",
+      "rgb(8, 9, 10)",
     );
-    assert.ok(await projects.evaluate(hasSharedButtonShape));
+    assert.ok(await projects.evaluate(hasPillButtonShape));
   };
   await page.goto(new URL("/pricing", origin).href, {
     waitUntil: "networkidle",

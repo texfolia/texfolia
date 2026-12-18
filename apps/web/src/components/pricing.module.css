@@ -1,4 +1,100 @@
+@reference "../App.css";
+
 @layer components {
+  .planCard {
+    @apply relative flex h-full flex-col rounded-2xl border p-6 sm:p-7;
+    border-color: rgba(255, 255, 255, 0.08);
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.024) 0%,
+      rgba(255, 255, 255, 0.005) 100%
+    );
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  .planFeatured {
+    border-color: rgba(255, 255, 255, 0.16);
+    background:
+      radial-gradient(
+        ellipse 90% 50% at 50% 0%,
+        rgba(255, 255, 255, 0.055),
+        transparent 70%
+      ),
+      linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.036) 0%,
+        rgba(255, 255, 255, 0.008) 100%
+      );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 24px 64px -20px rgba(0, 0, 0, 0.85);
+  }
+
+  .featureList {
+    @apply mt-6 grid gap-2.5 border-t border-white/[0.07] pt-6 text-[0.84375rem] leading-snug;
+    color: #c8cdd6;
+
+    & li {
+      @apply flex items-start gap-2.5;
+    }
+
+    & svg {
+      @apply mt-0.5 size-3.5 shrink-0;
+      color: var(--success);
+      stroke-width: 2;
+    }
+  }
+
+  .compareWrap {
+    @apply overflow-x-auto rounded-2xl border;
+    border-color: rgba(255, 255, 255, 0.08);
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.02) 0%,
+      rgba(255, 255, 255, 0.004) 100%
+    );
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  .compareTable {
+    @apply w-full min-w-[600px] border-collapse text-left text-[0.84375rem];
+
+    & thead th {
+      @apply text-muted-foreground border-b border-white/[0.08] px-5 py-4 text-xs font-medium sm:px-6;
+    }
+
+    & thead th:not(:first-child) {
+      @apply text-foreground w-[21%];
+    }
+
+    & tbody tr.groupRow th {
+      @apply text-foreground border-t border-white/[0.08] bg-white/[0.02] px-5 py-3 text-xs font-medium sm:px-6;
+    }
+
+    & tbody tr:not(.groupRow) {
+      @apply border-t border-white/[0.06];
+    }
+
+    & tbody tr:not(.groupRow) th {
+      @apply text-muted-foreground px-5 py-3.5 font-normal sm:px-6;
+    }
+
+    & tbody tr:not(.groupRow) td {
+      @apply text-foreground px-5 py-3.5 font-mono text-xs tabular-nums sm:px-6;
+    }
+  }
+
+  .checkIcon {
+    @apply inline-block size-4;
+    color: var(--success);
+    stroke-width: 2;
+  }
+
+  .dashIcon {
+    @apply inline-block size-3.5 text-white/25;
+    stroke-width: 1.75;
+  }
+
   .faq {
     max-width: none;
 

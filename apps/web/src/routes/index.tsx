@@ -14,7 +14,6 @@ import { SiteFooter } from "~/components/site-footer";
 import { SiteHeader } from "~/components/site-header";
 import { Container, Section } from "~/components/site-section";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 
 import workspace from "~/components/home/workspace-theme.module.css";
 import marketing from "~/components/site.module.css";
@@ -68,15 +67,20 @@ const compilerSpecs = [
   },
 ] as const;
 
-function Actions() {
+function Actions(props: { centered?: boolean }) {
   return (
-    <div class="mt-7 flex flex-wrap items-center justify-center gap-2">
+    <div
+      class={[
+        "mt-7 flex flex-wrap items-center gap-2.5",
+        props.centered ? "justify-center" : "justify-start",
+      ]}
+    >
       <Button
         size="lg"
         class="h-10 px-5 text-sm font-medium"
-        render={(props) => (
-          <a {...props} href="/projects">
-            {props.children}
+        render={(buttonProps) => (
+          <a {...buttonProps} href="/projects">
+            {buttonProps.children}
           </a>
         )}
       >
@@ -86,9 +90,9 @@ function Actions() {
         size="lg"
         variant="secondary"
         class="h-10 px-5 text-sm font-medium"
-        render={(props) => (
-          <a {...props} href="/pricing">
-            {props.children}
+        render={(buttonProps) => (
+          <a {...buttonProps} href="/pricing">
+            {buttonProps.children}
           </a>
         )}
       >
@@ -134,7 +138,7 @@ export default function Home() {
               <Actions />
             </header>
 
-            <div class="mt-14 sm:mt-18">
+            <div class="mt-14 sm:mt-16">
               <WorkspaceShowcase />
             </div>
           </Container>
@@ -143,78 +147,82 @@ export default function Home() {
         <Section
           id="agent"
           title="Review edits in the source."
-          subtitle="Ask an agent to check a citation or revise a figure in your research paper. Read the proposed LaTeX and decide which changes to keep."
+          subtitle="Read proposed LaTeX and approve what belongs in your paper."
           href="https://docs.texfolia.com/ai-assistant/"
-          link="Read AI agent docs"
+          link="AI agent docs"
         >
-          <div class="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-            <Card class="justify-between overflow-hidden">
-              <div>
-                <h3 class={marketing.cellTitle}>Suggest a change</h3>
-                <p class={marketing.cellLead}>
-                  Select an equation or paragraph to leave a comment. If you
-                  know the fix, suggest the replacement directly.
-                </p>
-              </div>
+          <div
+            class={[
+              marketing.bentoGrid,
+              "grid divide-y divide-white/[0.08] lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)] lg:divide-x lg:divide-y-0",
+            ]}
+          >
+            <div class={marketing.bentoCell}>
               <ReviewSuggestionMiniature />
-            </Card>
+              <p class={marketing.bentoCaption}>
+                <strong>Suggest a change.</strong> Select an equation or
+                paragraph to leave a comment, or propose the exact LaTeX
+                replacement directly.
+              </p>
+            </div>
 
-            <Card class="justify-between overflow-hidden">
-              <div>
-                <h3 class={marketing.cellTitle}>Bring your own AI agent</h3>
-                <p class={marketing.cellLead}>
-                  Connect Claude, Cursor or Codex through MCP. Choose which
-                  projects your agent can access.
-                </p>
-              </div>
+            <div class={marketing.bentoCell}>
               <McpAgentMiniature />
-            </Card>
+              <p class={marketing.bentoCaption}>
+                <strong>Bring your own AI agent.</strong> Connect Claude,
+                Cursor, or Codex through MCP and choose which projects your
+                agent can access.
+              </p>
+            </div>
           </div>
         </Section>
+
         <Section
           id="collaboration"
           title="Two ways to write together."
-          subtitle="Draft a report together in the browser, or use your local editor and sync through GitHub or GitLab."
+          subtitle="Edit live in the browser, or sync locally with GitHub and GitLab."
           href="https://docs.texfolia.com/collaboration/"
           link="Collaboration docs"
         >
-          <div class="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-            <Card class="justify-between overflow-hidden">
-              <div>
-                <h3 class={marketing.cellTitle}>Edit in real time</h3>
-                <p class={marketing.cellLead}>
-                  Follow your coauthors’ cursors as they type. Click a line of
-                  LaTeX to find it in the PDF, or jump back from the PDF to the
-                  source.
-                </p>
-              </div>
+          <div
+            class={[
+              marketing.bentoGrid,
+              "grid divide-y divide-white/[0.08] lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)] lg:divide-x lg:divide-y-0",
+            ]}
+          >
+            <div class={marketing.bentoCell}>
               <LiveCoeditMiniature />
-            </Card>
+              <p class={marketing.bentoCaption}>
+                <strong>Edit in real time.</strong> Follow your coauthors’
+                cursors as they type and jump between LaTeX source and the
+                compiled PDF with SyncTeX.
+              </p>
+            </div>
 
-            <Card class="justify-between overflow-hidden">
-              <div>
-                <h3 class={marketing.cellTitle}>Sync with Git</h3>
-                <p class={marketing.cellLead}>
-                  Create a branch for reviewer feedback, compare edits before
-                  committing and pull in your coauthors’ changes.
-                </p>
-              </div>
+            <div class={marketing.bentoCell}>
               <GitSyncMiniature />
-            </Card>
+              <p class={marketing.bentoCaption}>
+                <strong>Sync with Git.</strong> Create a branch for reviewer
+                feedback, compare edits before committing, and pull in your
+                coauthors’ changes.
+              </p>
+            </div>
           </div>
 
-          <div class="mt-12 grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="mt-12 grid gap-x-10 gap-y-8 border-t border-white/[0.06] pt-10 sm:grid-cols-2 lg:grid-cols-4">
             <For each={workspaceCapabilities}>
               {(item) => {
                 const Icon = item.icon;
                 return (
-                  <div class="flex flex-col gap-2.5">
-                    <span class={marketing.capabilityIcon} aria-hidden="true">
-                      <Icon />
-                    </span>
-                    <h3 class="text-foreground text-sm font-medium tracking-[-0.015em]">
-                      {item.title}
-                    </h3>
+                  <div class="flex flex-col gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class={marketing.capabilityIcon} aria-hidden="true">
+                        <Icon />
+                      </span>
+                      <h3 class="text-foreground text-[0.875rem] font-medium tracking-[-0.015em]">
+                        {item.title}
+                      </h3>
+                    </div>
                     <p class="text-muted-foreground text-[0.8125rem] leading-relaxed text-pretty">
                       {item.body}
                     </p>
@@ -224,39 +232,51 @@ export default function Home() {
             </For>
           </div>
         </Section>
+
         <DeveloperSection />
+
         <Section
           id="compiler"
           title="Compile without installing TeX."
-          subtitle="Build papers, reports and presentation slides with TeX Live in the cloud. The PDF updates beside your source after each build."
+          subtitle="Managed TeX Live builds beside your source, ready in seconds."
           href="https://docs.texfolia.com/cloud-compilation/"
           link="Cloud compilation docs"
         >
-          <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div
+            class={[
+              marketing.bentoGrid,
+              "grid divide-y divide-white/[0.08] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x",
+            ]}
+          >
             <For each={compilerSpecs}>
               {(spec) => (
-                <Card class="justify-between">
+                <div class="flex flex-col justify-between gap-8 p-6 sm:p-7">
                   <span class={marketing.metricFigure}>{spec.value}</span>
                   <div>
-                    <h3 class="text-foreground text-sm font-medium">
+                    <h3 class="text-foreground text-[0.875rem] font-medium tracking-[-0.015em]">
                       {spec.label}
                     </h3>
                     <p class="text-muted-foreground mt-1.5 text-[0.8125rem] leading-relaxed text-pretty">
                       {spec.detail}
                     </p>
                   </div>
-                </Card>
+                </div>
               )}
             </For>
           </div>
         </Section>
-        <section class="border-t px-5 py-20 text-center lg:py-28">
-          <h2 class={marketing.sectionTitle}>Already have a draft?</h2>
-          <p class="text-muted-foreground mx-auto mt-4 max-w-lg leading-relaxed">
-            Upload your LaTeX files, import a Git repository or start with a
-            blank project for free.
-          </p>
-          <Actions />
+
+        <section class="border-t border-white/[0.06] px-5 py-24 text-center lg:py-36">
+          <Container narrow>
+            <h2 class={marketing.heroTitle} style={{ "margin-inline": "auto" }}>
+              Already have a draft?
+            </h2>
+            <p class="text-muted-foreground mx-auto mt-4 max-w-md text-[0.9375rem] leading-relaxed text-pretty">
+              Upload your LaTeX files, import a Git repository, or start with a
+              blank project for free.
+            </p>
+            <Actions centered />
+          </Container>
         </section>
       </main>
       <SiteFooter />

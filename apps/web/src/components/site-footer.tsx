@@ -68,7 +68,7 @@ const footerColumns = [
 
 export function SiteFooter() {
   return (
-    <footer class="mt-auto border-t bg-(--ui-background)">
+    <footer class="mt-auto border-t border-white/[0.06] bg-(--ui-background)">
       <Container>
         <div class="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[1.5fr_repeat(4,minmax(0,1fr))] lg:py-16">
           <div class="flex flex-col justify-between gap-6">

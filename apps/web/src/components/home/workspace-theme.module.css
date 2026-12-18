@@ -1,30 +1,18 @@
 @layer components {
   .workspaceTheme {
-    --ws-bg: #0f1013;
-    --ws-chrome: #15161a;
-    --ws-panel: #121316;
-    --ws-editor: #0c0d0f;
-    --ws-canvas: #181a1e;
-    --ws-hairline: rgba(255, 255, 255, 0.085);
-    --ws-border: rgba(255, 255, 255, 0.13);
-    --ws-hover: rgba(255, 255, 255, 0.06);
+    --ws-chrome: #0d0e11;
+    --ws-panel: #0a0b0d;
+    --ws-editor: #08090a;
+    --ws-canvas: #0f1014;
+    --ws-hairline: rgba(255, 255, 255, 0.065);
+    --ws-border: rgba(255, 255, 255, 0.1);
     --ws-ink: #f0f2f5;
-    --ws-muted: #8e929a;
-    --ws-dim: #5e626b;
-    --ws-kw: #d2d6df;
-    --ws-cmd: #b4bac6;
-    --ws-math: #98cbb2;
-    --ws-comment: #666a73;
-    --ws-str: #dfc08c;
-    --ws-author: #66c7a8;
-    --ws-author-2: #d8b577;
-    --ws-author-3: #b0b6c2;
-    --ws-green: #52b788;
-    --ws-amber: #d8a657;
-    --ws-ease: cubic-bezier(0.23, 1, 0.32, 1);
+    --ws-muted: #7c818b;
+    --ws-kw: #c8cdd6;
+    --ws-cmd: #9fa5b1;
+    --ws-author: #5ec29f;
+    --ws-author-2: #d6b274;
     --ws-deletion: #e88e8e;
-    --ws-addition: #8fd9b6;
-    --ws-paper-muted: #555964;
-    --ws-paper-ink: #3f424a;
+    --ws-addition: #7ad1a9;
   }
 }
