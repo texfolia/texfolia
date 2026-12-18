@@ -46,123 +46,42 @@ afterEach(() => {
   window.matchMedia = originalMatchMedia;
 });
 
-test("hero miniature starts on a readable frame, steps through revision to PDF update, and replays", async () => {
-  setReducedMotion(false);
-  host = document.createElement("div");
-  document.body.appendChild(host);
-  dispose = render(() => WorkspaceShowcase(), host);
-
-  const components = agent
-    .snapshot()
-    .filter(
-      (entry) =>
-        !entry.offPage &&
-        entry.component !== "more" &&
-        entry.component !== "closed",
+for (const reduced of [false, true]) {
+  test(`landing scenes show the shared edit on first render (reduced motion: ${reduced})`, () => {
+    setReducedMotion(reduced);
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    dispose = render(
+      () => [
+        WorkspaceShowcase(),
+        ReviewSuggestionMiniature(),
+        McpAgentMiniature(),
+        LiveCoeditMiniature(),
+        GitSyncMiniature(),
+      ],
+      host,
     );
-  for (const entry of components) {
+
+    const workspace = host.querySelector(
+      '[aria-label="Shared research workspace"]',
+    );
+
+    expect(workspace?.querySelector("article")?.textContent).toContain(
+      "Figure 1",
+    );
+    expect(workspace?.textContent).toContain("Alex Park");
+    expect(workspace?.textContent).toContain("Texfolia Agent");
+    expect(workspace?.textContent).toMatch(/Maya Chen\s+Accepted/);
+    expect(host.querySelector("ins")?.textContent).toContain("decay bounds");
+    expect(host.textContent).toContain("Accepted by Maya Chen");
+    expect(host.textContent).toContain("Connected");
+    expect(host.textContent).toContain("Synced");
     expect(
-      entry.label,
-      `${entry.component} ${entry.ref} has no name`,
-    ).toBeTruthy();
-  }
-
-  const labels = components.map((entry) => entry.label);
-  for (const label of [
-    "Replay workflow preview",
-    "Open files",
-    "Workspace pane",
-  ]) {
-    expect(labels, `${label} is missing from snapshot`).toContain(label);
-  }
-
-  expect(host.textContent).toContain("Maya Chen");
-  expect(host.textContent).toContain("Displacement over time.");
-
-  const propose = await agent.act({
-    steps: [{ ref: "Propose", action: "press" }],
+      host.querySelectorAll('[aria-label="Coauthors editing a paragraph"] b'),
+    ).toHaveLength(2);
+    expect(host.querySelector("button")).toBeNull();
   });
-
-  expect(propose.ok, propose.error?.message).toBe(true);
-  expect(host.textContent).toContain("figures/envelope.tex");
-  expect(host.textContent).toContain("Accept edit");
-
-  const accept = await agent.act({
-    steps: [{ ref: "Accept edit", action: "press" }],
-  });
-
-  expect(accept.ok, accept.error?.message).toBe(true);
-  expect(host.textContent).toContain("Accepted by Alex Park");
-
-  const updated = await agent.act({
-    steps: [{ ref: "PDF updated", action: "press" }],
-  });
-
-  expect(updated.ok, updated.error?.message).toBe(true);
-  expect(host.textContent).toContain("Updated PDF");
-  expect(host.textContent).toContain(
-    "Displacement and spectral decay bounds ±Ae^(−γt).",
-  );
-
-  const replay = await agent.act({
-    steps: [{ ref: "Replay workflow preview", action: "press" }],
-  });
-
-  expect(replay.ok, replay.error?.message).toBe(true);
-  expect(host.textContent).toContain("Displacement over time.");
-
-  const switchFile = await agent.act({
-    steps: [{ ref: "Open files", action: "select", args: ["proofs.tex"] }],
-  });
-
-  expect(switchFile.ok, switchFile.error?.message).toBe(true);
-  expect(host.textContent).toContain("Exponential bound");
-});
-
-test("hero and secondary miniatures render clear static final states under reduced motion", async () => {
-  setReducedMotion(true);
-  host = document.createElement("div");
-  document.body.appendChild(host);
-  dispose = render(
-    () => [
-      WorkspaceShowcase(),
-      ReviewSuggestionMiniature(),
-      McpAgentMiniature(),
-      LiveCoeditMiniature(),
-      GitSyncMiniature(),
-    ],
-    host,
-  );
-
-  await Promise.resolve();
-
-  expect(host.textContent).toContain("Accepted by Alex Park");
-  expect(host.textContent).toContain("Updated PDF");
-  expect(host.textContent).toContain("0 warnings");
-  expect(host.textContent).toContain("200 · 0 err");
-  expect(host.textContent).toContain("SyncTeX · L3");
-  expect(host.textContent).toContain("Up to date");
-
-  const labels = agent
-    .snapshot()
-    .filter(
-      (entry) =>
-        !entry.offPage &&
-        entry.component !== "more" &&
-        entry.component !== "closed",
-    )
-    .map((entry) => entry.label);
-
-  for (const label of [
-    "Replay workflow preview",
-    "Replay review preview",
-    "Replay MCP preview",
-    "Replay co-editing preview",
-    "Replay Git sync preview",
-  ]) {
-    expect(labels, `${label} is missing from snapshot`).toContain(label);
-  }
-});
+}
 
 test("developer section tabs switch panels through ui-sdk", async () => {
   host = document.createElement("div");

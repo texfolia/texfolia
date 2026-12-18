@@ -1,227 +1,280 @@
 @reference "../../App.css";
 
 @layer components {
-  .mini {
-    @apply mt-6 flex flex-col overflow-hidden rounded-xl border border-(--ws-border) bg-(--ws-editor) text-xs text-(--ws-ink) antialiased;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.07),
-      0 18px 40px -20px rgba(0, 0, 0, 0.72);
-  }
+  .scene {
+    @apply relative grid h-[19rem] place-items-center overflow-hidden px-5 pt-6 text-[13px] text-(--ws-ink) antialiased sm:h-[20.5rem] sm:px-7;
+    container-type: inline-size;
+    grid-template-columns: minmax(0, 1fr);
 
-  .headerTitle {
-    @apply inline-flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-(--ws-ink);
-
-    & svg {
+    & :where(.sourceBar svg, .status svg, .commits svg) {
       @apply size-3.5 shrink-0;
-      color: var(--ws-muted);
       stroke-width: 1.75;
     }
   }
 
-  .pill {
-    @apply inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px];
-    background: rgba(255, 255, 255, 0.04);
-    border-color: var(--ws-hairline);
-    color: var(--ws-muted);
+  /* ---- 1. Review Suggestion Miniature ---- */
+  .sourceFrame {
+    @apply absolute top-7 left-[6%] w-[94%] rounded-tl-xl border border-white/[0.08] font-mono text-[12px] leading-[1.9] whitespace-nowrap;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.032) 0%,
+      rgba(255, 255, 255, 0.008) 100%
+    );
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    mask-image:
+      linear-gradient(to right, black 50%, transparent 96%),
+      linear-gradient(to bottom, black 52%, transparent 98%);
+    mask-composite: intersect;
   }
 
-  .pillOk {
-    background: rgba(82, 183, 136, 0.12);
-    border-color: rgba(82, 183, 136, 0.34);
-    color: #9be2be;
+  .sourceBar {
+    @apply flex items-center gap-2 border-b border-white/[0.06] px-4 py-2 font-sans text-[11.5px] text-(--ws-cmd);
   }
 
-  .pillAmber {
-    background: rgba(216, 166, 87, 0.13);
-    border-color: rgba(216, 166, 87, 0.36);
-    color: #f3d59c;
+  .sourceMeta {
+    @apply ml-auto font-mono text-[10.5px] text-(--ws-muted);
   }
 
-  .replayBtn {
-    @apply inline-flex size-6 cursor-pointer items-center justify-center rounded-md border border-transparent bg-transparent p-0 text-(--ws-muted);
-    @apply transition duration-150 ease-(--ws-ease);
-
-    &:hover {
-      color: var(--ws-ink);
-      background: rgba(255, 255, 255, 0.08);
+  .codeLines {
+    @apply py-2;
+    & p {
+      @apply flex items-baseline gap-4 px-4 text-(--ws-cmd);
     }
-
-    &:active {
-      transform: scale(0.95);
+    & i {
+      @apply w-4 shrink-0 text-right text-white/22 not-italic;
     }
+    & mark {
+      @apply rounded-xs border-b border-amber-200/45 bg-amber-200/10 px-1 text-amber-100;
+    }
+  }
 
+  .activeLine {
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  .review {
+    @apply absolute right-[7%] bottom-7 grid w-[min(324px,88%)] overflow-hidden rounded-xl border border-white/[0.11];
+    background: linear-gradient(180deg, #17191e 0%, #101115 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.09),
+      0 24px 60px -12px rgba(0, 0, 0, 0.92),
+      0 4px 14px rgba(0, 0, 0, 0.5);
+  }
+
+  .reviewHead {
+    @apply flex items-center gap-2 px-4 pt-3.5 pb-2;
+    & strong {
+      @apply text-[12.5px] font-medium text-(--ws-ink);
+    }
+    & small {
+      @apply ml-auto text-[11px] font-normal text-(--ws-muted);
+    }
+  }
+
+  .avatarAmber {
+    @apply grid size-5 place-items-center rounded-full text-[10px] font-semibold;
+    background: rgba(214, 178, 116, 0.18);
+    color: var(--ws-author-2);
+    box-shadow: inset 0 0 0 1px rgba(214, 178, 116, 0.35);
+  }
+
+  .reviewDiff {
+    @apply px-4 pb-3.5 text-[13px] leading-relaxed text-(--ws-kw);
+    & del,
+    & ins {
+      @apply rounded px-1 py-0.5;
+    }
+    & del {
+      @apply bg-red-400/10 text-(--ws-deletion);
+    }
+    & ins {
+      @apply bg-emerald-400/12 text-(--ws-addition) no-underline;
+    }
+  }
+
+  .reviewFoot {
+    @apply border-t border-white/[0.06] bg-white/[0.015] px-4 py-2.5;
+  }
+
+  .status {
+    @apply inline-flex items-center gap-1.5 font-sans text-[12px] font-medium text-(--ws-addition);
+  }
+
+  /* ---- 2. MCP Agent Matrix Miniature ---- */
+  .matrixWrap {
+    @apply relative flex flex-col items-center justify-center;
+  }
+
+  .matrix {
+    @apply grid grid-cols-5 gap-2.5;
+    mask-image: radial-gradient(
+      ellipse 78% 76% at 50% 48%,
+      black 34%,
+      rgba(0, 0, 0, 0.35) 68%,
+      transparent 98%
+    );
+  }
+
+  .tile {
+    @apply grid size-12 place-items-center rounded-xl border border-white/[0.06] text-white/30;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.03) 0%,
+      rgba(255, 255, 255, 0.008) 100%
+    );
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
     & svg {
-      @apply size-3;
-      stroke-width: 1.9;
+      @apply size-4;
+      stroke-width: 1.65;
     }
   }
 
-  .body {
-    @apply grid gap-3 p-3.5;
-  }
-
-  .codeBox {
-    @apply overflow-x-auto rounded-lg border py-2 font-mono text-[11px] leading-[1.75];
-    background: var(--ws-editor);
-    border-color: var(--ws-hairline);
-  }
-
-  .codeRow {
-    @apply flex items-baseline gap-3 px-3 whitespace-pre;
-    transition: background-color 220ms var(--ws-ease);
-  }
-
-  .lineNum {
-    @apply w-5 shrink-0 text-end text-(--ws-dim) select-none;
-  }
-
-  .suggestUnderline {
-    background: rgba(216, 166, 87, 0.18);
-    border-bottom: 1.5px solid rgba(216, 166, 87, 0.72);
-    border-radius: 2px;
-    padding-inline: 2px;
-  }
-
-  .rowAccepted {
-    background: rgba(82, 183, 136, 0.11);
-    box-shadow: inset 2px 0 0 var(--ws-green);
-  }
-
-  .rowSynced {
-    background: rgba(255, 255, 255, 0.075);
-    box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.65);
-  }
-
-  .reviewBox {
-    @apply grid gap-2 rounded-lg border border-(--ws-hairline) bg-(--ws-panel) p-2.5;
-    @apply transition-colors duration-250 ease-(--ws-ease);
-
-    &[data-accepted="true"] {
-      border-color: rgba(82, 183, 136, 0.34);
-      background: rgba(82, 183, 136, 0.06);
-    }
-  }
-
-  .actionBtn {
-    @apply inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-semibold;
-    background: #f4f5f6;
-    color: var(--ws-editor);
-    @apply transition duration-150 ease-(--ws-ease);
-
-    &[data-pressing="true"] {
-      transform: scale(0.95);
-      opacity: 0.85;
-    }
-
+  .hubTile {
+    @apply relative z-10 grid size-12 scale-115 place-items-center rounded-xl border border-white/[0.16] text-white;
+    background: linear-gradient(180deg, #22252c 0%, #14161a 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      0 14px 36px rgba(0, 0, 0, 0.9),
+      0 0 40px rgba(255, 255, 255, 0.07);
     & svg {
-      @apply size-3;
-      stroke-width: 2.2;
+      @apply size-6;
     }
   }
 
-  .mcpRow {
-    @apply flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 font-mono text-[10.5px];
-    background: var(--ws-editor);
-    border-color: var(--ws-hairline);
-    color: var(--ws-muted);
-    @apply transition duration-250 ease-(--ws-ease);
+  .mcpPill {
+    @apply relative z-10 mt-5 inline-flex items-center gap-2 rounded-full border border-white/[0.09] px-3.5 py-1.5 text-[11.5px];
+    background: linear-gradient(180deg, #16181d 0%, #0f1014 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.07),
+      0 12px 30px rgba(0, 0, 0, 0.8);
+  }
 
-    &[data-visible="false"] {
-      opacity: 0.34;
+  .liveDot {
+    @apply inline-block size-1.5 rounded-full bg-(--ws-author);
+    box-shadow: 0 0 8px rgba(94, 194, 159, 0.65);
+  }
+
+  .mcpStatus {
+    @apply font-medium text-(--ws-addition);
+  }
+
+  .mcpClients {
+    @apply border-l border-white/[0.08] pl-2 text-(--ws-muted);
+  }
+
+  /* ---- 3. Live Coedit Miniature ---- */
+  .sheet {
+    @apply relative w-[min(92%,460px)] rounded-t-xl border border-b-0 border-white/[0.09] px-6 pt-5 pb-8;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.04) 0%,
+      rgba(255, 255, 255, 0.006) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 24px 60px rgba(0, 0, 0, 0.7);
+    mask-image: linear-gradient(to bottom, black 64%, transparent 100%);
+  }
+
+  .sheetHeader {
+    @apply mb-5 flex items-center justify-between gap-2 border-b border-white/[0.06] pb-3 text-[11.5px] text-(--ws-muted);
+  }
+
+  .syncTag {
+    @apply rounded-full border border-white/[0.07] bg-white/[0.025] px-2 py-0.5 font-mono text-[10.5px] text-(--ws-cmd);
+  }
+
+  .manuscript {
+    font:
+      clamp(15.5px, 3cqi, 18.5px)/2.15 Georgia,
+      serif;
+    & p:not(:nth-child(2)) {
+      @apply overflow-hidden whitespace-nowrap text-white/22;
+      mask-image: linear-gradient(to right, black 60%, transparent 100%);
     }
-
-    &[data-active="true"] {
-      border-color: rgba(82, 183, 136, 0.36);
-      color: var(--ws-ink);
-      animation: mini-enter 280ms var(--ws-ease) both;
+    & span {
+      --caret: var(--ws-author);
+      @apply relative px-0.5 whitespace-nowrap;
+      border-right: 1.5px solid var(--caret);
+      background: color-mix(in srgb, var(--caret) 18%, transparent);
+      &:last-child {
+        --caret: var(--ws-author-2);
+      }
     }
-
-    & svg {
-      @apply size-3 shrink-0;
-      color: var(--ws-green);
-    }
-  }
-
-  .coeditSplit {
-    @apply grid gap-3 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)];
-  }
-
-  .cursor {
-    @apply relative ms-px inline-block h-[1.1em] align-text-bottom select-none;
-    border-inline-start: 1.5px solid var(--cursor-color);
-
-    &::before {
-      content: attr(data-name);
-      @apply absolute -start-px bottom-full rounded-t rounded-br px-1 font-sans text-[8.5px] leading-3.5 font-semibold;
-      background: var(--cursor-color);
-      color: var(--ws-editor);
-    }
-  }
-
-  .insertedSpan {
-    @apply rounded-xs px-0.5;
-    background: rgba(216, 181, 119, 0.16);
-    color: #f3d59c;
-    animation: mini-enter 280ms var(--ws-ease) both;
-  }
-
-  .miniPaper {
-    @apply flex flex-col justify-center rounded-lg p-3;
-    background: #fbfaf8;
-    color: #16171a;
-    font-family: Georgia, "Times New Roman", Times, serif;
-    font-size: 11px;
-    line-height: 1.5;
-    box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.55);
-  }
-
-  .miniPaperBlock {
-    @apply rounded border-l-2 px-2 py-1.5;
-    border-color: #2c2f36;
-    @apply transition duration-250 ease-(--ws-ease);
-
-    &[data-synced="true"] {
-      background: rgba(82, 183, 136, 0.14);
-      box-shadow: inset 0 0 0 1px rgba(82, 183, 136, 0.5);
-    }
-  }
-
-  .gitFile {
-    @apply flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-[11px];
-    background: var(--ws-editor);
-    border-color: var(--ws-hairline);
-    color: var(--ws-ink);
-    transition: opacity 220ms var(--ws-ease);
-
-    &[data-clean="true"] {
-      opacity: 0.52;
+    & b {
+      @apply absolute bottom-full rounded-t rounded-bl px-1.5 font-sans text-[10.5px] leading-[1.45] font-semibold text-[#08090a];
+      right: -1.5px;
+      background: var(--caret);
     }
   }
 
-  .gitCommitBar {
-    @apply flex flex-wrap items-center justify-between gap-2 rounded-lg border border-(--ws-hairline) bg-(--ws-panel) px-2.5 py-2 text-[11px];
-    transition: border-color 220ms var(--ws-ease);
+  /* ---- 4. Git Sync Miniature ---- */
+  .history {
+    @apply flex w-full max-w-[390px] items-center justify-center gap-1;
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      black 24%,
+      black 76%,
+      transparent 100%
+    );
+  }
 
-    &[data-synced="true"] {
-      border-color: rgba(82, 183, 136, 0.36);
+  .commits {
+    @apply grid min-w-0 flex-1 gap-3.5;
+  }
+
+  .commitGhost {
+    @apply flex items-center gap-2 pl-3.5 font-mono text-[12px] text-white/35;
+  }
+
+  .commitAge {
+    @apply ml-auto text-[11px] text-white/22;
+  }
+
+  .commit {
+    @apply grid gap-2 rounded-xl border border-white/[0.11] px-4 py-3.5;
+    background: linear-gradient(180deg, #17191e 0%, #101115 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 20px 50px -12px rgba(0, 0, 0, 0.9);
+    & strong {
+      @apply text-[13px] font-medium text-(--ws-ink);
     }
   }
 
-  @keyframes mini-enter {
-    from {
-      opacity: 0;
-      transform: translateY(3px) scale(0.985);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
+  .commitMeta {
+    @apply flex items-center gap-2 font-mono text-[11.5px] text-(--ws-muted);
+    & .status {
+      @apply ml-auto;
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .mini * {
-      animation: none;
-      transition: none;
+  .commitDiff {
+    @apply text-white/40;
+  }
+
+  @container (width < 360px) {
+    .sourceFrame {
+      left: 0;
+      width: 100%;
+    }
+    .review {
+      right: 4%;
+      width: 92%;
+    }
+    .matrix {
+      gap: 6px;
+    }
+    .tile,
+    .hubTile {
+      @apply size-10;
+    }
+    .sheet {
+      @apply w-full px-4;
+    }
+    .commit {
+      @apply px-3 py-3;
     }
   }
 }

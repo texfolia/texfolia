@@ -36,20 +36,42 @@ export function SiteHeader() {
       >
         Skip to content
       </Button>
-      <header class="bg-background/90 sticky top-0 z-40 backdrop-blur-md">
-        <Container class="flex h-16 items-center justify-between gap-4">
+      <header class="bg-background/85 sticky top-0 z-40 border-b border-white/[0.06] backdrop-blur-md">
+        <Container class="flex h-14 items-center justify-between gap-4">
           <Wordmark />
 
-          <div class="flex items-center gap-1.5 sm:gap-2.5">
+          <div class="flex items-center gap-1.5 sm:gap-2">
             <DesktopNavigation isPricing={isPricing()} />
 
-            <Button
-              variant="secondary"
-              class="h-10 px-4 text-sm"
-              onClick={() => navigate(signedIn() ? "/projects" : "/login")}
+            <Show
+              when={signedIn()}
+              fallback={
+                <>
+                  <Button
+                    variant="ghost"
+                    class="text-muted-foreground hover:text-foreground hidden h-8 px-3 text-[0.8125rem] sm:inline-flex"
+                    onClick={() => navigate("/login")}
+                  >
+                    Log in
+                  </Button>
+                  <Button
+                    variant="default"
+                    class="h-8 px-3.5 text-[0.8125rem]"
+                    onClick={() => navigate("/projects")}
+                  >
+                    Start writing
+                  </Button>
+                </>
+              }
             >
-              {signedIn() ? "Projects" : "Sign in"}
-            </Button>
+              <Button
+                variant="default"
+                class="h-8 px-3.5 text-[0.8125rem]"
+                onClick={() => navigate("/projects")}
+              >
+                Projects
+              </Button>
+            </Show>
 
             <Dialog>
               <DialogTrigger
@@ -60,7 +82,7 @@ export function SiteHeader() {
               </DialogTrigger>
               <DialogContent class={navigation.mobileMenuDialog}>
                 <DialogTitle class="sr-only">Navigation menu</DialogTitle>
-                <div class="flex h-16 shrink-0 items-center justify-between px-4">
+                <div class="flex h-14 shrink-0 items-center justify-between border-b border-white/[0.06] px-4">
                   <Wordmark />
                   <DialogClose
                     aria-label="Close navigation"
@@ -72,14 +94,14 @@ export function SiteHeader() {
 
                 <MobileNavigation isPricing={isPricing()} />
 
-                <div class="grid shrink-0 gap-2.5 border-t bg-(--ui-background) px-5 py-5">
+                <div class="grid shrink-0 gap-2.5 border-t border-white/[0.08] bg-(--ui-background) px-5 py-5">
                   <DialogClose
                     data-variant="default"
                     data-size="lg"
                     class={[buttonStyles.button, "h-11 w-full"]}
                     onClick={() => navigate("/projects")}
                   >
-                    {signedIn() ? "Projects" : "Open Texfolia"}
+                    {signedIn() ? "Projects" : "Start writing"}
                   </DialogClose>
                   <Show when={!signedIn()}>
                     <DialogClose
@@ -88,7 +110,7 @@ export function SiteHeader() {
                       class={[buttonStyles.button, "h-11 w-full"]}
                       onClick={() => navigate("/login")}
                     >
-                      Sign in
+                      Log in
                     </DialogClose>
                   </Show>
                 </div>
