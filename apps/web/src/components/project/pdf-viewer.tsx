@@ -3,6 +3,7 @@ import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
 import { DockPanelTools } from "~/components/ui/dock";
+import { PdfSkeleton, Skeleton } from "~/components/ui/skeleton";
 import { rotatePdfPoint, type SyncTexBox } from "~/lib/editor/latex/synctex";
 import { downloadFile } from "~/lib/storage/browser";
 
@@ -15,6 +16,10 @@ export function PdfViewer(props: {
 }) {
   const [requestedPage, setRequestedPage] = createSignal(1);
   const [error, setError] = createSignal("");
+  const [pageSize, setPageSize] = createSignal<{
+    width: number;
+    height: number;
+  }>();
   const [geometry, setGeometry] = createSignal<{
     page: number;
     count: number;
@@ -83,6 +88,7 @@ export function PdfViewer(props: {
         const viewport = pdfPage.getViewport({ scale: 1.25 });
         const density = Math.min(window.devicePixelRatio || 1, 2);
         const [left = 0, bottom = 0, right = 0, top = 0] = pdfPage.view;
+        setPageSize({ width: viewport.width, height: viewport.height });
         canvas.width = Math.floor(viewport.width * density);
         canvas.height = Math.floor(viewport.height * density);
         canvas.style.width = `${viewport.width}px`;
@@ -126,7 +132,11 @@ export function PdfViewer(props: {
             <ChevronLeft aria-hidden="true" />
           </ToolbarButton>
           <output class="min-w-[3.5rem] px-1 text-center text-xs tabular-nums">
-            {count() ? `${page()} / ${count()}` : "…"}
+            {count() ? (
+              `${page()} / ${count()}`
+            ) : (
+              <Skeleton class="mx-auto h-3 w-10" />
+            )}
           </output>
           <ToolbarButton
             aria-label="Next"
@@ -184,8 +194,8 @@ export function PdfViewer(props: {
           )}
         </Show>
       </div>
-      <p class="text-muted-foreground text-sm" role="status">
-        {error() || (!geometry() && "Loading PDF…")}
+      <p class="text-muted-foreground w-full text-center text-sm" role="status">
+        {error() || (!geometry() && <PdfSkeleton size={pageSize()} />)}
       </p>
     </section>
   );

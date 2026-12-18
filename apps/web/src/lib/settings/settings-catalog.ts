@@ -50,12 +50,28 @@ const spellingGrammar = {
 
 export const settingEntries: readonly SettingEntry[] = [
   {
-    id: "appearance.theme",
+    id: "appearance.scheme",
     scope: "user",
     section: "appearance",
-    title: "Theme",
-    description: "Colors for the app and source editor.",
-    keywords: ["color", "dark", "light", "scheme", "custom", "palette"],
+    title: "Color scheme",
+    description: "Follow your system, or always use the light or dark theme.",
+    keywords: ["color", "dark", "light", "mode", "system"],
+  },
+  {
+    id: "appearance.light",
+    scope: "user",
+    section: "appearance",
+    title: "Light theme",
+    description: "Colors used when the color scheme is light.",
+    keywords: ["color", "theme", "custom", "palette"],
+  },
+  {
+    id: "appearance.dark",
+    scope: "user",
+    section: "appearance",
+    title: "Dark theme",
+    description: "Colors used when the color scheme is dark.",
+    keywords: ["color", "theme", "custom", "palette"],
   },
   {
     id: "editor.fontSize",

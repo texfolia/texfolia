@@ -12,7 +12,13 @@ import {
   keymap,
   lineNumbers,
 } from "@codemirror/view";
-import { AlignLeft, CircleAlert, FileOutput, Search } from "@lucide/solid";
+import {
+  AlignLeft,
+  CircleAlert,
+  FileOutput,
+  Omega,
+  Search,
+} from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { toCodeMirrorDiagnostic } from "@texfolia/codemirror-lang-latex";
 import { CONFIG_FILENAME } from "@texfolia/latex";
@@ -21,6 +27,7 @@ import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 
 import { DockPanelTools } from "~/components/ui/dock";
+import { SkeletonLines } from "~/components/ui/skeleton";
 import type { MemberProject } from "~/data/projects/load";
 import type { CollaborativeFile } from "~/lib/collaboration/file";
 import type { FileProfile } from "~/lib/editor/file-profile";
@@ -47,8 +54,6 @@ import { editorTheme } from "~/lib/editor/themes/theme-extensions";
 import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 import { useTheme } from "~/providers/theme-provider";
 
-import { SymbolPicker } from "./symbol-picker";
-
 import toolbar from "./editor-toolbar.module.css";
 
 export type SourceReveal = { kind: "line"; line: number };
@@ -65,6 +70,8 @@ export function SourceEditor(props: {
   onError: (message: string) => void;
   reveal?: SourceReveal;
   onLocate?: (line: number) => void;
+  onActivate?: (view: EditorView) => void;
+  onSymbols?: () => void;
   toolchain: MemberProject["toolchain"];
   problems: readonly FileDiagnostic[];
   annotations?: EditorAnnotations;
@@ -282,6 +289,11 @@ export function SourceEditor(props: {
           keymap.of([...searchKeymap, ...yUndoManagerKeymap, ...defaultKeymap]),
           bracketMatching(),
           themeCompartment.of(editorTheme(theme())),
+          EditorView.domEventHandlers({
+            focus: (_event, editor) => {
+              props.onActivate?.(editor);
+            },
+          }),
           EditorView.contentAttributes.of({
             "aria-label": `Source for ${props.path}`,
             tabindex: "0",
@@ -302,6 +314,7 @@ export function SourceEditor(props: {
         ],
       });
       const editor = view;
+      props.onActivate?.(editor);
       if (props.annotations) {
         editor.dispatch({
           effects: setSourceAnnotationsEffect.of(props.annotations.resolve),
@@ -439,7 +452,16 @@ export function SourceEditor(props: {
               <CircleAlert aria-hidden="true" />
               <span>Problems</span>
             </ToolbarButton>
-            <SymbolPicker disabled={!editable()} editor={() => view} />
+            <Show when={props.onSymbols}>
+              <ToolbarButton
+                title="Symbols"
+                aria-label="Symbols"
+                onClick={() => props.onSymbols?.()}
+              >
+                <Omega aria-hidden="true" />
+                <span>Symbols</span>
+              </ToolbarButton>
+            </Show>
             <Show when={props.onLocate}>
               <ToolbarButton
                 title="Show in PDF"
@@ -459,22 +481,24 @@ export function SourceEditor(props: {
           </Show>
         </Toolbar>
       </DockPanelTools>
-      <Show when={opening()}>
-        <p role="status" class="p-3 text-sm">
-          Loading {props.path}…
-        </p>
-      </Show>
       <Show when={openError()}>
         <p role="alert" class="p-3 text-sm">
           {openError()}
         </p>
       </Show>
-      <div
-        class="min-h-0 flex-1"
-        ref={(element) => {
-          container = element;
-        }}
-      />
+      <div class="relative min-h-0 flex-1">
+        <Show when={opening()}>
+          <div class="absolute inset-0 overflow-hidden">
+            <SkeletonLines />
+          </div>
+        </Show>
+        <div
+          class="h-full"
+          ref={(element) => {
+            container = element;
+          }}
+        />
+      </div>
     </div>
   );
 }

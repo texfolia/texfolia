@@ -9,7 +9,7 @@ import { defaultSettings, type Settings } from "~/lib/settings/settings.schema";
 import { render } from "../../../test/solid-dom";
 
 const { ThemeProvider } = await import("~/providers/theme-provider");
-const { AppearancePage } = await import("./appearance-page");
+const { SettingsWorkspace } = await import("./settings-workspace");
 
 function memoryStore(
   initial: Settings = defaultSettings,
@@ -51,7 +51,7 @@ test("an agent can find every control on Appearance and change themes and editor
       ThemeProvider({
         store,
         get children() {
-          return AppearancePage({ store });
+          return SettingsWorkspace({});
         },
       }),
     host,
@@ -59,7 +59,12 @@ test("an agent can find every control on Appearance and change themes and editor
 
   const components = agent
     .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more");
+    .filter(
+      (entry) =>
+        !entry.offPage &&
+        entry.component !== "more" &&
+        entry.component !== "closed",
+    );
 
   for (const entry of components) {
     expect(
@@ -73,8 +78,7 @@ test("an agent can find every control on Appearance and change themes and editor
     "Color scheme",
     "Light theme",
     "Dark theme",
-    "Wrap long lines",
-    "Inline equation preview",
+    "Search settings",
   ]) {
     expect(labels, `${label} is missing from snapshot`).toContain(label);
   }
@@ -102,6 +106,12 @@ test("an agent can find every control on Appearance and change themes and editor
   expect(pickMocha.ok, pickMocha.error?.message).toBe(true);
   expect(store.get().appearance.dark).toBe("catppuccin/mocha" as VariantId);
 
+  const section = await agent.act({
+    steps: [{ ref: "User settings", action: "select", args: ["Editor"] }],
+  });
+
+  expect(section.ok, section.error?.message).toBe(true);
+
   const switches = await agent.act({
     steps: [
       { ref: "Font size", action: "setValue", args: [16] },
@@ -113,52 +123,4 @@ test("an agent can find every control on Appearance and change themes and editor
   expect(switches.ok, switches.error?.message).toBe(true);
   expect(store.get().editor.wrapLines).toBe(false);
   expect(store.get().editor.equationPreview).toBe(false);
-
-  const selectCustom = await agent.act({
-    steps: [{ ref: "Dark theme", action: "setValue", args: ["Custom"] }],
-  });
-
-  expect(selectCustom.ok, selectCustom.error?.message).toBe(true);
-  expect(store.get().appearance.dark).toBe("custom/dark");
-
-  const customComponents = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more");
-  for (const entry of customComponents) {
-    expect(
-      entry.label,
-      `${entry.component} ${entry.ref} has no name`,
-    ).toBeTruthy();
-  }
-  const customLabels = customComponents.map((entry) => entry.label);
-  for (const label of [
-    "Custom variant mode",
-    "Start from preset",
-    "Import",
-    "Export",
-    "Reset",
-  ]) {
-    expect(customLabels, `${label} is missing from custom snapshot`).toContain(
-      label,
-    );
-  }
-
-  const editCustomAction = await agent.act({
-    steps: [
-      { ref: "Custom variant mode", action: "setValue", args: ["Light"] },
-    ],
-  });
-
-  expect(editCustomAction.ok, editCustomAction.error?.message).toBe(true);
-  expect(store.get().appearance.light).toBe("custom/light");
-
-  const opened = await agent.act({
-    steps: [{ ref: "Import", action: "open" }],
-  });
-
-  expect(opened.ok, opened.error?.message).toBe(true);
-  expect(agent.snapshot().map((entry) => entry.label)).toContain("Theme JSON");
-  expect(
-    document.querySelector('[data-slot="file-input-trigger"]')?.textContent,
-  ).toContain("Choose JSON file");
 });

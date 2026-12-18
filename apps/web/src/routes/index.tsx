@@ -77,7 +77,6 @@ function Actions(props: { centered?: boolean }) {
     >
       <Button
         size="lg"
-        class="h-10 px-5 text-sm font-medium"
         render={(buttonProps) => (
           <a {...buttonProps} href="/projects">
             {buttonProps.children}
@@ -89,7 +88,6 @@ function Actions(props: { centered?: boolean }) {
       <Button
         size="lg"
         variant="secondary"
-        class="h-10 px-5 text-sm font-medium"
         render={(buttonProps) => (
           <a {...buttonProps} href="/pricing">
             {buttonProps.children}
@@ -148,8 +146,8 @@ export default function Home() {
           id="agent"
           title="Review edits in the source."
           subtitle="Read proposed LaTeX and approve what belongs in your paper."
-          href="https://docs.texfolia.com/ai-assistant/"
-          link="AI agent docs"
+          href="/agent"
+          link="Explore AI agent"
         >
           <div
             class={[
@@ -181,8 +179,8 @@ export default function Home() {
           id="collaboration"
           title="Two ways to write together."
           subtitle="Edit live in the browser, or sync locally with GitHub and GitLab."
-          href="https://docs.texfolia.com/collaboration/"
-          link="Collaboration docs"
+          href="/collaboration"
+          link="Explore collaboration"
         >
           <div
             class={[

@@ -7,6 +7,7 @@ import {
   Upload,
   X,
 } from "@lucide/solid";
+import { revalidate, useNavigate } from "@solidjs/router";
 import {
   Dialog,
   DialogBackdrop,
@@ -36,7 +37,12 @@ import * as v from "valibot";
 import { GitRemoteForm } from "~/components/git-remote-form";
 import { Button } from "~/components/ui/button";
 import { importGitProject } from "~/data/projects/git";
-import { addProject, importProject } from "~/data/projects/load";
+import {
+  addProject,
+  importProject,
+  loadProjects,
+  loadRecentProjects,
+} from "~/data/projects/load";
 import { mebibyte } from "~/lib/billing/plans";
 import { sourcePathSchema } from "~/lib/projects/path-policy";
 import { projectUploadPaths } from "~/lib/projects/upload-paths";
@@ -87,6 +93,7 @@ function message(cause: unknown, fallback: string) {
  * files or a folder dropped or chosen here, or from a Git repository.
  */
 export function NewProjectDialog() {
+  const navigate = useNavigate();
   const [open, setOpen] = createSignal(false);
   const [mode, setMode] = createSignal<Mode>("blank");
   const [pending, setPending] = createSignal(false);
@@ -102,7 +109,8 @@ export function NewProjectDialog() {
     setError("");
     try {
       const id = await task();
-      window.location.assign(`/project/${id}`);
+      revalidate([loadProjects.key, loadRecentProjects.key]);
+      navigate(`/project/${id}`);
     } catch (cause) {
       setError(message(cause, fallback));
       setPending(false);

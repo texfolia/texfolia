@@ -125,7 +125,7 @@ export default function CommentEditor(props: {
   return (
     <div class="border-border bg-chrome-panel focus-within:border-ring focus-within:ring-ring/50 flex flex-col rounded-lg border focus-within:ring-[3px]">
       <Toolbar
-        class="border-border/60 flex items-center gap-0.5 border-b px-1 py-0.5"
+        class="border-border/60 flex h-[1.9375rem] items-center gap-0.5 border-b px-1 py-0.5"
         aria-label="Comment formatting"
         disabled={props.disabled}
       >

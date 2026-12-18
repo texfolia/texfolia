@@ -1,3 +1,4 @@
+import { getRequestEvent } from "@solidjs/web";
 import {
   createContext,
   createEffect,
@@ -11,7 +12,6 @@ import {
 import { loadAccountId } from "~/data/auth/flows";
 import {
   activeMode,
-  defaultAppearance,
   slotSource,
   type Appearance,
 } from "~/lib/editor/themes/appearance";
@@ -20,20 +20,19 @@ import {
   pageThemeProperties,
 } from "~/lib/editor/themes/page-theme";
 import type { Mode } from "~/lib/editor/themes/roles";
+import { initialAppearance } from "~/lib/editor/themes/theme-cookie";
 import { resolveVariant, type ResolvedTheme } from "~/lib/editor/themes/themes";
 import { holdAccountSettings } from "~/lib/settings/account-settings.browser";
 import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 
-function initialColors(mode: Mode) {
+function initialColors(appearance: Appearance, mode: Mode) {
   const properties = pageThemeProperties(
-    resolveVariant(slotSource(defaultAppearance, mode)),
+    resolveVariant(slotSource(appearance, mode)),
   );
-  return Object.entries(properties)
+  return Object.entries({ "color-scheme": mode, ...properties })
     .map(([name, value]) => `${name}:${value}`)
     .join(";");
 }
-
-const systemColors = `:root{${initialColors("light")}}@media(prefers-color-scheme: dark){:root{${initialColors("dark")}}}`;
 
 type ThemeContextValue = {
   /** Whether the system prefers dark. */
@@ -57,8 +56,21 @@ export function useTheme() {
 export function ThemeProvider(
   props: ParentProps<{ store?: AccountSettingsStore }>,
 ) {
-  const [dark, setDark] = createSignal(false);
-  const [appearance, setAppearance] = createSignal(defaultAppearance);
+  const initial = initialAppearance(
+    typeof document === "undefined"
+      ? (getRequestEvent()?.request.headers.get("cookie") ?? "")
+      : document.cookie,
+  );
+  const colors = (mode: Mode) => initialColors(initial, mode);
+  const systemColors =
+    initial.scheme === "system"
+      ? `:root{${colors("light")}}@media(prefers-color-scheme: dark){:root{${colors("dark")}}}`
+      : `:root{${colors(initial.scheme)}}`;
+  const [dark, setDark] = createSignal(
+    typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  const [appearance, setAppearance] = createSignal(initial);
   const [store, setStore] = createSignal<AccountSettingsStore>();
   const [preview, setPreview] = createSignal<Appearance>();
   const theme = createMemo(() => {
@@ -80,7 +92,7 @@ export function ThemeProvider(
       const account = id ? holdAccountSettings(id) : undefined;
       const settings = props.store ?? account?.account.store;
       const sync = () => {
-        setAppearance(settings?.get().appearance ?? defaultAppearance);
+        if (settings?.isLoaded()) setAppearance(settings.get().appearance);
         setStore(settings?.isLoaded() ? settings : undefined);
       };
       sync();

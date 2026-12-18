@@ -7,6 +7,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { PrepaidBilling } from "~/components/settings/prepaid-billing";
 import { SettingsFrame } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
+import { NumberField } from "~/components/ui/number-field";
 import { loadBilling, saveOrganizationCap } from "~/data/settings/billing";
 import { authClient } from "~/lib/auth/client";
 import { plans } from "~/lib/billing/plans";
@@ -310,13 +311,13 @@ export default function Billing() {
                     <FieldLabel>
                       Organization monthly AI spend cap (USD)
                     </FieldLabel>
-                    <Input
+                    <NumberField
                       name="cap"
-                      type="number"
                       min={0}
                       max={10000}
-                      step="0.01"
-                      defaultValue={String(billing().ai!.monthlyCapDollars)}
+                      step={0.01}
+                      format={{ style: "currency", currency: "USD" }}
+                      defaultValue={billing().ai!.monthlyCapDollars}
                       required
                     />
                   </Field>

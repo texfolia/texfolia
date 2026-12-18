@@ -25,10 +25,10 @@ test("every setting belongs to a section of its scope, once", () => {
 });
 
 test("search matches every word, in titles, descriptions and keywords", () => {
-  const theme = settingEntries.find(({ id }) => id === "appearance.theme")!;
+  const theme = settingEntries.find(({ id }) => id === "appearance.dark")!;
 
   expect(matchesSetting(theme, "")).toBe(true);
-  expect(matchesSetting(theme, "DARK editor")).toBe(true);
+  expect(matchesSetting(theme, "DARK scheme palette")).toBe(true);
   expect(matchesSetting(theme, "dark vim")).toBe(false);
 
   expect(searchSettings("user", "vim")).toEqual([

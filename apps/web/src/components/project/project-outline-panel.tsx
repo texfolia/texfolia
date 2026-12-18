@@ -8,6 +8,7 @@ import {
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
+import { SkeletonRows } from "~/components/ui/skeleton";
 import {
   projectOutline,
   type OutlineEntry,
@@ -109,7 +110,9 @@ export function ProjectOutlinePanel() {
       <Show
         when={entries().length > 0}
         fallback={
-          <p>{loading() ? "Loading outline…" : "No headings found."}</p>
+          <p>
+            {loading() ? <SkeletonRows icon outline /> : "No headings found."}
+          </p>
         }
       >
         <Tree aria-label="Outline">

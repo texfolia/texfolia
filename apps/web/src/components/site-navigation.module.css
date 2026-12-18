@@ -2,99 +2,204 @@
 
 @layer components {
   .navigation {
-    @apply flex items-center;
+    @apply relative flex items-center;
+    isolation: isolate;
 
     & [data-slot="navigation-menu-list"] {
-      @apply flex-nowrap gap-0.5;
+      @apply relative z-10 flex-nowrap gap-1;
+    }
+
+    & [data-slot="navigation-menu-item"] {
+      @apply inline-flex items-center;
+    }
+
+    & [data-slot="navigation-menu-indicator"] {
+      @apply pointer-events-none absolute z-0 border;
+      left: var(--active-item-left);
+      top: var(--active-item-top);
+      width: var(--active-item-width);
+      height: var(--active-item-height);
+      border-color: var(--ui-input);
+      border-radius: var(--control-radius);
+      background: color-mix(in oklab, var(--ui-foreground) 4%, transparent);
+      box-shadow: var(--control-shadow);
+      opacity: 0;
+      transition:
+        left 180ms var(--mkt-ease-out),
+        top 180ms var(--mkt-ease-out),
+        width 180ms var(--mkt-ease-out),
+        height 180ms var(--mkt-ease-out),
+        opacity 150ms var(--mkt-ease-out);
+    }
+
+    &:is(:hover, :focus-within, :has([data-open]))
+      [data-slot="navigation-menu-indicator"][data-visible] {
+      opacity: 1;
     }
 
     & [data-slot="navigation-menu-trigger"],
     & [data-slot="navigation-menu-item"] > [data-slot="navigation-menu-link"] {
-      @apply text-foreground/80 h-10 px-2 text-sm md:px-4 md:text-[0.9375rem];
+      @apply text-foreground/80 bg-transparent px-3 text-sm font-medium;
+      height: calc(var(--ui-spacing) * 8);
       border-radius: var(--control-radius);
-      --ui-icon-size: 1rem;
-      transition:
-        color 150ms cubic-bezier(0.23, 1, 0.32, 1),
-        background-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+      transition: color 150ms var(--mkt-ease-out);
 
       &:is(:hover, [data-open], [data-current]) {
-        @apply text-foreground;
-        background: color-mix(in oklab, var(--ui-foreground) 6%, transparent);
+        @apply text-foreground bg-transparent;
         box-shadow: none;
-      }
-
-      &::after {
-        transition: rotate 180ms cubic-bezier(0.23, 1, 0.32, 1);
       }
     }
 
     & [data-slot="navigation-menu-viewport"] {
-      @apply border-border bg-popover rounded-2xl border;
+      @apply border-border bg-popover rounded-xl border;
+      --panel-height: var(--available-height);
+      width: var(--viewport-width);
+      height: var(--viewport-height);
+      overflow: hidden;
       box-shadow:
         0 0 0 1px color-mix(in srgb, black 40%, transparent),
         0 20px 48px -12px color-mix(in srgb, black 72%, transparent);
       transform-origin: var(--transform-origin, top center);
       transition:
-        opacity 160ms cubic-bezier(0.23, 1, 0.32, 1),
-        transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+        width 200ms var(--mkt-ease-out),
+        height 200ms var(--mkt-ease-out),
+        left 200ms var(--mkt-ease-out),
+        top 200ms var(--mkt-ease-out),
+        opacity 180ms var(--mkt-ease-out),
+        transform 180ms var(--mkt-ease-out);
 
       &[data-starting-style],
       &[data-ending-style] {
         opacity: 0;
-        transform: scale(0.97) translateY(-4px);
+        transform: scale(0.98) translateY(-4px);
       }
     }
 
-    & [data-slot="navigation-menu-content"] {
-      @apply max-h-[calc(100dvh-6rem)] overflow-y-auto p-3;
+    &
+      [data-slot="navigation-menu-viewport"]
+      > [data-slot="navigation-menu-content"] {
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline-start: 0;
+      max-height: var(--available-height, var(--panel-height));
+      padding: 0;
+      overflow-y: auto;
+      transition:
+        opacity 180ms var(--mkt-ease-out),
+        translate 200ms var(--mkt-ease-out);
+
+      &[data-starting-style],
+      &[data-ending-style] {
+        opacity: 0;
+      }
+
+      &[data-motion="from-end"][data-starting-style],
+      &[data-motion="to-end"][data-ending-style] {
+        translate: 32px 0;
+      }
+
+      &[data-motion="from-start"][data-starting-style],
+      &[data-motion="to-start"][data-ending-style] {
+        translate: -32px 0;
+      }
+
+      &:dir(rtl)[data-motion="from-end"][data-starting-style],
+      &:dir(rtl)[data-motion="to-end"][data-ending-style] {
+        translate: -32px 0;
+      }
+
+      &:dir(rtl)[data-motion="from-start"][data-starting-style],
+      &:dir(rtl)[data-motion="to-start"][data-ending-style] {
+        translate: 32px 0;
+      }
     }
   }
 
-  .navGridWide {
-    @apply grid w-[44rem] max-w-[calc(100vw-4rem)] grid-cols-2 gap-2;
-    &:has(> li:nth-child(3):last-child) {
-      @apply w-[30rem] grid-cols-1;
-    }
-    & > li:first-child:nth-last-child(odd) {
-      @apply col-span-full;
-    }
+  .triggerChevron {
+    @apply text-muted-foreground size-3.5 shrink-0;
+    transition: color 150ms var(--mkt-ease-out);
   }
 
-  .navGridWide .navCardLink {
-    @apply flex h-full flex-row items-start gap-4 p-4 text-left;
+  .navigation
+    [data-slot="navigation-menu-trigger"]:is(:hover, [data-open])
+    .triggerChevron {
+    color: var(--ui-foreground);
+  }
+
+  .navPanel {
+    @apply flex w-[41rem] max-w-[calc(100vw-2rem)] flex-col gap-1.5 p-1.5;
+  }
+
+  .navPanelWide {
+    @apply w-[45rem];
+  }
+
+  .navPanelTriple {
+    @apply w-[56rem];
+  }
+
+  .navBody {
+    @apply border-border bg-background flex items-stretch overflow-hidden rounded-lg border;
+  }
+
+  .navSection {
+    @apply flex min-w-0 flex-1 flex-col gap-2 p-3;
+  }
+
+  .navSectionHeading {
+    @apply text-muted-foreground px-2.5 pt-0.5 text-xs font-medium;
+  }
+
+  .navSeparator {
+    @apply m-0 h-auto self-stretch;
+  }
+
+  .navColumn {
+    @apply flex w-full flex-col gap-0.5;
+  }
+
+  .navLink {
+    @apply flex flex-col items-start border border-transparent px-2.5 py-2 text-left;
     border-radius: var(--control-radius);
-
-    transition: background-color 140ms var(--mkt-ease-out);
+    transition:
+      background-color 140ms var(--mkt-ease-out),
+      border-color 140ms var(--mkt-ease-out);
 
     &:hover,
+    &[data-highlighted],
     &[data-current] {
-      background: rgba(255, 255, 255, 0.055);
+      border-color: var(--ui-input);
+      background: color-mix(in oklab, var(--ui-foreground) 4.5%, transparent);
     }
   }
 
-  .navCardIcon {
-    @apply mt-0.5 grid size-11 shrink-0 place-items-center border;
-    border-radius: var(--control-radius);
-
-    background: var(--ui-muted);
-    color: var(--ui-muted-foreground);
-    & svg {
-      @apply size-5;
-      stroke-width: 1.75;
-    }
+  .navFooter {
+    @apply flex items-center justify-between gap-4 px-2.5 py-1.5;
   }
 
-  .navCardLink:hover .navCardIcon {
-    color: var(--ui-foreground);
-    border-color: var(--ui-input);
+  .navFooterNote {
+    @apply text-muted-foreground text-xs;
+  }
+
+  .navFooterLink {
+    @apply text-foreground inline-flex shrink-0 flex-row items-center gap-1.5 border border-transparent px-2 py-1 text-xs font-medium;
+    border-radius: var(--control-inset-radius);
+    transition:
+      background-color 140ms var(--mkt-ease-out),
+      border-color 140ms var(--mkt-ease-out);
+
+    &:is(:hover, [data-highlighted]) {
+      border-color: var(--ui-input);
+      background: color-mix(in oklab, var(--ui-foreground) 4.5%, transparent);
+    }
   }
 
   .mobileNavTrigger,
   .mobileMenuClose {
-    @apply text-foreground inline-flex size-11 cursor-pointer items-center justify-center border-0 bg-transparent;
+    @apply text-foreground inline-flex size-9 items-center justify-center border-0 bg-transparent;
     border-radius: var(--control-radius);
-
     transition: background-color 140ms var(--mkt-ease-out);
+
     &:hover {
       background: rgba(255, 255, 255, 0.08);
     }
@@ -130,9 +235,8 @@
   }
 
   .mobileMenuLink {
-    @apply text-foreground flex min-h-13 shrink-0 items-center justify-between border-0 bg-transparent px-2 py-2 text-lg font-medium tracking-[-0.015em];
+    @apply text-foreground flex min-h-11 shrink-0 items-center justify-between border-0 bg-transparent px-2 py-2 text-base font-medium tracking-[-0.015em];
     border-radius: var(--control-radius);
-
     height: auto;
     transition: background-color 140ms var(--mkt-ease-out);
 
@@ -143,8 +247,11 @@
 
   @media (prefers-reduced-motion: reduce) {
     .mobileMenuDialog,
-    .navigation [data-slot="navigation-menu-trigger"]::after,
-    .navigation [data-slot="navigation-menu-viewport"] {
+    .navigation [data-slot="navigation-menu-indicator"],
+    .navigation [data-slot="navigation-menu-viewport"],
+    .navigation
+      [data-slot="navigation-menu-viewport"]
+      > [data-slot="navigation-menu-content"] {
       transition: none;
     }
   }

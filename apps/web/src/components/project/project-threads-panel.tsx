@@ -16,12 +16,13 @@ import {
   type ParentProps,
 } from "solid-js";
 
+import { SkeletonRows } from "~/components/ui/skeleton";
 import type { AgentThread } from "~/lib/ai/threads";
 import { useAgentThreads } from "~/providers/agent-threads-provider";
 import { useProject } from "~/providers/project-provider";
 
 // A row's height before it's measured: a title line and a detail line.
-const rowEstimate = 48;
+const rowEstimate = 50;
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   month: "short",
@@ -176,7 +177,7 @@ function ThreadList() {
         </For>
       </ul>
       <Show when={agent.loadingMore()}>
-        <p class="text-muted-foreground px-3 py-2 text-xs">Loading chats…</p>
+        <SkeletonRows detail rows={1} />
       </Show>
     </div>
   );
@@ -231,9 +232,14 @@ export function ProjectThreadsPanel() {
       <Show
         when={agent.threads().length > 0}
         fallback={
-          <p class="text-muted-foreground p-3 text-sm">
-            {agent.pending() ? "Loading chats…" : "No chats yet."}
-          </p>
+          <Show
+            when={agent.pending()}
+            fallback={
+              <p class="text-muted-foreground p-3 text-sm">No chats yet.</p>
+            }
+          >
+            <SkeletonRows detail />
+          </Show>
         }
       >
         <ThreadList />

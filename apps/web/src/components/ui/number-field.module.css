@@ -1,0 +1,32 @@
+@reference "../../App.css";
+
+@layer components {
+  .group {
+    @apply inline-flex h-8 items-stretch overflow-hidden border p-0 transition-[border-color,box-shadow] motion-reduce:transition-none;
+    border-color: var(--ui-input);
+    border-radius: var(--control-radius);
+    background: var(--ui-background);
+    box-shadow: var(--control-shadow);
+
+    &:focus-within {
+      @apply border-ring ring-ring/50 ring-[3px];
+    }
+
+    &
+      :is(
+        [data-slot="number-input-decrement"],
+        [data-slot="number-input-increment"]
+      ) {
+      @apply text-muted-foreground hover:bg-muted hover:text-foreground h-full w-8 shrink-0 rounded-none border-0 bg-transparent shadow-none;
+      --ui-icon-size: 0.875rem;
+      &[data-disabled] {
+        @apply opacity-40;
+      }
+    }
+
+    & [data-slot="number-input-control"] {
+      @apply h-full min-w-0 flex-1 rounded-none border-0 border-x bg-transparent px-2 text-center tabular-nums shadow-none outline-none focus-visible:outline-none;
+      border-color: var(--ui-input);
+    }
+  }
+}

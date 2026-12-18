@@ -8,6 +8,7 @@ import {
   Tags,
   Trash2,
 } from "@lucide/solid";
+import { useNavigate } from "@solidjs/router";
 import {
   createDialogController,
   Dialog,
@@ -38,6 +39,7 @@ import {
 
 import { Button } from "~/components/ui/button";
 import { PersonAvatar } from "~/components/ui/person-avatar";
+import { Skeleton } from "~/components/ui/skeleton";
 import type {
   ProjectAction,
   ProjectPerson,
@@ -158,10 +160,14 @@ function ChangedCell(props: { date: Date }) {
   const env = useEnv();
   return (
     <time
-      class="text-muted-foreground text-xs whitespace-nowrap"
+      class="text-muted-foreground inline-flex min-w-20 items-center text-xs whitespace-nowrap"
       datetime={props.date.toISOString()}
     >
-      {env.now() === undefined ? "" : formatChanged(props.date, env.now()!)}
+      {env.now() === undefined ? (
+        <Skeleton class="h-4 w-20" />
+      ) : (
+        formatChanged(props.date, env.now()!)
+      )}
     </time>
   );
 }
@@ -264,6 +270,7 @@ export function ProjectsTable(props: {
   onClearFilters: () => void;
   userId: string | null;
 }) {
+  const navigate = useNavigate();
   // Relative times depend on the viewer's clock and zone, so they render
   // after hydration rather than on the server.
   const [now, setNow] = createSignal<number>();
@@ -315,7 +322,7 @@ export function ProjectsTable(props: {
         menuAction: (value, project) => {
           switch (value) {
             case "open":
-              window.location.assign(`/project/${project.id}`);
+              navigate(`/project/${project.id}`);
               break;
             case "rename":
               void rename.open({ payload: project });

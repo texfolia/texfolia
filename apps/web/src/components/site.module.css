@@ -1,6 +1,6 @@
 @reference "../App.css";
 
-:root:has(.site) {
+:root:has(.site, .header) {
   color-scheme: dark;
   --ui-font-size: 0.875rem;
   --ui-spacing: 0.25rem;
@@ -31,10 +31,33 @@
   .site {
     @apply flex-1;
   }
-  .auth {
-    @apply flex items-center justify-center px-4 py-8;
+  .header {
+    /* Marker class so marketing tokens apply on header-only pages too. */
+    border-bottom: 1px solid transparent;
+    background: transparent;
+    transition:
+      background 200ms var(--mkt-ease-out),
+      border-color 200ms var(--mkt-ease-out);
+
+    &[data-scrolled] {
+      --header-bg: color-mix(in oklab, var(--ui-background) 80%, transparent);
+      border-bottom-color: rgb(255 255 255 / 0.08);
+      background: linear-gradient(
+        180deg,
+        var(--header-bg) 0%,
+        color-mix(in oklab, var(--header-bg) 100%, transparent 5%) 100%
+      );
+      backdrop-filter: blur(20px);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
   }
-  :where(body:has(.site)) {
+  .auth {
+    @apply relative flex items-center justify-center px-4 py-8;
+  }
+  :where(body:has(.site, .header)) {
     @apply flex min-h-dvh flex-col;
     background: var(--ui-background);
     color: var(--ui-foreground);
@@ -53,13 +76,7 @@
     }
   }
 
-  /* Fully rounded pill buttons across all marketing surfaces. */
-  body:has(.site) :is(button[data-variant], a[data-variant]) {
-    border-radius: 9999px;
-    corner-shape: round;
-  }
-
-  body:has(.site)
+  body:has(.site, .header)
     :is(button[data-variant="default"], a[data-variant="default"]) {
     background: #f7f8f8;
     color: #08090a;
@@ -71,7 +88,7 @@
     }
   }
 
-  body:has(.site)
+  body:has(.site, .header)
     :is(button[data-variant="secondary"], a[data-variant="secondary"]) {
     background: rgba(255, 255, 255, 0.055);
     border-color: rgba(255, 255, 255, 0.1);
@@ -102,7 +119,8 @@
   }
 
   .hero {
-    @apply relative overflow-x-clip pt-16 pb-20 lg:pt-24 lg:pb-28;
+    /* Starts under the 3.5rem sticky header so its glow shows through it. */
+    @apply relative -mt-14 overflow-x-clip pt-30 pb-20 lg:pt-38 lg:pb-28;
     background: radial-gradient(
       ellipse 75% 42% at 50% -8%,
       rgba(255, 255, 255, 0.045),
@@ -149,7 +167,7 @@
   }
 
   .bentoGrid {
-    @apply overflow-hidden rounded-2xl border;
+    @apply overflow-hidden rounded-xl border;
     border-color: rgba(255, 255, 255, 0.08);
     background: linear-gradient(
       180deg,
@@ -230,6 +248,18 @@
 }
 
 @layer utilities {
+  .authForm {
+    @apply relative flex w-full max-w-[25rem] min-w-0 flex-col gap-6;
+  }
+
+  .authStep {
+    @apply flex min-w-0 flex-col gap-6;
+  }
+
+  .authTopBar {
+    @apply absolute inset-x-0 top-0 flex h-14 items-center;
+  }
+
   .authPanel {
     @apply w-full max-w-[25rem] bg-linear-to-b from-white/4 to-transparent to-40% shadow-xl shadow-black/20 sm:p-8;
   }

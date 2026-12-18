@@ -46,12 +46,6 @@
         0 0 0 1px color-mix(in oklab, black 8%, transparent),
         0 6px 16px -6px color-mix(in oklab, black 30%, transparent);
     }
-    &:has(canvas[hidden]) {
-      @apply pt-0;
-    }
-    & > span {
-      @apply self-center;
-    }
   }
 
   .cardTitle {

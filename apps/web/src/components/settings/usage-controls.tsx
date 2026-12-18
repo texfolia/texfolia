@@ -1,11 +1,11 @@
 import { revalidate } from "@solidjs/router";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
 import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { createSignal, For, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
+import { NumberField } from "~/components/ui/number-field";
 import {
   changeUsageControls,
   loadUsage,
@@ -64,12 +64,12 @@ export function UsageControls(props: {
       >
         <Field class="grid gap-1">
           <FieldLabel>Monthly cap (USD)</FieldLabel>
-          <Input
-            type="number"
+          <NumberField
             name="dollars"
-            defaultValue={String(props.dollars)}
-            min="0"
-            step="0.01"
+            defaultValue={props.dollars}
+            min={0}
+            step={0.01}
+            format={{ style: "currency", currency: "USD" }}
             required
           />
         </Field>
@@ -205,12 +205,12 @@ export function UsageControls(props: {
                     >
                       <Field class="grid gap-1">
                         <FieldLabel>Monthly cap (USD)</FieldLabel>
-                        <Input
-                          type="number"
+                        <NumberField
                           name="cap"
-                          defaultValue={String(member.monthlyCapDollars ?? "")}
-                          min="0"
-                          step="0.01"
+                          defaultValue={member.monthlyCapDollars ?? null}
+                          min={0}
+                          step={0.01}
+                          format={{ style: "currency", currency: "USD" }}
                           placeholder="Use organization cap"
                         />
                       </Field>

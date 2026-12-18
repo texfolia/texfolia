@@ -141,7 +141,7 @@ test("an agent can open Resources and find Docs", async () => {
 
   expect(menu?.items?.map((item) => item.label)).toEqual([
     "Product",
-    "Use cases",
+    "Solutions",
     "Resources",
   ]);
 

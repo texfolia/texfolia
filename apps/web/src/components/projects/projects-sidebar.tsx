@@ -14,12 +14,16 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
   SidebarLabel,
   SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuSkeleton,
   SidebarMenuItem,
   SidebarMenuLink,
+  SidebarSeparator,
 } from "~/components/ui/sidebar";
 import { UserMenu } from "~/components/user-menu";
 import { loadRecentProjects } from "~/data/projects/load";
@@ -69,12 +73,9 @@ function RecentProjectLink(props: {
           {props.project.name.trim().charAt(0) || "?"}
         </span>
         <SidebarLabel class="flex-1">{props.project.name}</SidebarLabel>
-        <SidebarLabel
-          aria-hidden="true"
-          class="text-muted-foreground shrink-0 font-sans text-xs tabular-nums"
-        >
+        <SidebarMenuBadge aria-hidden="true">
           <kbd>{formatForDisplay(keys())}</kbd>
-        </SidebarLabel>
+        </SidebarMenuBadge>
       </SidebarMenuLink>
     </SidebarMenuItem>
   );
@@ -96,6 +97,7 @@ export function ProjectsSidebar() {
           </SidebarLabel>
         </SidebarMenuLink>
       </SidebarHeader>
+      <SidebarSeparator />
       <SidebarContent>
         <SidebarMenu>
           <ProjectsSidebarLink
@@ -113,21 +115,41 @@ export function ProjectsSidebar() {
             <Trash2 aria-hidden="true" />
           </ProjectsSidebarLink>
         </SidebarMenu>
-        <Loading>
+        <Loading
+          fallback={
+            <SidebarGroup value="recent-pending">
+              <SidebarGroupLabel>Recent</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <For each={[1, 2, 3]}>
+                    {() => (
+                      <SidebarMenuItem>
+                        <SidebarMenuSkeleton showIcon badge />
+                      </SidebarMenuItem>
+                    )}
+                  </For>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          }
+        >
           <Show when={recent().length}>
             <SidebarGroup value="recent">
               <SidebarGroupLabel>Recent</SidebarGroupLabel>
-              <SidebarMenu>
-                <For each={recent().slice(0, maxRecent)}>
-                  {(project, index) => (
-                    <RecentProjectLink project={project} index={index()} />
-                  )}
-                </For>
-              </SidebarMenu>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <For each={recent().slice(0, maxRecent)}>
+                    {(project, index) => (
+                      <RecentProjectLink project={project} index={index()} />
+                    )}
+                  </For>
+                </SidebarMenu>
+              </SidebarGroupContent>
             </SidebarGroup>
           </Show>
         </Loading>
       </SidebarContent>
+      <SidebarSeparator />
       <SidebarFooter>
         <SidebarMenu>
           <ProjectsSidebarLink

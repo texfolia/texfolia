@@ -1,0 +1,57 @@
+@reference "../../App.css";
+
+@layer components {
+  .trigger {
+    @apply w-full min-w-0;
+    & [data-slot="select-value"] {
+      @apply min-w-0 flex-1 truncate text-start;
+    }
+  }
+
+  .content {
+    @apply flex w-(--anchor-width) min-w-64 flex-col overflow-hidden p-0;
+    max-height: min(24rem, var(--available-height));
+    & [data-slot="select-input"] {
+      @apply border-border h-9 w-full shrink-0 rounded-none border-0 border-b bg-transparent px-3 text-sm shadow-none outline-none focus-visible:outline-none;
+    }
+    & [data-slot="select-empty"] {
+      @apply text-muted-foreground px-3 py-2 text-sm;
+    }
+  }
+
+  .scroll {
+    @apply relative flex min-h-0 flex-1 flex-col;
+    & [data-slot="scroll-area-viewport"] {
+      @apply h-full max-h-80 w-full;
+    }
+    & [data-slot="select-list"] {
+      @apply p-1;
+    }
+    & [data-slot="scroll-area-scrollbar"] {
+      @apply w-2 p-0.5 opacity-0 transition-opacity;
+      &[data-visible] {
+        @apply opacity-100;
+      }
+    }
+    & [data-slot="scroll-area-thumb"] {
+      @apply bg-foreground/25 rounded-full;
+    }
+  }
+
+  .item {
+    @apply gap-2.5;
+  }
+
+  .swatch {
+    @apply inline-flex h-5 shrink-0 items-center gap-0.5 rounded-sm border px-1;
+    background: var(--swatch-background);
+    border-color: color-mix(
+      in oklab,
+      var(--swatch-foreground) 20%,
+      transparent
+    );
+    & > span {
+      @apply size-2 rounded-full;
+    }
+  }
+}

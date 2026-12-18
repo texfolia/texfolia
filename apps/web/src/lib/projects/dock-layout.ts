@@ -37,6 +37,12 @@ export const toolPanels = {
     position: "right",
     size: 24,
   },
+  symbols: {
+    shortcut: "Mod+Shift+Y",
+    title: "Symbols",
+    position: "right",
+    size: 24,
+  },
   git: { shortcut: "Mod+Shift+G", title: "Git", position: "right", size: 26 },
   review: {
     shortcut: "Mod+Shift+R",
@@ -53,7 +59,7 @@ export const toolPanels = {
   settings: {
     shortcut: "Mod+,",
     title: "Settings",
-    position: "right",
+    position: "center",
     size: 42,
   },
 } as const satisfies Record<

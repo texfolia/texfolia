@@ -4,11 +4,11 @@ import {
   CollapsiblePanel,
 } from "@ui-sdk/solid/collapsible";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
 import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { createSignal, For, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
+import { NumberField } from "~/components/ui/number-field";
 import {
   createPrepaidCheckout,
   setPrepaidAutoRefill,
@@ -207,12 +207,15 @@ export function PrepaidBilling(props: {
             <FieldLabel>
               Amount ({props.billing.currency.toUpperCase()})
             </FieldLabel>
-            <Input
+            <NumberField
               name="amount"
-              type="number"
-              min="0.50"
-              step="0.01"
-              max="999999.99"
+              min={0.5}
+              step={0.01}
+              max={999999.99}
+              format={{
+                style: "currency",
+                currency: props.billing.currency.toUpperCase(),
+              }}
               required
             />
           </Field>
@@ -268,17 +271,20 @@ export function PrepaidBilling(props: {
               <FieldLabel>
                 Balance threshold ({props.billing.currency.toUpperCase()})
               </FieldLabel>
-              <Input
+              <NumberField
                 name="threshold"
-                type="number"
-                min="0"
-                step="0.01"
-                max="999999.99"
+                min={0}
+                step={0.01}
+                max={999999.99}
+                format={{
+                  style: "currency",
+                  currency: props.billing.currency.toUpperCase(),
+                }}
                 required
                 defaultValue={
                   props.billing.refillThresholdCents === null
-                    ? ""
-                    : String(props.billing.refillThresholdCents / 100)
+                    ? null
+                    : props.billing.refillThresholdCents / 100
                 }
               />
             </Field>
@@ -286,17 +292,20 @@ export function PrepaidBilling(props: {
               <FieldLabel>
                 Refill amount ({props.billing.currency.toUpperCase()})
               </FieldLabel>
-              <Input
+              <NumberField
                 name="refill"
-                type="number"
-                min="0.50"
-                step="0.01"
-                max="999999.99"
+                min={0.5}
+                step={0.01}
+                max={999999.99}
+                format={{
+                  style: "currency",
+                  currency: props.billing.currency.toUpperCase(),
+                }}
                 required
                 defaultValue={
                   props.billing.refillAmountCents === null
-                    ? ""
-                    : String(props.billing.refillAmountCents / 100)
+                    ? null
+                    : props.billing.refillAmountCents / 100
                 }
               />
             </Field>

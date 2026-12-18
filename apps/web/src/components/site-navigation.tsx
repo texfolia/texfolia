@@ -1,24 +1,12 @@
-import {
-  ArrowUpRight,
-  BookOpen,
-  Bot,
-  Code2,
-  Cpu,
-  FileCode2,
-  FileChartColumn,
-  GitBranch,
-  Microscope,
-  Plug,
-  Presentation,
-  Terminal,
-} from "@lucide/solid";
+import { ArrowRight, ArrowUpRight, ChevronsUpDown } from "@lucide/solid";
 import { DialogClose } from "@ui-sdk/solid/dialog";
 import {
+  createNavigationMenuController,
   NavigationMenu,
   NavigationMenuContent,
+  NavigationMenuIndicator,
   NavigationMenuItem,
   NavigationMenuLink,
-  NavigationMenuLinkIcon,
   NavigationMenuList,
   NavigationMenuTrigger,
   NavigationMenuViewport,
@@ -28,148 +16,358 @@ import { For, Show } from "solid-js";
 
 import navigation from "./site-navigation.module.css";
 
-const productLinks = [
+type NavItem = {
+  readonly href: string;
+  readonly title: string;
+  readonly detail: string;
+};
+
+type NavSection = {
+  readonly heading?: string;
+  readonly items: readonly NavItem[];
+};
+
+type NavGroup = {
+  readonly label: string;
+  readonly width: "wide" | "triple";
+  readonly sections: readonly NavSection[];
+  readonly footer: {
+    readonly note: string;
+    readonly label: string;
+    readonly href: string;
+  };
+  readonly links: readonly NavItem[];
+};
+
+const productWorkspaceLinks: readonly NavItem[] = [
   {
-    href: "/#workspace",
+    href: "/editor",
     title: "Editor",
     detail: "Write with a live PDF preview.",
-    icon: FileCode2,
   },
   {
-    href: "/#agent",
+    href: "/agent",
     title: "Agent",
     detail: "Find citations and review edits.",
-    icon: Bot,
   },
   {
-    href: "/#collaboration",
+    href: "/collaboration",
+    title: "Collaboration",
+    detail: "Co-edit live and review suggestions.",
+  },
+  {
+    href: "/git",
     title: "Git",
     detail: "Sync with GitHub or GitLab.",
-    icon: GitBranch,
   },
-  {
-    href: "/#compiler",
-    title: "Compiler",
-    detail: "Build PDFs with TeX Live.",
-    icon: Cpu,
-  },
-] as const;
+];
 
-const useCaseLinks = [
+const productPlatformLinks: readonly NavItem[] = [
   {
-    href: "/#agent",
+    href: "/mcp-server",
+    title: "MCP server",
+    detail: "Connect Claude, Cursor, or Codex to your manuscripts.",
+  },
+  {
+    href: "/compile-api",
+    title: "Compile API",
+    detail: "POST projects from CI and receive PDFs or TeX logs.",
+  },
+];
+
+const productLinks: readonly NavItem[] = [
+  ...productWorkspaceLinks,
+  ...productPlatformLinks,
+];
+
+const useCaseRoleLinks: readonly NavItem[] = [
+  {
+    href: "/research",
     title: "Research",
     detail: "Check citations and review changes to a paper.",
-    icon: Microscope,
   },
   {
-    href: "/#collaboration",
+    href: "/students",
+    title: "Students",
+    detail: "Write coursework, lab reports, and theses in any browser.",
+  },
+  {
+    href: "/teams",
+    title: "Labs & teams",
+    detail: "Share compile hours, templates, and drafts across your group.",
+  },
+];
+
+const useCaseFormatLinks: readonly NavItem[] = [
+  {
+    href: "/reports",
     title: "Reports",
     detail: "Draft a report with your team and track revisions.",
-    icon: FileChartColumn,
   },
   {
-    href: "/#compiler",
+    href: "/presentations",
     title: "Presentations",
     detail: "Build slides and preview the PDF as you work.",
-    icon: Presentation,
   },
-] as const;
+  {
+    href: "/theses",
+    title: "Books & theses",
+    detail: "Organize multi-chapter manuscripts with a single bibliography.",
+  },
+];
 
-const resourceLinks = [
+const useCaseLinks: readonly NavItem[] = [
+  ...useCaseRoleLinks,
+  ...useCaseFormatLinks,
+];
+
+const resourceDocsLinks: readonly NavItem[] = [
   {
     href: "https://docs.texfolia.com/",
     title: "Docs",
     detail: "Guides for writing, reviewing, and publishing papers.",
-    icon: BookOpen,
   },
-  {
-    href: "/#developers",
-    title: "CLI & formatter",
-    detail: "Rust linter and formatter for terminals and CI checks.",
-    icon: Terminal,
-  },
-  {
-    href: "https://docs.texfolia.com/developers/lsp/",
-    title: "Language server",
-    detail: "Diagnostics, outline, and completions in Zed and VS Code.",
-    icon: Code2,
-  },
-  {
-    href: "https://docs.texfolia.com/developers/compile-api/",
-    title: "Compile API",
-    detail: "POST projects from CI and receive PDFs or TeX logs.",
-    icon: Cpu,
-  },
-  {
-    href: "https://docs.texfolia.com/mcp/",
-    title: "MCP server",
-    detail: "Connect Claude, Cursor, or Codex to your manuscripts.",
-    icon: Plug,
-  },
-] as const;
+];
 
-const groups = [
-  { label: "Product", links: productLinks },
-  { label: "Use cases", links: useCaseLinks },
-  { label: "Resources", links: resourceLinks },
-] as const;
+const resourcePackageLinks: readonly NavItem[] = [
+  {
+    href: "https://docs.texfolia.com/developers/packages/cli/",
+    title: "CLI",
+    detail: "Lint and format LaTeX from your terminal or CI.",
+  },
+  {
+    href: "https://docs.texfolia.com/developers/packages/lint/",
+    title: "Linter",
+    detail: "Fast Rust LaTeX linter with safe and unsafe fixes.",
+  },
+  {
+    href: "https://docs.texfolia.com/developers/packages/fmt/",
+    title: "Formatter",
+    detail: "Deterministic LaTeX formatter compiled to WebAssembly.",
+  },
+  {
+    href: "https://docs.texfolia.com/developers/packages/latex/",
+    title: "Parser",
+    detail: "Lezer LaTeX parser, config, and shared diagnostics.",
+  },
+  {
+    href: "https://docs.texfolia.com/developers/packages/synctex/",
+    title: "SyncTeX",
+    detail: "Zero-dependency source-to-PDF position mapping.",
+  },
+];
+
+const resourceExtensionLinks: readonly NavItem[] = [
+  {
+    href: "/lsp",
+    title: "Language server",
+    detail: "Diagnostics, outline, and completions for editors.",
+  },
+  {
+    href: "https://docs.texfolia.com/developers/lsp/#vs-code",
+    title: "VS Code",
+    detail: "Official Texfolia extension for VS Code.",
+  },
+  {
+    href: "https://docs.texfolia.com/developers/lsp/#zed",
+    title: "Zed",
+    detail: "Native LaTeX language support in Zed.",
+  },
+  {
+    href: "https://docs.texfolia.com/developers/packages/codemirror-lang-latex/",
+    title: "CodeMirror LaTeX",
+    detail: "LaTeX and BibTeX language support for CodeMirror 6.",
+  },
+];
+
+const resourceLinks: readonly NavItem[] = [
+  ...resourceDocsLinks,
+  ...resourcePackageLinks,
+  ...resourceExtensionLinks,
+];
+
+const groups: readonly NavGroup[] = [
+  {
+    label: "Product",
+    width: "wide",
+    sections: [
+      {
+        heading: "Workspace",
+        items: productWorkspaceLinks,
+      },
+      {
+        heading: "Platform",
+        items: productPlatformLinks,
+      },
+    ],
+    footer: {
+      note: "Free plan with cloud TeX Live builds",
+      label: "Start writing",
+      href: "/projects",
+    },
+    links: productLinks,
+  },
+  {
+    label: "Solutions",
+    width: "wide",
+    sections: [
+      {
+        heading: "By role",
+        items: useCaseRoleLinks,
+      },
+      {
+        heading: "By format",
+        items: useCaseFormatLinks,
+      },
+    ],
+    footer: {
+      note: "Plans for individuals, students, and research groups",
+      label: "Compare plans",
+      href: "/pricing",
+    },
+    links: useCaseLinks,
+  },
+  {
+    label: "Resources",
+    width: "triple",
+    sections: [
+      {
+        heading: "Docs",
+        items: resourceDocsLinks,
+      },
+      {
+        heading: "Packages",
+        items: resourcePackageLinks,
+      },
+      {
+        heading: "Extensions",
+        items: resourceExtensionLinks,
+      },
+    ],
+    footer: {
+      note: "Open-source LaTeX parser, linter, and formatter",
+      label: "GitHub",
+      href: "https://github.com/texfolia/texfolia",
+    },
+    links: resourceLinks,
+  },
+];
 
 export function DesktopNavigation(props: { isPricing: boolean }) {
+  const controller = createNavigationMenuController();
+
   return (
     <NavigationMenu
       aria-label="Main"
-      class={[navigation.navigation, "hidden sm:flex"]}
+      controller={controller}
+      class={navigation.navigation}
     >
       <NavigationMenuList>
         <For each={groups}>
           {(group) => (
             <NavigationMenuItem value={group.label}>
-              <NavigationMenuTrigger>{group.label}</NavigationMenuTrigger>
+              <NavigationMenuTrigger>
+                <span>{group.label}</span>
+                <ChevronsUpDown
+                  class={navigation.triggerChevron}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </NavigationMenuTrigger>
               <NavigationMenuContent keepMounted>
-                <ul class={navigation.navGridWide}>
-                  <For each={group.links}>
-                    {(item) => {
-                      const Icon = item.icon;
-                      return (
-                        <li>
-                          <NavigationMenuLink
-                            href={item.href}
-                            class={navigation.navCardLink}
-                          >
-                            <NavigationMenuLinkIcon
-                              class={navigation.navCardIcon}
-                            >
-                              <Icon aria-hidden="true" />
-                            </NavigationMenuLinkIcon>
-                            <span class="min-w-0">
-                              <span class="text-foreground block text-base leading-6 font-medium">
-                                {item.title}
-                              </span>
-                              <span class="text-muted-foreground mt-1 block text-sm leading-5">
-                                {item.detail}
-                              </span>
-                            </span>
-                          </NavigationMenuLink>
-                        </li>
-                      );
-                    }}
-                  </For>
-                </ul>
+                <div
+                  class={[
+                    navigation.navPanel,
+                    group.width === "triple"
+                      ? navigation.navPanelTriple
+                      : navigation.navPanelWide,
+                  ]}
+                >
+                  <div class={navigation.navBody}>
+                    <For each={group.sections}>
+                      {(section, index) => (
+                        <>
+                          <Show when={index() > 0}>
+                            <Separator
+                              orientation="vertical"
+                              decorative
+                              class={navigation.navSeparator}
+                            />
+                          </Show>
+                          <div class={navigation.navSection}>
+                            <Show when={section.heading}>
+                              {(heading) => (
+                                <p class={navigation.navSectionHeading}>
+                                  {heading()}
+                                </p>
+                              )}
+                            </Show>
+                            <ul class={navigation.navColumn}>
+                              <For each={section.items}>
+                                {(item) => (
+                                  <li>
+                                    <NavigationMenuLink
+                                      href={item.href}
+                                      class={navigation.navLink}
+                                    >
+                                      <span class="text-foreground block text-sm leading-5 font-medium">
+                                        {item.title}
+                                      </span>
+                                      <span class="text-muted-foreground mt-0.5 block text-[0.8125rem] leading-[1.45]">
+                                        {item.detail}
+                                      </span>
+                                    </NavigationMenuLink>
+                                  </li>
+                                )}
+                              </For>
+                            </ul>
+                          </div>
+                        </>
+                      )}
+                    </For>
+                  </div>
+
+                  <div class={navigation.navFooter}>
+                    <span class={navigation.navFooterNote}>
+                      {group.footer.note}
+                    </span>
+                    <NavigationMenuLink
+                      href={group.footer.href}
+                      class={navigation.navFooterLink}
+                    >
+                      <span>{group.footer.label}</span>
+                      <Show
+                        when={group.footer.href.startsWith("https:")}
+                        fallback={
+                          <ArrowRight class="size-3.5" aria-hidden="true" />
+                        }
+                      >
+                        <ArrowUpRight class="size-3.5" aria-hidden="true" />
+                      </Show>
+                    </NavigationMenuLink>
+                  </div>
+                </div>
               </NavigationMenuContent>
             </NavigationMenuItem>
           )}
         </For>
         <NavigationMenuItem>
-          <NavigationMenuLink href="/pricing" current={props.isPricing}>
+          <NavigationMenuLink
+            href="/pricing"
+            current={props.isPricing}
+            onPointerEnter={() => controller.close()}
+          >
             Pricing
           </NavigationMenuLink>
         </NavigationMenuItem>
       </NavigationMenuList>
+      <NavigationMenuIndicator followHover />
       <NavigationMenuViewport
-        align="end"
-        sideOffset={10}
-        collisionPadding={12}
+        side="bottom"
+        align="center"
+        sideOffset={8}
+        collisionPadding={16}
+        anchor="#site-header"
       />
     </NavigationMenu>
   );

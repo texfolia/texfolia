@@ -1,3 +1,4 @@
+import type { EditorView } from "@codemirror/view";
 import { createHotkeys } from "@tanstack/solid-hotkeys";
 import {
   createContext,
@@ -84,6 +85,7 @@ function createProjectValue(data: MemberProject) {
     bottomPanel: "problems",
   });
   const [session, setSession] = createSignal<ProjectSession>();
+  const [activeEditor, setActiveEditor] = createSignal<EditorView>();
   const [openDocuments, setOpenDocuments] = createSignal<
     ReturnType<CollaborativeDocuments["snapshot"]>
   >(new Map());
@@ -520,6 +522,9 @@ function createProjectValue(data: MemberProject) {
     state: state as Readonly<ProjectState>,
     ...dock,
     session,
+    /** The source editor last focused, for panels that insert into it. */
+    activeEditor,
+    setActiveEditor,
     openDocuments,
     ...sources.api,
     files,

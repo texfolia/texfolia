@@ -5,12 +5,22 @@ import {
   readAccountSettings,
   saveAccountSettings,
 } from "~/data/settings/account-settings.server";
+import { appearanceCookie } from "~/lib/editor/themes/theme-cookie";
 import type {
   WebHttpHandler,
   WebRequestContext,
 } from "~/lib/web-request.server";
 
-import { settingsSchema } from "./settings.schema";
+import { settingsSchema, type Settings } from "./settings.schema";
+
+function settingsResponse(settings: Settings) {
+  return Response.json(settings, {
+    headers: {
+      "Cache-Control": "no-store",
+      "Set-Cookie": appearanceCookie(settings.appearance),
+    },
+  });
+}
 
 async function requireUserId(request: Request, context: WebRequestContext) {
   if (!getSessionCookie(request.headers)) return null;
@@ -24,9 +34,7 @@ export const handlers: Record<"GET" | "PUT", WebHttpHandler> = {
   GET: async ({ request, context }) => {
     const userId = await requireUserId(request, context);
     if (!userId) return new Response("Unauthorized", { status: 401 });
-    return Response.json(await readAccountSettings(context.db, userId), {
-      headers: { "Cache-Control": "no-store" },
-    });
+    return settingsResponse(await readAccountSettings(context.db, userId));
   },
   PUT: async ({ request, context }) => {
     const userId = await requireUserId(request, context);
@@ -41,8 +49,6 @@ export const handlers: Record<"GET" | "PUT", WebHttpHandler> = {
     if (!parsed.success)
       return new Response("Invalid settings", { status: 400 });
     await saveAccountSettings(context.db, userId, parsed.output);
-    return Response.json(parsed.output, {
-      headers: { "Cache-Control": "no-store" },
-    });
+    return settingsResponse(parsed.output);
   },
 };

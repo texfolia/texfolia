@@ -2,6 +2,15 @@ import { handleRequest } from "virtual:solid-ssr-handler";
 
 import { createWebWorker } from "~/worker-runtime";
 
+if (import.meta.hot) {
+  // Vite's SSR module runner clears evaluatedModules on program reload without
+  // resetting the workerd isolate's globalThis, which makes Yjs warn as if two
+  // copies were imported at once.
+  import.meta.hot.on("vite:beforeFullReload", () => {
+    delete (globalThis as Record<string, unknown>)["__ $YJS$ __"];
+  });
+}
+
 export {
   CompileUsage,
   ProjectAgents,
