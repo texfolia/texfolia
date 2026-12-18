@@ -1,4 +1,4 @@
-import { projectDockLayoutPrefix } from "~/lib/projects/dock-layout";
+import { projectDockLayoutPrefix } from "~/data/projects/dock-layout";
 
 export function collaborationCachePrefix(userId: string) {
   return `texfolia.yjs.${userId}.`;
@@ -16,7 +16,7 @@ function unsyncedPrefix(userId: string) {
   return `texfolia.unsynced.${userId}.`;
 }
 
-type DocumentId = { userId: string; projectId: string; nodeId: string };
+export type DocumentId = { userId: string; projectId: string; nodeId: string };
 
 function projectPrefix({ userId, projectId }: Omit<DocumentId, "nodeId">) {
   return `${unsyncedPrefix(userId)}${projectId}.`;

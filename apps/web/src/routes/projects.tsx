@@ -44,6 +44,11 @@ import {
   type ProjectAction,
 } from "~/data/projects/load";
 import {
+  savedProjectsView,
+  saveProjectsView,
+  type ProjectsView,
+} from "~/data/projects/view";
+import {
   filterProjects,
   isFiltered,
   noFilters,
@@ -65,7 +70,6 @@ export const route = {
     ),
 } satisfies RouteDefinition;
 
-const viewKey = "texfolia:projects-view";
 const owners: { value: OwnerFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "mine", label: "Owned by me" },
@@ -94,7 +98,7 @@ export default function Projects() {
     },
   });
 
-  const [view, setView] = createSignal<"grid" | "list">("grid");
+  const [view, setView] = createSignal<ProjectsView>("grid");
   const [search, setSearch] = createSignal("");
   const [filters, setFilters] = createSignal<ProjectFilters>(noFilters);
   const [sort, setSort] = createSignal<ProjectSort>("modified");
@@ -102,20 +106,12 @@ export default function Projects() {
   const [error, setError] = createSignal("");
 
   onSettled(() => {
-    try {
-      if (localStorage.getItem(viewKey) === "list") setView("list");
-    } catch {
-      // Blocked storage keeps the default grid.
-    }
+    if (savedProjectsView() === "list") setView("list");
   });
 
-  function changeView(next: "grid" | "list") {
+  function changeView(next: ProjectsView) {
     setView(next);
-    try {
-      localStorage.setItem(viewKey, next);
-    } catch {
-      // Blocked storage only forgets the choice.
-    }
+    saveProjectsView(next);
   }
 
   const tags = createMemo(() => projectTags(data().projects));

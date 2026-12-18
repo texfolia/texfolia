@@ -1,18 +1,18 @@
 import * as v from "valibot";
-import { IndexeddbPersistence } from "y-indexeddb";
 import YProvider from "y-partyserver/provider";
 import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 
 import {
-  collaborationCachePrefix,
   documentCachingStopped,
   markUnsynced,
   removeMarkers,
   stopDocumentCaching,
   unsyncedMarker,
   unsyncedMarkers,
-} from "./cache";
+} from "~/data/collaboration/cache";
+import { DocumentCache } from "~/data/collaboration/document-cache";
+
 import { fileMessageSchema, type FileMessage, type Person } from "./protocol";
 
 type Saved = Extract<FileMessage, { type: "saved" }>;
@@ -41,7 +41,7 @@ export class CollaborativeFile {
   get nodeId() {
     return this.options.nodeId;
   }
-  private persistence: IndexeddbPersistence | undefined;
+  private persistence: DocumentCache | undefined;
   private provider?: YProvider;
   private access?: Extract<FileMessage, { type: "access" }>;
   private stopped = false;
@@ -136,10 +136,7 @@ export class CollaborativeFile {
   private start() {
     if (this.options.canWrite && typeof indexedDB !== "undefined") {
       try {
-        this.persistence = new IndexeddbPersistence(
-          `${collaborationCachePrefix(this.options.userId)}${this.options.projectId}.${this.options.nodeId}`,
-          this.doc,
-        );
+        this.persistence = new DocumentCache(this.options, this.doc);
         void this.loadCache(this.persistence).finally(() => this.connect());
         return;
       } catch {
@@ -149,7 +146,7 @@ export class CollaborativeFile {
     this.connect();
   }
 
-  private async loadCache(persistence: IndexeddbPersistence) {
+  private async loadCache(persistence: DocumentCache) {
     try {
       await persistence.whenSynced;
       if (this.stopped) return;
@@ -161,9 +158,9 @@ export class CollaborativeFile {
         this.destroy();
         window.location.replace("/");
       });
-      const initialized = await persistence.get("initialized");
+      const initialized = await persistence.initialized();
       if (this.destroyed) return;
-      if (initialized === 1 && !this.status.ready) {
+      if (initialized && !this.status.ready) {
         this.setStatus({ ready: true });
         this.options.onChange(this.text.toString());
       }
@@ -279,9 +276,7 @@ export class CollaborativeFile {
     const value = this.text.toString();
     this.reportPendingText(value);
     this.options.onChange(value);
-    void this.persistence
-      ?.set("initialized", 1)
-      .catch(() => this.cacheFailed());
+    void this.persistence?.markInitialized().catch(() => this.cacheFailed());
   }
 
   private handleMessage(data: FileMessage) {

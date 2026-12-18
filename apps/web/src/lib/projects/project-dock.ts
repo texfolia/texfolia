@@ -15,9 +15,9 @@ import {
   type DockPanel,
   type OpenDockPanelOptions,
 } from "~/components/ui/dock-primitive";
+import { createDockLayoutPersistence } from "~/data/projects/dock-layout";
 import type { MemberProject } from "~/data/projects/load";
 import {
-  createDockLayoutPersistence,
   defaultProjectDockLayout,
   filePanel,
   isToolPanelId,
