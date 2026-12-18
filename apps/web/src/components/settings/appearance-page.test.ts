@@ -1,104 +1,13 @@
-import { afterAll, afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 
-import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { transform } from "@solidjs/compiler";
 import { createAgent } from "@ui-sdk/solid/agent";
 
 import type { VariantId } from "~/lib/editor/themes/catalog";
 import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 import { defaultSettings, type Settings } from "~/lib/settings/settings.schema";
 
-declare global {
-  var __UI_SDK_STRICT__: boolean | undefined;
-}
-globalThis.__UI_SDK_STRICT__ = true;
+import { render } from "../../../test/solid-dom";
 
-GlobalRegistrator.register({ url: "http://localhost:3000" });
-
-// happy-dom lacks native Popover and matchMedia helpers used by ui-sdk and ThemeProvider.
-if (!HTMLElement.prototype.showPopover) {
-  HTMLElement.prototype.showPopover = function showPopover() {
-    this.dataset.popoverOpen = "true";
-  };
-  HTMLElement.prototype.hidePopover = function hidePopover() {
-    delete this.dataset.popoverOpen;
-  };
-}
-if (!window.matchMedia) {
-  window.matchMedia = (query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    addListener: () => {},
-    removeListener: () => {},
-    dispatchEvent: () => false,
-  });
-}
-if (!globalThis.ResizeObserver) {
-  globalThis.ResizeObserver = class ResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
-}
-
-const solidJsPath = Bun.resolveSync("solid-js", import.meta.dir).replace(
-  /dist\/server(?:\.[^/]+)?\.js$/,
-  "dist/solid.js",
-);
-const solidWebPath = Bun.resolveSync("@solidjs/web", import.meta.dir).replace(
-  /dist\/server(?:\.[^/]+)?\.js$/,
-  "dist/web.js",
-);
-
-Bun.plugin({
-  name: "solid-test-jsx",
-  setup(build) {
-    build.onResolve({ filter: /^solid-js$/ }, () => ({
-      path: solidJsPath,
-    }));
-    build.onResolve({ filter: /^@solidjs\/web$/ }, () => ({
-      path: solidWebPath,
-    }));
-    build.onLoad(
-      { filter: /solid-js\/dist\/server(?:\.[^/]+)?\.js$/ },
-      async () => ({
-        contents: await Bun.file(solidJsPath).text(),
-        loader: "js",
-      }),
-    );
-    build.onLoad(
-      { filter: /@solidjs\/web\/dist\/server(?:\.[^/]+)?\.js$/ },
-      async () => ({
-        contents: await Bun.file(solidWebPath).text(),
-        loader: "js",
-      }),
-    );
-    build.onLoad({ filter: /\.module\.css$/ }, () => ({
-      contents:
-        "export default new Proxy({}, { get: (_, prop) => String(prop) });",
-      loader: "js",
-    }));
-    build.onLoad({ filter: /\.(tsx|jsx)$/ }, async (args) => {
-      const source = await Bun.file(args.path).text();
-      const { code } = transform(source, {
-        filename: args.path,
-        generate: "dom",
-        moduleName: solidWebPath,
-      });
-      return {
-        contents: code,
-        loader: args.path.endsWith(".tsx") ? "ts" : "js",
-      };
-    });
-  },
-});
-
-const { render } = (await import(
-  solidWebPath
-)) as typeof import("@solidjs/web");
 const { ThemeProvider } = await import("~/providers/theme-provider");
 const { AppearancePage } = await import("./appearance-page");
 
@@ -131,10 +40,6 @@ afterEach(() => {
   dispose = undefined;
   host?.remove();
   host = undefined;
-});
-
-afterAll(() => {
-  GlobalRegistrator.unregister();
 });
 
 test("an agent can find every control on Appearance and change themes and editor settings", async () => {
@@ -246,4 +151,14 @@ test("an agent can find every control on Appearance and change themes and editor
 
   expect(editCustomAction.ok, editCustomAction.error?.message).toBe(true);
   expect(store.get().appearance.light).toBe("custom/light");
+
+  const opened = await agent.act({
+    steps: [{ ref: "Import", action: "open" }],
+  });
+
+  expect(opened.ok, opened.error?.message).toBe(true);
+  expect(agent.snapshot().map((entry) => entry.label)).toContain("Theme JSON");
+  expect(
+    document.querySelector('[data-slot="file-input-trigger"]')?.textContent,
+  ).toContain("Choose JSON file");
 });

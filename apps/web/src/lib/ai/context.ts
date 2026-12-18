@@ -166,7 +166,7 @@ function digest(dropped: readonly ModelMessage[]) {
       lines.push(`- User: ${elide(textOf(message.content).trim(), 300)}`);
     if (message.role === "assistant") {
       const text = textOf(message.content).trim();
-      if (text) lines.push(`- Assistant: ${elide(text, 300)}`);
+      if (text) lines.push(`- Agent: ${elide(text, 300)}`);
       for (const call of message.toolCalls ?? []) {
         const args = parseJson(call.function.arguments);
         const path =

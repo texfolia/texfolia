@@ -25,7 +25,7 @@ export async function gitIdentity(
 }
 
 /**
- * Runs a Git action on a project: the one path for the app, the assistant
+ * Runs a Git action on a project: the one path for the app, the agent
  * and MCP. The project's collaboration room saves open documents first and
  * checks the user's role: viewer for status and diff, editor for the rest.
  */

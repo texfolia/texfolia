@@ -25,8 +25,7 @@ import {
   SidebarMenuItem,
   SidebarMenuLink,
 } from "~/components/ui/sidebar";
-
-import { UserMenu } from "./user-menu";
+import { UserMenu } from "~/components/user-menu";
 
 const groups = [
   {

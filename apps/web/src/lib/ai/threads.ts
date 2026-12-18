@@ -63,7 +63,7 @@ export const threadSchema = v.object({
   activeRun: v.optional(v.nullable(activeRunSchema), null),
   updatedAt: v.string(),
 });
-export type AssistantThread = v.InferOutput<typeof threadSchema>;
+export type AgentThread = v.InferOutput<typeof threadSchema>;
 /** How many more chats the history list loads at a time. */
 export const threadPageSize = 50;
 export const threadListSchema = v.object({

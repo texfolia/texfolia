@@ -1,0 +1,16 @@
+@reference "../App.css";
+
+@layer components {
+  .policyTocLink {
+    @apply block rounded-lg px-2.5 py-1.5 text-[0.8125rem];
+    color: var(--ui-muted-foreground);
+    transition:
+      color 140ms var(--mkt-ease-out),
+      background-color 140ms var(--mkt-ease-out);
+
+    &:hover {
+      color: var(--ui-foreground);
+      background: rgba(255, 255, 255, 0.05);
+    }
+  }
+}

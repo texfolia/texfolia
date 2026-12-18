@@ -6,11 +6,11 @@ import {
   SettingsFrame,
   SettingsGroup,
 } from "~/components/settings/settings-frame";
-import { SettingsSelect } from "~/components/settings/settings-select";
 import { Button } from "~/components/ui/button";
+import { SelectField } from "~/components/ui/select-field";
 import { changeAiModel, loadAiSettings } from "~/data/settings/ai";
 
-import styles from "~/styles/settings.module.css";
+import styles from "~/components/settings/settings.module.css";
 
 export default function AiSettings() {
   const settings = createMemo(() => loadAiSettings());
@@ -66,12 +66,13 @@ export default function AiSettings() {
         }}
       >
         <SettingsGroup title="Agent">
-          <SettingsSelect
+          <SelectField
+            class={styles.item}
             name="model"
             label="Default AI model"
             description="Used for new conversations. AI requires Pro or Team."
-            current={settings().defaultModel ?? defaultValue}
-            options={models()}
+            initial={settings().defaultModel ?? defaultValue}
+            choices={models()}
             disabled={pending() || Boolean(settings().modelsError)}
           />
         </SettingsGroup>

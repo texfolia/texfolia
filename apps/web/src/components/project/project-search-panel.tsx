@@ -1,9 +1,9 @@
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
-import { Input } from "~/components/ui/input";
 import { createSearchWorker } from "~/lib/editor/latex/workers";
 import type { ProjectSearchResult } from "~/lib/projects/search";
 import { createProjectSearchClient } from "~/lib/projects/search-client";
@@ -63,12 +63,16 @@ export function ProjectSearchPanel(props: {
           <Input name="query" required />
         </Field>
         <div class="flex flex-wrap gap-3">
-          <Field class="flex items-center gap-2">
-            <Checkbox name="caseSensitive" />
+          <Field class="flex flex-row items-center gap-2">
+            <Checkbox name="caseSensitive">
+              <CheckboxIndicator />
+            </Checkbox>
             <FieldLabel>Case sensitive</FieldLabel>
           </Field>
-          <Field class="flex items-center gap-2">
-            <Checkbox name="regex" />
+          <Field class="flex flex-row items-center gap-2">
+            <Checkbox name="regex">
+              <CheckboxIndicator />
+            </Checkbox>
             <FieldLabel>Regular expression</FieldLabel>
           </Field>
         </div>

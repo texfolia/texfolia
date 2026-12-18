@@ -128,7 +128,7 @@ export async function fetchGatewayModels(
   return models.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** How long a model's price or removal can take to reach the assistant. */
+/** How long a model's price or removal can take to reach the agent. */
 const catalogSeconds = 10 * 60;
 
 type Catalog = { models: AiModel[]; expiresAt: number };

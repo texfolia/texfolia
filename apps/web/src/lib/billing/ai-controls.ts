@@ -119,7 +119,7 @@ export async function organizationAiControls(
       name: row.name,
       email: row.email,
       role: mainOrgRole(row.role),
-      assistantEnabled: controls.aiEnabled,
+      agentEnabled: controls.aiEnabled,
       monthlyCapDollars: capNanos === null ? null : capNanos / nanoDollars,
       monthSpentDollars: roundDollars(spentNanos / nanoDollars),
       capUsedPercent:
@@ -147,7 +147,7 @@ export async function organizationAiControls(
 }
 
 /**
- * Sets one member's AI controls in an organization: whether the assistant is
+ * Sets one member's AI controls in an organization: whether the agent is
  * on for them, and their monthly cap (null for none). As Better Auth does for
  * member updates, owners and admins manage anyone but owners, whom only owners
  * manage.
@@ -158,13 +158,13 @@ export async function saveOrganizationAiMember(
     userId,
     organizationId,
     memberId,
-    assistantEnabled,
+    agentEnabled,
     monthlyCapDollars,
   }: {
     userId: string;
     organizationId: string;
     memberId: string;
-    assistantEnabled: boolean;
+    agentEnabled: boolean;
     monthlyCapDollars: number | null;
   },
 ) {
@@ -200,7 +200,7 @@ export async function saveOrganizationAiMember(
       .set({
         settings: {
           ...parseAccountSettings(row?.settings),
-          aiEnabled: assistantEnabled,
+          aiEnabled: agentEnabled,
           aiCapNanos: monthlyCapNanos,
         },
       })

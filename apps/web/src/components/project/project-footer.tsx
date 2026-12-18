@@ -1,16 +1,4 @@
-import {
-  Bot,
-  CircleAlert,
-  CircleX,
-  Files,
-  GitBranch,
-  ListTree,
-  MessageSquareText,
-  MessagesSquare,
-  PanelBottom,
-  Search,
-  Settings,
-} from "@lucide/solid";
+import { CircleAlert, CircleX, PanelBottom } from "@lucide/solid";
 import { Button } from "@ui-sdk/solid/button";
 import { Toggle, ToggleIcon } from "@ui-sdk/solid/toggle";
 import { Toolbar } from "@ui-sdk/solid/toolbar";
@@ -22,71 +10,40 @@ import {
 } from "@ui-sdk/solid/tooltip";
 import { createMemo, For } from "solid-js";
 
-import { type ToolPanelId, useProject } from "~/providers/project-provider";
+import { toolPanels, type ToolPanelId } from "~/lib/projects/dock-layout";
+import { useProject } from "~/providers/project-provider";
 
-import workspace from "~/styles/workspace.module.css";
+import { toolIcons } from "./tool-icons";
 
-type FooterTool = {
-  panel: ToolPanelId;
-  label: string;
-  shortcut: string;
-  icon: typeof Files;
-};
+import workspace from "./workspace.module.css";
 
-const leftTools = [
-  {
-    panel: "chats",
-    label: "Chats",
-    shortcut: "mod+shift+h",
-    icon: MessagesSquare,
-  },
-  {
-    panel: "agent",
-    label: "Agent",
-    shortcut: "mod+shift+a",
-    icon: Bot,
-  },
-  {
-    panel: "search",
-    label: "Search",
-    shortcut: "mod+shift+f",
-    icon: Search,
-  },
-] as const satisfies readonly FooterTool[];
-
-const rightTools = [
-  {
-    panel: "outline",
-    label: "Outline",
-    shortcut: "mod+shift+o",
-    icon: ListTree,
-  },
-  {
-    panel: "git",
-    label: "Git",
-    shortcut: "mod+shift+g",
-    icon: GitBranch,
-  },
-  {
-    panel: "review",
-    label: "Review",
-    shortcut: "mod+shift+r",
-    icon: MessageSquareText,
-  },
-  {
-    panel: "project",
-    label: "Project",
-    shortcut: "mod+shift+e",
-    icon: Files,
-  },
-  {
-    panel: "settings",
-    label: "Settings",
-    shortcut: "mod+,",
-    icon: Settings,
-  },
-] as const satisfies readonly FooterTool[];
-
+function PanelToggle(props: { id: ToolPanelId }) {
+  const project = useProject();
+  const { title, shortcut } = toolPanels[props.id];
+  const Icon = toolIcons[props.id];
+  return (
+    <Tooltip shortcut={shortcut}>
+      <TooltipTrigger
+        render={(trigger) => (
+          <Toggle
+            {...trigger}
+            aria-label={title}
+            pressed={project.isToolPanelOpen(props.id)}
+            onPressedChange={() => project.toggleToolPanel(props.id)}
+          >
+            <ToggleIcon>
+              <Icon aria-hidden="true" />
+            </ToggleIcon>
+          </Toggle>
+        )}
+      />
+      <TooltipContent side="top">
+        {title}
+        <TooltipShortcut />
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 export function ProjectFooter() {
   const project = useProject();
 
@@ -109,34 +66,8 @@ export function ProjectFooter() {
   return (
     <footer aria-label="Project status" class={workspace.footer}>
       <Toolbar aria-label="Project tools">
-        <For each={leftTools}>
-          {(item) => {
-            const Icon = item.icon;
-            return (
-              <Tooltip shortcut={item.shortcut}>
-                <TooltipTrigger
-                  render={(triggerProps) => (
-                    <Toggle
-                      {...triggerProps}
-                      aria-label={item.label}
-                      pressed={project.isToolPanelOpen(item.panel)}
-                      onPressedChange={() =>
-                        project.toggleToolPanel(item.panel)
-                      }
-                    >
-                      <ToggleIcon>
-                        <Icon aria-hidden="true" />
-                      </ToggleIcon>
-                    </Toggle>
-                  )}
-                />
-                <TooltipContent side="top">
-                  {item.label}
-                  <TooltipShortcut />
-                </TooltipContent>
-              </Tooltip>
-            );
-          }}
+        <For each={["chats", "agent", "search"] as const}>
+          {(id) => <PanelToggle id={id} />}
         </For>
         <Tooltip shortcut="mod+j">
           <TooltipTrigger
@@ -219,34 +150,10 @@ export function ProjectFooter() {
       </div>
 
       <Toolbar aria-label="Workspace dock panels" class="ms-auto">
-        <For each={rightTools}>
-          {(item) => {
-            const Icon = item.icon;
-            return (
-              <Tooltip shortcut={item.shortcut}>
-                <TooltipTrigger
-                  render={(triggerProps) => (
-                    <Toggle
-                      {...triggerProps}
-                      aria-label={item.label}
-                      pressed={project.isToolPanelOpen(item.panel)}
-                      onPressedChange={() =>
-                        project.toggleToolPanel(item.panel)
-                      }
-                    >
-                      <ToggleIcon>
-                        <Icon aria-hidden="true" />
-                      </ToggleIcon>
-                    </Toggle>
-                  )}
-                />
-                <TooltipContent side="top">
-                  {item.label}
-                  <TooltipShortcut />
-                </TooltipContent>
-              </Tooltip>
-            );
-          }}
+        <For
+          each={["outline", "git", "review", "project", "settings"] as const}
+        >
+          {(id) => <PanelToggle id={id} />}
         </For>
       </Toolbar>
     </footer>

@@ -16,7 +16,7 @@ import {
 } from "~/lib/billing/usage-analytics";
 import { formatUsd } from "~/lib/billing/usage-format";
 
-import styles from "~/styles/settings.module.css";
+import styles from "~/components/settings/settings.module.css";
 
 const path = "/settings/usage/runs";
 const filterLabels = {

@@ -1,8 +1,8 @@
 import type { ComponentProps } from "@solidjs/web";
 import { Button as Root } from "@ui-sdk/solid/button";
-import { merge, omit } from "solid-js";
+import { omit } from "solid-js";
 
-import styles from "~/styles/controls.module.css";
+import styles from "./button.module.css";
 
 export type ButtonProps = ComponentProps<typeof Root> & {
   variant?:
@@ -24,7 +24,7 @@ export type ButtonProps = ComponentProps<typeof Root> & {
 };
 
 export function Button(props: ButtonProps) {
-  const rest = omit(props, "variant", "size", "render");
+  const rest = omit(props, "variant", "size");
   return (
     <Root
       {...rest}
@@ -34,19 +34,6 @@ export function Button(props: ButtonProps) {
         styles.button,
         typeof props.class === "function" ? props.class(state) : props.class,
       ]}
-      // A composed trigger or close button needs its own slot for focus and dismissal.
-      render={(part, state) => {
-        const slotted = merge(part, {
-          get "data-slot"() {
-            return props["data-slot"] ?? part["data-slot"];
-          },
-        });
-        return props.render ? (
-          props.render(slotted, state)
-        ) : (
-          <button type="button" {...slotted} />
-        );
-      }}
     />
   );
 }

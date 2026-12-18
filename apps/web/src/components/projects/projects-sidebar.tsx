@@ -8,7 +8,6 @@ import {
 } from "@tanstack/solid-hotkeys";
 import { createMemo, For, Loading, Show, type ParentProps } from "solid-js";
 
-import { UserMenu } from "~/components/settings/user-menu";
 import { LogoMark } from "~/components/ui/logo";
 import {
   Sidebar,
@@ -22,6 +21,7 @@ import {
   SidebarMenuItem,
   SidebarMenuLink,
 } from "~/components/ui/sidebar";
+import { UserMenu } from "~/components/user-menu";
 import { loadRecentProjects } from "~/data/projects/load";
 
 function ProjectsSidebarLink(

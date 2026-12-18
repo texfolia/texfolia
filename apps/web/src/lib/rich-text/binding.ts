@@ -172,7 +172,7 @@ function withParagraph(
  * stored; the editor is a view of it. Local edits are written to the text as
  * the smallest character changes, so comment anchors and collaborators'
  * cursors in unchanged text stay put. Changes from anywhere else (peers,
- * undo, source mode, the assistant) are parsed and patched into the editor.
+ * undo, source mode, the agent) are parsed and patched into the editor.
  */
 const maps = new WeakMap<SourceFormat, WeakMap<ProseMirrorNode, SourceMap>>();
 

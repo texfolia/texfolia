@@ -9,7 +9,7 @@ import {
 
 import { SettingsSidebar } from "./settings-sidebar";
 
-import styles from "~/styles/settings.module.css";
+import styles from "./settings.module.css";
 
 export function SettingsFrame(props: ParentProps<{ title: string }>) {
   return (

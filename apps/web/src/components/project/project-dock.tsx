@@ -1,16 +1,4 @@
-import {
-  Bot,
-  FilePenLine,
-  Files,
-  FileText,
-  GitBranch,
-  ListTree,
-  MessageSquarePlus,
-  MessageSquareText,
-  MessagesSquare,
-  Search,
-  Settings,
-} from "@lucide/solid";
+import { FilePenLine, FileText, MessageSquarePlus } from "@lucide/solid";
 import { ToolbarButton, ToolbarSeparator } from "@ui-sdk/solid/toolbar";
 import {
   createMemo,
@@ -23,48 +11,41 @@ import {
   untrack,
 } from "solid-js";
 
-import { AgentPanel } from "~/components/ai/agent-panel";
-import { Editor } from "~/components/editor/editor";
-import { GitPanel } from "~/components/git/git-panel";
-import { ProjectFilesPanel } from "~/components/project/project-files-panel";
-import { ProjectOutlinePanel } from "~/components/project/project-outline-panel";
-import { ProjectSearchPanel } from "~/components/project/project-search-panel";
-import { ProjectSettingsPanel } from "~/components/project/project-settings-panel";
-import { ProjectThreadsPanel } from "~/components/project/project-threads-panel";
-import { ReviewPanel } from "~/components/review/review-panel";
 import { Button } from "~/components/ui/button";
-import { Dock, type DockPanel } from "~/components/ui/dock/dock";
+import { Dock } from "~/components/ui/dock";
+import type { DockPanel } from "~/components/ui/dock-primitive";
 import type { CollaborativeDocuments } from "~/lib/collaboration/documents";
 import { fileProfile } from "~/lib/editor/file-profile";
 import type {
   EditorAnnotations,
   SourceSelectionRange,
 } from "~/lib/editor/source-annotations";
+import {
+  isToolPanelId,
+  toolPanels,
+  type ToolPanelId,
+} from "~/lib/projects/dock-layout";
 import { createAnchor } from "~/lib/review/anchor";
 import { resolveReviewAnnotations } from "~/lib/review/annotations";
 import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
-import {
-  isToolPanelId,
-  type ToolPanelId,
-  useProject,
-} from "~/providers/project-provider";
+import { useProject } from "~/providers/project-provider";
+
+import { AgentPanel } from "./agent-panel";
+import { Editor } from "./editor";
+import { GitPanel } from "./git-panel";
+import { ProjectFilesPanel } from "./project-files-panel";
+import { ProjectOutlinePanel } from "./project-outline-panel";
+import { ProjectSearchPanel } from "./project-search-panel";
+import { ProjectSettingsPanel } from "./project-settings-panel";
+import { ProjectThreadsPanel } from "./project-threads-panel";
+import { ReviewPanel } from "./review-panel";
+import { toolIcons } from "./tool-icons";
 
 const FilePreview = lazy(() =>
-  import("~/components/editor/file-preview").then(({ FilePreview }) => ({
+  import("./file-preview").then(({ FilePreview }) => ({
     default: FilePreview,
   })),
 );
-
-const toolIcons: Record<ToolPanelId, typeof FileText> = {
-  chats: MessagesSquare,
-  agent: Bot,
-  search: Search,
-  outline: ListTree,
-  git: GitBranch,
-  review: MessageSquareText,
-  project: Files,
-  settings: Settings,
-};
 
 function DockTabIcon(props: { panel: DockPanel }) {
   const Icon = isToolPanelId(props.panel.component)
@@ -79,14 +60,72 @@ function DockTabIcon(props: { panel: DockPanel }) {
   );
 }
 
-function ProjectDockPanel(props: {
+function ToolView(props: { id: ToolPanelId }) {
+  const project = useProject();
+  return (
+    <section
+      class="flex h-full min-h-0 flex-col"
+      aria-label={toolPanels[props.id].title}
+      onFocusIn={() => project.setFileSelection([])}
+    >
+      <Switch>
+        <Match when={props.id === "chats"}>
+          <ProjectThreadsPanel />
+        </Match>
+        <Match when={props.id === "agent"}>
+          <AgentPanel
+            projectId={project.id}
+            userId={project.userId}
+            canReview={project.state.canReview}
+            canWrite={project.state.canWrite}
+            beforeSend={project.saveSources}
+          />
+        </Match>
+        <Match when={props.id === "search"}>
+          <div class="h-full min-h-0 overflow-y-auto p-4">
+            <ProjectSearchPanel
+              sources={project.searchSources}
+              reveal={project.revealSource}
+            />
+          </div>
+        </Match>
+        <Match when={props.id === "outline"}>
+          <div class="flex h-full min-h-0 flex-col overflow-y-auto p-3">
+            <ProjectOutlinePanel />
+          </div>
+        </Match>
+        <Match when={props.id === "git"}>
+          <div class="flex h-full min-h-0 flex-col overflow-y-auto p-3">
+            <GitPanel
+              projectId={project.id}
+              canWrite={project.state.canWrite}
+              onChanged={project.refreshFiles}
+              beforeChange={project.saveSources}
+            />
+          </div>
+        </Match>
+        <Match when={props.id === "review"}>
+          <div class="flex h-full min-h-0 flex-col overflow-y-auto p-3">
+            <ReviewPanel />
+          </div>
+        </Match>
+        <Match when={props.id === "project"}>
+          <ProjectFilesPanel />
+        </Match>
+        <Match when={props.id === "settings"}>
+          <ProjectSettingsPanel />
+        </Match>
+      </Switch>
+    </section>
+  );
+}
+function DocumentView(props: {
   panel: DockPanel;
   documents: CollaborativeDocuments;
   preferences: AccountSettingsStore;
 }) {
   const project = useProject();
   const panel = props.panel;
-  const toolPanel = isToolPanelId(panel.component) ? panel.component : null;
   const generated = panel.component === "generated";
   const preview = panel.component === "preview";
   const id = preview ? panel.id.slice("preview:".length) : panel.id;
@@ -95,7 +134,7 @@ function ProjectDockPanel(props: {
     generated ? panel.id.slice("out:".length) : (file()?.path ?? panel.title);
   const compiled = () => generated && path() === project.preview.path();
   const binary = untrack(() => file()?.kind === "binary");
-  const editableSource = !toolPanel && !generated && !binary;
+  const editableSource = !generated && !binary;
   if (editableSource) onSettled(() => props.documents.hold(id));
   const document = () =>
     editableSource ? project.openDocuments().get(id) : undefined;
@@ -134,6 +173,17 @@ function ProjectDockPanel(props: {
     ) => SourceSelectionRange | undefined,
     separator?: boolean,
   ) {
+    function start(kind: "comment" | "suggestion") {
+      const selection = getSelection(kind === "suggestion");
+      project.startReviewDraft({
+        nodeId: id,
+        path: path(),
+        kind,
+        anchor: selection
+          ? createAnchor(selection.source, selection.from, selection.to)
+          : undefined,
+      });
+    }
     return (
       <Show when={project.state.canReview}>
         <Show when={separator}>
@@ -142,17 +192,7 @@ function ProjectDockPanel(props: {
         <ToolbarButton
           title="Add review comment"
           aria-label="Add review comment"
-          onClick={() => {
-            const selection = getSelection(false);
-            project.startReviewDraft({
-              nodeId: id,
-              path: path(),
-              kind: "comment",
-              anchor: selection
-                ? createAnchor(selection.source, selection.from, selection.to)
-                : undefined,
-            });
-          }}
+          onClick={() => start("comment")}
         >
           <MessageSquarePlus class="size-3.5" aria-hidden="true" />
           <span>Comment</span>
@@ -160,17 +200,7 @@ function ProjectDockPanel(props: {
         <ToolbarButton
           title="Propose text suggestion"
           aria-label="Propose text suggestion"
-          onClick={() => {
-            const selection = getSelection(true);
-            project.startReviewDraft({
-              nodeId: id,
-              path: path(),
-              kind: "suggestion",
-              anchor: selection
-                ? createAnchor(selection.source, selection.from, selection.to)
-                : undefined,
-            });
-          }}
+          onClick={() => start("suggestion")}
         >
           <FilePenLine class="size-3.5" aria-hidden="true" />
           <span>Suggest</span>
@@ -182,132 +212,74 @@ function ProjectDockPanel(props: {
   return (
     <section
       class="flex h-full min-h-0 flex-col"
-      aria-label={toolPanel ? panel.title : `File ${path()}`}
+      aria-label={`File ${path()}`}
       onFocusIn={() =>
-        project.setFileSelection(
-          !toolPanel && (file() || generated) ? [id] : [],
-        )
+        project.setFileSelection(file() || generated ? [id] : [])
       }
     >
       <Show
-        when={!toolPanel}
+        when={!editableSource || document()}
         fallback={
-          <Switch>
-            <Match when={toolPanel === "chats"}>
-              <ProjectThreadsPanel />
-            </Match>
-            <Match when={toolPanel === "agent"}>
-              <AgentPanel
-                projectId={project.id}
-                userId={project.userId}
-                canReview={project.state.canReview}
-                canWrite={project.state.canWrite}
-                beforeSend={project.saveSources}
-              />
-            </Match>
-            <Match when={toolPanel === "search"}>
-              <div class="h-full min-h-0 overflow-y-auto p-4">
-                <ProjectSearchPanel
-                  sources={project.searchSources}
-                  reveal={project.revealSource}
-                />
-              </div>
-            </Match>
-            <Match when={toolPanel === "outline"}>
-              <div class="flex h-full min-h-0 flex-col overflow-y-auto p-3">
-                <ProjectOutlinePanel />
-              </div>
-            </Match>
-            <Match when={toolPanel === "git"}>
-              <div class="flex h-full min-h-0 flex-col overflow-y-auto p-3">
-                <GitPanel
-                  projectId={project.id}
-                  canWrite={project.state.canWrite}
-                  onChanged={project.refreshFiles}
-                  beforeChange={project.saveSources}
-                />
-              </div>
-            </Match>
-            <Match when={toolPanel === "review"}>
-              <div class="flex h-full min-h-0 flex-col overflow-y-auto p-3">
-                <ReviewPanel />
-              </div>
-            </Match>
-            <Match when={toolPanel === "project"}>
-              <ProjectFilesPanel />
-            </Match>
-            <Match when={toolPanel === "settings"}>
-              <ProjectSettingsPanel />
-            </Match>
-          </Switch>
+          <p class="p-3 text-sm" role="status">
+            Waiting for {path()}…
+          </p>
         }
       >
         <Show
-          when={!editableSource || document()}
+          when={!preview && document()}
           fallback={
-            <p class="p-3 text-sm" role="status">
-              Waiting for {path()}…
-            </p>
+            <Loading fallback={<p class="p-4">Loading preview…</p>}>
+              <FilePreview
+                path={path()}
+                profile={fileProfile(path())}
+                file={document()}
+                url={compiled() ? undefined : url()}
+                pdf={compiled() ? project.preview.pdf() : undefined}
+                target={
+                  compiled() && project.syncTexUrl()
+                    ? project.state.pdfTarget
+                    : undefined
+                }
+                onLocate={
+                  compiled() && project.syncTexUrl()
+                    ? project.showInSource
+                    : undefined
+                }
+              />
+            </Loading>
           }
         >
-          <Show
-            when={!preview && document()}
-            fallback={
-              <Loading fallback={<p class="p-4">Loading preview…</p>}>
-                <FilePreview
-                  path={path()}
-                  profile={fileProfile(path())}
-                  file={document()}
-                  url={compiled() ? undefined : url()}
-                  pdf={compiled() ? project.preview.pdf() : undefined}
-                  target={
-                    compiled() && project.syncTexUrl()
-                      ? project.state.pdfTarget
+          {(currentDocument) => (
+            <Show when={path()} keyed>
+              {(currentPath) => (
+                <Editor
+                  file={currentDocument()}
+                  savedText={project.savedText(id)}
+                  preferences={props.preferences}
+                  toolchain={project.toolchain}
+                  problems={project.problemsForPath(currentPath)}
+                  onLocate={(line) => void project.showInPdf(currentPath, line)}
+                  path={currentPath}
+                  profile={fileProfile(currentPath)}
+                  completion={project.completion()}
+                  onProblems={() => project.showBottomPanel("problems")}
+                  publishSyntax={(items) =>
+                    project.publishSyntax(currentPath, items)
+                  }
+                  onError={project.setStatus}
+                  reveal={
+                    project.state.reveal?.id === props.panel.id
+                      ? project.state.reveal?.target
                       : undefined
                   }
-                  onLocate={
-                    compiled() && project.syncTexUrl()
-                      ? project.showInSource
-                      : undefined
+                  annotations={annotations}
+                  renderToolbarExtra={
+                    editableSource ? renderReviewToolbar : undefined
                   }
                 />
-              </Loading>
-            }
-          >
-            {(currentDocument) => (
-              <Show when={path()} keyed>
-                {(currentPath) => (
-                  <Editor
-                    file={currentDocument()}
-                    savedText={project.savedText(id)}
-                    preferences={props.preferences}
-                    toolchain={project.toolchain}
-                    problems={project.problemsForPath(currentPath)}
-                    onLocate={(line) =>
-                      void project.showInPdf(currentPath, line)
-                    }
-                    path={currentPath}
-                    profile={fileProfile(currentPath)}
-                    completion={project.completion}
-                    onProblems={() => project.showBottomPanel("problems")}
-                    publishSyntax={(items) =>
-                      project.publishSyntax(currentPath, items)
-                    }
-                    onError={project.setStatus}
-                    reveal={
-                      project.state.reveal?.id === props.panel.id
-                        ? project.state.reveal?.target
-                        : undefined
-                    }
-                    annotations={annotations}
-                    renderToolbarExtra={
-                      editableSource ? renderReviewToolbar : undefined
-                    }
-                  />
-                )}
-              </Show>
-            )}
-          </Show>
+              )}
+            </Show>
+          )}
         </Show>
       </Show>
     </section>
@@ -358,13 +330,17 @@ export function ProjectDock() {
               </Button>
             </div>
           }
-          renderPanel={(panel) => (
-            <ProjectDockPanel
-              panel={panel}
-              documents={session().documents}
-              preferences={session().preferences}
-            />
-          )}
+          renderPanel={(panel) =>
+            isToolPanelId(panel.component) ? (
+              <ToolView id={panel.component} />
+            ) : (
+              <DocumentView
+                panel={panel}
+                documents={session().documents}
+                preferences={session().preferences}
+              />
+            )
+          }
         />
       )}
     </Show>

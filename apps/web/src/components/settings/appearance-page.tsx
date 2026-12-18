@@ -1,24 +1,4 @@
-import {
-  Copy,
-  Download,
-  Monitor,
-  Moon,
-  RotateCcw,
-  Sun,
-  Upload,
-} from "@lucide/solid";
-import {
-  ColorPicker,
-  ColorPickerArea,
-  ColorPickerAreaThumb,
-  ColorPickerEyeDropper,
-  ColorPickerInput,
-  ColorPickerSlider,
-  ColorPickerSliderThumb,
-  ColorPickerSwatch,
-  ColorPickerSwatches,
-  ColorPickerSwatchItem,
-} from "@ui-sdk/solid/color-picker";
+import { Monitor, Moon, Sun } from "@lucide/solid";
 import {
   Combobox,
   ComboboxLabel,
@@ -29,15 +9,14 @@ import {
   ComboboxList,
 } from "@ui-sdk/solid/combobox";
 import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@ui-sdk/solid/popover";
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/solid/segmented-control";
 import {
   Select,
   SelectContent,
-  SelectItem,
+  SelectList,
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/solid/select";
@@ -48,7 +27,7 @@ import {
   SliderThumb,
   SliderTrack,
 } from "@ui-sdk/solid/slider";
-import { Textarea } from "@ui-sdk/solid/textarea";
+import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import {
   createEffect,
   createMemo,
@@ -58,66 +37,46 @@ import {
   Show,
 } from "solid-js";
 
-import { EditorPreview } from "~/components/settings/editor-preview";
-import { SettingsItem } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from "~/components/ui/segmented-control";
-import { Switch } from "~/components/ui/switch";
 import {
   chooseVariant,
   customSource,
   editCustom,
-  exportTheme,
-  importTheme,
   seedCustom,
+  slotMode,
   slotSource,
   type Appearance,
   type Scheme,
 } from "~/lib/editor/themes/appearance";
 import {
+  isCustomId,
   themeFamilies,
   variantName,
   type SlotId,
   type VariantId,
 } from "~/lib/editor/themes/catalog";
-import { contrast, hex, isHex, type Hex } from "~/lib/editor/themes/color";
-import {
-  roleGroups,
-  type Mode,
-  type Palette,
-  type Role,
-  type RoleKey,
-} from "~/lib/editor/themes/roles";
+import type { Hex } from "~/lib/editor/themes/color";
+import { roleGroups, type Mode, type RoleKey } from "~/lib/editor/themes/roles";
 import { resolveVariant } from "~/lib/editor/themes/themes";
 import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
-import { editorFontSizes } from "~/lib/settings/settings.schema";
+import { editorFontSizes, type Settings } from "~/lib/settings/settings.schema";
 import { useTheme } from "~/providers/theme-provider";
 
-import styles from "~/styles/appearance.module.css";
-import controlStyles from "~/styles/controls.module.css";
+import { EditorPreview } from "./editor-preview";
+import { SettingsGroup, SettingsItem } from "./settings-frame";
+import { TokenRow } from "./theme-token-row";
+import { ThemeTransfer } from "./theme-transfer";
 
-const presetsByMode: Record<Mode, { value: VariantId; label: string }[]> = {
-  light: themeFamilies.flatMap((family) =>
+import styles from "./appearance-page.module.css";
+
+function presets(mode: Mode) {
+  return themeFamilies.flatMap((family) =>
     family.variants
-      .filter((variant) => variant.mode === "light")
-      .map((variant) => ({
-        value: variant.id,
-        label: variantName(variant.id),
-      })),
-  ),
-  dark: themeFamilies.flatMap((family) =>
-    family.variants
-      .filter((variant) => variant.mode === "dark")
-      .map((variant) => ({
-        value: variant.id,
-        label: variantName(variant.id),
-      })),
-  ),
-};
+      .filter((variant) => variant.mode === mode)
+      .map(({ id }) => ({ value: id, label: variantName(id) })),
+  );
+}
+const presetsByMode = { light: presets("light"), dark: presets("dark") };
 
 const schemes = [
   { value: "system", label: "System", icon: Monitor },
@@ -130,129 +89,16 @@ const themesByMode: Record<Mode, { value: SlotId; label: string }[]> = {
   dark: [{ value: "custom/dark", label: "Custom" }, ...presetsByMode.dark],
 };
 
-function TokenRow(props: {
-  role: Role;
-  palette: Palette;
-  overridden: boolean;
-  swatches: readonly Hex[];
-  onSetColor: (value: Hex) => void;
-  onResetColor: () => void;
-}) {
-  const color = () => props.palette[props.role.key];
-  const lowContrast = createMemo(() => {
-    const check = props.role.contrast;
-    if (!check) return undefined;
-    const against = props.palette[check.against ?? "background"];
-    const ratio = contrast(color(), against);
-    return ratio < check.minimum ? ratio : undefined;
-  });
-
-  return (
-    <div class={styles.tokenRow}>
-      <span class={styles.tokenLabel}>
-        <span>{props.role.label}</span>
-        <Show when={props.role.sample}>
-          {(sample) => (
-            <code class={styles.tokenSample} style={{ color: color() }}>
-              {sample()}
-            </code>
-          )}
-        </Show>
-      </span>
-      <span class={styles.tokenMeta}>
-        <Show when={lowContrast()}>
-          {(ratio) => (
-            <span
-              class={styles.contrastWarn}
-              title={`Contrast ratio ${ratio().toFixed(1)}:1 is below ${props.role.contrast!.minimum}:1`}
-            >
-              {ratio().toFixed(1)}:1
-            </span>
-          )}
-        </Show>
-        <span class={styles.tokenHex}>{color()}</span>
-      </span>
-      <Show
-        when={props.overridden}
-        fallback={<span class={styles.tokenAuto}>Auto</span>}
-      >
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={`Reset ${props.role.label} to auto`}
-          onClick={props.onResetColor}
-        >
-          <RotateCcw aria-hidden="true" class="size-3" />
-        </Button>
-      </Show>
-      <ColorPicker
-        class={styles.tokenPicker}
-        aria-label={props.role.label}
-        format="hex"
-        value={color()}
-        onValueChange={(next) => {
-          const normalized = next.toLowerCase();
-          if (isHex(normalized)) props.onSetColor(hex(normalized));
-        }}
-      >
-        <Popover>
-          <PopoverTrigger
-            class={styles.swatchTrigger}
-            style={{ background: color() }}
-            aria-label={`Edit ${props.role.label} color`}
-          />
-          <PopoverContent
-            class={styles.pickerPopover}
-            side="bottom"
-            align="end"
-            sideOffset={6}
-          >
-            <PopoverTitle class="text-xs font-medium">
-              {props.role.label}
-            </PopoverTitle>
-            <ColorPickerArea>
-              <ColorPickerAreaThumb />
-            </ColorPickerArea>
-            <ColorPickerSlider channel="hue">
-              <ColorPickerSliderThumb />
-            </ColorPickerSlider>
-            <div class={styles.pickerRow}>
-              <ColorPickerSwatch />
-              <ColorPickerInput aria-label={`${props.role.label} hex`} />
-              <ColorPickerEyeDropper
-                aria-label={`Pick ${props.role.label} from screen`}
-              />
-            </div>
-            <ColorPickerSwatches
-              class={styles.pickerSwatches}
-              aria-label={`Theme colors for ${props.role.label}`}
-            >
-              <For each={props.swatches}>
-                {(swatch) => <ColorPickerSwatchItem value={swatch} />}
-              </For>
-            </ColorPickerSwatches>
-          </PopoverContent>
-        </Popover>
-      </ColorPicker>
-    </div>
-  );
-}
-
 export function AppearancePage(props: { store: AccountSettingsStore }) {
   const { preview } = useTheme();
   const [settings, setSettings] = createSignal(props.store.get());
-  const [draftAppearance, setDraftAppearance] = createSignal<
-    Appearance | undefined
-  >();
-  const [draftFontSize, setDraftFontSize] = createSignal<number | undefined>();
-  const [editMode, setEditMode] = createSignal<Mode>("light");
-  const [importOpen, setImportOpen] = createSignal(false);
-  const [importText, setImportText] = createSignal("");
-  const [importError, setImportError] = createSignal("");
-  const [exportStatus, setExportStatus] = createSignal("");
+  const [draftAppearance, setDraftAppearance] = createSignal<Appearance>();
+  const [draftFontSize, setDraftFontSize] = createSignal<number>();
+  const [editMode, setEditMode] = createSignal<Mode>(
+    settings().appearance.dark === "custom/dark" ? "dark" : "light",
+  );
   const [error, setError] = createSignal("");
 
-  let fileInput: HTMLInputElement | undefined;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
   createEffect(
@@ -272,40 +118,10 @@ export function AppearancePage(props: { store: AccountSettingsStore }) {
   const editor = () => settings().editor;
   const fontSize = () => draftFontSize() ?? editor().fontSize;
 
-  const custom = createMemo(() => seedCustom(appearance()));
-  const customPalettes = createMemo(() => ({
-    light: resolveVariant(customSource(custom().light, "light")).colors,
-    dark: resolveVariant(customSource(custom().dark, "dark")).colors,
-  }));
   const customSelected = () =>
     appearance().light === "custom/light" ||
     appearance().dark === "custom/dark";
-  const editingVariant = createMemo(() => custom()[editMode()]);
-  const editingPalette = createMemo(() => customPalettes()[editMode()]);
-  const editingSwatches = createMemo(() => {
-    const p = editingPalette();
-    return [
-      ...new Set<Hex>([
-        p.background,
-        p.foreground,
-        p.primary,
-        p.muted,
-        p.mutedForeground,
-        p.destructive,
-        p.keyword,
-        p.type,
-        p.variable,
-        p.string,
-        p.number,
-        p.comment,
-      ]),
-    ];
-  });
-  const hasOverrides = () => Object.keys(editingVariant().colors).length > 0;
-
-  async function persist(
-    next: typeof settings extends () => infer T ? T : never,
-  ) {
+  async function persist(next: Settings) {
     setError("");
     try {
       await props.store.save(next);
@@ -340,112 +156,8 @@ export function AppearancePage(props: { store: AccountSettingsStore }) {
   }
 
   function selectVariant(id: SlotId) {
-    if (id === "custom/light") setEditMode("light");
-    else if (id === "custom/dark") setEditMode("dark");
+    if (isCustomId(id)) setEditMode(slotMode(id));
     updateAppearance(chooseVariant(appearance(), id), true);
-  }
-
-  function switchCustomMode(next: Mode) {
-    setEditMode(next);
-    const current = appearance();
-    updateAppearance(
-      {
-        ...current,
-        scheme: current.scheme === "system" ? "system" : next,
-        [next]: `custom/${next}`,
-        custom: seedCustom(current),
-      },
-      true,
-    );
-  }
-
-  function changeBase(baseId: VariantId) {
-    updateAppearance(
-      editCustom(appearance(), editMode(), () => ({
-        base: baseId,
-        colors: {},
-      })),
-      true,
-    );
-  }
-
-  function setRoleColor(key: RoleKey, value: Hex) {
-    updateAppearance(
-      editCustom(appearance(), editMode(), (current) => ({
-        ...current,
-        colors: { ...current.colors, [key]: value },
-      })),
-    );
-  }
-
-  function resetRoleColor(key: RoleKey) {
-    updateAppearance(
-      editCustom(appearance(), editMode(), (current) => {
-        const colors = { ...current.colors };
-        delete colors[key];
-        return { ...current, colors };
-      }),
-      true,
-    );
-  }
-
-  function resetCustomMode() {
-    updateAppearance(
-      editCustom(appearance(), editMode(), (current) => ({
-        base: current.base,
-        colors: {},
-      })),
-      true,
-    );
-  }
-
-  function exportJson() {
-    return exportTheme(customPalettes());
-  }
-
-  function downloadExport() {
-    const blob = new Blob([exportJson()], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "texfolia-theme.json";
-    link.click();
-    URL.revokeObjectURL(url);
-    setExportStatus("Downloaded texfolia-theme.json");
-  }
-
-  async function copyExport() {
-    try {
-      await navigator.clipboard.writeText(exportJson());
-      setExportStatus("Copied theme JSON");
-    } catch {
-      setExportStatus("Could not copy to clipboard");
-    }
-  }
-
-  function applyImport(text: string) {
-    const parsed = importTheme(text);
-    if (!parsed) {
-      setImportError("Not a valid Texfolia theme JSON file.");
-      return;
-    }
-    setImportError("");
-    setImportText("");
-    setImportOpen(false);
-    updateAppearance(
-      {
-        ...appearance(),
-        light: "custom/light",
-        dark: "custom/dark",
-        custom: parsed,
-      },
-      true,
-    );
-  }
-
-  async function onFileSelected(file: File | undefined) {
-    if (!file) return;
-    applyImport(await file.text());
   }
 
   function updateEditor(patch: Partial<ReturnType<typeof editor>>) {
@@ -457,10 +169,10 @@ export function AppearancePage(props: { store: AccountSettingsStore }) {
   }
 
   return (
-    <div class={styles.stack}>
+    <div class="grid min-w-0 grid-cols-1 gap-8 sm:gap-10">
       <Show when={error()}>{(message) => <p role="alert">{message()}</p>}</Show>
 
-      <section class={styles.sectionHeader}>
+      <section class="flex flex-wrap items-center justify-between gap-3">
         <h2>Color scheme</h2>
         <SegmentedControl
           class={styles.schemes}
@@ -484,8 +196,8 @@ export function AppearancePage(props: { store: AccountSettingsStore }) {
         </SegmentedControl>
       </section>
 
-      <section class={styles.section}>
-        <div class={styles.themePair}>
+      <section class="grid min-w-0 grid-cols-1 gap-4">
+        <div class="grid min-w-0 grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-5">
           <For each={["light", "dark"] as const}>
             {(mode) => {
               const label = mode === "light" ? "Light theme" : "Dark theme";
@@ -523,260 +235,206 @@ export function AppearancePage(props: { store: AccountSettingsStore }) {
         </div>
 
         <Show when={customSelected()}>
-          <div class={styles.customPanel}>
-            <div class={styles.customBar}>
-              <SegmentedControl
-                class={styles.segmented}
-                aria-label="Custom variant mode"
-                value={editMode()}
-                onValueChange={(next) => {
-                  if (next === "light" || next === "dark") {
-                    switchCustomMode(next);
-                  }
-                }}
-              >
-                <SegmentedControlIndicator />
-                <SegmentedControlItem value="light">
-                  <Sun aria-hidden="true" />
-                  Light
-                </SegmentedControlItem>
-                <SegmentedControlItem value="dark">
-                  <Moon aria-hidden="true" />
-                  Dark
-                </SegmentedControlItem>
-              </SegmentedControl>
-
-              <div class={styles.customActions}>
-                <Select
-                  value={editingVariant().base}
-                  items={presetsByMode[editMode()]}
-                  onValueChange={(next) => {
-                    if (next) changeBase(next);
-                  }}
-                >
-                  <SelectTrigger aria-label="Start from preset">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent class="z-50 max-h-64 overflow-y-auto">
-                    <For each={presetsByMode[editMode()]}>
-                      {(item) => (
-                        <SelectItem value={item.value}>{item.label}</SelectItem>
-                      )}
-                    </For>
-                  </SelectContent>
-                </Select>
-
-                <Popover open={importOpen()} onOpenChange={setImportOpen}>
-                  <PopoverTrigger
-                    class={controlStyles.button}
-                    data-variant="outline"
-                    data-size="sm"
-                  >
-                    <Upload aria-hidden="true" class="size-3.5" />
-                    Import
-                  </PopoverTrigger>
-                  <PopoverContent
-                    class={styles.ioPopover}
-                    side="bottom"
-                    align="end"
-                    sideOffset={6}
-                  >
-                    <PopoverTitle class="text-xs font-medium">
-                      Import theme JSON
-                    </PopoverTitle>
-                    <input
-                      ref={(element) => {
-                        fileInput = element;
-                      }}
-                      type="file"
-                      accept="application/json,.json"
-                      class="hidden"
-                      onChange={(event) => {
-                        const file = event.currentTarget.files?.[0];
-                        event.currentTarget.value = "";
-                        void onFileSelected(file);
-                      }}
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => fileInput?.click()}
-                    >
-                      Choose JSON file
-                    </Button>
-                    <Textarea
-                      class={styles.ioTextarea}
-                      aria-label="Theme JSON"
-                      placeholder='Paste {"texfolia":"theme","version":1,...}'
-                      value={importText()}
-                      onValueChange={setImportText}
-                    />
-                    <Show when={importError()}>
-                      {(message) => (
-                        <p role="alert" class="text-destructive text-xs">
-                          {message()}
-                        </p>
-                      )}
-                    </Show>
-                    <Button
-                      size="sm"
-                      onClick={() => applyImport(importText())}
-                      disabled={!importText().trim()}
-                    >
-                      Apply JSON
-                    </Button>
-                  </PopoverContent>
-                </Popover>
-
-                <Popover
-                  onOpenChange={(open) => {
-                    if (!open) setExportStatus("");
-                  }}
-                >
-                  <PopoverTrigger
-                    class={controlStyles.button}
-                    data-variant="outline"
-                    data-size="sm"
-                  >
-                    <Download aria-hidden="true" class="size-3.5" />
-                    Export
-                  </PopoverTrigger>
-                  <PopoverContent
-                    class={styles.ioPopover}
-                    side="bottom"
-                    align="end"
-                    sideOffset={6}
-                  >
-                    <PopoverTitle class="text-xs font-medium">
-                      Export custom theme
-                    </PopoverTitle>
-                    <div class="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={downloadExport}
-                      >
-                        <Download aria-hidden="true" class="size-3.5" />
-                        Download JSON
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void copyExport()}
-                      >
-                        <Copy aria-hidden="true" class="size-3.5" />
-                        Copy JSON
-                      </Button>
-                    </div>
-                    <Show when={exportStatus()}>
-                      {(note) => (
-                        <p role="status" class={styles.statusNote}>
-                          {note()}
-                        </p>
-                      )}
-                    </Show>
-                  </PopoverContent>
-                </Popover>
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={!hasOverrides()}
-                  onClick={resetCustomMode}
-                >
-                  Reset
-                </Button>
-              </div>
-            </div>
-
-            <div class={styles.tokenGroups}>
-              <For each={roleGroups}>
-                {(group) => (
-                  <div>
-                    <h3 class={styles.tokenGroupTitle}>{group.group}</h3>
-                    <div class={styles.tokenGrid}>
-                      <For each={group.roles}>
-                        {(role) => (
-                          <TokenRow
-                            role={role}
-                            palette={editingPalette()}
-                            overridden={Object.hasOwn(
-                              editingVariant().colors,
-                              role.key,
-                            )}
-                            swatches={editingSwatches()}
-                            onSetColor={(value) =>
-                              setRoleColor(role.key, value)
-                            }
-                            onResetColor={() => resetRoleColor(role.key)}
-                          />
-                        )}
-                      </For>
-                    </div>
-                  </div>
-                )}
-              </For>
-            </div>
-          </div>
+          <CustomThemeEditor
+            appearance={appearance()}
+            mode={editMode()}
+            onChange={updateAppearance}
+            onSelect={selectVariant}
+          />
         </Show>
       </section>
 
-      <section class={styles.section}>
-        <div class={styles.sectionHeader}>
-          <div class={styles.sectionCopy}>
-            <h2>Editor</h2>
-          </div>
-        </div>
-        <div class={styles.editorCard}>
-          <div class={styles.editorRows}>
-            <SettingsItem label="Font size">
-              <div class={styles.sliderControlWrap}>
-                <Slider
-                  min={editorFontSizes.min}
-                  max={editorFontSizes.max}
-                  step={1}
-                  value={fontSize()}
-                  onValueChange={(next) => {
-                    if (typeof next === "number") setDraftFontSize(next);
-                  }}
-                  onValueCommit={(next) => {
-                    if (typeof next === "number") {
-                      updateEditor({ fontSize: next });
-                    }
-                  }}
-                >
-                  <SliderControl>
-                    <SliderTrack>
-                      <SliderIndicator />
-                      <SliderThumb aria-label="Font size" />
-                    </SliderTrack>
-                  </SliderControl>
-                </Slider>
-                <span class={styles.sliderValue}>{fontSize()} px</span>
-              </div>
-            </SettingsItem>
-
-            <SettingsItem label="Wrap long lines">
-              <Switch
-                checked={editor().wrapLines}
-                onCheckedChange={(wrapLines) => updateEditor({ wrapLines })}
-              />
-            </SettingsItem>
-
-            <SettingsItem
-              label="Inline equation preview"
-              description="Show rendered math next to the equation under your cursor."
-            >
-              <Switch
-                checked={editor().equationPreview}
-                onCheckedChange={(equationPreview) =>
-                  updateEditor({ equationPreview })
+      <SettingsGroup title="Editor">
+        <SettingsItem label="Font size">
+          <div class={styles.sliderControlWrap}>
+            <Slider
+              min={editorFontSizes.min}
+              max={editorFontSizes.max}
+              step={1}
+              value={fontSize()}
+              onValueChange={(next) => {
+                if (typeof next === "number") setDraftFontSize(next);
+              }}
+              onValueCommit={(next) => {
+                if (typeof next === "number") {
+                  updateEditor({ fontSize: next });
                 }
-              />
-            </SettingsItem>
+              }}
+            >
+              <SliderControl>
+                <SliderTrack>
+                  <SliderIndicator />
+                  <SliderThumb aria-label="Font size" />
+                </SliderTrack>
+              </SliderControl>
+            </Slider>
+            <span class="text-muted-foreground shrink-0 text-end text-xs tabular-nums">
+              {fontSize()} px
+            </span>
           </div>
+        </SettingsItem>
+
+        <SettingsItem label="Wrap long lines">
+          <Switch
+            checked={editor().wrapLines}
+            onCheckedChange={(wrapLines) => updateEditor({ wrapLines })}
+          >
+            <SwitchThumb />
+          </Switch>
+        </SettingsItem>
+
+        <SettingsItem
+          label="Inline equation preview"
+          description="Show rendered math next to the equation under your cursor."
+        >
+          <Switch
+            checked={editor().equationPreview}
+            onCheckedChange={(equationPreview) =>
+              updateEditor({ equationPreview })
+            }
+          >
+            <SwitchThumb />
+          </Switch>
+        </SettingsItem>
+      </SettingsGroup>
+    </div>
+  );
+}
+
+function CustomThemeEditor(props: {
+  appearance: Appearance;
+  mode: Mode;
+  onSelect: (id: SlotId) => void;
+  onChange: (next: Appearance, immediate?: boolean) => void;
+}) {
+  const custom = createMemo(() => seedCustom(props.appearance));
+  const customPalettes = createMemo(() => ({
+    light: resolveVariant(customSource(custom().light, "light")).colors,
+    dark: resolveVariant(customSource(custom().dark, "dark")).colors,
+  }));
+  const editingVariant = createMemo(() => custom()[props.mode]);
+  const editingPalette = createMemo(() => customPalettes()[props.mode]);
+  const editingSwatches = createMemo(() => {
+    const p = editingPalette();
+    return [
+      ...new Set<Hex>([
+        p.background,
+        p.foreground,
+        p.primary,
+        p.muted,
+        p.mutedForeground,
+        p.destructive,
+        p.keyword,
+        p.type,
+        p.variable,
+        p.string,
+        p.number,
+        p.comment,
+      ]),
+    ];
+  });
+  const hasOverrides = () => Object.keys(editingVariant().colors).length > 0;
+
+  function reset(base: VariantId) {
+    props.onChange(
+      editCustom(props.appearance, props.mode, () => ({ base, colors: {} })),
+      true,
+    );
+  }
+  function setColor(key: RoleKey, value?: Hex) {
+    const variant = editingVariant();
+    const colors = { ...variant.colors };
+    if (value) colors[key] = value;
+    else delete colors[key];
+    props.onChange(
+      editCustom(props.appearance, props.mode, () => ({ ...variant, colors })),
+      value === undefined,
+    );
+  }
+  return (
+    <div class={styles.customPanel}>
+      <div class="flex flex-wrap items-center gap-2">
+        <SegmentedControl
+          class={styles.segmented}
+          aria-label="Custom variant mode"
+          value={props.mode}
+          onValueChange={(next) => {
+            if (next === "light" || next === "dark") {
+              props.onSelect(next === "light" ? "custom/light" : "custom/dark");
+            }
+          }}
+        >
+          <SegmentedControlIndicator />
+          <SegmentedControlItem value="light">
+            <Sun aria-hidden="true" />
+            Light
+          </SegmentedControlItem>
+          <SegmentedControlItem value="dark">
+            <Moon aria-hidden="true" />
+            Dark
+          </SegmentedControlItem>
+        </SegmentedControl>
+
+        <div class={styles.customActions}>
+          <Select
+            value={editingVariant().base}
+            items={presetsByMode[props.mode]}
+            onValueChange={(next) => {
+              if (next) reset(next);
+            }}
+          >
+            <SelectTrigger aria-label="Start from preset">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent class="z-50 max-h-64 overflow-y-auto">
+              <SelectList />
+            </SelectContent>
+          </Select>
+
+          <ThemeTransfer
+            palettes={customPalettes()}
+            appearance={props.appearance}
+            onImport={(next) => props.onChange(next, true)}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!hasOverrides()}
+            onClick={() => reset(editingVariant().base)}
+          >
+            Reset
+          </Button>
         </div>
-      </section>
+      </div>
+
+      <div class="grid grid-cols-1 gap-5">
+        <For each={roleGroups}>
+          {(group) => (
+            <div>
+              <h3 class="text-muted-foreground mb-1.5 text-xs font-semibold">
+                {group.group}
+              </h3>
+              <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-x-4 gap-y-1">
+                <For each={group.roles}>
+                  {(role) => (
+                    <TokenRow
+                      role={role}
+                      palette={editingPalette()}
+                      overridden={Object.hasOwn(
+                        editingVariant().colors,
+                        role.key,
+                      )}
+                      swatches={editingSwatches()}
+                      onSetColor={(value) => setColor(role.key, value)}
+                      onResetColor={() => setColor(role.key)}
+                    />
+                  )}
+                </For>
+              </div>
+            </div>
+          )}
+        </For>
+      </div>
     </div>
   );
 }

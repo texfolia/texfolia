@@ -6,21 +6,21 @@ import {
 } from "solid-js";
 
 import {
-  changeAssistantThread,
-  readAssistantConfiguration,
-  readAssistantHistory,
-  readAssistantThreads,
+  changeAgentThread,
+  readAgentConfiguration,
+  readAgentHistory,
+  readAgentThreads,
   type ThreadAction,
-} from "~/data/projects/assistant";
+} from "~/data/projects/agent";
 import type { AiConfiguration } from "~/lib/ai/schema";
 import {
   threadPageSize,
-  type AssistantThread,
+  type AgentThread,
   type StoredMessage,
 } from "~/lib/ai/threads";
 
 export type ThreadHistory = {
-  thread: AssistantThread;
+  thread: AgentThread;
   messages: StoredMessage[];
 };
 
@@ -33,7 +33,7 @@ export function createAgentThreads(projectId: string) {
   const [loadingMore, setLoadingMore] = createSignal(false);
   const [error, setError] = createSignal("");
   const [config, setConfig] = createSignal<AiConfiguration>();
-  const [threads, setThreads] = createSignal<AssistantThread[]>([]);
+  const [threads, setThreads] = createSignal<AgentThread[]>([]);
   const [limit, setLimit] = createSignal(threadPageSize);
   const [more, setMore] = createSignal(false);
   const [history, setHistory] = createSignal<ThreadHistory>();
@@ -55,7 +55,7 @@ export function createAgentThreads(projectId: string) {
   }
 
   async function refresh(nextLimit = limit()) {
-    const list = await readAssistantThreads(projectId, nextLimit);
+    const list = await readAgentThreads(projectId, nextLimit);
     setThreads(list.threads);
     setMore(list.more);
     setLimit(nextLimit);
@@ -63,16 +63,14 @@ export function createAgentThreads(projectId: string) {
 
   async function load() {
     const [settings] = await Promise.all([
-      readAssistantConfiguration(projectId),
+      readAgentConfiguration(projectId),
       refresh(),
     ]);
     setConfig(settings);
     const current = history()?.thread.id;
     const first =
       threads().find((thread) => thread.id === current) ?? threads()[0];
-    setHistory(
-      first ? await readAssistantHistory(projectId, first.id) : undefined,
-    );
+    setHistory(first ? await readAgentHistory(projectId, first.id) : undefined);
   }
 
   /** Loads the chats the first time a panel that shows them opens. */
@@ -88,12 +86,10 @@ export function createAgentThreads(projectId: string) {
 
   async function manage(...actions: ThreadAction[]) {
     await run(async () => {
-      let updated:
-        | Awaited<ReturnType<typeof changeAssistantThread>>
-        | undefined;
+      let updated: Awaited<ReturnType<typeof changeAgentThread>> | undefined;
       try {
         for (const action of actions)
-          updated = await changeAssistantThread(projectId, action);
+          updated = await changeAgentThread(projectId, action);
       } finally {
         if (updated !== undefined) setHistory(updated ?? undefined);
         await refresh();
@@ -104,7 +100,7 @@ export function createAgentThreads(projectId: string) {
   function open(id: string) {
     if (history()?.thread.id === id) return Promise.resolve();
     return run(async () => {
-      setHistory(await readAssistantHistory(projectId, id));
+      setHistory(await readAgentHistory(projectId, id));
     });
   }
 
@@ -127,7 +123,7 @@ export function createAgentThreads(projectId: string) {
   function afterReply() {
     void run(async () => {
       const [settings] = await Promise.all([
-        readAssistantConfiguration(projectId),
+        readAgentConfiguration(projectId),
         refresh(),
       ]);
       setConfig(settings);

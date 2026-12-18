@@ -2,8 +2,6 @@ import { unsyncedDocuments } from "./cache";
 import { CollaborativeFile } from "./file";
 
 type FileOptions = ConstructorParameters<typeof CollaborativeFile>[0];
-type Saved = Parameters<NonNullable<FileOptions["onSaved"]>>[0];
-
 /**
  * The live documents of one project. A document connects while something holds
  * it, such as an open tab. After its last hold is released it stays connected
@@ -30,9 +28,8 @@ export class CollaborativeDocuments {
       closeDelayMs?: number;
       onLocalEdit?: (id: string) => void;
       onChange: (id: string, value: string, local: boolean | undefined) => void;
-      onSaved: (id: string, saved: Saved, file: CollaborativeFile) => void;
       /** Called before a document closes, while its text can still be read. */
-      onClose: (id: string, file: CollaborativeFile) => void;
+      onClose?: (id: string, file: CollaborativeFile) => void;
       /** Called when a document opens, first loads its text, or closes. */
       onDocuments: () => void;
     },
@@ -162,10 +159,7 @@ export class CollaborativeDocuments {
       canWrite: this.project.canWrite,
       debounceText: true,
       onLocalEdit: () => this.options.onLocalEdit?.(id),
-      onSaved: (saved) => {
-        this.options.onSaved(id, saved, file);
-        this.scheduleClose(id);
-      },
+      onSaved: () => this.scheduleClose(id),
       onChange: (value, local) => {
         this.options.onChange(id, value, local);
         if (!initialized) {
@@ -198,7 +192,7 @@ export class CollaborativeDocuments {
     file.flushText();
     if (!file.hasPendingEdits()) {
       this.files.delete(id);
-      this.options.onClose(id, file);
+      this.options.onClose?.(id, file);
       file.destroy();
       this.options.onDocuments();
       return;

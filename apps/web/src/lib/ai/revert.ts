@@ -11,8 +11,8 @@ const contextSchema = v.object({ before: v.string(), after: v.string() });
 export type AppliedEdit = v.InferOutput<typeof editSchema> &
   v.InferOutput<typeof contextSchema>;
 
-/** A file change the assistant made, read from its tool call and result. */
-export type AssistantChange =
+/** A file change the agent made, read from its tool call and result. */
+export type AgentChange =
   | { kind: "edit"; path: string; nodeId: string; edits: AppliedEdit[] }
   | { kind: "create"; path: string; nodeId: string; content: string }
   | { kind: "rename"; path: string; newPath: string; nodeId: string }
@@ -59,10 +59,10 @@ function json(text: string): unknown {
  * The change a finished tool call made, or null for a call that changed no
  * files, failed, or recorded too little to undo.
  */
-export function assistantChange(
+export function agentChange(
   call: { name: string; arguments: string },
   result: { content: unknown; state: string } | undefined,
-): AssistantChange | null {
+): AgentChange | null {
   if (result?.state !== "complete") return null;
   const input = json(call.arguments);
   const output =

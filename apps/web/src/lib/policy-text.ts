@@ -74,7 +74,7 @@ export const privacySections: PolicySection[] = [
     ],
   },
   {
-    id: "assistant",
+    id: "agent",
     title: "The AI agent",
     paragraphs: [
       {
@@ -295,7 +295,7 @@ export const termsSections: PolicySection[] = [
     ],
   },
   {
-    id: "assistant",
+    id: "agent",
     title: "Using the agent",
     paragraphs: [
       {

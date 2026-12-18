@@ -1,0 +1,36 @@
+@layer components {
+  .comment {
+    background-color: color-mix(in oklab, var(--info) 16%, transparent);
+    border-bottom: 1px solid color-mix(in oklab, var(--info) 55%, transparent);
+    border-radius: 2px;
+    cursor: pointer;
+  }
+
+  .suggestion {
+    background-color: color-mix(in oklab, var(--warning) 20%, transparent);
+    border-bottom: 1px solid
+      color-mix(in oklab, var(--warning) 65%, transparent);
+    border-radius: 2px;
+    cursor: pointer;
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in oklab, var(--warning) 75%, transparent);
+  }
+
+  .replacement {
+    display: inline;
+    margin-inline-start: 0.25em;
+    padding: 0 0.25em;
+    border-radius: 2px;
+    background-color: color-mix(in oklab, var(--success) 18%, transparent);
+    border-bottom: 1px solid
+      color-mix(in oklab, var(--success) 65%, transparent);
+    color: var(--foreground);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .selected {
+    background-color: color-mix(in oklab, var(--primary) 24%, transparent);
+    border-bottom: 2px solid var(--primary);
+  }
+}

@@ -93,7 +93,7 @@ export type OrganizationAiControls = {
     name: string;
     email: string;
     role: "member" | "admin" | "owner";
-    assistantEnabled: boolean;
+    agentEnabled: boolean;
     monthlyCapDollars: number | null;
     monthSpentDollars: number;
     /** Of the member's cap, or of the shared cap when they have none. */
@@ -116,7 +116,7 @@ export type UsageRunFilters = Partial<
   Record<(typeof usageRunFilterKeys)[number], string>
 >;
 
-/** One assistant turn, with its requests' totals. */
+/** One agent turn, with its requests' totals. */
 export type UsageRun = {
   id: string;
   createdAt: string;

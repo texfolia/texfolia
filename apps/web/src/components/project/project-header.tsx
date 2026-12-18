@@ -4,6 +4,7 @@ import {
   GitBranch,
   Play,
   Save,
+  Slash,
   Settings as SettingsIcon,
 } from "@lucide/solid";
 import {
@@ -23,15 +24,16 @@ import {
 } from "@ui-sdk/solid/toolbar";
 import { createMemo, For, Loading } from "solid-js";
 
-import { ProjectCommandPalette } from "~/components/project/project-command-palette";
-import { ProjectPresenceFacepile } from "~/components/project/project-presence-facepile";
-import { ShareDialog } from "~/components/sharing/share-dialog";
-import { Breadcrumb, BreadcrumbItem } from "~/components/ui/breadcrumb";
 import { Button } from "~/components/ui/button";
 import { loadRecentProjects } from "~/data/projects/load";
 import { useProject } from "~/providers/project-provider";
 
-import workspace from "~/styles/workspace.module.css";
+import { ProjectCommandPalette } from "./project-command-palette";
+import { ProjectPresenceFacepile } from "./project-presence-facepile";
+import { ShareDialog } from "./share-dialog";
+
+import workspace from "./workspace.module.css";
+import buttonStyles from "~/components/ui/button.module.css";
 
 function RecentProjects() {
   const project = useProject();
@@ -82,84 +84,88 @@ export function ProjectHeader() {
         >
           <ArrowLeft aria-hidden="true" />
         </Button>
-        <Breadcrumb label="Project navigation">
-          <BreadcrumbItem>
-            <h1 class="min-w-0" title={project.name}>
-              <Menu
-                onAction={(value) => {
-                  if (value === "worktree") project.toggleToolPanel("git");
-                }}
-              >
-                <MenuTrigger
-                  render={(trigger) => (
-                    <Button
-                      {...trigger}
-                      variant="ghost"
-                      size="xs"
-                      class={[
-                        workspace.titleButton,
-                        "max-w-full text-[13px] font-semibold",
-                      ]}
+        <nav aria-label="Project navigation" class="min-w-0">
+          <ol class="flex items-center">
+            <li class="min-w-0">
+              <h1 class="min-w-0" title={project.name}>
+                <Menu
+                  onAction={(value) => {
+                    if (value === "worktree") project.toggleToolPanel("git");
+                  }}
+                >
+                  <MenuTrigger
+                    data-variant="ghost"
+                    data-size="xs"
+                    class={[
+                      buttonStyles.button,
+                      workspace.titleButton,
+                      "max-w-full text-[13px] font-semibold",
+                    ]}
+                  >
+                    <span class="truncate">{project.name}</span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      class="text-muted-foreground size-3 shrink-0"
+                    />
+                  </MenuTrigger>
+                  <MenuContent align="start" class="w-64 max-w-[90vw]">
+                    <Loading
+                      fallback={<MenuItem disabled>Loading projects…</MenuItem>}
                     >
-                      <span class="truncate">{project.name}</span>
-                      <ChevronDown
-                        aria-hidden="true"
-                        class="text-muted-foreground size-3 shrink-0"
-                      />
-                    </Button>
-                  )}
-                />
-                <MenuContent align="start" class="w-64 max-w-[90vw]">
-                  <Loading
-                    fallback={<MenuItem disabled>Loading projects…</MenuItem>}
-                  >
-                    <RecentProjects />
-                  </Loading>
-                  <MenuSeparator />
-                  <MenuItem value="worktree" class="sm:hidden">
-                    <MenuItemIcon>
-                      <GitBranch aria-hidden="true" />
-                    </MenuItemIcon>
-                    <span class="truncate">
-                      {project.state.gitBranch ?? "Worktree"}
-                    </span>
-                  </MenuItem>
-                  <MenuItem
-                    render={(props) => (
-                      <a
-                        {...props}
-                        class={[props.class, "no-underline"]}
-                        href="/projects"
-                      >
-                        {props.children}
-                      </a>
-                    )}
-                  >
-                    All projects
-                  </MenuItem>
-                </MenuContent>
-              </Menu>
-            </h1>
-          </BreadcrumbItem>
-          <BreadcrumbItem class="max-w-48 max-sm:hidden">
-            <Button
-              variant="ghost"
-              size="xs"
-              class={[
-                workspace.titleButton,
-                "text-muted-foreground min-w-0 shrink",
-              ]}
-              title={project.state.gitBranch ?? "Open Git panel"}
-              aria-expanded={project.isToolPanelOpen("git") ? "true" : "false"}
-              onClick={() => project.toggleToolPanel("git")}
-            >
-              <GitBranch aria-hidden="true" class="size-3.5 shrink-0" />
-              <span class="truncate">
-                {project.state.gitBranch ?? "Worktree"}
-              </span>
-            </Button>
-          </BreadcrumbItem>
-        </Breadcrumb>
+                      <RecentProjects />
+                    </Loading>
+                    <MenuSeparator />
+                    <MenuItem value="worktree" class="sm:hidden">
+                      <MenuItemIcon>
+                        <GitBranch aria-hidden="true" />
+                      </MenuItemIcon>
+                      <span class="truncate">
+                        {project.state.gitBranch ?? "Worktree"}
+                      </span>
+                    </MenuItem>
+                    <MenuItem
+                      render={(props) => (
+                        <a
+                          {...props}
+                          class={[props.class, "no-underline"]}
+                          href="/projects"
+                        >
+                          {props.children}
+                        </a>
+                      )}
+                    >
+                      All projects
+                    </MenuItem>
+                  </MenuContent>
+                </Menu>
+              </h1>
+            </li>
+            <li class="flex max-w-48 min-w-0 items-center max-sm:hidden">
+              <Slash
+                aria-hidden="true"
+                class="text-muted-foreground/60 size-3 shrink-0"
+              />
+              <Button
+                variant="ghost"
+                size="xs"
+                class={[
+                  workspace.titleButton,
+                  "text-muted-foreground min-w-0 shrink",
+                ]}
+                title={project.state.gitBranch ?? "Open Git panel"}
+                aria-expanded={
+                  project.isToolPanelOpen("git") ? "true" : "false"
+                }
+                onClick={() => project.toggleToolPanel("git")}
+              >
+                <GitBranch aria-hidden="true" class="size-3.5 shrink-0" />
+                <span class="truncate">
+                  {project.state.gitBranch ?? "Worktree"}
+                </span>
+              </Button>
+            </li>
+          </ol>
+        </nav>
       </div>
       <div class="flex shrink-0 items-center gap-2">
         <ProjectPresenceFacepile />

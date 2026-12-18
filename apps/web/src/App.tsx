@@ -3,7 +3,7 @@ import { useLocation } from "@solidjs/router";
 import { HotkeysProvider } from "@tanstack/solid-hotkeys";
 import { Loading, Show, type ParentProps } from "solid-js";
 
-import { AgentApprovals } from "~/components/agent/agent-approvals";
+import { AgentApprovals } from "~/components/agent-approvals";
 import { ThemeProvider } from "~/providers/theme-provider";
 import { Router } from "~/router";
 

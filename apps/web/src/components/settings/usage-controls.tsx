@@ -1,11 +1,11 @@
 import { revalidate } from "@solidjs/router";
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
+import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { createSignal, For, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
-import { Input } from "~/components/ui/input";
-import { Switch } from "~/components/ui/switch";
 import {
   changeUsageControls,
   loadUsage,
@@ -14,7 +14,7 @@ import {
 import type { OrganizationAiControls } from "~/lib/billing/usage-analytics";
 import { formatUsd } from "~/lib/billing/usage-format";
 
-import styles from "~/styles/settings.module.css";
+import styles from "./settings.module.css";
 
 export function UsageControls(props: {
   dollars: number;
@@ -100,7 +100,9 @@ export function UsageControls(props: {
                 <Switch
                   name="visible"
                   defaultChecked={team().controls.privateChatTitlesVisible}
-                />
+                >
+                  <SwitchThumb />
+                </Switch>
                 <FieldLabel>
                   Show private chat titles to owners and admins
                 </FieldLabel>
@@ -139,7 +141,9 @@ export function UsageControls(props: {
                       <Switch
                         name="all"
                         defaultChecked={team().controls.allowedModels === null}
-                      />
+                      >
+                        <SwitchThumb />
+                      </Switch>
                       <FieldLabel>Allow every model</FieldLabel>
                     </Field>
                     <div class="grid max-h-48 gap-2 overflow-auto">
@@ -155,7 +159,9 @@ export function UsageControls(props: {
                                 ) ?? false
                               }
                               class="shrink-0"
-                            />
+                            >
+                              <CheckboxIndicator />
+                            </Checkbox>
                             <FieldLabel>{model.name}</FieldLabel>
                           </Field>
                         )}
@@ -192,7 +198,7 @@ export function UsageControls(props: {
                           type: "member",
                           organizationId: team().id,
                           memberId: member.userId,
-                          assistantEnabled: data.has("enabled"),
+                          agentEnabled: data.has("enabled"),
                           monthlyCapDollars: cap === "" ? null : Number(cap),
                         });
                       }}
@@ -211,9 +217,11 @@ export function UsageControls(props: {
                       <Field class="flex flex-row items-center gap-2">
                         <Switch
                           name="enabled"
-                          defaultChecked={member.assistantEnabled}
-                        />
-                        <FieldLabel>Assistant enabled</FieldLabel>
+                          defaultChecked={member.agentEnabled}
+                        >
+                          <SwitchThumb />
+                        </Switch>
+                        <FieldLabel>Agent enabled</FieldLabel>
                       </Field>
                       <Button
                         variant="outline"

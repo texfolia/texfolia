@@ -251,10 +251,6 @@ export const roleList: readonly Role[] = roleKeys.map((key) => ({
   key,
 }));
 
-export function isRoleKey(value: unknown): value is RoleKey {
-  return typeof value === "string" && Object.hasOwn(roles, value);
-}
-
 export const roleGroups: readonly {
   group: RoleGroup;
   roles: readonly Role[];

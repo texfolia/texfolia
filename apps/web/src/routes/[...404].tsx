@@ -1,12 +1,13 @@
 import type { RouteDefinition } from "@solidjs/router";
 import { httpStatus } from "@solidjs/web";
 
-import { Container } from "~/components/site/section";
-import { SiteLayout } from "~/components/site/site-layout";
+import { SiteFooter } from "~/components/site-footer";
+import { SiteHeader } from "~/components/site-header";
+import { Container } from "~/components/site-section";
 import { Button } from "~/components/ui/button";
 import { paths } from "~/router";
 
-import marketing from "~/styles/marketing.module.css";
+import marketing from "~/components/site.module.css";
 
 export const route = {
   preload: () => httpStatus(404),
@@ -14,8 +15,9 @@ export const route = {
 
 export default function NotFound() {
   return (
-    <SiteLayout>
-      <main id="main" class="py-24 sm:py-32">
+    <>
+      <SiteHeader />
+      <main id="main" class={[marketing.site, "py-24 sm:py-32"]}>
         <Container narrow>
           <p class="text-muted-foreground font-mono text-xs">404</p>
           <h1 class={[marketing.heroTitle, "mt-3"]}>Page not found</h1>
@@ -49,6 +51,7 @@ export default function NotFound() {
           </div>
         </Container>
       </main>
-    </SiteLayout>
+      <SiteFooter />
+    </>
   );
 }

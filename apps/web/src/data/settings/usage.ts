@@ -103,7 +103,7 @@ const controlsSchema = v.variant("type", [
     type: v.literal("member"),
     organizationId: organizationIdSchema,
     memberId: boundedText,
-    assistantEnabled: v.boolean(),
+    agentEnabled: v.boolean(),
     monthlyCapDollars: v.nullable(dollarCapSchema),
   }),
   v.object({

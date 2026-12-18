@@ -15,7 +15,7 @@ import type { Auth } from "~/lib/auth/auth";
 import { type AiPayer, aiEntitlement } from "~/lib/billing/entitlements";
 import {
   aiSpend,
-  assistantOffMessage,
+  agentOffMessage,
   getAiSettings,
   getOrganizationAiMember,
   getOrganizationAiSettings,
@@ -135,7 +135,7 @@ export async function readAiBody(request: Request) {
 }
 
 /**
- * What an organization lets this member do when it pays: whether the assistant
+ * What an organization lets this member do when it pays: whether the agent
  * is on for them, and which of the models on offer they may use.
  */
 export async function organizationAiPolicy(
@@ -160,7 +160,7 @@ export async function organizationAiPolicy(
     }),
   ]);
   return {
-    disabledReason: member.assistantEnabled ? null : assistantOffMessage,
+    disabledReason: member.agentEnabled ? null : agentOffMessage,
     models: models.filter((model) =>
       organizationAllowsModel(settings.allowedModels, model.id),
     ),
@@ -172,7 +172,7 @@ export async function organizationAiPolicy(
   };
 }
 
-export async function assistantConfiguration({
+export async function agentConfiguration({
   db,
   userId,
   payer,
@@ -180,7 +180,7 @@ export async function assistantConfiguration({
 }: {
   db: Db;
   userId: string;
-  /** Who pays in this project; an organization may limit the assistant. */
+  /** Who pays in this project; an organization may limit the agent. */
   payer: Pick<AiPayer, "organizationId">;
   config: AiConfig;
 }) {
@@ -235,11 +235,11 @@ export async function updateAiPreferences({
     defaultModel: parsed.output.defaultModel ?? null,
     monthlyCapNanos: Math.round(parsed.output.monthlyCapDollars * nanoDollars),
   });
-  return assistantConfiguration({ db, userId, payer, config });
+  return agentConfiguration({ db, userId, payer, config });
 }
 
 /** Attaches a live SSE stream to an active run in the project's agent runtime. */
-export async function streamAssistantRun({
+export async function streamAgentRun({
   db,
   projectId,
   threadId,
@@ -269,7 +269,7 @@ export async function streamAssistantRun({
 }
 
 /** Explicitly cancels an active run in the project's agent runtime. */
-export async function cancelAssistantRun({
+export async function cancelAgentRun({
   db,
   projectId,
   threadId,
@@ -305,7 +305,7 @@ export async function cancelAssistantRun({
  * Starts a chat run in `ProjectAgents` DO, or generates a one-shot Git commit
  * message directly in the Worker, for a caller `aiAccess` let in.
  */
-export async function runAssistant({
+export async function runAgent({
   db,
   request,
   projectId,

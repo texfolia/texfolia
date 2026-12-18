@@ -1,0 +1,108 @@
+@reference "../../App.css";
+
+@layer components {
+  :where(.fields) {
+    :where(
+      [data-slot="input-group"],
+      [data-slot="input"],
+      [data-slot="textarea"],
+      [data-slot="select-trigger"],
+      [data-slot="combobox-input"],
+      [data-slot="otp-input-slot"]
+    ) {
+      @apply shadow-xs transition-[border-color,box-shadow] motion-reduce:transition-none;
+      border-radius: var(--control-radius);
+      outline: none;
+
+      &:focus-visible,
+      &:has(input:focus-visible),
+      &[data-slot="otp-input-slot"][data-active] {
+        @apply border-ring ring-ring/50 ring-[3px];
+        @media (forced-colors: active) {
+          outline: 2px solid Highlight;
+        }
+      }
+
+      &:is([data-invalid], [aria-invalid="true"], :has([aria-invalid="true"])) {
+        @apply border-destructive ring-destructive/25;
+      }
+    }
+
+    [data-slot="input"] {
+      @apply max-md:text-base;
+    }
+
+    [data-slot="input-group"] [data-slot="input"] {
+      border-radius: 0;
+      box-shadow: none;
+      outline: none;
+    }
+
+    [data-slot="checkbox"] {
+      @apply size-4;
+    }
+    [data-slot="switch"] {
+      @apply h-5 w-8;
+    }
+    [data-slot="switch-thumb"] {
+      @apply size-3.5;
+    }
+    [data-slot="segmented-control"] {
+      @apply relative inline-flex max-w-full items-center gap-0.5 overflow-x-auto border-0 p-0.5;
+      background: var(--control-track);
+      border-radius: var(--control-radius);
+      isolation: isolate;
+    }
+
+    [data-slot="segmented-control-item"] {
+      @apply gap-1.5 px-3 text-xs;
+      border-radius: var(--control-inset-radius);
+      color: color-mix(
+        in oklab,
+        var(--ui-muted-foreground) 82%,
+        var(--ui-foreground)
+      );
+      &:focus-visible {
+        @apply outline-foreground outline-2 outline-offset-2;
+      }
+      &[data-checked] {
+        @apply text-foreground;
+      }
+      & > svg {
+        @apply size-3.5 shrink-0;
+      }
+      transition: color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    [data-slot="segmented-control-indicator"] {
+      top: 0;
+      left: 0;
+      border: 0;
+      border-radius: var(--control-inset-radius);
+      transform: translate3d(
+        var(--segmented-control-indicator-left, 0px),
+        var(--segmented-control-indicator-top, 0px),
+        0
+      );
+
+      background: var(--ui-background);
+      box-shadow: var(--control-selection-shadow);
+      transition:
+        transform 180ms cubic-bezier(0.23, 1, 0.32, 1),
+        opacity 140ms cubic-bezier(0.23, 1, 0.32, 1);
+
+      &:not([data-visible]) {
+        opacity: 0;
+      }
+      &[data-activation-direction="none"] {
+        transition: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      [data-slot^="segmented-control-"] {
+        transition: none;
+      }
+    }
+  }
+}

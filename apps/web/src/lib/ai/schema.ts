@@ -30,7 +30,7 @@ export const aiModelSchema = v.object({
 export type AiModel = v.InferOutput<typeof aiModelSchema>;
 export const aiConfigurationSchema = v.object({
   enabled: v.boolean(),
-  /** Why the assistant is off for this user here, such as an organization control. */
+  /** Why the agent is off for this user here, such as an organization control. */
   disabledReason: v.optional(v.nullable(v.string()), null),
   /** The organization paying here, and whether its admins see private chat titles. */
   organization: v.optional(

@@ -13,8 +13,7 @@ import {
   formatUsd,
 } from "~/lib/billing/usage-format";
 
-import dashboard from "~/styles/dashboard.module.css";
-import styles from "~/styles/settings.module.css";
+import styles from "~/components/settings/settings.module.css";
 
 const periodNames = [
   "This month",
@@ -41,7 +40,7 @@ export default function Usage() {
         <header class={styles.panel}>
           <nav class="flex flex-wrap gap-2" aria-label="Usage account">
             <a
-              class={dashboard.filter}
+              class={styles.filter}
               href={link({ organizationId: null, provider: null })}
               aria-current={data().scope === "personal" ? "page" : undefined}
             >
@@ -50,7 +49,7 @@ export default function Usage() {
             <For each={data().organizations}>
               {(org) => (
                 <a
-                  class={dashboard.filter}
+                  class={styles.filter}
                   href={link({ organizationId: org.id, provider: null })}
                   aria-current={
                     data().organization?.id === org.id ? "page" : undefined
@@ -65,7 +64,7 @@ export default function Usage() {
             <For each={usagePeriods}>
               {(period, index) => (
                 <a
-                  class={dashboard.filter}
+                  class={styles.filter}
                   href={link({ period })}
                   aria-current={
                     data().period.id === period ? "page" : undefined

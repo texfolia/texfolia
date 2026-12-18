@@ -59,7 +59,7 @@ export type ProjectPermissions = {
   role: ProjectRole;
   canReview: boolean;
   canWrite: boolean;
-  // An anonymous share-link guest: no account, so no scratchpad or assistant,
+  // An anonymous share-link guest: no account, so no scratchpad or agent,
   // and never more than view access.
   guest: boolean;
 };

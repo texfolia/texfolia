@@ -20,7 +20,15 @@ import {
 } from "@ui-sdk/solid/dialog";
 import { createSignal, For } from "solid-js";
 
+import {
+  type ToolPanelId,
+  isToolPanelId,
+  toolPanelIds,
+  toolPanels,
+} from "~/lib/projects/dock-layout";
 import { useProject } from "~/providers/project-provider";
+
+const toggleCommands = new Set<ToolPanelId>(["chats", "agent"]);
 
 export function ProjectCommandPalette() {
   const project = useProject();
@@ -32,36 +40,17 @@ export function ProjectCommandPalette() {
       project.openFile(value.slice("file:".length));
       return;
     }
+    if (isToolPanelId(value)) {
+      if (toggleCommands.has(value)) project.toggleToolPanel(value);
+      else project.openToolPanel(value);
+      return;
+    }
     switch (value) {
       case "save":
         void project.save();
         break;
       case "compile":
         void project.compile();
-        break;
-      case "search":
-        project.openToolPanel("search");
-        break;
-      case "toggle-chats":
-        project.toggleToolPanel("chats");
-        break;
-      case "toggle-agent":
-        project.toggleToolPanel("agent");
-        break;
-      case "panel-outline":
-        project.openToolPanel("outline");
-        break;
-      case "panel-git":
-        project.openToolPanel("git");
-        break;
-      case "panel-review":
-        project.openToolPanel("review");
-        break;
-      case "panel-project":
-        project.openToolPanel("project");
-        break;
-      case "panel-settings":
-        project.openToolPanel("settings");
         break;
       case "toggle-bottom":
         project.toggleBottomPanel();
@@ -121,7 +110,7 @@ export function ProjectCommandPalette() {
                 Compile
                 <CommandShortcut />
               </CommandItem>
-              <CommandItem value="search" shortcut="mod+shift+f">
+              <CommandItem value="search" shortcut={toolPanels.search.shortcut}>
                 Search in project
                 <CommandShortcut />
               </CommandItem>
@@ -129,34 +118,17 @@ export function ProjectCommandPalette() {
             <CommandSeparator />
             <CommandGroup>
               <CommandGroupLabel>Panels</CommandGroupLabel>
-              <CommandItem value="toggle-chats" shortcut="mod+shift+h">
-                Toggle Chats panel
-                <CommandShortcut />
-              </CommandItem>
-              <CommandItem value="toggle-agent" shortcut="mod+shift+a">
-                Toggle Agent panel
-                <CommandShortcut />
-              </CommandItem>
-              <CommandItem value="panel-outline" shortcut="mod+shift+o">
-                Show Outline panel
-                <CommandShortcut />
-              </CommandItem>
-              <CommandItem value="panel-git" shortcut="mod+shift+g">
-                Show Git panel
-                <CommandShortcut />
-              </CommandItem>
-              <CommandItem value="panel-review" shortcut="mod+shift+r">
-                Show Review panel
-                <CommandShortcut />
-              </CommandItem>
-              <CommandItem value="panel-project" shortcut="mod+shift+e">
-                Show Project panel
-                <CommandShortcut />
-              </CommandItem>
-              <CommandItem value="panel-settings" shortcut="mod+,">
-                Show Settings panel
-                <CommandShortcut />
-              </CommandItem>
+              <For each={toolPanelIds.filter((id) => id !== "search")}>
+                {(id) => {
+                  const { title, shortcut } = toolPanels[id];
+                  return (
+                    <CommandItem value={id} shortcut={shortcut}>
+                      {toggleCommands.has(id) ? "Toggle" : "Show"} {title} panel
+                      <CommandShortcut />
+                    </CommandItem>
+                  );
+                }}
+              </For>
               <CommandItem value="toggle-bottom" shortcut="mod+j">
                 Toggle bottom panel
                 <CommandShortcut />

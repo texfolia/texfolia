@@ -16,3 +16,15 @@ export function LogoMark(props: { class?: string }) {
     </svg>
   );
 }
+
+export function HomeLogo() {
+  return (
+    <a
+      href="/"
+      aria-label="Texfolia home"
+      class="grid size-12 place-items-center self-center rounded-xl border border-white/15 bg-linear-to-b from-white/10 to-white/3 shadow-md inset-shadow-xs inset-shadow-white/10"
+    >
+      <LogoMark class="size-8" />
+    </a>
+  );
+}

@@ -1,4 +1,5 @@
 import { CircleX, Info, TriangleAlert, X } from "@lucide/solid";
+import { Button as UiButton } from "@ui-sdk/solid/button";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/solid/tabs";
 import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
 import {
@@ -91,9 +92,8 @@ function ProblemsList() {
                 <For each={group.items}>
                   {(problem) => (
                     <li>
-                      <button
-                        type="button"
-                        class="hover:bg-muted focus-visible:bg-muted flex w-full items-start gap-2 px-3 py-1 text-start outline-none"
+                      <UiButton
+                        class="hover:bg-muted focus-visible:bg-muted flex h-auto w-full items-start justify-start gap-2 rounded-none border-0 bg-transparent px-3 py-1 text-start font-normal whitespace-normal outline-none"
                         onClick={() =>
                           project.revealSource(problem.path, problem.line)
                         }
@@ -106,7 +106,7 @@ function ProblemsList() {
                         <span class="text-muted-foreground shrink-0 text-xs">
                           Line {problem.line}
                         </span>
-                      </button>
+                      </UiButton>
                     </li>
                   )}
                 </For>

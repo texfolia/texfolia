@@ -85,14 +85,14 @@ function result(value: unknown): CallToolResult {
 }
 
 function failure(error: unknown): CallToolResult {
-  // The same messages the in-app assistant's tools report to the model.
+  // The same messages the in-app agent's tools report to the model.
   const message =
     error instanceof Error ? error.message : "Something went wrong. Try again.";
   return { content: [{ type: "text", text: message }], isError: true };
 }
 
 /**
- * The MCP tools one access token may use: the in-app assistant's project
+ * The MCP tools one access token may use: the in-app agent's project
  * tools, plus project creation, batch writes and PDF links. Every call checks
  * the user's current role on the project, as the app does, so a token never
  * does more than its user could. Without the write scope, tools that change
@@ -340,8 +340,7 @@ export function createMcpServer({
   );
 
   for (const tool of projectToolDefinitions)
-    if (!tool.assistantOnly && !(tool.name in adapted))
-      registerProjectTool(tool);
+    if (!tool.agentOnly && !(tool.name in adapted)) registerProjectTool(tool);
 
   registerProjectTool(projectToolsByName.edit_file, {
     description:
@@ -351,7 +350,7 @@ export function createMcpServer({
         projectContext(id),
         args,
       );
-      // Only the in-app assistant's undo uses the edit context.
+      // Only the in-app agent's undo uses the edit context.
       const { context: _, ...rest } = edited;
       return rest;
     },
@@ -470,7 +469,7 @@ export function createMcpServer({
   });
 }
 
-/** Shared tools whose MCP version adds to what the assistant's does. */
+/** Shared tools whose MCP version adds to what the agent's does. */
 const adapted = {
   edit_file: true,
   compile: true,

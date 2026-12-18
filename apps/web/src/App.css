@@ -19,12 +19,8 @@
   --ui-radius: 0.25rem;
   --ui-spacing: var(--app-spacing, 0.25rem);
   --ui-font-size: 0.8125rem;
-  --control-radius: var(--squircle-radius, 0.5rem);
-  --control-border: color-mix(
-    in oklab,
-    var(--ui-foreground) 50%,
-    var(--ui-background)
-  );
+  --control-radius: 0.5rem;
+  --card: var(--ui-background);
   --control-track: color-mix(
     in oklab,
     var(--ui-foreground) 6%,

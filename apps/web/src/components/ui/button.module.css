@@ -1,0 +1,108 @@
+@reference "../../App.css";
+
+@layer components {
+  .button {
+    &:focus-visible {
+      @apply outline-ring outline-2 outline-offset-2;
+    }
+    &[aria-invalid="true"] {
+      @apply border-destructive;
+    }
+    border-radius: var(--control-radius);
+    @supports (corner-shape: squircle) {
+      corner-shape: squircle;
+      border-radius: 0.75rem;
+    }
+    font-size: var(--ui-font-size);
+    @apply inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-transparent px-3 font-medium whitespace-nowrap no-underline select-none;
+    height: calc(var(--ui-spacing) * 8);
+    transition:
+      background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+      border-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+      color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+      transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+
+    &:active:not([data-disabled]) {
+      transform: scale(0.985);
+    }
+    &[data-disabled] {
+      @apply pointer-events-none opacity-45;
+    }
+    &:not([data-pending]) [data-show="pending"],
+    &[data-pending] [data-show="idle"] {
+      display: none;
+    }
+    & svg {
+      @apply pointer-events-none shrink-0;
+    }
+    & svg:not([class*="size-"]) {
+      @apply size-4;
+    }
+    &[data-variant="default"] {
+      @apply bg-primary text-primary-foreground;
+      box-shadow:
+        inset 0 1px rgb(255 255 255 / 0.16),
+        var(--control-shadow);
+      &:hover:not([data-disabled]) {
+        @apply bg-primary/85;
+      }
+    }
+    &[data-variant="outline"] {
+      @apply border-control text-foreground bg-transparent;
+      box-shadow: var(--control-shadow);
+    }
+    &[data-variant="ghost"] {
+      @apply text-foreground bg-transparent;
+    }
+    &:is([data-variant="outline"], [data-variant="ghost"]):is(
+        :hover,
+        [data-open]
+      ):not([data-disabled]) {
+      @apply bg-accent text-accent-foreground;
+    }
+    &[data-variant="secondary"] {
+      @apply border-border bg-muted text-foreground hover:bg-hover;
+      box-shadow: var(--control-shadow);
+    }
+    &[data-variant="destructive"] {
+      @apply text-destructive bg-destructive/10 hover:bg-destructive/20;
+    }
+    &[data-variant="link"] {
+      @apply text-primary bg-transparent underline-offset-4 hover:underline;
+    }
+    &:is(
+        [data-variant="default"],
+        [data-variant="outline"],
+        [data-variant="secondary"]
+      ):active {
+      box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.1);
+    }
+    &[data-size="lg"] {
+      @apply h-9 px-4;
+    }
+    &[data-size="sm"] {
+      @apply h-7 gap-1;
+    }
+    &[data-size="xs"] {
+      @apply h-6 gap-1 px-2 text-xs;
+    }
+    &[data-size^="icon"] {
+      @apply aspect-square p-0;
+    }
+    &[data-size="icon-xs"] {
+      @apply size-6;
+    }
+    &[data-size="icon-sm"] {
+      @apply size-7;
+    }
+    &[data-size="icon-lg"] {
+      @apply size-9;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .button {
+      transition: none;
+    }
+  }
+}

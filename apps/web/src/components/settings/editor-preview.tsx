@@ -11,7 +11,7 @@ import { createEffect, onSettled } from "solid-js";
 import { editorTheme } from "~/lib/editor/themes/theme-extensions";
 import type { ResolvedTheme } from "~/lib/editor/themes/themes";
 
-import styles from "~/styles/appearance.module.css";
+import styles from "./appearance-page.module.css";
 
 const sampleLatex = [
   "\\section{Wave motion}",

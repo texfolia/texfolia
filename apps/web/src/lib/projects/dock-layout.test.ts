@@ -8,7 +8,7 @@ import {
   resizeDockSplit,
   splitDockPanel,
   type DockLayout,
-} from "~/components/ui/dock/dock-primitive";
+} from "~/components/ui/dock-primitive";
 
 import {
   createDockLayoutPersistence,

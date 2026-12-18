@@ -30,10 +30,6 @@ export const gitProviders = [
 ] as const satisfies readonly GitProviderAdapter[];
 
 export type GitProvider = (typeof gitProviders)[number]["id"];
-export const gitProviderIds = gitProviders.map((p) => p.id) as [
-  GitProvider,
-  ...GitProvider[],
-];
 
 export function isGitProvider(id: string): id is GitProvider {
   return gitProviders.some((p) => p.id === id);

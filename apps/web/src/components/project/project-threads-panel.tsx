@@ -4,6 +4,7 @@ import {
   type VirtualItem,
   type Virtualizer,
 } from "@ui-sdk/core";
+import { Button as UiButton } from "@ui-sdk/solid/button";
 import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/solid/tooltip";
 import {
@@ -15,7 +16,7 @@ import {
   type ParentProps,
 } from "solid-js";
 
-import type { AssistantThread } from "~/lib/ai/threads";
+import type { AgentThread } from "~/lib/ai/threads";
 import { useAgentThreads } from "~/providers/agent-threads-provider";
 import { useProject } from "~/providers/project-provider";
 
@@ -40,7 +41,7 @@ function updatedLabel(iso: string) {
 }
 
 function ThreadRow(props: {
-  thread: AssistantThread;
+  thread: AgentThread;
   active: boolean;
   disabled: boolean;
   onOpen: () => void;
@@ -56,9 +57,8 @@ function ThreadRow(props: {
       .join(" · ");
 
   return (
-    <button
-      type="button"
-      class="hover:bg-muted aria-current:bg-accent flex w-full min-w-0 flex-col items-start gap-0.5 px-3 py-1.5 text-start text-sm disabled:opacity-50"
+    <UiButton
+      class="hover:bg-muted aria-current:bg-accent flex h-auto w-full min-w-0 flex-col items-start justify-start gap-0.5 rounded-none border-0 bg-transparent px-3 py-1.5 text-start text-sm font-normal whitespace-normal disabled:opacity-50"
       aria-current={props.active ? "true" : undefined}
       disabled={props.disabled}
       onClick={() => props.onOpen()}
@@ -67,7 +67,7 @@ function ThreadRow(props: {
       <span class="text-muted-foreground w-full truncate text-xs">
         {detail()}
       </span>
-    </button>
+    </UiButton>
   );
 }
 
@@ -80,25 +80,24 @@ function MeasuredRow(
     setSize: number;
   }>,
 ) {
-  let el: HTMLDivElement | undefined;
+  let el: HTMLLIElement | undefined;
   // Keyed rows keep their element while their index shifts.
   createEffect(
     () => props.index,
     (index) => (el ? props.rows.measure(index, el) : undefined),
   );
   return (
-    <div
+    <li
       ref={(node) => {
         el = node;
       }}
-      role="listitem"
       aria-setsize={props.setSize}
       aria-posinset={props.index + 1}
       class="absolute inset-x-0 top-0"
       style={{ transform: `translateY(${props.start}px)` }}
     >
       {props.children}
-    </div>
+    </li>
   );
 }
 
@@ -146,8 +145,7 @@ function ThreadList() {
       }}
       class="relative min-h-0 flex-1 overflow-y-auto"
     >
-      <div
-        role="list"
+      <ul
         aria-label="Chats"
         class="relative w-full"
         style={{ height: `${size()}px` }}
@@ -176,7 +174,7 @@ function ThreadList() {
             </Show>
           )}
         </For>
-      </div>
+      </ul>
       <Show when={agent.loadingMore()}>
         <p class="text-muted-foreground px-3 py-2 text-xs">Loading chats…</p>
       </Show>

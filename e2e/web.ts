@@ -186,10 +186,36 @@ async function signIn(page: Page) {
   await page.goto(new URL("/login?redirectTo=%2Fprojects", origin).href, {
     waitUntil: "networkidle",
   });
-  await page.getByLabel("Email", { exact: true }).fill(email);
+  const field = page.getByLabel("Email", { exact: true });
+  assert.equal(await field.getAttribute("placeholder"), "you@example.com");
+  await page.getByRole("button", { name: "GitHub", exact: true }).focus();
+  for (const provider of ["GitLab", "Google", "Microsoft"]) {
+    await page.keyboard.press("Tab");
+    assert.ok(
+      await page
+        .getByRole("button", { name: provider, exact: true })
+        .evaluate((button) => button.matches(":focus")),
+    );
+  }
+  await page.keyboard.press("Tab");
+  assert.ok(await field.evaluate((input) => input.matches(":focus")));
+  await field.fill(email);
+  assert.ok(
+    await field.evaluate(async (input) => {
+      await Promise.all(
+        input.getAnimations().map((animation) => animation.finished),
+      );
+      const style = getComputedStyle(input);
+      return (
+        style.outlineStyle === "none" &&
+        style.boxShadow.includes("0px 0px 0px 3px")
+      );
+    }),
+    "The email field has a 3px focus ring without an offset outline",
+  );
   const requestedAt = Date.now() - 1000;
   await page
-    .getByRole("button", { name: "Send sign-in code" })
+    .getByRole("button", { name: "Continue with email" })
     .click({ timeout: 12000 });
   await page.getByLabel("Verification code").waitFor({ timeout: 15000 });
   let code: string | undefined;

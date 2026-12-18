@@ -1,8 +1,8 @@
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
 import { For, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
 import { SelectField } from "~/components/ui/select-field";
 import type { Organization } from "~/data/settings/organizations";
 import { authClient } from "~/lib/auth/client";
@@ -12,7 +12,7 @@ import {
   type OrganizationActions,
 } from "~/lib/settings/organization-fields";
 
-import styles from "~/styles/settings.module.css";
+import styles from "./settings.module.css";
 
 export function OrganizationTeams(props: {
   org: Organization;

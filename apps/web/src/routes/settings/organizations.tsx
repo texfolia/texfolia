@@ -9,13 +9,13 @@ import {
   AlertDialogTitle,
 } from "@ui-sdk/solid/alert-dialog";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { OrganizationMembers } from "~/components/settings/organization-members";
 import { OrganizationTeams } from "~/components/settings/organization-teams";
 import { SettingsFrame } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
 import {
   loadOrganizations,
   type Organization,
@@ -28,8 +28,7 @@ import {
   type OrganizationConfirmation,
 } from "~/lib/settings/organization-fields";
 
-import dashboard from "~/styles/dashboard.module.css";
-import styles from "~/styles/settings.module.css";
+import styles from "~/components/settings/settings.module.css";
 
 const path = "/settings/organizations";
 
@@ -250,7 +249,7 @@ export default function Organizations() {
         <For each={data().organizations}>
           {(org) => (
             <a
-              class={dashboard.filter}
+              class={styles.filter}
               href={`${path}?${new URLSearchParams({ organizationId: org.id })}`}
               aria-current={data().selected?.id === org.id ? "page" : undefined}
             >
@@ -258,7 +257,7 @@ export default function Organizations() {
             </a>
           )}
         </For>
-        <a class={dashboard.filter} href="/settings/billing?plan=team">
+        <a class={styles.filter} href="/settings/billing?plan=team">
           New organization
         </a>
       </nav>

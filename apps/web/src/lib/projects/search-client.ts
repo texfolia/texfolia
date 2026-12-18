@@ -31,8 +31,7 @@ export function createProjectSearchClient(
 ): ProjectSearchClient {
   let worker: Worker | undefined;
   let nextId = 1;
-  const known = new Map<string, string>();
-  const sent = new Map<string, string>();
+  let known = new Map<string, string>();
   const pending = new Map<
     number,
     {
@@ -50,7 +49,6 @@ export function createProjectSearchClient(
   function stop() {
     worker?.terminate();
     worker = undefined;
-    sent.clear();
   }
 
   function ensureWorker() {
@@ -73,7 +71,6 @@ export function createProjectSearchClient(
     if (known.size > 0) {
       const paths = [...known.keys()];
       const updates = [...known.entries()];
-      for (const [path, text] of updates) sent.set(path, text);
       instance.postMessage({
         type: "sync",
         paths,
@@ -85,32 +82,20 @@ export function createProjectSearchClient(
 
   return {
     sync(entries) {
-      const nextPaths: string[] = [];
-      const keep = new Set<string>();
-      const updates: Array<[string, string]> = [];
-      for (const { path, text } of entries) {
-        nextPaths.push(path);
-        keep.add(path);
-        known.set(path, text);
-        if (worker && sent.get(path) !== text) {
-          updates.push([path, text]);
-          sent.set(path, text);
+      const next = new Map(entries.map(({ path, text }) => [path, text]));
+      if (worker) {
+        const updates = [...next].filter(
+          ([path, text]) => known.get(path) !== text,
+        );
+        if (updates.length || next.size !== known.size) {
+          worker.postMessage({
+            type: "sync",
+            paths: [...next.keys()],
+            updates,
+          } satisfies SearchWorkerRequest);
         }
       }
-      let removed = false;
-      for (const path of known.keys()) {
-        if (!keep.has(path)) {
-          known.delete(path);
-          if (sent.delete(path)) removed = true;
-        }
-      }
-      if (worker && (updates.length > 0 || removed)) {
-        worker.postMessage({
-          type: "sync",
-          paths: nextPaths,
-          updates,
-        } satisfies SearchWorkerRequest);
-      }
+      known = next;
     },
     search(query, options = {}) {
       if (!query || query.includes("\n") || query.includes("\r")) {

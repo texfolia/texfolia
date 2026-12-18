@@ -35,7 +35,7 @@ export const accountSettingsSchema = v.object({
   aiAllowedModels: v.optional(v.nullable(v.array(v.string())), null),
   /** An organization's: whether admins see the titles of members' private chats. */
   aiChatTitlesVisible: v.optional(v.boolean(), false),
-  /** A member's: whether the organization lets them use the assistant. */
+  /** A member's: whether the organization lets them use the agent. */
   aiEnabled: v.optional(v.boolean(), true),
 });
 

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import {
   type AppliedEdit,
   applyChanges,
-  assistantChange,
+  agentChange,
   editContext,
   revertEdits,
 } from "./revert";
@@ -183,32 +183,30 @@ test("only finished calls that recorded enough become changes", () => {
     context: [{ before: "x", after: "y" }],
   });
 
-  expect(assistantChange(call, { content, state: "complete" })).toEqual({
+  expect(agentChange(call, { content, state: "complete" })).toEqual({
     kind: "edit",
     path: "main.tex",
     nodeId: "node",
     edits: [{ oldText: "a", newText: "b", before: "x", after: "y" }],
   });
-  expect(assistantChange(call, undefined)).toBeNull();
-  expect(assistantChange(call, { content, state: "error" })).toBeNull();
+  expect(agentChange(call, undefined)).toBeNull();
+  expect(agentChange(call, { content, state: "error" })).toBeNull();
 
   for (const old of [
     '{"path":"main.tex","version":"v2","saved":true}',
     '{"error":"File changed. Read it again before editing."}',
     "not json",
   ])
-    expect(
-      assistantChange(call, { content: old, state: "complete" }),
-    ).toBeNull();
+    expect(agentChange(call, { content: old, state: "complete" })).toBeNull();
 
   expect(
-    assistantChange(
+    agentChange(
       { name: "read_file", arguments: '{"path":"main.tex"}' },
       { content: "{}", state: "complete" },
     ),
   ).toBeNull();
   expect(
-    assistantChange(
+    agentChange(
       { name: "create_file", arguments: '{"path":"a.tex"}' },
       { content: '{"path":"a.tex","nodeId":"a"}', state: "complete" },
     ),

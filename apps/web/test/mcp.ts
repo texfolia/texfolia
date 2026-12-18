@@ -449,7 +449,7 @@ try {
   const tools = new Set(
     (await editor.listTools()).tools.map((tool) => tool.name),
   );
-  // The assistant's project tools, less its web research, plus MCP's own.
+  // The agent's project tools, less its web research, plus MCP's own.
   assert.deepEqual([...tools].sort(), [
     "apply_suggestion",
     "compile",

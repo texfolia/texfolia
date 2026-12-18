@@ -2,7 +2,7 @@ import { Show, type ParentProps } from "solid-js";
 
 import { PresenceScopeRoot, useProjectPresence } from "./project-presence";
 
-import styles from "~/styles/presence.module.css";
+import styles from "./project-presence.module.css";
 
 export function ProjectPresenceScope(props: ParentProps<{ class?: string }>) {
   const presence = useProjectPresence();

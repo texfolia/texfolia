@@ -1,31 +1,31 @@
 import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { Field, FieldError, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
 import { OTPInput, OTPInputGroup, OTPInputSlot } from "@ui-sdk/solid/otp-input";
 import { Separator } from "@ui-sdk/solid/separator";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { Wordmark } from "~/components/site/site-layout";
+import github from "~/assets/brands/github.svg?raw";
+import gitlab from "~/assets/brands/gitlab.svg?raw";
+import google from "~/assets/brands/google.svg?raw";
+import microsoft from "~/assets/brands/microsoft.svg?raw";
 import { Button } from "~/components/ui/button";
-import { GitHubIcon } from "~/components/ui/icons/github";
-import { GitLabIcon } from "~/components/ui/icons/gitlab";
-import { GoogleIcon } from "~/components/ui/icons/google";
-import { MicrosoftIcon } from "~/components/ui/icons/microsoft";
-import { Input } from "~/components/ui/input";
+import { Card } from "~/components/ui/card";
+import { HomeLogo } from "~/components/ui/logo";
 import { authClient } from "~/lib/auth/client";
 import { authSearch, loginPath } from "~/lib/auth/sign-in-search";
 
-import marketing from "~/styles/marketing.module.css";
+import styles from "~/components/site.module.css";
 
 const providers = [
-  { id: "github", label: "GitHub", Icon: GitHubIcon },
-  { id: "gitlab", label: "GitLab", Icon: GitLabIcon },
-  { id: "google", label: "Google", Icon: GoogleIcon },
-  { id: "microsoft", label: "Microsoft", Icon: MicrosoftIcon },
+  { id: "github", label: "GitHub", icon: github },
+  { id: "gitlab", label: "GitLab", icon: gitlab },
+  { id: "google", label: "Google", icon: google },
+  { id: "microsoft", label: "Microsoft", icon: microsoft },
 ] as const;
 
 type SocialProvider = (typeof providers)[number]["id"];
-type SignInStep = { step: "email" } | { step: "code"; email: string };
 
 const slots = [0, 1, 2, 3, 4, 5];
 
@@ -54,7 +54,7 @@ export default function Login() {
   );
   const redirectTo = () => search().redirectTo ?? "/projects";
 
-  const [step, setStep] = createSignal<SignInStep>({ step: "email" });
+  const [destination, setDestination] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   let sending = false;
@@ -75,12 +75,12 @@ export default function Login() {
   }
 
   async function sendCode(email: string) {
-    const destination = email.trim();
-    if (!destination) return;
+    const address = email.trim();
+    if (!address) return;
 
     await perform(async () => {
       const result = await authClient.emailOtp.sendVerificationOtp({
-        email: destination,
+        email: address,
         type: "sign-in",
         fetchOptions: {
           timeout: 15_000,
@@ -90,16 +90,16 @@ export default function Login() {
         setError(otpError(result.error));
         return;
       }
-      setStep({ step: "code", email: destination });
+      setDestination(address);
     });
   }
 
   async function verifyCode(otp: string) {
-    const current = step();
-    if (current.step !== "code" || !/^\d{6}$/.test(otp)) return;
+    const email = destination();
+    if (!email || !/^\d{6}$/.test(otp)) return;
     await perform(async () => {
       const { data, error: failure } = await authClient.signIn.emailOtp({
-        email: current.email,
+        email,
         otp,
         fetchOptions: { timeout: 15_000 },
       });
@@ -131,185 +131,142 @@ export default function Login() {
     });
   }
 
-  async function resendCode() {
-    const current = step();
-    if (current.step === "code") await sendCode(current.email);
-  }
-
-  const destinationEmail = () => {
-    const current = step();
-    return current.step === "code" ? current.email : "";
-  };
-
-  function changeEmail() {
-    setStep({ step: "email" });
-    setError("");
-  }
-
   return (
-    <main
-      class={[
-        marketing.site,
-        "relative flex min-h-dvh flex-col justify-center overflow-x-clip px-5 py-12",
-      ]}
-    >
-      <div class={marketing.heroAtmosphere} aria-hidden="true" />
-      <div class={marketing.heroGridBackdrop} aria-hidden="true" />
-      <section class={[marketing.authCard, "z-10"]}>
-        <div class={marketing.archRim} aria-hidden="true" />
-        <Wordmark />
-        <h1 class="text-foreground mt-7 text-2xl leading-tight font-medium tracking-[-0.035em]">
-          {step().step === "email"
-            ? "Enter your workspace"
-            : "Check your email"}
-        </h1>
-        <p class="text-muted-foreground mt-2 text-sm">
-          {step().step === "email"
-            ? "Continue with a connected account or a six-digit email code."
-            : `Enter the verification code sent to ${destinationEmail()}.`}
-        </p>
-
-        <Show
-          when={step().step === "email"}
-          fallback={
-            <form
-              class="mt-5 grid gap-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const form = new FormData(event.currentTarget);
-                void verifyCode(String(form.get("otp") ?? ""));
-              }}
-            >
-              <Field class="grid gap-2">
-                <FieldLabel>Verification code</FieldLabel>
-                <OTPInput
-                  name="otp"
-                  maxLength={6}
-                  required
-                  onValueChange={() => setError("")}
-                >
-                  <OTPInputGroup class="flex w-full justify-between gap-1.5">
-                    <For each={slots}>
-                      {(index) => (
-                        <OTPInputSlot
-                          class="h-12 flex-1 rounded-xl text-lg"
-                          index={index}
-                        />
-                      )}
-                    </For>
-                  </OTPInputGroup>
-                </OTPInput>
-                <FieldError>Enter all six digits.</FieldError>
-              </Field>
-              <Show
-                when={
-                  error() ||
-                  (search().error && "Sign-in could not be completed.")
-                }
-              >
-                {(message) => (
-                  <p class="text-destructive text-sm" role="alert">
-                    {message()}
-                  </p>
-                )}
-              </Show>
-              <Button
-                size="lg"
-                class="h-11 w-full"
-                type="submit"
-                disabled={busy()}
-              >
-                Verify code
-              </Button>
-              <div class="flex justify-between gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy()}
-                  onClick={resendCode}
-                >
-                  Resend code
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy()}
-                  onClick={changeEmail}
-                >
-                  Change email
-                </Button>
-              </div>
-            </form>
-          }
-        >
-          <div class="mt-6 grid grid-cols-2 gap-2.5">
+    <main class={[styles.site, styles.auth]}>
+      <Card class={styles.authPanel}>
+        <HomeLogo />
+        <header class="grid gap-2 text-center">
+          <h1 class="text-2xl font-semibold tracking-tight">
+            {destination() ? "Check your email" : "Sign in to Texfolia"}
+          </h1>
+          <Show when={destination()}>
+            <p class="text-muted-foreground text-sm wrap-anywhere">
+              Enter the six-digit code sent to {destination()}.
+            </p>
+          </Show>
+        </header>
+        <Show when={!destination()}>
+          <div class="grid grid-cols-2 gap-2.5">
             <For each={providers}>
               {(provider) => (
                 <Button
-                  variant="secondary"
-                  size="lg"
-                  class="h-10 w-full gap-2"
+                  variant="outline"
+                  class="h-10 gap-2 border-white/15 bg-white/3 px-2 hover:bg-white/10"
                   disabled={busy()}
                   onClick={() => socialSignIn(provider.id)}
                 >
-                  <provider.Icon class="size-4" />
-                  <span>{provider.label}</span>
+                  <span
+                    class="inline-flex size-4 shrink-0 [&>svg]:size-full"
+                    aria-hidden="true"
+                    innerHTML={provider.icon}
+                  />
+                  {provider.label}
                 </Button>
               )}
             </For>
           </div>
-          <div class="text-muted-foreground my-6 flex items-center gap-3 text-xs">
+          <div class="text-muted-foreground flex items-center gap-3 text-xs">
             <Separator decorative class="flex-1" />
-            <span>or</span>
+            or
             <Separator decorative class="flex-1" />
           </div>
-          <form
-            class="grid gap-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              void sendCode(String(form.get("email") ?? ""));
-            }}
+        </Show>
+        <form
+          class="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            if (destination()) void verifyCode(String(form.get("otp") ?? ""));
+            else void sendCode(String(form.get("email") ?? ""));
+          }}
+        >
+          <Show
+            when={destination()}
+            fallback={
+              <Field class="grid gap-2">
+                <FieldLabel>Email</FieldLabel>
+                <Input
+                  name="email"
+                  class="h-10 px-3"
+                  type="email"
+                  autocomplete="email"
+                  placeholder="you@example.com"
+                  required
+                  onValueChange={() => setError("")}
+                />
+                <FieldError match="valueMissing">
+                  Enter your email address.
+                </FieldError>
+                <FieldError match="typeMismatch">
+                  Enter a valid email address.
+                </FieldError>
+              </Field>
+            }
           >
             <Field class="grid gap-2">
-              <FieldLabel>Email</FieldLabel>
-              <Input
-                class="border-control h-11 bg-transparent px-4"
-                name="email"
-                type="email"
-                autocomplete="email"
-                placeholder="you@university.edu"
+              <FieldLabel>Verification code</FieldLabel>
+              <OTPInput
+                name="otp"
+                maxLength={6}
                 required
-              />
-              <FieldError match="valueMissing">
-                Enter your email address.
-              </FieldError>
-              <FieldError match="typeMismatch">
-                Enter a valid email address.
-              </FieldError>
+                onValueChange={() => setError("")}
+              >
+                <OTPInputGroup class="flex w-full gap-2">
+                  <For each={slots}>
+                    {(index) => (
+                      <OTPInputSlot
+                        class="ms-0 h-12 min-w-0 flex-1 text-lg"
+                        index={index}
+                      />
+                    )}
+                  </For>
+                </OTPInputGroup>
+              </OTPInput>
+              <FieldError>Enter all six digits.</FieldError>
             </Field>
-            <Show
-              when={
-                error() || (search().error && "Sign-in could not be completed.")
-              }
-            >
-              {(message) => (
-                <p class="text-destructive text-sm" role="alert">
-                  {message()}
-                </p>
-              )}
-            </Show>
+          </Show>
+          <Show
+            when={
+              error() ||
+              (!destination() &&
+                search().error &&
+                "Sign-in could not be completed.")
+            }
+          >
+            {(message) => (
+              <p class="text-destructive text-sm" role="alert">
+                {message()}
+              </p>
+            )}
+          </Show>
+          <Button size="lg" class="h-10 w-full" type="submit" disabled={busy()}>
+            {destination() ? "Verify code" : "Continue with email"}
+          </Button>
+        </form>
+        <Show when={destination()}>
+          <div class="flex justify-between gap-2">
             <Button
-              size="lg"
-              class="h-11 w-full"
-              type="submit"
+              variant="ghost"
+              size="sm"
               disabled={busy()}
+              onClick={() => sendCode(destination())}
             >
-              Send sign-in code
+              Resend code
             </Button>
-          </form>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy()}
+              onClick={() => {
+                setDestination("");
+                setError("");
+              }}
+            >
+              Change email
+            </Button>
+          </div>
         </Show>
-      </section>
+      </Card>
     </main>
   );
 }

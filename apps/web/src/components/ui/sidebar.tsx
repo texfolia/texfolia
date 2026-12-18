@@ -25,12 +25,9 @@ import {
   type ParentProps,
 } from "solid-js";
 
-import {
-  sidebar,
-  type SidebarOptions,
-} from "~/components/ui/sidebar-primitive";
+import { sidebar, type SidebarOptions } from "./sidebar-primitive";
 
-import styles from "~/styles/sidebar.module.css";
+import styles from "./sidebar.module.css";
 
 type SidebarContextValue = {
   label: () => string;

@@ -155,7 +155,7 @@ export const compileHandlers = {
       }
     }
     // Builds start on the collaboration socket, which saves first, or through
-    // submitCompile for the assistant and MCP.
+    // submitCompile for the agent and MCP.
     return json({ error: "Not found" }, 404);
   },
   PATCH: async ({ request, params, context }: CompileArgs) => {

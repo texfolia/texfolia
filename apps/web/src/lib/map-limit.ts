@@ -1,6 +1,3 @@
-/** How many binary files the workspace downloads at once. */
-export const binaryFetchLimit = 6;
-
 /**
  * Bounds work by the bytes it holds in memory as well as by how much of it
  * runs. One item larger than `maxBytes` still runs, alone.

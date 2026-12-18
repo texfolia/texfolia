@@ -1,0 +1,25 @@
+@reference "../../App.css";
+
+@layer components {
+  .fileTree {
+    @apply max-w-none gap-0;
+
+    & [data-slot="tree-group"] {
+      @apply mt-0 gap-0;
+    }
+
+    & [data-slot="tree-label"] {
+      @apply h-6 min-h-6 rounded-none py-0 text-[13px] data-cut:opacity-50 data-moving:opacity-50;
+      &:hover {
+        background: var(--hover);
+      }
+      &:is([data-selected], :has([data-lassoed])) {
+        background: var(--pressed);
+      }
+    }
+
+    & [data-slot="tree-item"]:focus-visible > [data-slot="tree-label"] {
+      @apply outline-ring outline-1 -outline-offset-1;
+    }
+  }
+}

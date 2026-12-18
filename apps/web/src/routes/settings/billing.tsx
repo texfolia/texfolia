@@ -1,12 +1,12 @@
 import { revalidate, useSearchParams } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { PrepaidBilling } from "~/components/settings/prepaid-billing";
 import { SettingsFrame } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
 import { loadBilling, saveOrganizationCap } from "~/data/settings/billing";
 import { authClient } from "~/lib/auth/client";
 import { plans } from "~/lib/billing/plans";
@@ -15,7 +15,7 @@ import {
   subscriptionStatusLabel,
 } from "~/lib/billing/subscription-status";
 
-import styles from "~/styles/settings.module.css";
+import styles from "~/components/settings/settings.module.css";
 
 const usd = (amount: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
