@@ -8,42 +8,12 @@ import {
   TooltipShortcut,
   TooltipTrigger,
 } from "@ui-sdk/solid/tooltip";
-import { createMemo, For } from "solid-js";
+import { createMemo } from "solid-js";
 
-import { toolPanels, type ToolPanelId } from "~/lib/projects/dock-layout";
 import { useProject } from "~/providers/project-provider";
-
-import { toolIcons } from "./tool-icons";
 
 import workspace from "./workspace.module.css";
 
-function PanelToggle(props: { id: ToolPanelId }) {
-  const project = useProject();
-  const { title, shortcut } = toolPanels[props.id];
-  const Icon = toolIcons[props.id];
-  return (
-    <Tooltip shortcut={shortcut}>
-      <TooltipTrigger
-        render={(trigger) => (
-          <Toggle
-            {...trigger}
-            aria-label={title}
-            pressed={project.isToolPanelOpen(props.id)}
-            onPressedChange={() => project.toggleToolPanel(props.id)}
-          >
-            <ToggleIcon>
-              <Icon aria-hidden="true" />
-            </ToggleIcon>
-          </Toggle>
-        )}
-      />
-      <TooltipContent side="top">
-        {title}
-        <TooltipShortcut />
-      </TooltipContent>
-    </Tooltip>
-  );
-}
 export function ProjectFooter() {
   const project = useProject();
 
@@ -66,9 +36,6 @@ export function ProjectFooter() {
   return (
     <footer aria-label="Project status" class={workspace.footer}>
       <Toolbar aria-label="Project tools">
-        <For each={["chats", "agent", "search"] as const}>
-          {(id) => <PanelToggle id={id} />}
-        </For>
         <Tooltip shortcut="mod+j">
           <TooltipTrigger
             render={(triggerProps) => (
@@ -148,14 +115,6 @@ export function ProjectFooter() {
           {activePath()}
         </span>
       </div>
-
-      <Toolbar aria-label="Workspace dock panels" class="ms-auto">
-        <For
-          each={["outline", "git", "review", "project", "settings"] as const}
-        >
-          {(id) => <PanelToggle id={id} />}
-        </For>
-      </Toolbar>
     </footer>
   );
 }

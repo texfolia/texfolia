@@ -1,6 +1,7 @@
 import { FileText } from "@lucide/solid";
 import { createSignal, onSettled, Show } from "solid-js";
 
+import { Skeleton } from "~/components/ui/skeleton";
 import { ByteBudget } from "~/lib/map-limit";
 
 import styles from "./projects-table.module.css";
@@ -110,13 +111,19 @@ export function ProjectCover(props: { id: string }) {
         hidden={status() !== "ready"}
       />
       <Show when={status() !== "ready"}>
-        <span class="text-muted-foreground flex w-full flex-col items-center gap-3 text-center text-xs">
-          <FileText class="size-8" strokeWidth={1.25} aria-hidden="true" />
-          {status() === "loading"
-            ? "Loading preview…"
-            : status() === "empty"
-              ? "No PDF yet"
-              : "Preview unavailable"}
+        <span class="text-muted-foreground absolute inset-0 flex flex-col items-center justify-center gap-3 text-center text-xs">
+          <Show when={status() !== "loading"}>
+            <FileText class="size-8" strokeWidth={1.25} aria-hidden="true" />
+          </Show>
+          {status() === "loading" ? (
+            <span class="absolute inset-3 flex justify-center sm:inset-6">
+              <Skeleton class="aspect-[1/1.414] w-full max-w-[19rem] self-start rounded-t-[2px]" />
+            </span>
+          ) : status() === "empty" ? (
+            "No PDF yet"
+          ) : (
+            "Preview unavailable"
+          )}
         </span>
       </Show>
     </div>

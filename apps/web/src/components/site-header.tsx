@@ -7,7 +7,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@ui-sdk/solid/dialog";
-import { createMemo, Show } from "solid-js";
+import { createMemo, createSignal, onSettled } from "solid-js";
 
 import { Button } from "~/components/ui/button";
 import { loadAccountId } from "~/data/auth/flows";
@@ -16,6 +16,7 @@ import { DesktopNavigation, MobileNavigation } from "./site-navigation";
 import { Container, Wordmark } from "./site-section";
 
 import navigation from "./site-navigation.module.css";
+import marketing from "./site.module.css";
 import buttonStyles from "~/components/ui/button.module.css";
 
 export function SiteHeader() {
@@ -23,6 +24,13 @@ export function SiteHeader() {
   const navigate = useNavigate();
   const signedIn = createMemo(() => loadAccountId());
   const isPricing = () => location.pathname === "/pricing";
+  const [scrolled, setScrolled] = createSignal(false);
+  onSettled(() => {
+    const update = () => setScrolled(window.scrollY > 0);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  });
   return (
     <>
       <Button
@@ -36,42 +44,27 @@ export function SiteHeader() {
       >
         Skip to content
       </Button>
-      <header class="bg-background/85 sticky top-0 z-40 border-b border-white/[0.06] backdrop-blur-md">
-        <Container class="flex h-14 items-center justify-between gap-4">
-          <Wordmark />
+      <header
+        id="site-header"
+        data-scrolled={scrolled() ? "" : undefined}
+        class={[marketing.header, "sticky top-0 z-40"]}
+      >
+        <Container class="grid h-14 grid-cols-[1fr_auto] items-center gap-4 sm:grid-cols-[1fr_auto_1fr]">
+          <div class="justify-self-start">
+            <Wordmark />
+          </div>
 
-          <div class="flex items-center gap-1.5 sm:gap-2">
+          <div class="hidden justify-self-center sm:flex">
             <DesktopNavigation isPricing={isPricing()} />
+          </div>
 
-            <Show
-              when={signedIn()}
-              fallback={
-                <>
-                  <Button
-                    variant="ghost"
-                    class="text-muted-foreground hover:text-foreground hidden h-8 px-3 text-[0.8125rem] sm:inline-flex"
-                    onClick={() => navigate("/login")}
-                  >
-                    Log in
-                  </Button>
-                  <Button
-                    variant="default"
-                    class="h-8 px-3.5 text-[0.8125rem]"
-                    onClick={() => navigate("/projects")}
-                  >
-                    Start writing
-                  </Button>
-                </>
-              }
+          <div class="flex items-center gap-2 justify-self-end">
+            <Button
+              variant="default"
+              onClick={() => navigate(signedIn() ? "/projects" : "/login")}
             >
-              <Button
-                variant="default"
-                class="h-8 px-3.5 text-[0.8125rem]"
-                onClick={() => navigate("/projects")}
-              >
-                Projects
-              </Button>
-            </Show>
+              {signedIn() ? "Projects" : "Log in"}
+            </Button>
 
             <Dialog>
               <DialogTrigger
@@ -98,21 +91,13 @@ export function SiteHeader() {
                   <DialogClose
                     data-variant="default"
                     data-size="lg"
-                    class={[buttonStyles.button, "h-11 w-full"]}
-                    onClick={() => navigate("/projects")}
+                    class={[buttonStyles.button, "w-full"]}
+                    onClick={() =>
+                      navigate(signedIn() ? "/projects" : "/login")
+                    }
                   >
-                    {signedIn() ? "Projects" : "Start writing"}
+                    {signedIn() ? "Projects" : "Log in"}
                   </DialogClose>
-                  <Show when={!signedIn()}>
-                    <DialogClose
-                      data-variant="secondary"
-                      data-size="lg"
-                      class={[buttonStyles.button, "h-11 w-full"]}
-                      onClick={() => navigate("/login")}
-                    >
-                      Log in
-                    </DialogClose>
-                  </Show>
                 </div>
               </DialogContent>
             </Dialog>

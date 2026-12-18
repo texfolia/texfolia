@@ -59,6 +59,9 @@
         }
       }
     }
+  }
+
+  .titlebar {
     --ui-muted-foreground: color-mix(
       in oklab,
       var(--muted-foreground) 85%,

@@ -20,6 +20,7 @@ import { Toggle } from "@ui-sdk/solid/toggle";
 import { createMemo, createSignal, For, lazy, Loading, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
+import { Skeleton } from "~/components/ui/skeleton";
 import {
   createProjectCommentThread,
   removeProjectCommentThread,
@@ -82,7 +83,10 @@ function ReviewEditor(props: Parameters<typeof CommentEditor>[0]) {
           rows={props.compact ? 1 : 2}
           aria-label={props.ariaLabel}
           placeholder={props.placeholder}
-          class="bg-chrome-panel px-2 py-1.5 text-xs"
+          class={[
+            "bg-chrome-panel min-h-0 resize-none px-2 py-1.5 text-xs",
+            props.compact ? "h-[3.8125rem]" : "h-[5.5625rem]",
+          ]}
           disabled={props.disabled}
           value={props.value}
           onValueChange={props.onInput}
@@ -574,11 +578,36 @@ export function ReviewPanel() {
       <Show
         when={filteredThreads().length > 0}
         fallback={
-          <p class="text-muted-foreground py-4 text-center text-xs">
-            {project.reviewLoading()
-              ? "Loading review items…"
-              : "No comments or suggestions here yet."}
-          </p>
+          <Show
+            when={project.reviewLoading()}
+            fallback={
+              <p class="text-muted-foreground py-4 text-center text-xs">
+                No comments or suggestions here yet.
+              </p>
+            }
+          >
+            <div
+              aria-busy="true"
+              class="border-border flex flex-col gap-2 rounded-md border p-2.5"
+            >
+              <div class="flex h-9 flex-col justify-between">
+                <Skeleton class="h-4 w-1/3" />
+                <Skeleton class="h-3 w-1/2" />
+              </div>
+              <Skeleton class="h-12 w-full" />
+              <div class="grid h-12 gap-1">
+                <Skeleton class="h-3 w-1/2" />
+                <Skeleton class="h-4 w-3/4" />
+              </div>
+              <Skeleton class="h-7 w-20" />
+              <Show when={project.state.canReview}>
+                <div class="grid gap-1.5">
+                  <Skeleton class="h-[3.8125rem] w-full" />
+                  <Skeleton class="h-7 w-16 justify-self-end" />
+                </div>
+              </Show>
+            </div>
+          </Show>
         }
       >
         <ul class="flex flex-col gap-2" aria-label="Review threads">

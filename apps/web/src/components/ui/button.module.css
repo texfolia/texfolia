@@ -14,7 +14,7 @@
       border-radius: 0.75rem;
     }
     font-size: var(--ui-font-size);
-    @apply inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-transparent px-3 font-medium whitespace-nowrap no-underline select-none;
+    @apply inline-flex shrink-0 cursor-default items-center justify-center gap-1.5 border border-transparent px-3 font-medium whitespace-nowrap no-underline select-none;
     height: calc(var(--ui-spacing) * 8);
     transition:
       background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
@@ -25,11 +25,14 @@
     &:active:not([data-disabled]) {
       transform: scale(0.985);
     }
-    &[data-disabled] {
+    &[href] {
+      @apply cursor-pointer;
+    }
+    &:is([data-disabled], [data-pending], [aria-busy="true"]) {
       @apply pointer-events-none opacity-45;
     }
-    &:not([data-pending]) [data-show="pending"],
-    &[data-pending] [data-show="idle"] {
+    &:not([data-pending], [aria-busy="true"]) [data-show="pending"],
+    &:is([data-pending], [aria-busy="true"]) [data-show="idle"] {
       display: none;
     }
     & svg {
@@ -104,5 +107,9 @@
     .button {
       transition: none;
     }
+  }
+
+  .spinner {
+    @apply size-4 shrink-0 animate-spin;
   }
 }

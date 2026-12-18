@@ -117,7 +117,7 @@ test("the sidebar renders on the server", () => {
       <content>
         <group value="recent">
           <group-label>Recent</group-label>
-          <list><item><link current>Paper</link></item></list>
+          <group-content><list><item><link current>Paper<menu-badge>1</menu-badge></link></item></list></group-content>
         </group>
       </content>
       <footer></footer>
@@ -129,5 +129,7 @@ test("the sidebar renders on the server", () => {
   expect(html).toContain('data-slot="sidebar-header"');
   expect(html).toContain('data-slot="sidebar-content"');
   expect(html).toContain('data-slot="sidebar-footer"');
+  expect(html).toContain('data-slot="sidebar-group-content"');
+  expect(html).toContain('data-slot="sidebar-menu-badge"');
   expect(html).toContain('aria-current="page"');
 });

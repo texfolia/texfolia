@@ -25,6 +25,8 @@ import {
 import { createMemo, For, Loading } from "solid-js";
 
 import { Button } from "~/components/ui/button";
+import { SidebarTrigger } from "~/components/ui/sidebar";
+import { Skeleton } from "~/components/ui/skeleton";
 import { loadRecentProjects } from "~/data/projects/load";
 import { useProject } from "~/providers/project-provider";
 
@@ -71,6 +73,7 @@ export function ProjectHeader() {
   return (
     <header class={workspace.titlebar}>
       <div class="flex min-w-0 items-center gap-0.5">
+        <SidebarTrigger class="size-7" />
         <Button
           variant="ghost"
           size="icon-xs"
@@ -110,7 +113,14 @@ export function ProjectHeader() {
                   </MenuTrigger>
                   <MenuContent align="start" class="w-64 max-w-[90vw]">
                     <Loading
-                      fallback={<MenuItem disabled>Loading projects…</MenuItem>}
+                      fallback={
+                        <MenuGroup>
+                          <MenuGroupLabel>Recent projects</MenuGroupLabel>
+                          <MenuItem disabled>
+                            <Skeleton class="h-3 w-32" />
+                          </MenuItem>
+                        </MenuGroup>
+                      }
                     >
                       <RecentProjects />
                     </Loading>

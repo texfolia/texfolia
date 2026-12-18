@@ -11,9 +11,16 @@ import {
   untrack,
 } from "solid-js";
 
+import { SettingsWorkspace } from "~/components/settings/settings-workspace";
 import { Button } from "~/components/ui/button";
 import { Dock } from "~/components/ui/dock";
 import type { DockPanel } from "~/components/ui/dock-primitive";
+import {
+  DockSkeleton,
+  PdfSkeleton,
+  SkeletonLines,
+  Skeleton,
+} from "~/components/ui/skeleton";
 import type { CollaborativeDocuments } from "~/lib/collaboration/documents";
 import { fileProfile } from "~/lib/editor/file-profile";
 import type {
@@ -27,6 +34,7 @@ import {
 } from "~/lib/projects/dock-layout";
 import { createAnchor } from "~/lib/review/anchor";
 import { resolveReviewAnnotations } from "~/lib/review/annotations";
+import { visualModeFor } from "~/lib/rich-text/visual-mode";
 import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 import { useProject } from "~/providers/project-provider";
 
@@ -36,7 +44,7 @@ import { GitPanel } from "./git-panel";
 import { ProjectFilesPanel } from "./project-files-panel";
 import { ProjectOutlinePanel } from "./project-outline-panel";
 import { ProjectSearchPanel } from "./project-search-panel";
-import { ProjectSettingsPanel } from "./project-settings-panel";
+import { ProjectSymbolsPanel } from "./project-symbols-panel";
 import { ProjectThreadsPanel } from "./project-threads-panel";
 import { ReviewPanel } from "./review-panel";
 import { toolIcons } from "./tool-icons";
@@ -94,6 +102,9 @@ function ToolView(props: { id: ToolPanelId }) {
             <ProjectOutlinePanel />
           </div>
         </Match>
+        <Match when={props.id === "symbols"}>
+          <ProjectSymbolsPanel />
+        </Match>
         <Match when={props.id === "git"}>
           <div class="flex h-full min-h-0 flex-col overflow-y-auto p-3">
             <GitPanel
@@ -113,7 +124,7 @@ function ToolView(props: { id: ToolPanelId }) {
           <ProjectFilesPanel />
         </Match>
         <Match when={props.id === "settings"}>
-          <ProjectSettingsPanel />
+          <SettingsWorkspace project={project} />
         </Match>
       </Switch>
     </section>
@@ -220,15 +231,30 @@ function DocumentView(props: {
       <Show
         when={!editableSource || document()}
         fallback={
-          <p class="p-3 text-sm" role="status">
-            Waiting for {path()}…
-          </p>
+          <div class="min-h-0 flex-1 overflow-hidden">
+            <Show when={visualModeFor(path())}>
+              <div class="flex h-[41px] items-center justify-end px-2 sm:h-[38px]">
+                <Skeleton class="h-7 w-32" />
+              </div>
+            </Show>
+            <SkeletonLines />
+          </div>
         }
       >
         <Show
           when={!preview && document()}
           fallback={
-            <Loading fallback={<p class="p-4">Loading preview…</p>}>
+            <Loading
+              fallback={
+                path().toLowerCase().endsWith(".pdf") ? (
+                  <div class="min-h-0 flex-1 overflow-hidden bg-(--pdf-surround) p-3">
+                    <PdfSkeleton />
+                  </div>
+                ) : (
+                  <SkeletonLines />
+                )
+              }
+            >
               <FilePreview
                 path={path()}
                 profile={fileProfile(path())}
@@ -259,6 +285,8 @@ function DocumentView(props: {
                   toolchain={project.toolchain}
                   problems={project.problemsForPath(currentPath)}
                   onLocate={(line) => void project.showInPdf(currentPath, line)}
+                  onActivate={project.setActiveEditor}
+                  onSymbols={() => project.openToolPanel("symbols")}
                   path={currentPath}
                   profile={fileProfile(currentPath)}
                   completion={project.completion()}
@@ -290,17 +318,7 @@ export function ProjectDock() {
   const project = useProject();
 
   return (
-    <Show
-      when={project.session()}
-      fallback={
-        <div
-          class="flex h-full min-h-0 min-w-0 flex-1 items-center justify-center"
-          aria-label="Workspace dock"
-        >
-          Loading project…
-        </div>
-      }
-    >
+    <Show when={project.session()} fallback={<DockSkeleton />}>
       {(session) => (
         <Dock
           aria-label="Workspace dock"

@@ -39,61 +39,97 @@
         @apply motion-safe:transition-[width] motion-safe:duration-200;
       }
       &[data-collapsed] {
-        @apply w-16;
+        @apply w-12;
       }
     }
 
     & [data-slot="sidebar-header"],
     & [data-slot="sidebar-footer"] {
-      @apply border-border flex shrink-0 flex-col gap-1 p-3 md:p-2;
-    }
-
-    & [data-slot="sidebar-header"] {
-      @apply items-start border-b;
-    }
-
-    & [data-slot="sidebar-footer"] {
-      @apply border-t;
+      @apply flex shrink-0 flex-col gap-1 p-3 md:p-2;
     }
 
     & [data-slot="sidebar-content"] {
       @apply flex min-h-0 flex-1 flex-col gap-5 overflow-x-hidden overflow-y-auto px-3 py-4 md:px-2;
+      &[data-collapsed] {
+        @apply gap-2 py-2;
+      }
+    }
+
+    & .separator {
+      @apply bg-border mx-3 my-0 h-px w-auto shrink-0 self-stretch border-0 md:mx-2;
+    }
+    & [data-collapsed] .separator {
+      @apply mx-2;
+    }
+    & [data-slot="sidebar-content"] > .separator {
+      @apply mx-0;
     }
 
     & [data-slot="sidebar-group-label"] {
-      @apply text-muted-foreground mb-1 truncate px-2.5 text-xs font-medium data-collapsed:opacity-0;
+      @apply text-muted-foreground flex h-8 items-center truncate px-2 text-xs font-medium data-collapsed:opacity-0;
     }
 
     & [data-slot="sidebar-list"] {
-      @apply grid grid-cols-1 gap-0.5;
+      @apply m-0 grid list-none grid-cols-1 gap-1 p-0;
+      &[data-collapsed] {
+        @apply justify-items-center gap-1;
+      }
     }
 
+    & [data-slot="sidebar-menu-sub"] {
+      @apply border-border ms-4 grid min-w-0 list-none gap-1 border-s py-1 ps-2 data-collapsed:hidden;
+    }
+    & [data-slot="sidebar-group"],
     & [data-slot="sidebar-item"] {
-      @apply min-w-0;
+      @apply relative min-w-0;
+    }
+    & :is([data-sidebar="group-action"], [data-sidebar="menu-action"]) {
+      @apply absolute end-1 top-1 size-6;
+      &:is([data-collapsed] *) {
+        display: none;
+      }
+    }
+    &
+      [data-slot="sidebar-item"]:has(> [data-sidebar="menu-action"])
+      > :is([data-slot="sidebar-link"], [data-sidebar="menu-button"]) {
+      @apply pe-8;
+    }
+    & [data-sidebar="menu-button"][data-variant="outline"] {
+      @apply border-border bg-background border shadow-xs;
     }
 
     & [data-slot="sidebar-label"] {
       @apply min-w-0 truncate data-collapsed:sr-only;
     }
 
-    & [data-slot="sidebar-link"] {
-      @apply text-foreground hover:bg-foreground/5 focus-visible:outline-ring relative flex min-h-10 min-w-0 items-center gap-2.5 overflow-hidden rounded-md px-2.5 whitespace-nowrap no-underline outline-offset-1 focus-visible:outline-2 md:min-h-8;
+    & [data-slot="sidebar-menu-badge"] {
+      @apply text-muted-foreground ms-auto shrink-0 font-sans text-xs tabular-nums data-collapsed:hidden;
+    }
+
+    & :is([data-slot="sidebar-link"], [data-sidebar="menu-button"]) {
+      @apply text-foreground focus-visible:outline-ring relative flex h-8 min-h-0 w-full min-w-0 shrink-0 items-center justify-start gap-2 overflow-hidden rounded-md border-0 bg-transparent px-2 py-0 text-start text-sm font-normal whitespace-nowrap no-underline shadow-none outline-offset-1 focus-visible:outline-2 disabled:pointer-events-none disabled:opacity-50;
+      &[data-size="lg"] {
+        @apply h-12;
+      }
+      &[data-size="sm"] {
+        @apply h-7 text-xs;
+      }
+      &:not([aria-busy]):hover {
+        background: var(--hover);
+      }
+      &:is([data-current], [aria-pressed="true"], [data-open], :active):not(
+          [aria-busy]
+        ) {
+        @apply font-medium;
+        background: var(--pressed);
+      }
       & > svg:not([class*="size-"]) {
-        @apply text-muted-foreground size-4 shrink-0;
+        @apply size-4 shrink-0;
         stroke-width: 1.7;
       }
-      &[data-collapsed] {
-        @apply size-10 justify-center px-0;
-      }
-      &[data-current] {
-        @apply bg-foreground/10 text-foreground font-medium;
-        &::before {
-          @apply bg-foreground absolute start-0 h-4 w-0.5 rounded-full;
-          content: "";
-        }
-        & svg {
-          @apply text-foreground;
-        }
+      &[data-collapsed],
+      &:is([data-collapsed] > *) {
+        @apply size-8 justify-center p-0;
       }
     }
   }

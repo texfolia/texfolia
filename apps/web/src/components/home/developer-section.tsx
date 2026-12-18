@@ -1,4 +1,11 @@
-import { ArrowUpRight, Code2, Cpu, Plug, Terminal } from "@lucide/solid";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Code2,
+  Cpu,
+  Plug,
+  Terminal,
+} from "@lucide/solid";
 import {
   Tabs,
   TabsIndicator,
@@ -7,7 +14,7 @@ import {
   TabsTab,
   TabsTabIcon,
 } from "@ui-sdk/solid/tabs";
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 
 import { Section } from "~/components/site-section";
 
@@ -51,8 +58,14 @@ const tools = [
     description:
       "Run the texfolia CLI locally or in GitHub Actions to catch unmatched braces, unused labels, and formatting drift before TeX compiles.",
     links: [
-      { label: "CLI reference", path: "developers/packages/cli/" },
-      { label: "Lint rules", path: "developers/packages/lint/" },
+      {
+        label: "CLI reference",
+        href: "https://docs.texfolia.com/developers/packages/cli/",
+      },
+      {
+        label: "Lint rules",
+        href: "https://docs.texfolia.com/developers/packages/lint/",
+      },
     ],
     example: `$ texfolia lint main.tex
 main.tex:14:22: error[unmatched-brace]: Unclosed brace "{"
@@ -68,7 +81,7 @@ Checked 12 files in 4ms · all formatted`,
     title: "Diagnostics and completions in VS Code and Zed",
     description:
       "Define formatting, lint rules, and entry points once in texfolia.toml so local editors match the web workspace.",
-    links: [{ label: "Language server guide", path: "developers/lsp/" }],
+    links: [{ label: "Explore language server", href: "/lsp" }],
     example: `# texfolia.toml
 [project]
 main = "main.tex"
@@ -85,9 +98,7 @@ line-length = 100`,
     title: "Automated PDF builds over HTTP",
     description:
       "Post a project archive from CI or custom scripts and receive a compiled PDF or structured TeX compiler log in one request.",
-    links: [
-      { label: "Compile API reference", path: "developers/compile-api/" },
-    ],
+    links: [{ label: "Explore Compile API", href: "/compile-api" }],
     example: `POST /api/v1/compile
 Authorization: Bearer txf_live_••••••••
 Content-Type: multipart/form-data
@@ -102,7 +113,7 @@ Content-Type: multipart/form-data
     title: "Connect an MCP client",
     description:
       "Give your agent permission to read chapters, suggest edits and compile the project.",
-    links: [{ label: "MCP setup guide", path: "mcp/" }],
+    links: [{ label: "Explore MCP server", href: "/mcp-server" }],
     example: `{
   "mcpServers": {
     "texfolia": {
@@ -152,12 +163,14 @@ export function DeveloperSection() {
                       <div class="mt-6 flex flex-wrap gap-5">
                         <For each={tool.links}>
                           {(link) => (
-                            <a
-                              href={`https://docs.texfolia.com/${link.path}`}
-                              class={marketing.textLink}
-                            >
+                            <a href={link.href} class={marketing.textLink}>
                               {link.label}
-                              <ArrowUpRight aria-hidden="true" />
+                              <Show
+                                when={link.href.startsWith("https:")}
+                                fallback={<ArrowRight aria-hidden="true" />}
+                              >
+                                <ArrowUpRight aria-hidden="true" />
+                              </Show>
                             </a>
                           )}
                         </For>

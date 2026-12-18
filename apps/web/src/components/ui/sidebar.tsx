@@ -9,12 +9,15 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@ui-sdk/solid/drawer";
+import { Input } from "@ui-sdk/solid/input";
 import {
   createParts,
   usePart,
   usePrimitive,
   type PartProps,
 } from "@ui-sdk/solid/primitive";
+import { Separator } from "@ui-sdk/solid/separator";
+import { Toggle } from "@ui-sdk/solid/toggle";
 import {
   createContext,
   createSignal,
@@ -22,10 +25,13 @@ import {
   onSettled,
   Show,
   useContext,
+  type ComponentProps,
   type ParentProps,
 } from "solid-js";
 
+import { Button, type ButtonProps } from "./button";
 import { sidebar, type SidebarOptions } from "./sidebar-primitive";
+import { Skeleton } from "./skeleton";
 
 import styles from "./sidebar.module.css";
 
@@ -45,10 +51,7 @@ export function useSidebar() {
 }
 
 export function SidebarProvider(
-  props: ParentProps<{
-    label: string;
-    variant?: "sidebar" | "inset";
-  }>,
+  props: ParentProps<{ label: string; variant?: "inset" | "sidebar" }>,
 ) {
   const drawer = createDrawerController();
   const [mobile, setMobile] = createSignal(false);
@@ -64,14 +67,14 @@ export function SidebarProvider(
   });
   return (
     <SidebarContext value={{ label: () => props.label, mobile, drawer }}>
-      <div class={styles.provider} data-variant={props.variant ?? "sidebar"}>
+      <div class={styles.provider} data-variant={props.variant ?? "inset"}>
         {props.children}
       </div>
     </SidebarContext>
   );
 }
 
-export function SidebarTrigger() {
+export function SidebarTrigger(props: { class?: string }) {
   const { drawer, label, mobile } = useSidebar();
   return (
     <Show
@@ -79,7 +82,10 @@ export function SidebarTrigger() {
       fallback={
         <span
           aria-hidden="true"
-          class="inline-flex size-10 shrink-0 items-center justify-center md:hidden"
+          class={[
+            "inline-flex shrink-0 items-center justify-center md:hidden",
+            props.class ?? "size-10",
+          ]}
         >
           <Menu class="size-5" />
         </span>
@@ -87,7 +93,10 @@ export function SidebarTrigger() {
     >
       <DrawerTrigger
         controller={drawer}
-        class="size-10 border-0 bg-transparent p-0 md:hidden"
+        class={[
+          "shrink-0 border-0 bg-transparent p-0 md:hidden",
+          props.class ?? "size-10",
+        ]}
         aria-label={`Open ${label().toLowerCase()} navigation`}
       >
         <Menu aria-hidden="true" class="size-5" />
@@ -126,6 +135,10 @@ export function Sidebar(
       </Drawer>
     </Show>
   );
+}
+
+export function SidebarSeparator() {
+  return <Separator decorative class={styles.separator} />;
 }
 
 export function SidebarInset(props: ParentProps<{ class?: string }>) {
@@ -169,6 +182,10 @@ export const {
   Footer: SidebarFooter,
   Group: SidebarGroup,
   GroupLabel: SidebarGroupLabel,
+  GroupContent: SidebarGroupContent,
+  MenuSub: SidebarMenuSub,
+  MenuSubItem: SidebarMenuSubItem,
+  MenuBadge: SidebarMenuBadge,
   List: SidebarMenu,
   Item: SidebarMenuItem,
   Link: SidebarMenuLink,
@@ -179,8 +196,98 @@ export const {
   footer: "div",
   group: "section",
   "group-label": "h2",
+  "group-content": "div",
+  "menu-sub": "ul",
+  "menu-sub-item": "li",
+  "menu-badge": "span",
   list: "ul",
   item: "li",
   link: "a",
   label: "span",
 });
+
+export function SidebarInput(props: ComponentProps<typeof Input>) {
+  return <Input {...props} data-sidebar="input" />;
+}
+
+export function SidebarGroupAction(props: ButtonProps) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      {...props}
+      data-sidebar="group-action"
+    />
+  );
+}
+
+export function SidebarMenuAction(props: ButtonProps) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      {...props}
+      data-sidebar="menu-action"
+    />
+  );
+}
+
+export function SidebarMenuButton(
+  props: ComponentProps<typeof Toggle> & {
+    size?: "sm" | "default" | "lg";
+    variant?: "default" | "outline";
+  },
+) {
+  const rest = omit(props, "size", "variant");
+  return (
+    <Toggle
+      {...rest}
+      data-sidebar="menu-button"
+      data-size={props.size ?? "default"}
+      data-variant={props.variant ?? "default"}
+    />
+  );
+}
+
+export function SidebarMenuSkeleton(props: {
+  showIcon?: boolean;
+  account?: boolean;
+  badge?: boolean;
+}) {
+  return (
+    <div
+      aria-busy="true"
+      data-slot="sidebar-menu-skeleton"
+      data-size={props.account ? "lg" : "default"}
+      data-sidebar="menu-button"
+    >
+      <Show
+        when={props.account}
+        fallback={
+          <Show when={props.showIcon}>
+            <Skeleton class="size-4 shrink-0 rounded-sm" />
+          </Show>
+        }
+      >
+        <Skeleton class="size-8 shrink-0 rounded-full" />
+      </Show>
+      <span class="grid min-w-0 flex-1 gap-1 in-data-collapsed:hidden">
+        <Skeleton class="h-3.5 w-2/3" />
+        <Show when={props.account}>
+          <Skeleton class="h-3 w-full" />
+        </Show>
+      </span>
+      <Show when={props.badge || props.account}>
+        <Skeleton class="h-3.5 w-5 shrink-0 in-data-collapsed:hidden" />
+      </Show>
+    </div>
+  );
+}
+
+export function SidebarMenuSubButton(
+  props: ComponentProps<typeof SidebarMenuLink>,
+) {
+  return (
+    <SidebarMenuLink {...props} data-size="sm" data-sidebar="menu-sub-button" />
+  );
+}

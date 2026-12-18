@@ -53,7 +53,7 @@
   }
 
   .barCenter {
-    @apply gap-1 rounded-full border border-white/[0.06] bg-white/[0.02] p-0.5;
+    @apply gap-1 rounded-lg border border-white/[0.06] bg-white/[0.02] p-0.5;
   }
 
   .barRight {
@@ -73,7 +73,7 @@
 
   .tabActive,
   .tabMuted {
-    @apply rounded-full px-2.5 py-1 text-[11px] font-medium;
+    @apply rounded-md px-2.5 py-1 text-[11px] font-medium;
   }
 
   .tabActive {
@@ -85,7 +85,7 @@
   }
 
   .buildPill {
-    @apply gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.025] px-2.5 py-0.5 font-mono text-[11px] text-(--ws-cmd);
+    @apply gap-1.5 rounded-md border border-white/[0.07] bg-white/[0.025] px-2.5 py-0.5 font-mono text-[11px] text-(--ws-cmd);
   }
 
   .buildDot {
@@ -247,7 +247,7 @@
   }
 
   .threadMeta {
-    @apply ml-auto rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10.5px] font-normal text-(--ws-muted);
+    @apply ml-auto rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10.5px] font-normal text-(--ws-muted);
   }
 
   .message {

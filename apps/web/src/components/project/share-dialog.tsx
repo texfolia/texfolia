@@ -21,6 +21,7 @@ import {
 } from "solid-js";
 
 import { Button } from "~/components/ui/button";
+import { Skeleton } from "~/components/ui/skeleton";
 import {
   addShareLink,
   loadLinks,
@@ -244,6 +245,37 @@ function LinkSection(props: ShareProps) {
   );
 }
 
+function ShareSkeleton(props: { link?: boolean }) {
+  return (
+    <div class={styles.section} aria-busy="true">
+      <Show when={!props.link}>
+        <Skeleton class="mb-4 h-[38px] w-full" />
+      </Show>
+      <Skeleton class="mb-1 h-4 w-24" />
+      <div class={styles.person}>
+        <Skeleton class="size-7 rounded-full" />
+        <span class={styles.personText}>
+          <Skeleton class="mb-1 h-3.5 w-1/2" />
+          <Skeleton class="h-3 w-2/3" />
+        </span>
+        <Show when={props.link}>
+          <Skeleton class="h-7 w-[5.5rem]" />
+        </Show>
+        <Skeleton class="h-7 w-16" />
+      </div>
+      <Show
+        when={props.link}
+        fallback={<Skeleton class="h-[1.21875rem] w-44" />}
+      >
+        <div class={styles.inviteActions}>
+          <Skeleton class="h-8 flex-1" />
+          <Skeleton class="h-8 w-16" />
+        </div>
+      </Show>
+    </div>
+  );
+}
+
 export function ShareDialog(props: { projectId: string }) {
   const [open, setOpen] = createSignal(false);
   const [status, setStatus] = createSignal("");
@@ -295,10 +327,10 @@ export function ShareDialog(props: { projectId: string }) {
           <Show when={open() && props.projectId} keyed>
             {(projectId) => (
               <>
-                <Loading fallback={<p class={styles.hint}>Loading people…</p>}>
+                <Loading fallback={<ShareSkeleton />}>
                   <AccessSection projectId={projectId} onStatus={setStatus} />
                 </Loading>
-                <Loading fallback={<p class={styles.hint}>Loading links…</p>}>
+                <Loading fallback={<ShareSkeleton link />}>
                   <LinkSection projectId={projectId} onStatus={setStatus} />
                 </Loading>
               </>

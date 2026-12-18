@@ -1,96 +1,47 @@
 @reference "../../App.css";
 
-@layer components {
-  .schemes,
-  .segmented {
-    @apply grid w-full;
+@layer utilities {
+  .schemes[data-slot="segmented-control"] {
+    @apply grid w-full grid-cols-3 gap-3 overflow-visible bg-transparent p-0;
     & [data-slot="segmented-control-item"] {
-      @apply h-9 px-2 text-[0.8125rem] sm:h-8 sm:px-3;
-    }
-  }
-
-  .schemes {
-    @apply grid-cols-3 sm:w-auto;
-  }
-
-  .segmented {
-    @apply grid-cols-2 sm:w-40;
-  }
-
-  .themeChoice {
-    @apply grid min-w-0 grid-cols-1 content-start gap-2;
-    & [data-slot="combobox-label"] {
-      @apply text-sm font-medium;
-    }
-    & [data-slot="combobox-input"] {
-      @apply text-base sm:text-sm;
-    }
-    & [data-slot="combobox-trigger"] {
-      @apply h-full;
-    }
-  }
-
-  .customPanel {
-    @apply border-border bg-muted/20 grid grid-cols-1 gap-4 rounded-lg border;
-    padding: var(--settings-inset);
-  }
-
-  .customActions {
-    @apply flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-1.5;
-    & [data-slot="select-trigger"] {
-      @apply min-w-40 flex-1 basis-full sm:max-w-56 sm:basis-40;
-    }
-    & [data-slot="select-value"] {
-      @apply truncate;
-    }
-  }
-
-  .tokenRow {
-    @apply hover:bg-muted/40 grid items-center gap-2 rounded-md px-2 py-1;
-    @media (width < 24rem) {
-      & .tokenLabel {
-        grid-column: 1 / -1;
-      }
-      & .tokenMeta {
-        grid-column: span 2;
+      @apply border-border h-auto min-w-0 overflow-hidden rounded-lg border p-0;
+      &[aria-checked="true"] {
+        @apply ring-primary ring-2;
       }
     }
-    grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
-    min-height: 2.25rem;
   }
 
-  .tokenLabel {
-    @apply flex min-w-0 items-baseline gap-1.5 text-[0.8125rem];
-  }
-
-  .tokenMeta {
-    @apply flex items-center gap-1.5;
-  }
-
-  .swatchTrigger {
-    @apply relative flex cursor-pointer items-center justify-center rounded-md p-0;
-    height: 1.625rem;
-    width: 1.625rem;
-    box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.35);
-    &:focus-visible {
-      outline: 2px solid var(--ring);
-      outline-offset: 2px;
+  .sample {
+    --paper: #fff;
+    --ink: #85858b;
+    @apply relative block aspect-4/3 w-full overflow-hidden;
+    background: #e6e6e9;
+    &[data-mode="dark"] {
+      --paper: #202024;
+      --ink: #b2b2ba;
+      background: #101013;
     }
-  }
-
-  .pickerRow {
-    @apply flex items-center gap-2;
-    & [data-slot="color-picker-input"] {
-      @apply min-w-0 flex-1 font-mono text-xs;
+    & > span {
+      position: absolute;
+      inset: 12% 9% 0;
+      border-radius: 5px 5px 0 0;
+      background:
+        linear-gradient(var(--ink) 0 0) 60% 24% / 48% 4% no-repeat,
+        linear-gradient(var(--ink) 0 0) 48% 36% / 35% 4% no-repeat,
+        linear-gradient(var(--ink) 0 0) 60% 65% / 48% 4% no-repeat,
+        linear-gradient(to right, #8882 22%, transparent 22%),
+        var(--paper);
     }
-  }
-
-  .ioPopover {
-    @apply bg-popover text-popover-foreground border-border z-50 grid w-72 gap-2.5 rounded-xl border p-3 shadow-lg;
+    &[data-mode="system"]::after {
+      content: "";
+      position: absolute;
+      inset: 0 0 0 50%;
+      backdrop-filter: invert(1);
+    }
   }
 
   .editorPreview {
-    @apply border-border mt-1 min-w-0 overflow-hidden border;
+    @apply border-border mt-1 h-52 min-w-0 overflow-auto border;
     border-radius: var(--control-radius);
     corner-shape: squircle;
     & :global(.cm-editor) {
@@ -109,14 +60,6 @@
     }
     & :global(.cm-content) {
       padding-inline: 0.5rem 1rem;
-    }
-  }
-
-  .sliderControlWrap {
-    @apply flex min-w-0 flex-1 items-center gap-3;
-    max-width: 16rem;
-    & [data-slot="slider"] {
-      @apply min-w-0 flex-1;
     }
   }
 }

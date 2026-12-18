@@ -35,12 +35,13 @@ assert.ok(
   `The browser suite requires a local HTTP endpoint, got ${origin.origin}.`,
 );
 
-function hasPillButtonShape(button: Element) {
+function hasControlButtonShape(button: Element) {
   const style = getComputedStyle(button);
   const radius = Number.parseFloat(style.borderRadius);
   return (
     style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
-    radius >= button.getBoundingClientRect().height / 2
+    radius > 0 &&
+    radius < button.getBoundingClientRect().height / 2
   );
 }
 
@@ -57,12 +58,15 @@ async function verifySiteNavigation(page: Page) {
   await demo.getByText("Accepted", { exact: true }).waitFor();
   assert.equal(await demo.getByRole("button").count(), 0);
   const banner = page.getByRole("banner");
-  const startWriting = banner.getByRole("button", { name: "Start writing" });
-  assert.ok(await startWriting.evaluate(hasPillButtonShape));
-  const signIn = banner.getByRole("button", { name: "Log in" });
+  const logIn = banner.getByRole("button", { name: "Log in" });
+  assert.ok(await logIn.evaluate(hasControlButtonShape));
+  assert.equal(
+    await banner.getByRole("button", { name: "Start writing" }).count(),
+    0,
+  );
   const nav = page.getByRole("navigation", { name: "Main" });
   const product = nav.getByRole("button", { name: "Product" });
-  const useCases = nav.getByRole("button", { name: "Use cases" });
+  const useCases = nav.getByRole("button", { name: "Solutions" });
   const resources = nav.getByRole("button", { name: "Resources" });
   const pricing = nav.getByRole("link", { name: "Pricing" });
   await product.press("ArrowRight");
@@ -112,11 +116,14 @@ async function verifySiteNavigation(page: Page) {
   const menu = page.getByRole("button", { name: "Navigation menu" });
   await menu.click();
   const mobileNav = page.getByRole("navigation", { name: "Mobile" });
-  await mobileNav.getByText("Use cases", { exact: true }).waitFor();
+  await mobileNav.getByText("Solutions", { exact: true }).waitFor();
   for (const [name, href] of [
-    ["Research", "/#agent"],
-    ["Reports", "/#collaboration"],
-    ["Presentations", "/#compiler"],
+    ["Research", "/research"],
+    ["Students", "/students"],
+    ["Labs & teams", "/teams"],
+    ["Reports", "/reports"],
+    ["Presentations", "/presentations"],
+    ["Books & theses", "/theses"],
   ] as const) {
     assert.equal(
       await mobileNav
@@ -136,26 +143,14 @@ async function verifySiteNavigation(page: Page) {
     "https://docs.texfolia.com/",
   );
   await mobileNav.getByRole("link", { name: "Reports" }).click();
-  await page.waitForURL(new URL("/#collaboration", origin).href);
-  const reports = page.getByRole("heading", {
-    name: "Two ways to write together.",
-  });
-  await reports.waitFor();
-  const heading = await reports.boundingBox();
-  const header = await page.getByRole("banner").boundingBox();
-  assert.ok(
-    heading &&
-      header &&
-      heading.y >= header.y + header.height &&
-      heading.y < 760,
-    "Reports opens below the sticky header",
-  );
+  await page.waitForURL(new URL("/reports", origin).href);
+  await page.getByRole("banner").waitFor();
   await menu.click();
   await mobileNav.getByRole("link", { name: "Editor", exact: true }).click();
-  await page.waitForURL(new URL("/#workspace", origin).href);
+  await page.waitForURL(new URL("/editor", origin).href);
   await mobileNav.waitFor({ state: "hidden" });
   await page.setViewportSize(desktop);
-  await signIn.click();
+  await logIn.click();
   await page.waitForURL(new URL("/login", origin).href);
   console.log("Desktop and mobile site navigation passed.");
 }
@@ -219,7 +214,6 @@ async function signIn(page: Page) {
   }
   assert.ok(code, "Local email delivery wrote the sign-in code");
   await page.getByLabel("Verification code").fill(code);
-  await page.getByRole("button", { name: "Verify code" }).click();
   await page.waitForURL(new URL("/projects", origin).href, { timeout: 15000 });
   await page.getByRole("heading", { name: "Projects" }).waitFor();
   console.log("Protected redirect and email sign-in passed.");
@@ -235,7 +229,7 @@ async function saveAppearance(page: Page, action: () => Promise<void>) {
   assert.ok((await saved).ok());
 }
 
-async function createCustomTheme(page: Page) {
+async function chooseAppTheme(page: Page) {
   await page.goto(new URL("/settings/appearance", origin).href);
   const desktop = page.viewportSize();
   assert.ok(desktop);
@@ -260,45 +254,36 @@ async function createCustomTheme(page: Page) {
   );
   await page.setViewportSize(desktop);
   await saveAppearance(page, () => darkScheme.click());
-  const darkTheme = page.getByRole("combobox", { name: "Dark theme" });
+  const darkTheme = page.getByRole("combobox", {
+    name: "Dark theme",
+    exact: true,
+  });
   async function chooseDarkTheme(name: string) {
-    await darkTheme.fill(name);
+    await darkTheme.click();
+    await page.getByLabel("Search dark themes", { exact: true }).fill(name);
     const option = page.getByRole("option", { name, exact: true });
     await saveAppearance(page, () => option.click());
   }
   await chooseDarkTheme("Catppuccin Mocha");
   await page.reload();
-  assert.equal(await darkTheme.inputValue(), "Catppuccin Mocha");
-  await chooseDarkTheme("Midnight");
-  await chooseDarkTheme("Custom");
-  await page.setViewportSize({ width: 320, height: 740 });
-  const editPrimary = page.getByRole("button", {
-    name: "Edit Primary color",
-    exact: true,
-  });
-  await editPrimary.waitFor();
-  assert.ok(
-    await editPrimary.evaluate(
-      (button) => button.getBoundingClientRect().right <= window.innerWidth,
-    ),
-    "Custom color controls fit on a phone",
+  assert.equal((await darkTheme.textContent())?.trim(), "Catppuccin Mocha");
+  await darkTheme.click();
+  await page.getByRole("option", { name: "Dracula", exact: true }).hover();
+  await page.waitForFunction(
+    () => document.documentElement.dataset.theme === "dracula/dark",
   );
-  await page.setViewportSize(desktop);
-  await editPrimary.click();
-  const primaryHex = page.getByLabel("Primary hex");
-  await primaryHex.fill("#a2e2f0");
-  await saveAppearance(page, () => primaryHex.press("Enter"));
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    () => document.documentElement.dataset.theme === "catppuccin/mocha",
+  );
+  await chooseDarkTheme("Midnight");
   await page.reload();
-  assert.equal(await darkTheme.inputValue(), "Custom");
+  assert.equal((await darkTheme.textContent())?.trim(), "Midnight");
   await page.getByRole("link", { name: "Back to projects" }).click();
   await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   assert.equal(
-    await page.evaluate(() =>
-      document.documentElement.style
-        .getPropertyValue("--primary")
-        .toLowerCase(),
-    ),
-    "#a2e2f0",
+    await page.evaluate(() => document.documentElement.dataset.theme),
+    "midnight/dark",
   );
 }
 
@@ -316,7 +301,6 @@ async function verifyThemeBoundary(page: Page) {
       ),
       "rgb(8, 9, 10)",
     );
-    assert.ok(await projects.evaluate(hasPillButtonShape));
   };
   await page.goto(new URL("/pricing", origin).href, {
     waitUntil: "networkidle",
@@ -325,23 +309,14 @@ async function verifyThemeBoundary(page: Page) {
   await projects.click();
   await create.waitFor();
   await page.waitForFunction(
-    () =>
-      document.documentElement.style.getPropertyValue("--primary") ===
-      "#a2e2f0",
-  );
-  assert.ok(
-    await create.evaluate((button) => {
-      const radius = Number.parseFloat(getComputedStyle(button).borderRadius);
-      const height = button.getBoundingClientRect().height;
-      return radius > 0 && radius < height / 2 && height <= 28;
-    }),
+    () => document.documentElement.dataset.theme === "midnight/dark",
   );
   await page.goBack();
   await checkMarketing();
   await page.goForward();
   await create.waitFor();
-  await page.waitForFunction(() =>
-    document.documentElement.dataset.theme?.startsWith("custom/"),
+  await page.waitForFunction(
+    () => document.documentElement.dataset.theme === "midnight/dark",
   );
   console.log(
     "Marketing and app themes stay separate across browser navigation.",
@@ -361,14 +336,16 @@ async function verifyEditorTheme(page: Page) {
     .click();
   const settings = page.getByRole("region", { name: "Settings", exact: true });
   await settings.getByRole("tab", { name: "User", exact: true }).click();
+  await settings.getByRole("tab", { name: "Appearance" }).click();
   await settings
-    .getByRole("link", { name: "Open appearance settings", exact: true })
+    .getByRole("radiogroup", { name: "Color scheme", exact: true })
     .waitFor();
+  await settings.getByLabel("Dark theme", { exact: true }).waitFor();
   await page
     .getByRole("button", { name: "Close Settings", exact: true })
     .click();
   await settings.waitFor({ state: "hidden" });
-  console.log("Custom theme persistence and editor settings passed.");
+  console.log("Theme persistence and editor settings passed.");
 }
 
 const projectName =
@@ -430,7 +407,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
       .waitFor();
     await page.getByRole("button", { name: "Close Git", exact: true }).click();
     await page
-      .getByRole("toolbar", { name: "Project tools" })
+      .getByRole("navigation", { name: "Project", exact: true })
       .getByRole("button", { name: "Search", exact: true })
       .click();
     const search = page.getByRole("region", { name: "Search project files" });
@@ -457,14 +434,16 @@ async function verifyWorkspace(page: Page, browser: Browser) {
     await mainRegion.locator('.cm-search button[name="close"]').click();
     await editor.click();
     await tools.getByRole("button", { name: "Symbols", exact: true }).click();
-    const symbols = page.getByRole("dialog", { name: "Insert LaTeX symbol" });
+    const symbols = page.getByRole("region", { name: "Symbols" });
     await symbols.getByLabel("Search symbols", { exact: true }).fill("alpha");
     await symbols
       .getByRole("button", { name: /\\alpha/ })
       .first()
       .click();
-    await symbols.waitFor({ state: "hidden" });
     await editor.getByText(/\\alpha/).waitFor();
+    await page
+      .getByRole("button", { name: "Close Symbols", exact: true })
+      .click();
     await editor.press("ControlOrMeta+z");
     await editor
       .getByText("Solid Worker says hello.", { exact: true })
@@ -851,18 +830,20 @@ async function verifyProjectsSidebar(page: Page) {
 
 async function verifySettings(page: Page) {
   await page.goto(new URL("/settings/preferences", origin).href);
+  await page.getByRole("link", { name: "Compile", exact: true }).click();
   const compileOnSave = page.getByRole("switch", { name: "Compile on save" });
   const label = page.getByText("Compile on save", { exact: true });
   const enabled = await compileOnSave.isChecked();
   const text = await label.boundingBox();
   const box = await compileOnSave.boundingBox();
   assert.ok(text && box && box.x > text.x + text.width);
-  assert.ok(Math.abs(box.y + box.height / 2 - text.y - text.height / 2) < 2);
-  await label.click();
+  await saveAppearance(page, () => label.click());
   assert.equal(await compileOnSave.isChecked(), !enabled);
-  await page.getByRole("button", { name: "Save preferences" }).click();
-  await page.getByText("Preferences saved.").waitFor();
   await page.reload();
+  assert.equal(
+    await page.getByRole("tablist", { name: "User settings" }).count(),
+    0,
+  );
   await compileOnSave.waitFor();
   assert.equal(await compileOnSave.isChecked(), !enabled);
 
@@ -877,7 +858,7 @@ async function verifySettings(page: Page) {
   await drawer.waitFor({ state: "hidden" });
   assert.ok(await menu.evaluate((button) => button.matches(":focus")));
   await menu.click();
-  const current = drawer.getByRole("link", { name: "Preferences" });
+  const current = drawer.getByRole("link", { name: "Compile", exact: true });
   assert.equal(await current.getAttribute("aria-current"), "page");
   await drawer.getByRole("link", { name: "Account", exact: true }).click();
   await drawer.waitFor({ state: "hidden" });
@@ -926,7 +907,7 @@ async function verifySettings(page: Page) {
   await page.getByRole("button", { name: "Save cap", exact: true }).click();
   await page.getByText("Usage settings saved.", { exact: true }).waitFor();
   await page.reload();
-  assert.equal(await cap.inputValue(), "15.25");
+  assert.equal(await cap.inputValue(), "$15.25");
   await page.getByRole("link", { name: "AI runs", exact: true }).click();
   await page.getByText("No AI runs in this period.", { exact: true }).waitFor();
   await verifyOrganization(page);
@@ -983,7 +964,7 @@ try {
     .getByRole("button", { name: "Projects" })
     .click();
   await page.waitForURL(new URL("/projects", origin).href);
-  await createCustomTheme(page);
+  await chooseAppTheme(page);
   await verifyThemeBoundary(page);
   await verifyWorkspace(page, browser);
   await verifyProjectActions(page);

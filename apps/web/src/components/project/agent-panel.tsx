@@ -4,10 +4,11 @@ import {
   CollapsiblePanel,
 } from "@ui-sdk/solid/collapsible";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
 import { lazy, Loading, onSettled, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
+import { NumberField } from "~/components/ui/number-field";
+import { Skeleton } from "~/components/ui/skeleton";
 import {
   changeAgentPreferences,
   reconcileAgentUsage,
@@ -84,12 +85,12 @@ export function AgentPanel(props: {
                     >
                       <Field>
                         <FieldLabel>Monthly cap (USD)</FieldLabel>
-                        <Input
+                        <NumberField
                           name="cap"
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          defaultValue={String(settings().monthlyCapDollars)}
+                          min={0}
+                          step={0.01}
+                          format={{ style: "currency", currency: "USD" }}
+                          defaultValue={settings().monthlyCapDollars}
                           required
                         />
                       </Field>
@@ -139,7 +140,19 @@ export function AgentPanel(props: {
                 New chat
               </Button>
             </div>
-            <Loading fallback={<p>Opening chat…</p>}>
+            <Loading
+              fallback={
+                <div class="grid gap-3" aria-busy="true">
+                  <Skeleton class="h-7 w-1/2" />
+                  <Skeleton class="h-[3.375rem] w-full" />
+                  <Skeleton class="h-5 w-2/3" />
+                  <div class="grid gap-2">
+                    <Skeleton class="h-[5.75rem] w-full" />
+                    <Skeleton class="h-7 w-28 max-sm:h-8" />
+                  </div>
+                </div>
+              }
+            >
               <Show when={history()} keyed>
                 {(current) => (
                   <AgentChat
@@ -159,7 +172,10 @@ export function AgentPanel(props: {
         )}
       </Show>
       <Show when={pending() && !config()}>
-        <p>Loading agent…</p>
+        <div class="grid gap-3" aria-busy="true">
+          <Skeleton class="h-[2.875rem] w-full" />
+          <Skeleton class="h-7 w-24 max-sm:h-8" />
+        </div>
       </Show>
     </section>
   );

@@ -1,3 +1,4 @@
+import { LoaderCircle } from "@lucide/solid";
 import type { ComponentProps } from "@solidjs/web";
 import { Button as Root } from "@ui-sdk/solid/button";
 import { omit } from "solid-js";
@@ -34,6 +35,17 @@ export function Button(props: ButtonProps) {
         styles.button,
         typeof props.class === "function" ? props.class(state) : props.class,
       ]}
+    />
+  );
+}
+
+export function ButtonSpinner() {
+  return (
+    <LoaderCircle
+      data-show="pending"
+      data-slot="spinner"
+      class={styles.spinner}
+      aria-hidden="true"
     />
   );
 }

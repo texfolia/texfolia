@@ -1,5 +1,5 @@
-import { ArrowUpRight } from "@lucide/solid";
-import type { ParentProps } from "solid-js";
+import { ArrowRight, ArrowUpRight } from "@lucide/solid";
+import { Show, type ParentProps } from "solid-js";
 
 import { LogoMark } from "~/components/ui/logo";
 
@@ -51,7 +51,12 @@ export function Section(
           </div>
           <a class={[marketing.textLink, "shrink-0"]} href={props.href}>
             {props.link}
-            <ArrowUpRight aria-hidden="true" />
+            <Show
+              when={props.href.startsWith("https:")}
+              fallback={<ArrowRight aria-hidden="true" />}
+            >
+              <ArrowUpRight aria-hidden="true" />
+            </Show>
           </a>
         </header>
         {props.children}

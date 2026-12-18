@@ -8,9 +8,12 @@ const footerColumns = [
   {
     heading: "Product",
     links: [
-      { label: "Editor", href: "/#workspace" },
-      { label: "Agent", href: "/#agent" },
-      { label: "Compiler", href: "/#compiler" },
+      { label: "Editor", href: "/editor" },
+      { label: "Agent", href: "/agent" },
+      { label: "Collaboration", href: "/collaboration" },
+      { label: "Git", href: "/git" },
+      { label: "MCP server", href: "/mcp-server" },
+      { label: "Compile API", href: "/compile-api" },
       { label: "Pricing", href: "/pricing" },
     ],
   },
@@ -18,19 +21,11 @@ const footerColumns = [
     heading: "Developers",
     links: [
       { label: "Documentation", href: "https://docs.texfolia.com/" },
-      {
-        label: "Language server",
-        href: "https://docs.texfolia.com/developers/lsp/",
-      },
+      { label: "Language server", href: "/lsp" },
       {
         label: "CLI & formatter",
         href: "https://docs.texfolia.com/developers/packages/cli/",
       },
-      {
-        label: "Compile API",
-        href: "https://docs.texfolia.com/developers/compile-api/",
-      },
-      { label: "MCP server", href: "https://docs.texfolia.com/mcp/" },
     ],
   },
   {

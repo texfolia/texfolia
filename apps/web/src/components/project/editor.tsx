@@ -1,4 +1,5 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
+import type { EditorView } from "@codemirror/view";
 import type { JSX } from "@solidjs/web";
 import {
   SegmentedControl,
@@ -7,6 +8,7 @@ import {
 } from "@ui-sdk/solid/segmented-control";
 import { createEffect, createSignal, lazy, Loading, Show } from "solid-js";
 
+import { SkeletonLines } from "~/components/ui/skeleton";
 import type { MemberProject } from "~/data/projects/load";
 import type { CollaborativeFile } from "~/lib/collaboration/file";
 import type { FileProfile } from "~/lib/editor/file-profile";
@@ -34,6 +36,8 @@ export function Editor(props: {
   onError: (message: string) => void;
   reveal?: SourceReveal;
   onLocate?: (line: number) => void;
+  onActivate?: (view: EditorView) => void;
+  onSymbols?: () => void;
   toolchain: MemberProject["toolchain"];
   problems: readonly FileDiagnostic[];
   annotations?: EditorAnnotations;
@@ -86,6 +90,8 @@ export function Editor(props: {
             onError={props.onError}
             reveal={props.reveal}
             onLocate={props.onLocate}
+            onActivate={props.onActivate}
+            onSymbols={props.onSymbols}
             toolchain={props.toolchain}
             problems={props.problems}
             annotations={props.annotations}
@@ -94,7 +100,15 @@ export function Editor(props: {
         }
       >
         {(activeMode) => (
-          <Loading fallback={<p class="p-3 text-sm">Loading visual editor…</p>}>
+          <Loading
+            fallback={
+              <div class="min-h-0 flex-1 overflow-hidden px-6 py-5 text-sm">
+                <div class="mx-auto max-w-3xl">
+                  <SkeletonLines visual />
+                </div>
+              </div>
+            }
+          >
             <VisualEditor
               file={props.file}
               path={props.path}

@@ -29,6 +29,26 @@ import {
 } from "~/lib/projects/dock-layout";
 
 type ProjectFile = MemberProject["documents"][number];
+// Tools on one side share a group as tabs. The first opens a split at that
+// edge of the dock rather than beside whichever group happens to be active.
+// Center tools open as a tab beside the documents.
+function toolTarget(layout: DockLayout, id: ToolPanelId): OpenDockPanelOptions {
+  const { position, size } = toolPanels[id];
+  if (position === "center") return documentTarget(layout);
+  const groups = listDockGroups(layout.root);
+  const shared = groups.find((group) =>
+    group.tabs.some(
+      (tab) =>
+        tab !== id &&
+        isToolPanelId(tab) &&
+        toolPanels[tab].position === position,
+    ),
+  );
+  if (shared) return { groupId: shared.id, position: "center" };
+  const edge = position === "left" ? groups[0] : groups.at(-1);
+  return { groupId: edge?.id, position, size };
+}
+
 function initialLayout(data: MemberProject) {
   return defaultProjectDockLayout(data.documents, data.mainFile?.id);
 }
@@ -98,13 +118,20 @@ export function createProjectDock(
 
   function openToolPanel(id: ToolPanelId) {
     setLayout((current) =>
-      addDockPanel(current, toolPanel(id), toolPanels[id]),
+      addDockPanel(current, toolPanel(id), toolTarget(current, id)),
     );
   }
   function toggleToolPanel(id: ToolPanelId) {
     setLayout((current) =>
-      toggleDockPanel(current, toolPanel(id), toolPanels[id]),
+      toggleDockPanel(current, toolPanel(id), toolTarget(current, id)),
     );
+  }
+  function dragToolPanel(
+    id: ToolPanelId,
+    event: PointerEvent,
+    el: HTMLElement,
+  ) {
+    startDockPanelDrag(el, toolPanel(id), event);
   }
   function showPanel(panel: DockPanel, keep = true) {
     setLayout((current) => {
@@ -177,6 +204,7 @@ export function createProjectDock(
     isToolPanelOpen,
     openToolPanel,
     toggleToolPanel,
+    dragToolPanel,
     openFile,
     dragFile,
     openOutput,

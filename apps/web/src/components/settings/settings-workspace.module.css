@@ -1,0 +1,25 @@
+@reference "../../App.css";
+
+@layer utilities {
+  .control {
+    display: contents;
+    &[aria-busy="true"] > * {
+      @apply invisible relative;
+      &::after {
+        content: "";
+        @apply bg-foreground/10 visible absolute inset-0 rounded-[inherit] motion-safe:animate-pulse;
+      }
+    }
+    &[aria-busy="true"] > [data-slot="segmented-control"] {
+      &::after {
+        display: none;
+      }
+      & > [data-slot="segmented-control-item"] {
+        @apply bg-foreground/10 visible border-transparent shadow-none ring-0 motion-safe:animate-pulse;
+        & > * {
+          visibility: hidden;
+        }
+      }
+    }
+  }
+}

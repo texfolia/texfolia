@@ -10,11 +10,6 @@ import { rulesByCode } from "@texfolia/lint";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/solid/field";
 import { Input, InputClear, InputGroup } from "@ui-sdk/solid/input";
 import {
-  NumberInput,
-  NumberInputControl,
-  NumberInputGroup,
-} from "@ui-sdk/solid/number-input";
-import {
   Select,
   SelectContent,
   SelectList,
@@ -23,9 +18,17 @@ import {
 } from "@ui-sdk/solid/select";
 import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/solid/tabs";
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
+import {
+  AppearancePreviews,
+  ColorSchemeControl,
+  ThemeControl,
+  useAppearanceControls,
+  type AppearanceControls,
+} from "~/components/settings/appearance-page";
 import { Button } from "~/components/ui/button";
+import { NumberField } from "~/components/ui/number-field";
 import { defaultCompileEngine } from "~/lib/compile/engines";
 import {
   editorKeymapLabels,
@@ -41,12 +44,14 @@ import {
 } from "~/lib/settings/settings-catalog";
 import {
   autoCompileDelays,
-  defaultSettings,
   editorFontSizes,
   editorLintDelays,
   type Settings,
 } from "~/lib/settings/settings.schema";
-import { useProject } from "~/providers/project-provider";
+import type { ProjectContextValue } from "~/providers/project-provider";
+import { useTheme } from "~/providers/theme-provider";
+
+import styles from "./settings-workspace.module.css";
 
 type Binding<T> = { get: () => T; set: (next: T) => void };
 type Option<T extends string | number> = { value: T; label: string };
@@ -83,10 +88,52 @@ const tabcharOptions: Option<"space" | "tab">[] = [
   { value: "tab", label: "Tabs" },
 ];
 
-export function ProjectSettingsPanel() {
+export function SettingsWorkspace(props: {
+  project?: ProjectContextValue;
+  pageSection?: string;
+}) {
+  const project = props.project;
   const [query, setQuery] = createSignal("");
   const [error, setError] = createSignal("");
-  const account = useAccountSettings(setError);
+
+  const { store } = useTheme();
+  const appearance = useAppearanceControls(store);
+  const account = {
+    settings: appearance.settings,
+    save(update: (current: Settings) => Settings) {
+      const current = store();
+      if (!current) return;
+      setError("");
+      void current
+        .save(update(current.get()))
+        .catch(() =>
+          setError("Could not save your settings. Check your connection."),
+        );
+    },
+  };
+  const content = (scope: SettingScope) => (
+    <div class="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <Show when={error() || appearance.error()}>
+        <p
+          role="alert"
+          class="border-border text-destructive border-b px-4 py-2 text-sm"
+        >
+          {error() || appearance.error()}
+        </p>
+      </Show>
+      <ScopeSettings
+        project={project}
+        pageSection={props.pageSection}
+        scope={scope}
+        query={query()}
+        onQuery={setQuery}
+        account={account}
+        appearance={appearance}
+        onError={setError}
+      />
+    </div>
+  );
+  if (!project) return content("user");
   return (
     <Tabs defaultValue="project" class="h-full min-h-0 flex-1 overflow-hidden">
       <header class="border-border flex items-center gap-2 border-b px-3 sm:gap-4 sm:px-4">
@@ -100,24 +147,13 @@ export function ProjectSettingsPanel() {
           <TabsTab value="project">Project</TabsTab>
         </TabsList>
       </header>
-      <Show when={error()}>
-        <p
-          role="alert"
-          class="border-border text-destructive border-b px-4 py-2 text-sm"
-        >
-          {error()}
-        </p>
-      </Show>
       <For each={["user", "project"] as const}>
         {(scope) => (
-          <TabsPanel value={scope} class="flex min-h-0 min-w-0 flex-1 p-0">
-            <ScopeSettings
-              scope={scope}
-              query={query()}
-              onQuery={setQuery}
-              account={account}
-              onError={setError}
-            />
+          <TabsPanel
+            value={scope}
+            class="@container flex min-h-0 min-w-0 flex-1 p-0"
+          >
+            {content(scope)}
           </TabsPanel>
         )}
       </For>
@@ -125,14 +161,25 @@ export function ProjectSettingsPanel() {
   );
 }
 
+const descriptions: Record<string, string> = {
+  appearance: "Choose the colors you see in the app and editor.",
+  editor: "Customize how you write and navigate your documents.",
+  compile: "Choose how your documents build and update.",
+  spelling: "Choose a dictionary and configure grammar checks.",
+  formatting: "Set formatting rules for this project.",
+  linting: "Choose which issues the editor reports for this project.",
+};
+
 function ScopeSettings(props: {
+  project?: ProjectContextValue;
+  pageSection?: string;
   scope: SettingScope;
   account: Account;
+  appearance: AppearanceControls;
   query: string;
   onQuery: (query: string) => void;
   onError: (message: string) => void;
 }) {
-  const project = useProject();
   const results = createMemo(() => searchSettings(props.scope, props.query));
   const [chosen, setChosen] = createSignal<string | null>(null);
   const selected = createMemo(() => {
@@ -144,14 +191,59 @@ function ScopeSettings(props: {
     );
   });
 
+  const sectionContent = (
+    result: () => ReturnType<typeof searchSettings>[number],
+  ) => (
+    <div class="@container mx-auto w-full max-w-[52rem] px-5 py-6 text-sm @2xl:px-10 @2xl:py-16">
+      <h2 class="text-2xl font-medium tracking-tight">
+        {result().section.title}
+      </h2>
+      <p class="text-muted-foreground mt-1.5 mb-9 text-sm">
+        {descriptions[result().section.id]}
+      </p>
+      <Show when={result().section.id === "appearance"}>
+        <h3 class="mb-3 text-sm font-medium">Visual style</h3>
+      </Show>
+      <div class="border-divider divide-divider grid divide-y border-t">
+        <For each={result().entries} keyed={(entry) => entry.id}>
+          {(entry) => (
+            <div class="py-3.5">
+              <SettingRow
+                project={props.project}
+                entry={entry()}
+                account={props.account}
+                appearance={props.appearance}
+                onError={props.onError}
+              />
+            </div>
+          )}
+        </For>
+      </div>
+      <Show when={result().section.id === "appearance" && !props.query}>
+        <AppearancePreviews controls={props.appearance} />
+      </Show>
+    </div>
+  );
+  if (props.pageSection)
+    return (
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <Show
+          when={results().find(
+            ({ section }) => section.id === props.pageSection,
+          )}
+        >
+          {sectionContent}
+        </Show>
+      </div>
+    );
   return (
     <Tabs
-      orientation={project.compact() ? "horizontal" : "vertical"}
+      orientation="vertical"
       value={selected()}
       onValueChange={(value) => setChosen(value)}
-      class="min-h-0 min-w-0 flex-1"
+      class="flex min-h-0 min-w-0 flex-1 flex-col @2xl:flex-row"
     >
-      <aside class="border-border flex min-w-0 shrink-0 flex-col gap-2 border-b p-3 md:w-60 md:gap-3 md:border-e md:border-b-0">
+      <aside class="flex max-h-[40%] min-w-0 shrink-0 flex-col gap-3 overflow-x-hidden overflow-y-auto p-3 @2xl:max-h-none @2xl:w-56 @2xl:pt-6">
         <Field>
           <FieldLabel class="sr-only">Search settings</FieldLabel>
           <InputGroup>
@@ -171,13 +263,13 @@ function ScopeSettings(props: {
           aria-label={
             props.scope === "user" ? "User settings" : "Project settings"
           }
-          class="gap-1 overflow-x-auto border-e-0 border-b-0"
+          class="flex-col gap-1 overflow-x-hidden border-0"
         >
           <For each={results()} keyed={(result) => result.section.id}>
             {(result) => (
               <TabsTab
                 value={result().section.id}
-                class="data-selected:bg-muted shrink-0 justify-between rounded-md border-e-0 border-b-0 whitespace-nowrap"
+                class="min-h-8 w-full shrink-0 justify-between gap-2 rounded-md border-0 px-2 py-1 text-start text-sm font-normal whitespace-normal hover:bg-(--hover) data-selected:bg-(--pressed) data-selected:font-medium"
               >
                 {result().section.title}
                 <Show when={props.query}>
@@ -199,22 +291,9 @@ function ScopeSettings(props: {
         {(result) => (
           <TabsPanel
             value={result().section.id}
-            class="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 md:p-6"
+            class="@container min-h-0 min-w-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto p-0"
           >
-            <h3 class="mb-4 text-lg font-semibold">{result().section.title}</h3>
-            <div class="divide-divider grid divide-y">
-              <For each={result().entries} keyed={(entry) => entry.id}>
-                {(entry) => (
-                  <div class="py-4 first:pt-0">
-                    <SettingRow
-                      entry={entry()}
-                      account={props.account}
-                      onError={props.onError}
-                    />
-                  </div>
-                )}
-              </For>
-            </div>
+            {sectionContent(result)}{" "}
           </TabsPanel>
         )}
       </For>
@@ -222,32 +301,10 @@ function ScopeSettings(props: {
   );
 }
 
-function useAccountSettings(onError: (message: string) => void) {
-  const project = useProject();
-  const [settings, setSettings] = createSignal<Settings>(defaultSettings);
-  onSettled(() => {
-    const store = project.session()?.preferences;
-    if (!store) return;
-    const sync = () => setSettings(store.get());
-    sync();
-    return store.subscribe(sync);
-  });
-  return {
-    settings,
-    save(update: (current: Settings) => Settings) {
-      const store = project.session()?.preferences;
-      if (!store) return;
-      onError("");
-      store
-        .save(update(store.get()))
-        .catch(() =>
-          onError("Could not save your settings. Check your connection."),
-        );
-    },
-  };
-}
-
-type Account = ReturnType<typeof useAccountSettings>;
+type Account = {
+  settings: () => Settings;
+  save: (update: (current: Settings) => Settings) => void;
+};
 
 function select<T extends string | number>(
   { get, set }: Binding<T>,
@@ -261,7 +318,7 @@ function select<T extends string | number>(
         if (next !== null && next !== get()) set(next);
       }}
     >
-      <SelectTrigger class="w-full max-w-64 justify-between">
+      <SelectTrigger class="w-48 max-w-full justify-between">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -272,48 +329,62 @@ function select<T extends string | number>(
 }
 
 function number({ get, set }: Binding<number>, min: number, max: number) {
+  const [draft, setDraft] = createSignal<number | null>();
   const commit = (next: number | null) => {
+    setDraft(undefined);
     if (next !== null && next !== get()) set(next);
   };
   return (
-    <NumberInput
-      value={get()}
+    <NumberField
+      class="w-36"
+      value={draft() === undefined ? get() : draft()}
       min={min}
       max={max}
       step={1}
       onValueChange={(next, details) => {
         if (details.source === "agent") commit(next);
+        else setDraft(next);
       }}
       onValueCommit={commit}
-    >
-      <NumberInputGroup class="w-32">
-        <NumberInputControl />
-      </NumberInputGroup>
-    </NumberInput>
+    />
   );
 }
 
 function toggle({ get, set }: Binding<boolean>) {
   return (
-    <Switch
-      class="col-start-1 row-start-1"
-      checked={get()}
-      onCheckedChange={set}
-    >
+    <Switch checked={get()} onCheckedChange={set}>
       <SwitchThumb />
     </Switch>
   );
 }
 
+function SettingControl(props: { children: JSX.Element }) {
+  return (
+    <div class="relative mt-2 flex min-h-10 min-w-0 items-center @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:mt-0 @lg:w-64 @lg:justify-end">
+      {props.children}
+    </div>
+  );
+}
+
+function selectControl<T extends string | number>(
+  binding: Binding<T>,
+  options: Option<T>[],
+) {
+  return <SettingControl>{select(binding, options)}</SettingControl>;
+}
+
 function SettingRow(props: {
+  project?: ProjectContextValue;
   entry: SettingEntry;
   account: Account;
+  appearance: AppearanceControls;
   onError: (message: string) => void;
 }) {
-  const project = useProject();
+  const project = props.project;
+  const { store } = useTheme();
   const { id, scope } = props.entry;
   const shared = scope === "project";
-  const disabled = () => shared && !project.state.canWrite;
+  const disabled = () => shared && !project?.state.canWrite;
   const settings = props.account.settings;
 
   function preference<K extends keyof Settings, P extends keyof Settings[K]>(
@@ -333,7 +404,7 @@ function SettingRow(props: {
   function write(value?: ConfigValue) {
     props.onError("");
     project
-      .editConfig(id.split("."), value)
+      ?.editConfig(id.split("."), value)
       .catch((error: unknown) =>
         props.onError(
           error instanceof Error
@@ -343,13 +414,19 @@ function SettingRow(props: {
       );
   }
 
-  const config = () => project.toolchain;
+  const config = () => project?.toolchain;
   const grammar = () => config()?.spelling?.grammar;
   const language = () => config()?.spelling?.language;
   const spelling = () => settings().spelling;
 
   function userControl() {
     switch (id) {
+      case "appearance.scheme":
+        return <ColorSchemeControl controls={props.appearance} />;
+      case "appearance.light":
+        return <ThemeControl controls={props.appearance} mode="light" />;
+      case "appearance.dark":
+        return <ThemeControl controls={props.appearance} mode="dark" />;
       case "editor.fontSize":
         return number(
           preference("editor", "fontSize"),
@@ -387,6 +464,7 @@ function SettingRow(props: {
   }
 
   function projectControl() {
+    if (!project) return null;
     const fmt = () => config()?.fmt;
     const own = (label: string) =>
       `everyone uses their own setting; yours is ${label}`;
@@ -477,7 +555,7 @@ function SettingRow(props: {
       default: {
         const rule = rulesByCode.get(id.slice("lint.rules.".length));
         if (!rule) return null;
-        return select(
+        return selectControl(
           {
             get: () => config()?.lint?.rules?.[rule.code] ?? "default",
             set: (value) => write(value === "default" ? undefined : value),
@@ -499,8 +577,10 @@ function SettingRow(props: {
   ) {
     return (
       <>
-        {render({ get: () => value() ?? defaultValue(), set: write })}
-        <div class="text-muted-foreground col-span-full flex items-center gap-2 text-sm">
+        <SettingControl>
+          {render({ get: () => value() ?? defaultValue(), set: write })}
+        </SettingControl>
+        <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm @lg:col-span-full">
           <Show
             when={value() !== undefined}
             fallback={<span>Not set in texfolia.toml: {fallback()}.</span>}
@@ -522,36 +602,33 @@ function SettingRow(props: {
     );
   }
 
-  if (id === "appearance.theme")
-    return (
-      <div class="grid justify-items-start gap-1.5">
-        <p class="font-medium">{props.entry.title}</p>
-        <p class="text-muted-foreground">{props.entry.description}</p>
-        <Button
-          variant="outline"
-          render={(link) => (
-            <a {...link} href="/settings/appearance">
-              {link.children}
-            </a>
-          )}
-        >
-          Open appearance settings
-        </Button>
-      </div>
-    );
   return (
     <Field
       disabled={disabled()}
-      class="grid items-center gap-x-3 gap-y-1.5 has-[[data-slot=switch]]:grid-cols-[auto_1fr]"
+      class="grid gap-y-1 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-center @lg:gap-x-6"
     >
-      <FieldLabel class="font-medium">{props.entry.title}</FieldLabel>
-      <FieldDescription class="col-span-full">
+      <FieldLabel class="font-medium @lg:col-start-1 @lg:row-start-1">
+        {props.entry.title}
+      </FieldLabel>
+      <FieldDescription class="text-muted-foreground @lg:col-start-1 @lg:row-start-2">
         {props.entry.description}
       </FieldDescription>
-      {shared ? projectControl() : userControl()}
+      {shared ? (
+        projectControl()
+      ) : (
+        <SettingControl>
+          <div
+            class={styles.control}
+            inert={!store()}
+            aria-busy={store() ? "false" : "true"}
+          >
+            {userControl()}
+          </div>
+        </SettingControl>
+      )}
       <Show when={!shared && override()}>
         {(value) => (
-          <p class="text-muted-foreground col-span-full text-sm">
+          <p class="text-muted-foreground text-sm @lg:col-span-full">
             This project's texfolia.toml sets {value()}, which takes precedence
             here.
           </p>

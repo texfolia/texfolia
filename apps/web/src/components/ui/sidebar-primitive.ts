@@ -138,6 +138,10 @@ export const sidebar = definePrimitive({
         ...collapsedAttrs(state),
       }),
     }),
+    "group-content": slot({ attrs: collapsedAttrs }),
+    "menu-sub": slot({ attrs: collapsedAttrs }),
+    "menu-sub-item": slot({ attrs: collapsedAttrs }),
+    "menu-badge": slot({ attrs: collapsedAttrs }),
     list: slot({ attrs: collapsedAttrs }),
     item: slot({ attrs: collapsedAttrs }),
     link: slot<{ current?: boolean }, { current: boolean; collapsed: boolean }>(

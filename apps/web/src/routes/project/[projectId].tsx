@@ -14,6 +14,8 @@ import { ProjectFooter } from "~/components/project/project-footer";
 import { ProjectHeader } from "~/components/project/project-header";
 import { ProjectPresence } from "~/components/project/project-presence";
 import { ProjectPresenceScope } from "~/components/project/project-presence-scope";
+import { ProjectSidebar } from "~/components/project/project-sidebar";
+import { SidebarInset, SidebarProvider } from "~/components/ui/sidebar";
 import { loadProject, type MemberProject } from "~/data/projects/load";
 import { AgentThreadsProvider } from "~/providers/agent-threads-provider";
 import { ProjectProvider, useProject } from "~/providers/project-provider";
@@ -31,42 +33,40 @@ function ProjectLayout() {
   const project = useProject();
 
   return (
-    <main
-      class={[
-        workspace.workspace,
-        "bg-background flex h-dvh flex-col overflow-hidden",
-      ]}
-    >
-      <ProjectHeader />
-      <Resizable
-        aria-label="Workspace and bottom panel"
-        orientation="vertical"
-        class="min-h-0 flex-1 rounded-none border-0"
-      >
-        <ResizablePanel
-          minSize={20}
-          class="flex min-h-0 flex-col overflow-hidden p-0"
+    <SidebarProvider label="Project">
+      <ProjectSidebar />
+      <SidebarInset class={workspace.workspace}>
+        <ProjectHeader />
+        <Resizable
+          aria-label="Workspace and bottom panel"
+          orientation="vertical"
+          class="min-h-0 flex-1 rounded-none border-0"
         >
-          <ProjectPresenceScope>
-            <ProjectDock />
-          </ProjectPresenceScope>
-        </ResizablePanel>
-        <Show when={project.state.bottomOpen}>
-          <ResizableHandle
-            aria-label="Resize bottom panel"
-            class={dock.splitHandle}
-          />
           <ResizablePanel
-            defaultSize={30}
-            minSize={12}
+            minSize={20}
             class="flex min-h-0 flex-col overflow-hidden p-0"
           >
-            <ProjectBottomPanel />
+            <ProjectPresenceScope>
+              <ProjectDock />
+            </ProjectPresenceScope>
           </ResizablePanel>
-        </Show>
-      </Resizable>
-      <ProjectFooter />
-    </main>
+          <Show when={project.state.bottomOpen}>
+            <ResizableHandle
+              aria-label="Resize bottom panel"
+              class={dock.splitHandle}
+            />
+            <ResizablePanel
+              defaultSize={30}
+              minSize={12}
+              class="flex min-h-0 flex-col overflow-hidden p-0"
+            >
+              <ProjectBottomPanel />
+            </ResizablePanel>
+          </Show>
+        </Resizable>
+        <ProjectFooter />
+      </SidebarInset>
+    </SidebarProvider>
   );
 }
 

@@ -1,5 +1,6 @@
 import { createEffect, createSignal, Show } from "solid-js";
 
+import { PdfSkeleton } from "~/components/ui/skeleton";
 import type { CollaborativeFile } from "~/lib/collaboration/file";
 import type { FileProfile } from "~/lib/editor/file-profile";
 import type { SyncTexBox } from "~/lib/editor/latex/synctex";
@@ -78,7 +79,7 @@ export function FilePreview(props: {
     <section
       class={[
         "grid min-h-0 min-w-0 content-start gap-3 overflow-auto",
-        isPdf() && (props.pdf ?? downloaded())
+        isPdf() && (props.pdf ?? downloaded() ?? props.url)
           ? "flex-1 bg-(--pdf-surround)"
           : "p-4",
       ]}
@@ -89,10 +90,12 @@ export function FilePreview(props: {
           when={props.pdf ?? downloaded()}
           fallback={
             <Show when={!error()}>
-              <p role="status">
-                {props.pdf === undefined && !props.url
-                  ? "PDF unavailable."
-                  : "Loading PDF…"}
+              <p role="status" class="p-3">
+                {props.pdf === undefined && !props.url ? (
+                  "PDF unavailable."
+                ) : (
+                  <PdfSkeleton />
+                )}
               </p>
             </Show>
           }

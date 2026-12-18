@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import * as v from "valibot";
 
 import { Button } from "~/components/ui/button";
+import { Skeleton } from "~/components/ui/skeleton";
 import { loadGitConnections } from "~/data/projects/git";
 import { authClient } from "~/lib/auth/client";
 import {
@@ -53,7 +54,22 @@ export function GitRemoteForm(props: {
 
   return (
     <div class="grid gap-3">
-      <Loading fallback={<p>Loading Git connections…</p>}>
+      <Loading
+        fallback={
+          <div class="flex flex-wrap gap-2">
+            <For each={gitProviders}>
+              {(provider) => (
+                <span class="relative inline-flex" inert>
+                  <Button class="invisible" variant="outline" disabled>
+                    Connect {provider.label}
+                  </Button>
+                  <Skeleton class="absolute inset-0" />
+                </span>
+              )}
+            </For>
+          </div>
+        }
+      >
         <div class="flex flex-wrap gap-2">
           <For each={gitProviders}>
             {(provider) => (

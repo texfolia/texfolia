@@ -291,7 +291,7 @@ export default function Pricing() {
                             {offer.plan.title}
                           </h2>
                           <Show when={offer.featured}>
-                            <span class="text-foreground rounded-full border border-white/[0.12] bg-white/[0.07] px-2.5 py-0.5 text-[11px] font-medium">
+                            <span class="text-foreground rounded-md border border-white/[0.12] bg-white/[0.07] px-2 py-0.5 text-[11px] font-medium">
                               Recommended
                             </span>
                           </Show>

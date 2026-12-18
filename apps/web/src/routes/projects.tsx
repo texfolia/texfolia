@@ -1,5 +1,10 @@
 import { ArrowDownUp, LayoutGrid, List, Search, Tag, X } from "@lucide/solid";
-import { revalidate, useLocation, type RouteDefinition } from "@solidjs/router";
+import {
+  revalidate,
+  useLocation,
+  useNavigate,
+  type RouteDefinition,
+} from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input, InputClear, InputGroup } from "@ui-sdk/solid/input";
@@ -18,14 +23,7 @@ import {
   SelectValue,
 } from "@ui-sdk/solid/select";
 import { Toggle, ToggleGroup, ToggleIcon } from "@ui-sdk/solid/toggle";
-import {
-  createMemo,
-  createSignal,
-  For,
-  Loading,
-  onSettled,
-  Show,
-} from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { NewProjectDialog } from "~/components/projects/new-project-dialog";
 import { ProjectsSidebar } from "~/components/projects/projects-sidebar";
@@ -81,6 +79,7 @@ const sorts: { value: ProjectSort; label: string }[] = [
 ];
 
 export default function Projects() {
+  const navigate = useNavigate();
   const location = useLocation();
   const trashed = () =>
     new URLSearchParams(location.search).get("view") === "trash";
@@ -98,16 +97,12 @@ export default function Projects() {
     },
   });
 
-  const [view, setView] = createSignal<ProjectsView>("grid");
+  const [view, setView] = createSignal<ProjectsView>(savedProjectsView());
   const [search, setSearch] = createSignal("");
   const [filters, setFilters] = createSignal<ProjectFilters>(noFilters);
   const [sort, setSort] = createSignal<ProjectSort>("modified");
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
-
-  onSettled(() => {
-    if (savedProjectsView() === "list") setView("list");
-  });
 
   function changeView(next: ProjectsView) {
     setView(next);
@@ -125,11 +120,11 @@ export default function Projects() {
     setError("");
     try {
       const id = await changeProject(action);
+      revalidate([loadProjects.key, loadRecentProjects.key]);
       if (id) {
-        window.location.assign(`/project/${id}`);
+        navigate(`/project/${id}`);
         return true;
       }
-      await revalidate([loadProjects.key, loadRecentProjects.key]);
       return true;
     } catch {
       setError("Could not update the project. Try again.");
@@ -140,7 +135,7 @@ export default function Projects() {
   }
 
   return (
-    <SidebarProvider label="Projects" variant="inset">
+    <SidebarProvider label="Projects">
       <ProjectsSidebar />
       <SidebarInset>
         <div class="min-h-0 flex-1 overflow-y-auto">
@@ -185,181 +180,173 @@ export default function Projects() {
                 </p>
               )}
             </Show>
-            <Loading
-              fallback={
-                <p class="text-muted-foreground py-16 text-center text-[13px]">
-                  Loading projects…
-                </p>
-              }
-            >
-              <Show when={!trashed()}>
-                <div class={styles.toolbar}>
-                  <SegmentedControl
-                    aria-label="Owner"
-                    class={styles.segmented}
-                    value={filters().owner}
-                    onValueChange={(value) => {
-                      const owner = owners.find((item) => item.value === value);
-                      if (owner)
-                        setFilters((current) => ({
-                          ...current,
-                          owner: owner.value,
-                        }));
-                    }}
+            <Show when={!trashed()}>
+              <div class={styles.toolbar}>
+                <SegmentedControl
+                  aria-label="Owner"
+                  class={styles.segmented}
+                  value={filters().owner}
+                  onValueChange={(value) => {
+                    const owner = owners.find((item) => item.value === value);
+                    if (owner)
+                      setFilters((current) => ({
+                        ...current,
+                        owner: owner.value,
+                      }));
+                  }}
+                >
+                  <SegmentedControlIndicator />
+                  <For each={owners}>
+                    {(owner) => (
+                      <SegmentedControlItem value={owner.value}>
+                        {owner.label}
+                      </SegmentedControlItem>
+                    )}
+                  </For>
+                </SegmentedControl>
+                <Show when={tags().length > 0}>
+                  <Select
+                    multiple
+                    placeholder="Tags"
+                    value={[...filters().tags]}
+                    items={tags().map((tag) => ({
+                      value: tag.name,
+                      label: tag.name,
+                    }))}
+                    onValueChange={(value) =>
+                      setFilters((current) => ({
+                        ...current,
+                        tags: (value as string[] | null) ?? [],
+                      }))
+                    }
                   >
-                    <SegmentedControlIndicator />
-                    <For each={owners}>
-                      {(owner) => (
-                        <SegmentedControlItem value={owner.value}>
-                          {owner.label}
-                        </SegmentedControlItem>
-                      )}
-                    </For>
-                  </SegmentedControl>
-                  <Show when={tags().length > 0}>
-                    <Select
-                      multiple
-                      placeholder="Tags"
-                      value={[...filters().tags]}
-                      items={tags().map((tag) => ({
-                        value: tag.name,
-                        label: tag.name,
-                      }))}
-                      onValueChange={(value) =>
-                        setFilters((current) => ({
-                          ...current,
-                          tags: (value as string[] | null) ?? [],
-                        }))
-                      }
+                    <SelectTrigger
+                      aria-label="Filter by tag"
+                      class={styles.filter}
+                      data-active={filters().tags.length ? "" : undefined}
                     >
-                      <SelectTrigger
-                        aria-label="Filter by tag"
-                        class={styles.filter}
-                        data-active={filters().tags.length ? "" : undefined}
-                      >
-                        <Tag aria-hidden="true" />
-                        <SelectValue>
-                          {(state) =>
-                            state.placeholder
-                              ? "Tags"
-                              : state.labels.length > 1
-                                ? `${state.labels[0]} +${state.labels.length - 1}`
-                                : state.label
-                          }
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent class={styles.menu}>
-                        <For each={tags()} keyed={(tag) => tag.name}>
-                          {(tag) => (
-                            <SelectItem value={tag().name}>
-                              <span
-                                class="size-2.5 shrink-0 rounded-full"
-                                style={tagChipStyle(tag().color)}
-                                aria-hidden="true"
-                              />
-                              <SelectItemText>{tag().name}</SelectItemText>
-                              <SelectItemIndicator />
-                            </SelectItem>
-                          )}
-                        </For>
-                      </SelectContent>
-                    </Select>
-                  </Show>
-                  <Show when={isFiltered(filters())}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      class="text-muted-foreground h-8 px-2 text-xs"
-                      onClick={() => setFilters(noFilters)}
-                    >
-                      Clear filters
-                    </Button>
-                  </Show>
-                  <p
-                    class="text-muted-foreground ms-auto text-xs tabular-nums"
-                    aria-live="polite"
-                  >
-                    {isFiltered(filters())
-                      ? `${shown().length} of ${data().projects.length}`
-                      : `${data().projects.length} ${data().projects.length === 1 ? "project" : "projects"}`}
-                  </p>
-                  <Select<ProjectSort>
-                    value={sort()}
-                    items={sorts}
-                    onValueChange={(value) => {
-                      if (value) setSort(value);
-                    }}
-                  >
-                    <SelectTrigger aria-label="Sort by" class={styles.filter}>
-                      <ArrowDownUp aria-hidden="true" />
-                      <SelectValue />
+                      <Tag aria-hidden="true" />
+                      <SelectValue>
+                        {(state) =>
+                          state.placeholder
+                            ? "Tags"
+                            : state.labels.length > 1
+                              ? `${state.labels[0]} +${state.labels.length - 1}`
+                              : state.label
+                        }
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent class={styles.menu}>
-                      <For each={sorts}>
-                        {(item) => (
-                          <SelectItem value={item.value}>
-                            <SelectItemText>{item.label}</SelectItemText>
+                      <For each={tags()} keyed={(tag) => tag.name}>
+                        {(tag) => (
+                          <SelectItem value={tag().name}>
+                            <span
+                              class="size-2.5 shrink-0 rounded-full"
+                              style={tagChipStyle(tag().color)}
+                              aria-hidden="true"
+                            />
+                            <SelectItemText>{tag().name}</SelectItemText>
                             <SelectItemIndicator />
                           </SelectItem>
                         )}
                       </For>
                     </SelectContent>
                   </Select>
-                  <ToggleGroup
-                    aria-label="Layout"
-                    class={styles.layout}
-                    value={[view()]}
-                    onValueChange={(values) => {
-                      const next = values[0];
-                      if (next === "grid" || next === "list") changeView(next);
-                    }}
+                </Show>
+                <Show when={isFiltered(filters())}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    class="text-muted-foreground h-8 px-2 text-xs"
+                    onClick={() => setFilters(noFilters)}
                   >
-                    <Toggle value="grid" aria-label="Card view">
-                      <ToggleIcon>
-                        <LayoutGrid aria-hidden="true" />
-                      </ToggleIcon>
-                    </Toggle>
-                    <Toggle value="list" aria-label="List view">
-                      <ToggleIcon>
-                        <List aria-hidden="true" />
-                      </ToggleIcon>
-                    </Toggle>
-                  </ToggleGroup>
-                </div>
-              </Show>
-              <ProjectsTable
-                cards={view() === "grid" && !trashed()}
-                projects={trashed() ? data().projects : shown()}
-                sort={trashed() ? "modified" : sort()}
-                filtered={isFiltered(filters())}
-                trashed={trashed()}
-                search={search()}
-                busy={busy()}
-                onAction={runAction}
-                onClearFilters={() => setFilters(noFilters)}
-                userId={accountId()}
-              />
-              <Show when={data().nextCursor}>
-                {(next) => (
-                  <div class="flex justify-center py-6">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      render={(props) => (
-                        <a
-                          {...props}
-                          href={`/projects?${new URLSearchParams({ cursor: next() })}`}
-                        >
-                          {props.children}
-                        </a>
+                    Clear filters
+                  </Button>
+                </Show>
+                <p
+                  class="text-muted-foreground ms-auto text-xs tabular-nums"
+                  aria-live="polite"
+                >
+                  {isFiltered(filters())
+                    ? `${shown().length} of ${data().projects.length}`
+                    : `${data().projects.length} ${data().projects.length === 1 ? "project" : "projects"}`}
+                </p>
+                <Select<ProjectSort>
+                  value={sort()}
+                  items={sorts}
+                  onValueChange={(value) => {
+                    if (value) setSort(value);
+                  }}
+                >
+                  <SelectTrigger aria-label="Sort by" class={styles.filter}>
+                    <ArrowDownUp aria-hidden="true" />
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent class={styles.menu}>
+                    <For each={sorts}>
+                      {(item) => (
+                        <SelectItem value={item.value}>
+                          <SelectItemText>{item.label}</SelectItemText>
+                          <SelectItemIndicator />
+                        </SelectItem>
                       )}
-                    >
-                      Show older projects
-                    </Button>
-                  </div>
-                )}
-              </Show>
-            </Loading>
+                    </For>
+                  </SelectContent>
+                </Select>
+                <ToggleGroup
+                  aria-label="Layout"
+                  class={styles.layout}
+                  value={[view()]}
+                  onValueChange={(values) => {
+                    const next = values[0];
+                    if (next === "grid" || next === "list") changeView(next);
+                  }}
+                >
+                  <Toggle value="grid" aria-label="Card view">
+                    <ToggleIcon>
+                      <LayoutGrid aria-hidden="true" />
+                    </ToggleIcon>
+                  </Toggle>
+                  <Toggle value="list" aria-label="List view">
+                    <ToggleIcon>
+                      <List aria-hidden="true" />
+                    </ToggleIcon>
+                  </Toggle>
+                </ToggleGroup>
+              </div>
+            </Show>
+            <ProjectsTable
+              cards={view() === "grid" && !trashed()}
+              projects={trashed() ? data().projects : shown()}
+              sort={trashed() ? "modified" : sort()}
+              filtered={isFiltered(filters())}
+              trashed={trashed()}
+              search={search()}
+              busy={busy()}
+              onAction={runAction}
+              onClearFilters={() => setFilters(noFilters)}
+              userId={accountId()}
+            />
+            <Show when={data().nextCursor}>
+              {(next) => (
+                <div class="flex justify-center py-6">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    render={(props) => (
+                      <a
+                        {...props}
+                        href={`/projects?${new URLSearchParams({ cursor: next() })}`}
+                      >
+                        {props.children}
+                      </a>
+                    )}
+                  >
+                    Show older projects
+                  </Button>
+                </div>
+              )}
+            </Show>
           </div>
         </div>
       </SidebarInset>
