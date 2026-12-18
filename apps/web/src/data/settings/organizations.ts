@@ -1,7 +1,7 @@
 import { query } from "@solidjs/router";
 import * as v from "valibot";
 
-import { organizationOverview } from "~/lib/auth/organization.server";
+import { organizationOverview } from "~/data/auth/organization.server";
 import { requireSession } from "~/lib/auth/session";
 
 export async function readOrganizations(input: string | null) {

@@ -9,19 +9,21 @@ import {
   splitDockPanel,
   type DockLayout,
 } from "~/components/ui/dock-primitive";
-
 import {
   createDockLayoutPersistence,
+  projectDockLayoutKey,
+  projectDockLayoutPrefix,
+  type DockLayoutStorage,
+} from "~/data/projects/dock-layout";
+
+import {
   defaultProjectDockLayout,
   filePanel,
   outputPanel,
   previewPanel,
-  projectDockLayoutKey,
-  projectDockLayoutPrefix,
   restoreDockLayout,
   serializeDockLayout,
   toolPanel,
-  type DockLayoutStorage,
   type DockProjectFile,
 } from "./dock-layout";
 

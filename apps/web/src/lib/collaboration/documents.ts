@@ -1,4 +1,5 @@
-import { unsyncedDocuments } from "./cache";
+import { unsyncedDocuments } from "~/data/collaboration/cache";
+
 import { CollaborativeFile } from "./file";
 
 type FileOptions = ConstructorParameters<typeof CollaborativeFile>[0];

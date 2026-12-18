@@ -5,7 +5,8 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { saveArchive } from "./archive";
+import { saveArchive } from "~/data/git/archive";
+
 import type { GitFile, GitRepository } from "./repository";
 
 /** A working tree whose files are already in memory. */

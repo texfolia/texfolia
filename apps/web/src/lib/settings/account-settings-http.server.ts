@@ -1,14 +1,16 @@
 import { getSessionCookie } from "better-auth/cookies";
-import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import { userSettings } from "~/db/schema";
+import {
+  readAccountSettings,
+  saveAccountSettings,
+} from "~/data/settings/account-settings.server";
 import type {
   WebHttpHandler,
   WebRequestContext,
 } from "~/lib/web-request.server";
 
-import { parseSettings, settingsSchema } from "./settings.schema";
+import { settingsSchema } from "./settings.schema";
 
 async function requireUserId(request: Request, context: WebRequestContext) {
   if (!getSessionCookie(request.headers)) return null;
@@ -22,12 +24,7 @@ export const handlers: Record<"GET" | "PUT", WebHttpHandler> = {
   GET: async ({ request, context }) => {
     const userId = await requireUserId(request, context);
     if (!userId) return new Response("Unauthorized", { status: 401 });
-    const [row] = await context.db
-      .select({ settings: userSettings.settings })
-      .from(userSettings)
-      .where(eq(userSettings.userId, userId))
-      .limit(1);
-    return Response.json(parseSettings(row?.settings), {
+    return Response.json(await readAccountSettings(context.db, userId), {
       headers: { "Cache-Control": "no-store" },
     });
   },
@@ -43,20 +40,7 @@ export const handlers: Record<"GET" | "PUT", WebHttpHandler> = {
     const parsed = v.safeParse(settingsSchema, body);
     if (!parsed.success)
       return new Response("Invalid settings", { status: 400 });
-    await context.db
-      .insert(userSettings)
-      .values({
-        userId,
-        settings: parsed.output as Record<string, unknown>,
-        updatedAt: new Date(),
-      })
-      .onConflictDoUpdate({
-        target: userSettings.userId,
-        set: {
-          settings: parsed.output as Record<string, unknown>,
-          updatedAt: new Date(),
-        },
-      });
+    await saveAccountSettings(context.db, userId, parsed.output);
     return Response.json(parsed.output, {
       headers: { "Cache-Control": "no-store" },
     });

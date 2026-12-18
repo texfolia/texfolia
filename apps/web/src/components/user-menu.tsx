@@ -19,12 +19,12 @@ import {
 import { createMemo, For, Loading, Show } from "solid-js";
 
 import { SidebarLabel, useSidebarHold } from "~/components/ui/sidebar";
-import { loadSettingsUser } from "~/data/settings/session";
-import { authClient } from "~/lib/auth/client";
 import {
   clearCollaborationCaches,
   stopDocumentCaching,
-} from "~/lib/collaboration/cache";
+} from "~/data/collaboration/cache";
+import { loadSettingsUser } from "~/data/settings/session";
+import { authClient } from "~/lib/auth/client";
 
 const links = [
   { href: "/settings/account", label: "Account", icon: UserRound },

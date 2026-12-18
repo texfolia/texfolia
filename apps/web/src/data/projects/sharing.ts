@@ -2,14 +2,23 @@ import { query } from "@solidjs/router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { requireSession } from "~/lib/auth/session";
-import { createEmailDelivery } from "~/lib/email/delivery";
-import type { ProjectRole } from "~/lib/projects/roles";
 import {
   createShareLink,
   listShareLinks,
   revokeShareLink,
-} from "~/lib/sharing/project-share-links.server";
+} from "~/data/sharing/project-share-links.server";
+import {
+  getProjectAccess,
+  grantProjectAccess,
+  grantTeamAccess,
+  revokeProjectAccess,
+  revokeTeamAccess,
+  setOrganizationRole,
+} from "~/data/sharing/project-sharing.server";
+import { transferProject } from "~/data/sharing/project-transfer.server";
+import { requireSession } from "~/lib/auth/session";
+import { createEmailDelivery } from "~/lib/email/delivery";
+import type { ProjectRole } from "~/lib/projects/roles";
 import {
   createShareLinkSchema,
   grantProjectAccessSchema,
@@ -21,15 +30,6 @@ import {
   setOrganizationRoleSchema,
   transferProjectSchema,
 } from "~/lib/sharing/project-sharing.schema";
-import {
-  getProjectAccess,
-  grantProjectAccess,
-  grantTeamAccess,
-  revokeProjectAccess,
-  revokeTeamAccess,
-  setOrganizationRole,
-} from "~/lib/sharing/project-sharing.server";
-import { transferProject } from "~/lib/sharing/project-transfer.server";
 import { sharePath } from "~/lib/sharing/share-token";
 import { env as serverEnv } from "~/server-env";
 

@@ -1,5 +1,6 @@
 import * as v from "valibot";
 
+import type { ReconcilableJob } from "~/data/builds/job-persistence.server";
 import {
   type ArtifactManifest,
   type BuildSnapshot,
@@ -20,7 +21,6 @@ import {
 import { logPath, pdfPath } from "./artifacts";
 import { buildDigest, type BuildInput, buildInputSchema } from "./build-input";
 import { emitCompileEvent } from "./compiler";
-import type { ReconcilableJob } from "./job-persistence.server";
 import { compilePolicy, compileUserSchema } from "./limits";
 import type { LivePdf } from "./live-pdf";
 import { type CompileMessage, deadLetterError } from "./queues";

@@ -1,11 +1,9 @@
 import { requireMcpAuth } from "@better-auth/mcp";
-import { eq } from "drizzle-orm";
 
+import { isConnected, readMcpUser } from "~/data/mcp/connected-apps.server";
 import { createDb, type Db } from "~/db";
-import { user as userTable } from "~/db/schema";
 import type { Auth } from "~/lib/auth/auth";
 
-import { isConnected } from "./connected-apps.server";
 import { mcpResource, mcpScopes, readScope } from "./oauth";
 import { createMcpServer, type McpEnv } from "./server";
 
@@ -93,10 +91,7 @@ export function handleMcpRequest({
           "Retry-After": "60",
         });
       // A deleted account's tokens stop working at once, not when they expire.
-      const [user] = await db
-        .select({ id: userTable.id, name: userTable.name })
-        .from(userTable)
-        .where(eq(userTable.id, userId));
+      const user = await readMcpUser(db, userId);
       if (!user) return invalidToken(baseURL, "This account no longer exists.");
       // Disconnecting in Settings ends access now, not when the token expires.
       const clientId = typeof claims.azp === "string" ? claims.azp : null;

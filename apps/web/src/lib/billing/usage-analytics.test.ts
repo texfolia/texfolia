@@ -2,6 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import type Stripe from "stripe";
 
+import {
+  fetchStripeInvoices,
+  getUsageDashboard,
+} from "~/data/billing/usage-analytics.server";
+
 import { BillingError } from "./usage";
 import {
   buildDailyAiSeries,
@@ -16,10 +21,6 @@ import {
   resolveUsagePeriod,
   type UsageDashboard,
 } from "./usage-analytics";
-import {
-  fetchStripeInvoices,
-  getUsageDashboard,
-} from "./usage-analytics.server";
 
 describe("resolveUsagePeriod", () => {
   const fixedNow = new Date("2026-11-15T14:30:00.000Z");

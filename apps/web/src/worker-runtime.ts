@@ -72,18 +72,19 @@ export function createWebWorker(
         () =>
           withDb(env, async (db) => {
             const { deleteExpiredProjects } =
-              await import("./lib/projects/trash.server");
+              await import("~/data/projects/trash.server");
             await deleteExpiredProjects({ db, collaboration });
           }),
         () =>
           withDb(env, async (db) => {
             const { collectProjectSources } =
-              await import("./lib/projects/project-source.server");
+              await import("~/data/projects/project-source.server");
             await collectProjectSources({ db, bucket, collaboration });
           }),
         () =>
           withDb(env, async (db) => {
-            const { collectGitObjects } = await import("~/lib/git/actions");
+            const { collectGitObjects } =
+              await import("~/data/git/links.server");
             await collectGitObjects({ db, bucket });
           }),
       ];
@@ -92,7 +93,7 @@ export function createWebWorker(
       jobs.push(() =>
         withDb(env, async (db) => {
           const { reconcileStorage } =
-            await import("~/lib/billing/prepaid.server");
+            await import("~/data/billing/prepaid.server");
           await reconcileStorage(db);
           if (stripeKey) {
             const [{ reconcileAutoRefills }, { getStripeClient }] =
@@ -126,7 +127,7 @@ export function createWebWorker(
             const [{ aiConfig, gatewayRequestCost }, { reconcileAiUsage }] =
               await Promise.all([
                 import("~/lib/ai/gateway.server"),
-                import("~/lib/billing/metering"),
+                import("~/data/billing/metering"),
               ]);
             const config = aiConfig();
             const { retryAfterSeconds } = await reconcileAiUsage({

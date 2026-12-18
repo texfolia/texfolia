@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
 
+import { checkProjectQuota } from "~/data/storage/server";
 import { mebibyte } from "~/lib/billing/plans";
-
-import { checkProjectQuota } from "./server";
 
 // A transaction whose project already holds `usedBytes` and whose owner pays
 // for `plan`, counting the subscription lookups.

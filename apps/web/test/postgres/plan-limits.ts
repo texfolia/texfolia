@@ -5,16 +5,23 @@ import { eq, inArray } from "drizzle-orm";
 import type { Db } from "~/db";
 import { projectNode, subscription, user } from "~/db/schema";
 import { mebibyte } from "~/lib/billing/plans";
-import { createProjectNode } from "~/lib/projects/nodes.server";
-import { createProject, getProjects } from "~/lib/projects/projects.server";
+import { encodeSource } from "~/lib/storage";
+
+import { createProjectNode } from "../../src/data/projects/nodes.server";
+import {
+  createProject,
+  getProjects,
+} from "../../src/data/projects/projects.server";
 import {
   createShareLink,
   redeemShareLink,
   revokeShareLink,
-} from "~/lib/sharing/project-share-links.server";
-import { grantProjectAccess } from "~/lib/sharing/project-sharing.server";
-import { encodeSource } from "~/lib/storage";
-import { collectSourceGarbage, type SourceBucket } from "~/lib/storage/server";
+} from "../../src/data/sharing/project-share-links.server";
+import { grantProjectAccess } from "../../src/data/sharing/project-sharing.server";
+import {
+  collectSourceGarbage,
+  type SourceBucket,
+} from "../../src/data/storage/server";
 
 export async function checkPlanLimits(db: Db) {
   const ownerId = crypto.randomUUID();

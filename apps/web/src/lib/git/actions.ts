@@ -1,21 +1,32 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as git from "isomorphic-git";
 import * as v from "valibot";
 
-import type { Db } from "~/db";
-import { account, project, collaborationRoom, projectNode } from "~/db/schema";
-import { projectPlan } from "~/lib/billing/entitlements";
-import type { ProductPlan } from "~/lib/billing/plans";
-import { ownerScope, trackStorageChange } from "~/lib/billing/prepaid.server";
-import { ByteBudget } from "~/lib/map-limit";
+import { projectPlan } from "~/data/billing/entitlements";
+import { ownerScope, trackStorageChange } from "~/data/billing/prepaid.server";
+import { registerCollaborationRoom } from "~/data/collaboration/sources";
+import { gitAccount } from "~/data/git/accounts.server";
 import {
-  isProjectManager,
+  saveArchive,
+  MissingObjectError,
+  readGitSource,
+  readRepositoryArchive,
+} from "~/data/git/archive";
+import {
+  readNodes,
+  readLink,
+  saveLink,
+  requireRemoteManager,
+} from "~/data/git/links.server";
+import {
+  type GitNode,
+  replaceFiles,
+  type StoredSource,
+} from "~/data/git/replace-files";
+import {
   lockProject,
   type ProjectAccessRequest,
   type ProjectTransaction,
-} from "~/lib/projects/access";
-import { projectPaths } from "~/lib/projects/paths";
-import { sourceHashFromKey } from "~/lib/storage";
+} from "~/data/projects/access";
 import {
   checkProjectFileCount,
   checkSourceFileSize,
@@ -27,11 +38,14 @@ import {
   sourceConcurrency,
   type SourceUpload,
   storeSource,
-} from "~/lib/storage/server";
+} from "~/data/storage/server";
+import type { Db } from "~/db";
+import type { ProductPlan } from "~/lib/billing/plans";
+import { ByteBudget } from "~/lib/map-limit";
+import { projectPaths } from "~/lib/projects/paths";
+import { sourceHashFromKey } from "~/lib/storage";
 
-import { saveArchive } from "./archive";
-import { gitProvider, gitProviders, hasRepositoryAccess } from "./providers";
-import { type GitNode, replaceFiles, type StoredSource } from "./replace-files";
+import { gitProvider } from "./providers";
 import { type GitFile, gitHttp, GitRepository } from "./repository";
 import {
   type GitAction,
@@ -39,46 +53,6 @@ import {
   gitRemoteSchema,
   type GitResult,
 } from "./schema";
-
-/** Which Git platforms a user has connected with repository access. */
-export async function gitAccounts({ db, userId }: { db: Db; userId: string }) {
-  const accounts = await db
-    .select({ provider: account.providerId, scope: account.scope })
-    .from(account)
-    .where(eq(account.userId, userId));
-  return Object.fromEntries(
-    gitProviders.map(({ id }) => [
-      id,
-      accounts.some(
-        (a) => a.provider === id && hasRepositoryAccess(id, a.scope),
-      ),
-    ]),
-  ) as Record<GitProvider, boolean>;
-}
-
-/**
- * The user's linked OAuth account for a platform. Throws unless it grants
- * repository access. The app exchanges it for an access token.
- */
-async function gitAccount({
-  db,
-  userId,
-  provider,
-}: {
-  db: Db;
-  userId: string;
-  provider: GitProvider;
-}) {
-  const [linked] = await db
-    .select()
-    .from(account)
-    .where(and(eq(account.userId, userId), eq(account.providerId, provider)));
-  if (!linked || !hasRepositoryAccess(provider, linked.scope))
-    throw new Error(
-      `Connect ${gitProvider(provider).label} repository access first.`,
-    );
-  return linked;
-}
 
 /** Returns an OAuth access token for the user's account on `provider`. */
 type GitAccessToken = (request: {
@@ -98,15 +72,6 @@ const defaultAccessToken: GitAccessToken = async ({ db, userId, provider }) => {
   return token.accessToken;
 };
 
-async function readNodes(tx: ProjectTransaction, projectId: string) {
-  return tx
-    .select()
-    .from(projectNode)
-    .where(
-      and(eq(projectNode.projectId, projectId), isNull(projectNode.deletedAt)),
-    );
-}
-
 // Node identity, placement and content version; any change means a concurrent edit.
 function nodeVersions(nodes: GitNode[]) {
   return JSON.stringify(
@@ -122,8 +87,6 @@ function nodeVersions(nodes: GitNode[]) {
       .sort(([a], [b]) => String(a).localeCompare(String(b))),
   );
 }
-
-class MissingObjectError extends Error {}
 
 type ProjectFile = GitFile & { source: StoredSource };
 
@@ -147,12 +110,8 @@ function projectFiles(
       oid: blobs.get(sourceHash(objectKey)),
       sizeBytes: Number(sizeBytes),
       source: { objectKey, sizeBytes, kind },
-      async read() {
-        if (!objectKey) return new Uint8Array();
-        const object = await bucket.get(objectKey);
-        if (!object)
-          throw new MissingObjectError("Saved project source is missing.");
-        return new Uint8Array(await object.arrayBuffer());
+      read() {
+        return readGitSource(bucket, objectKey);
       },
     });
   }
@@ -260,92 +219,8 @@ async function storeFiles({
   }
 }
 
-type GitLink = { url: string; objectKey: string; branch: string | null };
-
-/** The project's linked remote, or null when it has none. */
-async function readLink(
-  tx: Pick<Db, "select">,
-  projectId: string,
-): Promise<GitLink | null> {
-  const [row] = await tx
-    .select({
-      url: project.gitUrl,
-      objectKey: project.gitObjectKey,
-      branch: project.gitBranch,
-    })
-    .from(project)
-    .where(eq(project.id, projectId));
-  return row?.url && row.objectKey
-    ? { url: row.url, objectKey: row.objectKey, branch: row.branch }
-    : null;
-}
-
-/** Links, updates, or (with null) unlinks the project's remote. */
-async function saveLink(
-  tx: Pick<Db, "update">,
-  projectId: string,
-  link: GitLink | null,
-) {
-  await tx
-    .update(project)
-    .set({
-      gitUrl: link?.url ?? null,
-      gitObjectKey: link?.objectKey ?? null,
-      gitBranch: link?.branch ?? null,
-      // A Git change is not an edit; the project list keeps its order.
-      updatedAt: sql`${project.updatedAt}`,
-    })
-    .where(eq(project.id, projectId));
-}
-
-async function requireRemoteManager(
-  tx: ProjectTransaction,
-  found: { organizationId: string | null; ownerId: string | null },
-  userId: string,
-) {
-  if (await isProjectManager(tx, found, userId)) return;
-  throw new Error(
-    found.organizationId
-      ? "Only project owners and organization admins can link or unlink a remote."
-      : "Only the project owner can link or unlink a remote.",
-  );
-}
-
-// Status bar branch from the cached row; the full status restores the repository.
-export async function gitBranch({
-  db,
-  lock = lockProject,
-  projectId,
-  userId,
-}: {
-  db: Db;
-  lock?: (request: ProjectAccessRequest) => ReturnType<typeof lockProject>;
-  projectId: string;
-  userId: string;
-}) {
-  return db.transaction(async (tx) => {
-    await lock({ tx, projectId, userId, access: "read" });
-    const [linked] = await tx
-      .select({ branch: project.gitBranch })
-      .from(project)
-      .where(eq(project.id, projectId));
-    return linked?.branch ?? null;
-  });
-}
-
-export { gitVersion } from "~/lib/projects/metadata.server";
-
 const changedMessage =
   "The project changed while Git was syncing. Nothing was applied; try again.";
-
-async function loadRepository(
-  bucket: Pick<SourceBucket, "get">,
-  objectKey: string,
-) {
-  const object = await bucket.get(objectKey);
-  if (!object) throw new MissingObjectError("Saved git repository is missing.");
-  return GitRepository.restore(object.body);
-}
 
 export async function runGit({
   db,
@@ -417,7 +292,9 @@ export async function runGit({
       : v.parse(gitRemoteSchema, linked!.url);
     host = gitProvider(remote.provider).label;
     const repo = linked
-      ? await loadRepository(bucket, linked.objectKey)
+      ? await GitRepository.restore(
+          await readRepositoryArchive(bucket, linked.objectKey),
+        )
       : new GitRepository();
     const blobs = await repo.sourceBlobs();
     let worktree =
@@ -514,10 +391,7 @@ export async function runGit({
           await replaceFiles(tx, projectId, latest, stored.files);
         }
         await saveLink(tx, projectId, values);
-        await tx
-          .insert(collaborationRoom)
-          .values({ projectId })
-          .onConflictDoNothing();
+        await registerCollaborationRoom(tx, projectId);
       };
       // Files that live nodes already store stay stored until this commits.
       await commitSources({
@@ -624,44 +498,4 @@ export async function runGit({
       );
     throw error;
   }
-}
-
-// Long enough for any saved clone whose transaction has yet to commit.
-const unreferencedMs = 60 * 60_000;
-
-export async function collectGitObjects({
-  db,
-  bucket,
-  uploadedBefore = new Date(Date.now() - unreferencedMs),
-}: {
-  db: Db;
-  bucket: SourceBucket;
-  uploadedBefore?: Date;
-}) {
-  let cursor: string | undefined;
-  do {
-    const page = await bucket.list({ prefix: "git/", cursor, limit: 1000 });
-    const objects = page.objects.flatMap(({ key, uploaded }) => {
-      const id = /^git\/([0-9a-f-]{36})\//.exec(key)?.[1];
-      return id && uploaded <= uploadedBefore ? [{ id, key }] : [];
-    });
-    // Every save has a new key, so one that nothing refers to by now never will
-    // be, and no lock is needed. A project in the trash keeps its clone, so it can
-    // be restored.
-    const kept = new Set(
-      objects.length
-        ? (
-            await db
-              .select({ objectKey: project.gitObjectKey })
-              .from(project)
-              .where(
-                inArray(project.id, [...new Set(objects.map(({ id }) => id))]),
-              )
-          ).map((linked) => linked.objectKey)
-        : [],
-    );
-    const garbage = objects.filter(({ key }) => !kept.has(key));
-    if (garbage.length) await bucket.delete(garbage.map(({ key }) => key));
-    cursor = page.truncated ? page.cursor : undefined;
-  } while (cursor);
 }

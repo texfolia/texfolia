@@ -1,6 +1,6 @@
 import * as v from "valibot";
 
-import type { RequestCost } from "~/lib/billing/metering";
+import type { RequestCost } from "~/data/billing/metering";
 import { env as serverEnv } from "~/server-env";
 
 import { AiError, type AiModel, aiModelSchema } from "./schema";

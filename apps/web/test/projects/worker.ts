@@ -4,6 +4,14 @@ import { CONFIG_FILENAME } from "@texfolia/latex";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import {
+  createCommentThread,
+  listCommentThreads,
+} from "~/data/projects/comments.server";
+import {
+  createSuggestion,
+  rejectSuggestion,
+} from "~/data/projects/suggestions.server";
 import { createDb, type Db } from "~/db";
 import {
   member,
@@ -15,40 +23,41 @@ import {
   tag,
   user,
 } from "~/db/schema";
-import type { CollaborationCleanup } from "~/lib/collaboration/cleanup";
 import { projectPaths } from "~/lib/projects/paths";
 import {
   projectTagsSchema,
   trashRetentionDays,
 } from "~/lib/projects/project.schema";
 import { encodeSource, maxSourceFileBytes } from "~/lib/storage";
-import type { SourceBucket } from "~/lib/storage/server";
+import { acceptSuggestion } from "~/lib/suggestions/suggestions.server";
 
-import { sharePrincipal } from "../../src/lib/projects/access";
-import { duplicateProject } from "../../src/lib/projects/duplicate.server";
-import { createProjectNode } from "../../src/lib/projects/nodes.server";
-import { importProjectFiles } from "../../src/lib/projects/project-import.server";
-import { readProjectSource } from "../../src/lib/projects/project-source.server";
+import type { CollaborationCleanup } from "../../src/data/collaboration/cleanup";
+import { sharePrincipal } from "../../src/data/projects/access";
+import { duplicateProject } from "../../src/data/projects/duplicate.server";
+import { createProjectNode } from "../../src/data/projects/nodes.server";
+import { importProjectFiles } from "../../src/data/projects/project-import.server";
+import { readProjectSource } from "../../src/data/projects/project-source.server";
 import {
   createProject,
   getProject,
   getProjects,
   renameProject,
   setProjectTags,
-} from "../../src/lib/projects/projects.server";
-import { defaultTagColor } from "../../src/lib/projects/tag-colors";
+} from "../../src/data/projects/projects.server";
 import {
   deleteExpiredProjects,
   deleteTrashedProject,
   getTrashedProjects,
   restoreProject,
   trashProject,
-} from "../../src/lib/projects/trash.server";
+} from "../../src/data/projects/trash.server";
 import {
   createShareLink,
   getSharedProject,
-} from "../../src/lib/sharing/project-share-links.server";
-import { transferProject } from "../../src/lib/sharing/project-transfer.server";
+} from "../../src/data/sharing/project-share-links.server";
+import { transferProject } from "../../src/data/sharing/project-transfer.server";
+import type { SourceBucket } from "../../src/data/storage/server";
+import { defaultTagColor } from "../../src/lib/projects/tag-colors";
 import { collectProjectSources } from "../collection";
 import { saveProjectSource } from "../save-source";
 
@@ -922,6 +931,68 @@ export default {
           content: source("Updated nested chapter."),
         },
       });
+      const review = {
+        db,
+        bucket,
+        projectId: imported.id,
+        nodeId: intro.id,
+        userId: ownerId,
+        authorName: "Author",
+        quote: "nested",
+      };
+      const comment = await createCommentThread({
+        ...review,
+        body: "  Clarify this passage.  ",
+      });
+      assert.equal(comment.comments[0]?.body, "Clarify this passage.");
+      const first = await createSuggestion({
+        ...review,
+        suggestedText: "opening",
+      });
+      const stale = await createSuggestion({
+        ...review,
+        suggestedText: "last",
+      });
+      const decision = {
+        db,
+        bucket,
+        projectId: imported.id,
+        userId: ownerId,
+        actorName: "Editor",
+        collaboration: env.COLLABORATION,
+      };
+      await assert.rejects(
+        acceptSuggestion({
+          ...decision,
+          userId: strangerId,
+          threadId: first.id,
+        }),
+        /Project not found/,
+      );
+      const accepted = await acceptSuggestion({
+        ...decision,
+        threadId: first.id,
+      });
+      assert.equal(accepted.status, "accepted");
+      const conflict = { ...decision, threadId: stale.id };
+      await assert.rejects(
+        acceptSuggestion(conflict),
+        /original passage changed/,
+      );
+      const open = await listCommentThreads({
+        ...review,
+        kind: "suggestion",
+        status: "open",
+      });
+      assert.deepEqual(
+        open.map((thread) => thread.id),
+        [stale.id],
+      );
+      assert.equal((await rejectSuggestion(conflict)).status, "rejected");
+      assert.equal(
+        new TextDecoder().decode(await readProjectSource(review)),
+        "Updated opening chapter.",
+      );
       await checkProjectConfig({ db, bucket, ownerId });
       await checkLifecycle({
         db,

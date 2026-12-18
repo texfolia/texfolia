@@ -1,7 +1,6 @@
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { requireSession } from "~/lib/auth/session";
 import {
   createCommentThread,
   deleteComment,
@@ -9,7 +8,8 @@ import {
   listCommentThreads,
   replyToCommentThread,
   resolveCommentThread,
-} from "~/lib/comments/comments.server";
+} from "~/data/projects/comments.server";
+import { requireSession } from "~/lib/auth/session";
 import {
   createCommentThreadSchema,
   deleteCommentSchema,

@@ -17,7 +17,7 @@ import {
 } from "~/db/schema";
 import { hashSource } from "~/lib/storage";
 
-import { createProject } from "../../src/lib/projects/projects.server";
+import { createProject } from "../../src/data/projects/projects.server";
 import { connectDocument, eventually } from "./client";
 
 export async function checkDeletion({

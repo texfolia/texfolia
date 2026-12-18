@@ -1,12 +1,12 @@
 import { query } from "@solidjs/router";
 import * as v from "valibot";
 
-import { requireSession } from "~/lib/auth/session";
 import {
   disconnectApp,
   listConnectedApps,
-} from "~/lib/mcp/connected-apps.server";
-import { listConnections } from "~/lib/settings/connections.server";
+} from "~/data/mcp/connected-apps.server";
+import { listConnections } from "~/data/settings/connections.server";
+import { requireSession } from "~/lib/auth/session";
 
 export async function readConnections() {
   "use server";

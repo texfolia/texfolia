@@ -7,20 +7,13 @@ import { organization } from "better-auth/plugins";
 import { and, eq, sql } from "drizzle-orm";
 import Stripe from "stripe";
 
+import { saveAutoRefill } from "~/data/billing/prepaid-payments.server";
 import { createDb } from "~/db";
 import * as schema from "~/db/schema";
-import { aiEntitlement } from "~/lib/billing/entitlements";
-import {
-  recordRequestLog,
-  reconcileAiUsage,
-  reserveAiRequest,
-} from "~/lib/billing/metering";
 import { aiMarkup, plans, usagePrices } from "~/lib/billing/plans";
-import { withPrepaidCompile } from "~/lib/billing/prepaid-compile.server";
 import {
   prepaidStripeEvent,
   reconcileAutoRefills,
-  saveAutoRefill,
   startTopUp,
 } from "~/lib/billing/prepaid-payments.server";
 import {
@@ -32,16 +25,23 @@ import {
   scaleCost,
   unitRate,
 } from "~/lib/billing/prepaid-pricing";
+import { createBillingPlugin } from "~/lib/billing/stripe";
+import { BillingError } from "~/lib/billing/usage";
+
+import { aiEntitlement } from "../src/data/billing/entitlements";
+import {
+  recordRequestLog,
+  reconcileAiUsage,
+  reserveAiRequest,
+} from "../src/data/billing/metering";
 import {
   getPrepaidOverview,
   type BillingScope,
   reservePrepaidUsage,
   settlePrepaidUsage,
   trackStorageChange,
-} from "~/lib/billing/prepaid.server";
-import { createBillingPlugin } from "~/lib/billing/stripe";
-import { BillingError } from "~/lib/billing/usage";
-
+} from "../src/data/billing/prepaid.server";
+import { withPrepaidCompile } from "../src/lib/billing/prepaid-compile.server";
 import { testDatabase } from "./test-database";
 
 const { db, connectionString } = await testDatabase();

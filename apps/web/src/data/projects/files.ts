@@ -1,18 +1,19 @@
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { requireSession } from "~/lib/auth/session";
-import { requireProjectAccess } from "~/lib/projects/access";
+import { requireProjectAccess } from "~/data/projects/access";
 import {
   createProjectNode,
   indexProjectFileTree,
   renameProjectNode,
-} from "~/lib/projects/nodes.server";
-import { projectNodePaths } from "~/lib/projects/paths";
+} from "~/data/projects/nodes.server";
 import {
   deleteProjectNode,
   readProjectSource,
-} from "~/lib/projects/project-source.server";
+} from "~/data/projects/project-source.server";
+import { writeProjectFiles } from "~/data/projects/write-files.server";
+import { requireSession } from "~/lib/auth/session";
+import { projectNodePaths } from "~/lib/projects/paths";
 import {
   createNodeSchema,
   projectIdSchema,
@@ -22,8 +23,9 @@ import {
   appendGitignoreLine,
   gitignoreLine,
 } from "~/lib/projects/tree-actions";
-import { writeProjectFiles } from "~/lib/projects/write-files.server";
 import { withBuckets } from "~/lib/storage/buckets";
+
+import { liveNodes } from "./metadata.server";
 
 const changeFileSchema = v.union([
   v.intersect([v.object({ type: v.literal("create") }), createNodeSchema]),
@@ -99,9 +101,7 @@ async function ignoreProjectNode({
   projectId: string;
   nodeId: string;
 }) {
-  const nodes = await db.query.projectNode.findMany({
-    where: { projectId, deletedAt: { isNull: true } },
-  });
+  const nodes = await liveNodes(db, projectId);
   const node = nodes.find((entry) => entry.id === nodeId);
   const path = projectNodePaths(nodes).get(nodeId);
   if (!node?.parentId || !path) throw new Error("File not found");

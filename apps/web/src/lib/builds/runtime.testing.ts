@@ -4,10 +4,11 @@ import { dirname } from "node:path";
 
 import * as v from "valibot";
 
+import type { ReconcilableJob } from "~/data/builds/job-persistence.server";
+
 import { buildDigest, buildInputSchema } from "./build-input";
 import { ProjectCoordinatorCore } from "./coordinator";
 import { savedOutputs, type TestEngine } from "./engine.testing";
-import type { ReconcilableJob } from "./job-persistence.server";
 import {
   checkCompileAdmission,
   type CompileUsage,

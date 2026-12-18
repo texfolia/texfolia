@@ -1,14 +1,17 @@
 import { query } from "@solidjs/router";
 import * as v from "valibot";
 
-import { dollarCapSchema } from "~/lib/ai/schema";
-import { requireSession } from "~/lib/auth/session";
-import { billingOverview, saveOrganizationAiCap } from "~/lib/billing/overview";
+import {
+  billingOverview,
+  saveOrganizationAiCap,
+} from "~/data/billing/overview";
 import {
   requirePrepaidManager,
   saveAutoRefill,
-  startTopUp,
-} from "~/lib/billing/prepaid-payments.server";
+} from "~/data/billing/prepaid-payments.server";
+import { dollarCapSchema } from "~/lib/ai/schema";
+import { requireSession } from "~/lib/auth/session";
+import { startTopUp } from "~/lib/billing/prepaid-payments.server";
 
 const billingScope = v.object({
   organizationId: v.nullable(v.pipe(v.string(), v.minLength(1))),

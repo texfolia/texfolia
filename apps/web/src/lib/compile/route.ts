@@ -1,8 +1,18 @@
-import { and, desc, eq, gte } from "drizzle-orm";
 import * as v from "valibot";
 
+import { recordPreviewTiming } from "~/data/builds/job-persistence.server";
+import { readBuildFileObject } from "~/data/builds/storage";
+import {
+  readCompileJob,
+  listCompileHistory,
+  type CompileArtifact,
+  readPreviewTimingJob,
+  readJobLog,
+  findPreviewJob,
+  readArtifactJob,
+} from "~/data/compile/jobs.server";
+import { lockProject } from "~/data/projects/access";
 import type { Db } from "~/db";
-import { projectJob } from "~/db/schema";
 import type { Auth } from "~/lib/auth/auth";
 import { requestPrincipal } from "~/lib/auth/request-principal.server";
 import {
@@ -11,15 +21,13 @@ import {
   previewBuild,
 } from "~/lib/builds/client";
 import { editorVersionSchema } from "~/lib/builds/coordinator";
-import { recordPreviewTiming } from "~/lib/builds/job-persistence.server";
-import { buildFileResponse, readBuildFileObject } from "~/lib/builds/storage";
+import { buildFileResponse } from "~/lib/builds/storage";
 import {
   type CompileEngine,
   compileEngineSchema,
   defaultCompileEngine,
 } from "~/lib/compile/engines";
 import { previewTimingSchema } from "~/lib/compile/telemetry-schema";
-import { lockProject } from "~/lib/projects/access";
 import { sourcePathSchema } from "~/lib/projects/path-policy";
 
 import {
@@ -29,7 +37,6 @@ import {
   sessionHistoryLimit,
   sessionHistoryParam,
 } from "./compile-history";
-import { readCompileJob } from "./jobs.server";
 import { readJsonBody } from "./json-body";
 import { buildFileUrl, sharedPdfFile } from "./shared-pdf";
 
@@ -166,9 +173,9 @@ export const compileHandlers = {
       new URL(request.url).searchParams.get("job"),
     );
     if (!id.success) return json({ error: "Job not found" }, 404);
-    const job = await context.db.query.projectJob.findFirst({
-      columns: { id: true, status: true, timeline: true },
-      where: { id: id.output, projectId: params.projectId },
+    const job = await readPreviewTimingJob(context.db, {
+      id: id.output,
+      projectId: params.projectId,
     });
     if (!job) return json({ error: "Job not found" }, 404);
     if (!["succeeded", "failed"].includes(job.status)) {
@@ -221,29 +228,7 @@ async function compileHistory(db: Db, projectId: string, url: URL) {
     ? new Date(Date.now() - session.output - sessionClockSlackMs)
     : null;
   const limit = since ? sessionHistoryLimit : compileHistoryLimit;
-  const jobs = await db
-    .select({
-      id: projectJob.id,
-      status: projectJob.status,
-      error: projectJob.error,
-      createdAt: projectJob.createdAt,
-      startedAt: projectJob.startedAt,
-      finishedAt: projectJob.finishedAt,
-      timing: projectJob.timeline,
-    })
-    .from(projectJob)
-    .where(
-      and(
-        eq(projectJob.projectId, projectId),
-        since ? gte(projectJob.createdAt, since) : undefined,
-      ),
-    )
-    .orderBy(desc(projectJob.createdAt))
-    .limit(limit + 1);
-  return json({
-    jobs: jobs.slice(0, limit),
-    truncated: jobs.length > limit,
-  });
+  return json(await listCompileHistory(db, projectId, since, limit));
 }
 
 async function readProjectBuild(request: Request, projectId: string, url: URL) {
@@ -321,7 +306,7 @@ async function readPreview(
 async function readArtifact(
   request: Request,
   projectId: string,
-  job: Pick<typeof projectJob.$inferSelect, "id" | "status" | "objectKey">,
+  job: CompileArtifact,
 ) {
   const baseHeaders = {
     "Cache-Control": immutableArtifact,
@@ -364,29 +349,20 @@ async function readJob(
           : "status";
   // Each mode reads only its own columns: log and diagnostics can be large.
   if (mode === "log") {
-    const job = await db.query.projectJob.findFirst({
-      columns: { status: true, log: true },
-      where,
-    });
+    const job = await readJobLog(db, where);
     return job
       ? json({ id, status: job.status, log: job.log ?? "" })
       : json({ error: "Job not found" }, 404);
   }
   try {
     if (mode === "preview") {
-      const job = await db.query.projectJob.findFirst({
-        columns: { id: true },
-        where,
-      });
+      const job = await findPreviewJob(db, where);
       return job
         ? await readPreview(request, projectId, id, userId)
         : json({ error: "Job not found" }, 404);
     }
     if (mode === "artifact") {
-      const job = await db.query.projectJob.findFirst({
-        columns: { id: true, status: true, objectKey: true },
-        where,
-      });
+      const job = await readArtifactJob(db, where);
       if (!job) return json({ error: "Job not found" }, 404);
       return job.status !== "failed"
         ? await readArtifact(request, projectId, job)

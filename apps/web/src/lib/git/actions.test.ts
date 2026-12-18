@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 
+import type { lockProject } from "~/data/projects/access";
+import { gitVersion } from "~/data/projects/metadata.server";
+import type { SourceBucket } from "~/data/storage/server";
 import type { Db } from "~/db";
 import { project, projectNode } from "~/db/schema";
-import type { lockProject } from "~/lib/projects/access";
-import type { SourceBucket } from "~/lib/storage/server";
 
-import { gitVersion, runGit } from "./actions";
+import { runGit } from "./actions";
 import { GitRepository } from "./repository";
 import {
   archiveBody,

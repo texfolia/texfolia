@@ -1,9 +1,9 @@
 import { env, waitUntil } from "cloudflare:workers";
 
+import type { AiPayer } from "~/data/billing/entitlements";
+import { reconcileAiUsage } from "~/data/billing/metering";
 import type { Db } from "~/db";
 import type { Auth } from "~/lib/auth/auth";
-import type { AiPayer } from "~/lib/billing/entitlements";
-import { reconcileAiUsage } from "~/lib/billing/metering";
 
 import {
   aiAccess,

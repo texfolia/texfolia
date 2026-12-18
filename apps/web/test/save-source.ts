@@ -7,15 +7,16 @@ import {
   invalidateSourceBuild,
   notifyProjectMetadataChanged,
 } from "~/lib/builds/client";
-import { lockProject } from "~/lib/projects/access";
 import { decodeSource, type saveSourceSchema } from "~/lib/storage";
+
+import { lockProject } from "../src/data/projects/access";
 import {
   checkProjectQuota,
   commitSources,
   prepareSourceBytes,
   retireSources,
   type SourceBucket,
-} from "~/lib/storage/server";
+} from "../src/data/storage/server";
 
 /**
  * Replaces a file's bytes straight from the storage primitives, outside the
