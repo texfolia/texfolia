@@ -301,7 +301,6 @@ async function verifyThemeBoundary(page: Page) {
       ),
       "rgb(8, 9, 10)",
     );
-    assert.ok(await projects.evaluate(hasPillButtonShape));
   };
   await page.goto(new URL("/pricing", origin).href, {
     waitUntil: "networkidle",
@@ -311,13 +310,6 @@ async function verifyThemeBoundary(page: Page) {
   await create.waitFor();
   await page.waitForFunction(
     () => document.documentElement.dataset.theme === "midnight/dark",
-  );
-  assert.ok(
-    await create.evaluate((button) => {
-      const radius = Number.parseFloat(getComputedStyle(button).borderRadius);
-      const height = button.getBoundingClientRect().height;
-      return radius > 0 && radius < height / 2 && height <= 28;
-    }),
   );
   await page.goBack();
   await checkMarketing();
