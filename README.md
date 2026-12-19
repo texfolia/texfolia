@@ -81,9 +81,9 @@ port.
 
 ## System design
 
-- **Browser:** a CodeMirror workspace, with workers for analysis, formatting, and spelling and an IndexedDB offline cache. The editor's wiring, spelling, themes and LaTeX libraries (analysis, tables, symbols, math, commands, keymaps) live in `#/lib/editor` (feature code is under `apps/web/src/lib`), and rich-text conversion in `#/lib/rich-text`; the shadcn primitives live in `apps/web/src/components/ui`; R2 source objects (keys, uploads, limits, garbage collection) live in `#/lib/storage`; the project aggregate (CRUD, file-tree nodes, paths, metadata, search, and owner/organization access) lives in `#/lib/projects`; the app's compile client (source deltas, the `/api/compile` handlers, build events, logs, and history) lives in `#/lib/compile`; Yjs collaboration (the room, protocol, browser cache, and drafts) lives in `#/lib/collaboration`; Git integrations (actions against a linked GitHub or GitLab remote, remote URL parsing, and the platform adapters) live in `#/lib/git`; Stripe billing (plans, checkout, the portal and webhooks, entitlements, and AI usage metering) lives in `#/lib/billing`.
+- **Browser:** a CodeMirror workspace, with workers for analysis, formatting, and spelling and an IndexedDB offline cache. The editor's wiring, spelling, themes and LaTeX libraries (analysis, tables, symbols, math, commands, keymaps) live in `#/lib/editor` (feature code is under `apps/web/src/lib`), and rich-text conversion in `#/lib/editor/rich-text`; custom UI SDK primitives live in `apps/web/src/primitives` and reusable components in `apps/web/src/components/ui`; source file contracts live in `#/lib/source-files` and R2 adapters in `#/server/storage`; the project aggregate (CRUD, file-tree nodes, paths, metadata, search, and owner/organization access) lives in `#/lib/projects`; the app's compile client (source deltas, the `/api/compile` handlers, build events, logs, and history) lives in `#/lib/compile`; Yjs collaboration (the room, protocol, browser cache, and drafts) lives in `#/lib/collaboration`; Git integrations (actions against a linked GitHub or GitLab remote, remote URL parsing, and the platform adapters) live in `#/lib/git`; Stripe billing (plans, checkout, the portal and webhooks, entitlements, and AI usage metering) lives in `#/lib/billing`.
 - **Collaboration:** edits merge through Yjs in a Durable Object per project, then persist to R2.
-- **Web app:** SolidJS 2 and UI SDK on Cloudflare Workers (`texfolia.com`). Serves the landing, templates, pricing, and policy pages alongside the authenticated workspace. PostgreSQL holds accounts, the file tree, and build records. Agent orchestration lives in `#/lib/ai`. The runtime selects tools based on project permissions and chat mode, executes tool calls, and returns their results to the model.
+- **Web app:** SolidJS 2 and UI SDK on Cloudflare Workers (`texfolia.com`). Serves the landing, templates, pricing, and policy pages alongside the authenticated workspace. PostgreSQL holds accounts, the file tree, and build records. Agent orchestration lives in `#/lib/agent`. The runtime selects tools based on project permissions and chat mode, executes tool calls, and returns their results to the model.
 - **Compiler:** a Go service in a container image that runs latexmk with TeX Live for pdfLaTeX, XeLaTeX or LuaLaTeX, as each project chooses. It runs several compiles at once, each in a slot that keeps one project's sources and cache and runs TeX as its own account. The PDF streams back to the preview.
 
 ### Where editing and storage happen
@@ -148,10 +148,13 @@ apps/
   docs/                docs.texfolia.com: user guides and package docs (Next.js + Fumadocs)
   vscode/              VS Code extension and VSIX packaging
   web/                 TanStack Start app: landing, pricing, policies, auth, projects, and the compile endpoint
-    src/components/ui/ Generated shadcn components
-    src/lib/           App features: ai, auth, billing, builds, collaboration, comments, db,
-                       compile, editor, email, git, projects, references, settings,
-                       sharing, shortcuts, storage, templates, theme, workspace
+    src/components/ui/ Reusable UI components
+    src/layouts/       Page composition and workspace arrangements
+    src/server/        Backend application services
+    src/data/          Server functions, queries, and mutations
+    src/primitives/    Custom UI SDK behavior
+    src/components/    Composite and public site UI
+    src/lib/           Domain logic and shared utilities
   zed/                 Zed dev extension for the Texfolia language server
 docs/                  Contributor docs: development, architecture, features, operations, records
 packages/

@@ -8,11 +8,11 @@ import {
 import { initLint, parseConfig } from "@texfolia/lint";
 import { createMemo, createSignal, createEffect } from "solid-js";
 
-import { changeFile } from "~/data/projects/files";
-import type { MemberProject } from "~/data/projects/load";
+import { changeFile } from "~/data/files";
+import type { MemberProject } from "~/data/load-project";
 import type { CollaborativeDocuments } from "~/lib/collaboration/documents";
 import type { FileDiagnostic } from "~/lib/editor/latex/analysis/analysis";
-import { encodeSource } from "~/lib/storage";
+import { encodeSource } from "~/lib/source-files";
 
 /** What a new texfolia.toml starts with, before its first key. */
 const newConfigText = `# Texfolia project settings, shared by everyone in this project and read by

@@ -1,0 +1,114 @@
+import { eq } from "drizzle-orm";
+
+import { projectPlan } from "~/data/entitlements";
+import { trackStorageChange } from "~/data/prepaid.server";
+import {
+  checkProjectFileCount,
+  checkSourceFileSize,
+  checkSourceProjectSize,
+  copySource,
+  type SourceBucket,
+  sourceConcurrency,
+} from "~/data/source-storage.server";
+import type { Db } from "~/db";
+import { project, projectNode, user } from "~/db/schema";
+import { mapLimit } from "~/lib/map-limit";
+
+import { availableProjectName, lockProject } from "./project-access";
+
+// Copies a readable project's saved sources, main document, formatting, and
+// spelling settings into a new personal project. Collaborators, share links, comments, chats,
+// tags, the Git remote, and builds stay with the original.
+export async function duplicateProject({
+  db,
+  bucket,
+  userId,
+  projectId,
+}: {
+  db: Db;
+  bucket: SourceBucket;
+  userId: string;
+  projectId: string;
+}) {
+  const { source, nodes } = await db.transaction(async (tx) => {
+    const [owner] = await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.id, userId));
+    if (!owner) throw new Error("Project not found");
+    const source = await lockProject({ tx, projectId, userId, access: "read" });
+    if (source.guest) throw new Error("Project not found");
+    const nodes = await tx.query.projectNode.findMany({
+      where: { projectId, deletedAt: { isNull: true } },
+    });
+    return { source, nodes };
+  });
+  checkProjectFileCount(nodes.filter((node) => node.kind !== "folder").length);
+  const plan = await projectPlan(db, { ownerId: userId, organizationId: null });
+  let total = 0n;
+  for (const node of nodes) {
+    checkSourceFileSize(plan, node.sizeBytes);
+    total += node.sizeBytes;
+  }
+  checkSourceProjectSize(plan, total);
+  const id = crypto.randomUUID();
+  const sourceNodes = nodes.filter(
+    (node): node is typeof node & { objectKey: string } =>
+      node.objectKey !== null,
+  );
+  // Copies the transaction below does not keep are collected; see `storeSource`.
+  const keys = new Map(
+    await mapLimit(sourceNodes, sourceConcurrency, async (node) => {
+      const key = await copySource({
+        db,
+        bucket,
+        from: node.objectKey,
+        projectId: id,
+        sizeBytes: Number(node.sizeBytes),
+      });
+      return [node.id, key] as const;
+    }),
+  );
+  const ids = new Map(nodes.map((node) => [node.id, crypto.randomUUID()]));
+  const copies = nodes.map((node) => {
+    const copyId = ids.get(node.id);
+    const parentId = node.parentId ? ids.get(node.parentId) : null;
+    if (!copyId || parentId === undefined)
+      throw new Error("Invalid project tree");
+    return {
+      id: copyId,
+      projectId: id,
+      parentId,
+      name: node.name,
+      kind: node.kind,
+      objectKey: node.objectKey ? keys.get(node.id) : null,
+      sizeBytes: node.sizeBytes,
+    };
+  });
+  return db.transaction(async (tx) => {
+    // Every name allocation locks the owner's row first.
+    await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.id, userId))
+      .for("update");
+    const name = await availableProjectName(
+      tx,
+      { ownerId: userId },
+      `${source.name} copy`,
+    );
+    await tx.insert(project).values({
+      id,
+      ownerId: userId,
+      name,
+    });
+    if (copies.length) {
+      await trackStorageChange(tx, {
+        referenceId: userId,
+        organization: false,
+      });
+      await tx.insert(projectNode).values(copies);
+    }
+    return { id, name };
+  });
+}

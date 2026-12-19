@@ -1,4 +1,4 @@
-import type { AiModel } from "~/lib/ai/schema";
+import type { AiModel } from "~/lib/agent/schema";
 
 import { aiMarkup } from "./plans";
 import { nanoDollars } from "./usage";

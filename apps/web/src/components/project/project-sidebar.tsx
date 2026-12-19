@@ -19,8 +19,9 @@ import {
   SidebarMenuLink,
   SidebarSeparator,
 } from "~/components/ui/sidebar";
-import { UserMenu } from "~/components/user-menu";
+import { UserMenu } from "~/components/workspace/user-menu";
 import { toolPanels, type ToolPanelId } from "~/lib/projects/dock-layout";
+import { toolShortcuts } from "~/lib/projects/shortcuts";
 import { useProject } from "~/providers/project-provider";
 
 import { toolIcons } from "./tool-icons";
@@ -32,7 +33,8 @@ const panelGroups: readonly (readonly ToolPanelId[])[] = [
 
 function PanelToggle(props: { id: ToolPanelId }) {
   const project = useProject();
-  const { title, shortcut } = toolPanels[props.id];
+  const { title } = toolPanels[props.id];
+  const shortcut = toolShortcuts[props.id];
   const Icon = toolIcons[props.id];
   return (
     <SidebarMenuItem>

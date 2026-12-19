@@ -1,0 +1,22 @@
+@layer components {
+  .trigger:focus-visible {
+    outline: 2px solid var(--ui-ring);
+    outline-offset: 2px;
+  }
+
+  .content {
+    border: 1px solid var(--ui-border);
+    border-radius: var(--control-radius);
+    background: var(--popover);
+    padding: 0.25rem;
+    color: var(--popover-foreground);
+  }
+
+  .item[data-highlighted] {
+    background: var(--pressed);
+  }
+
+  .item[data-disabled] {
+    opacity: 0.5;
+  }
+}

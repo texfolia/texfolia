@@ -5,7 +5,7 @@ import {
   assertSourcePath,
   InvalidSourcePathError,
   sourcePathError,
-} from "~/lib/storage";
+} from "~/lib/source-files";
 
 export type ProjectNode = {
   id: string;

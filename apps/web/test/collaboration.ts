@@ -20,9 +20,9 @@ import {
   subscription,
   user,
 } from "~/db/schema";
-import { hashSource, sourceHashFromKey } from "~/lib/storage";
+import { hashSource, sourceHashFromKey } from "~/lib/source-files";
 
-import { createProject } from "../src/data/projects/projects.server";
+import { createProject } from "../src/data/projects.server";
 import type { BrowserApi } from "./collaboration/browser";
 import { connectDocument, projectSocketUrl } from "./collaboration/client";
 import { checkCompile } from "./collaboration/compile";

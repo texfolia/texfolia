@@ -2,9 +2,9 @@ import { relativePath } from "@ui-sdk/solid/file-input";
 import { createMemo, createSignal } from "solid-js";
 import * as v from "valibot";
 
-import { changeFile } from "~/data/projects/files";
-import { encodeSource } from "~/lib/storage";
-import { downloadFile, fetchSource } from "~/lib/storage/browser";
+import { changeFile } from "~/data/files";
+import { downloadFile, fetchSource } from "~/lib/source-browser";
+import { encodeSource } from "~/lib/source-files";
 import type { ProjectContextValue } from "~/providers/project-provider";
 
 import { createFileMoves } from "./file-moves";

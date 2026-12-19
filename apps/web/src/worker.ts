@@ -1,6 +1,6 @@
 import { handleRequest } from "virtual:solid-ssr-handler";
 
-import { createWebWorker } from "~/worker-runtime";
+import { createWebWorker } from "~/server/worker-runtime";
 
 if (import.meta.hot) {
   // Vite's SSR module runner clears evaluatedModules on program reload without
@@ -16,7 +16,7 @@ export {
   ProjectAgents,
   ProjectBuilds,
   ProjectCollaboration,
-} from "~/worker-runtime";
+} from "~/server/worker-runtime";
 
 export default createWebWorker((request, nonce) =>
   handleRequest(request, { nonce }),

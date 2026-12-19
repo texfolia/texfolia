@@ -7,14 +7,14 @@ import Stripe from "stripe";
 
 import * as schema from "~/db/schema";
 import { createOrganizationPlugin } from "~/lib/auth/organization-auth";
-import { reconcileTeamSeats } from "~/lib/billing/seats";
+import { reconcileTeamSeats } from "~/server/billing/seats";
 import {
   createBillingPlugin,
   enforceBillingScope,
   validatePlanPrice,
-} from "~/lib/billing/stripe";
+} from "~/server/billing/stripe";
 
-import { aiEntitlement, compilePlan } from "../src/data/billing/entitlements";
+import { aiEntitlement, compilePlan } from "../src/data/entitlements";
 import { testDatabase } from "./test-database";
 
 const key = process.env.STRIPE_SECRET_KEY;

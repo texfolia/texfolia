@@ -427,8 +427,11 @@ async function verifyWorkspace(page: Page, browser: Browser) {
       .getByRole("button", { name: "Close Search", exact: true })
       .click();
     await verifyPdfNavigation(page, peer);
-    const tools = page.getByRole("toolbar", { name: "Source tools" });
-    await tools.getByRole("button", { name: "Find", exact: true }).click();
+    await editor.click();
+    const tools = page.getByRole("toolbar", { name: "Editor actions" });
+    await tools
+      .getByRole("button", { name: "Find in file", exact: true })
+      .click();
     const mainRegion = page.getByRole("region", { name: "File main.tex" });
     await mainRegion.locator(".cm-search").waitFor();
     await mainRegion.locator('.cm-search button[name="close"]').click();
@@ -545,7 +548,7 @@ async function verifyFiles(page: Page, peer: Page) {
   await page.getByLabel("New file name", { exact: true }).press("Enter");
   const draft = page.getByLabel("Source for draft.tex");
   await draft.waitFor();
-  const tools = page.getByRole("toolbar", { name: "Source tools" });
+  const tools = page.getByRole("toolbar", { name: "Editor actions" });
   await draft.fill("$10^10 + x_12$");
   await tools.getByRole("button", { name: "Problems", exact: true }).click();
   await page
@@ -649,8 +652,14 @@ async function verifyDock(page: Page) {
         .length,
   );
   await page.getByRole("tab", { name: "sources.bib", exact: true }).click();
+  const sourceGroup = page.locator('[data-slot="dock-group"]').filter({
+    has: page.getByRole("tab", { name: "sources.bib", exact: true }),
+  });
+  await sourceGroup
+    .getByRole("button", { name: "Split pane", exact: true })
+    .click();
   await page
-    .getByRole("button", { name: "Split notes/sources.bib right", exact: true })
+    .getByRole("menuitem", { name: "Split right", exact: true })
     .click();
   await page.waitForFunction(
     (expected) =>
@@ -971,6 +980,7 @@ try {
   await verifyProjectsSidebar(page);
   await verifyImportAndTags(page);
   await verifySettings(page);
+  await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   await page.getByRole("button", { name: /@example\.com$/ }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await page.waitForURL(new URL("/login", origin).href, { timeout: 15000 });

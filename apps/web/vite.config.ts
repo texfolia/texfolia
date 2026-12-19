@@ -1,9 +1,12 @@
 import { fileURLToPath } from "node:url";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
+import { compile } from "@mdx-js/mdx";
+import { transform } from "@solidjs/compiler";
 import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { fileRoutes } from "filesystem-routing/vite";
+import { SourceMapConsumer, SourceMapGenerator } from "source-map";
 import { defineConfig } from "vite";
 
 export default defineConfig({
@@ -17,6 +20,39 @@ export default defineConfig({
     dedupe: ["yjs"],
   },
   plugins: [
+    {
+      name: "solid-mdx",
+      enforce: "pre",
+      async transform(source, id) {
+        if (!id.endsWith(".mdx")) return;
+        const jsx = await compile(
+          { value: source, path: id },
+          { jsx: true, SourceMapGenerator },
+        );
+        // Keep Markdown's default elements intrinsic and preserve map columns.
+        const code = String(jsx).replace(
+          /<(\/?)_components\.([a-z][a-z0-9]*)(?=[\s/>])/g,
+          (_, slash, tag) =>
+            `<${slash}${tag}${" ".repeat("_components.".length)}`,
+        );
+        const output = transform(code, {
+          filename: `${id}.jsx`,
+          generate:
+            this.environment.config.consumer === "server" ? "ssr" : "dom",
+          hydratable: true,
+          sourceMap: true,
+        });
+        if (!output.map || !jsx.map) return output.code;
+        const map = await SourceMapConsumer.with(output.map, null, (solidMap) =>
+          SourceMapConsumer.with(jsx.map!, null, (mdxMap) => {
+            const combined = SourceMapGenerator.fromSourceMap(solidMap);
+            combined.applySourceMap(mdxMap, solidMap.sources[0]);
+            return combined.toJSON();
+          }),
+        );
+        return { code: output.code, map };
+      },
+    },
     cloudflare({
       viteEnvironment: {
         name: "ssr",

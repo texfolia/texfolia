@@ -9,10 +9,7 @@ import { lazy, Loading, onSettled, Show } from "solid-js";
 import { Button } from "~/components/ui/button";
 import { NumberField } from "~/components/ui/number-field";
 import { Skeleton } from "~/components/ui/skeleton";
-import {
-  changeAgentPreferences,
-  reconcileAgentUsage,
-} from "~/data/projects/agent";
+import { changeAgentPreferences, reconcileAgentUsage } from "~/data/agent";
 import { useAgentThreads } from "~/providers/agent-threads-provider";
 
 const AgentChat = lazy(() => import("./agent-chat"));

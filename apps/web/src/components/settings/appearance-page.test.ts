@@ -89,6 +89,7 @@ test("an agent can find every control on Appearance and change themes and editor
 
   expect(first.ok, first.error?.message).toBe(true);
   expect(store.get().appearance.scheme).toBe("dark");
+  expect(document.documentElement.dataset.colorScheme).toBe("dark");
 
   const pickDracula = await agent.act({
     steps: [{ ref: "Dark theme", action: "setValue", args: ["Dracula"] }],
@@ -105,6 +106,13 @@ test("an agent can find every control on Appearance and change themes and editor
 
   expect(pickMocha.ok, pickMocha.error?.message).toBe(true);
   expect(store.get().appearance.dark).toBe("catppuccin/mocha" as VariantId);
+
+  const system = await agent.act({
+    steps: [{ ref: "Color scheme", action: "setValue", args: ["System"] }],
+  });
+
+  expect(system.ok, system.error?.message).toBe(true);
+  expect(document.documentElement.dataset.colorScheme).toBe("system");
 
   const section = await agent.act({
     steps: [{ ref: "User settings", action: "select", args: ["Editor"] }],

@@ -1,7 +1,8 @@
-import { FilePenLine, FileText, MessageSquarePlus } from "@lucide/solid";
-import { ToolbarButton, ToolbarSeparator } from "@ui-sdk/solid/toolbar";
+import { FileText } from "@lucide/solid";
 import {
   createMemo,
+  createSignal,
+  For,
   lazy,
   Loading,
   Match,
@@ -14,33 +15,37 @@ import {
 import { SettingsWorkspace } from "~/components/settings/settings-workspace";
 import { Button } from "~/components/ui/button";
 import { Dock } from "~/components/ui/dock";
-import type { DockPanel } from "~/components/ui/dock-primitive";
-import {
-  DockSkeleton,
-  PdfSkeleton,
-  SkeletonLines,
-  Skeleton,
-} from "~/components/ui/skeleton";
+import { MenuItem, MenuSeparator } from "~/components/ui/dropdown-menu";
+import { SkeletonLines, Skeleton } from "~/components/ui/skeleton";
 import type { CollaborativeDocuments } from "~/lib/collaboration/documents";
 import { fileProfile } from "~/lib/editor/file-profile";
+import { visualModeFor } from "~/lib/editor/rich-text/visual-mode";
 import type {
   EditorAnnotations,
   SourceSelectionRange,
 } from "~/lib/editor/source-annotations";
 import {
   isToolPanelId,
+  toolPanelIds,
   toolPanels,
   type ToolPanelId,
 } from "~/lib/projects/dock-layout";
 import { createAnchor } from "~/lib/review/anchor";
 import { resolveReviewAnnotations } from "~/lib/review/annotations";
-import { visualModeFor } from "~/lib/rich-text/visual-mode";
 import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
+import type { DockPanel } from "~/primitives/dock/index";
 import { useProject } from "~/providers/project-provider";
 
+import { Editor } from "../editor/editor";
 import { AgentPanel } from "./agent-panel";
-import { Editor } from "./editor";
 import { GitPanel } from "./git-panel";
+import { PdfSkeleton } from "./pdf-skeleton";
+import { useProjectCommands } from "./project-commands";
+import {
+  ProjectDockCreateEntry,
+  type DockEntryRequest,
+} from "./project-dock-create-entry";
+import { ProjectDockSkeleton } from "./project-dock-skeleton";
 import { ProjectFilesPanel } from "./project-files-panel";
 import { ProjectOutlinePanel } from "./project-outline-panel";
 import { ProjectSearchPanel } from "./project-search-panel";
@@ -136,6 +141,7 @@ function DocumentView(props: {
   preferences: AccountSettingsStore;
 }) {
   const project = useProject();
+  const commands = useProjectCommands();
   const panel = props.panel;
   const generated = panel.component === "generated";
   const preview = panel.component === "preview";
@@ -178,46 +184,19 @@ function DocumentView(props: {
       }
     : undefined;
 
-  function renderReviewToolbar(
-    getSelection: (
-      fallbackToBlock: boolean,
-    ) => SourceSelectionRange | undefined,
-    separator?: boolean,
+  function startReview(
+    kind: "comment" | "suggestion",
+    selection?: SourceSelectionRange,
   ) {
-    function start(kind: "comment" | "suggestion") {
-      const selection = getSelection(kind === "suggestion");
-      project.startReviewDraft({
-        nodeId: id,
-        path: path(),
-        kind,
-        anchor: selection
-          ? createAnchor(selection.source, selection.from, selection.to)
-          : undefined,
-      });
-    }
-    return (
-      <Show when={project.state.canReview}>
-        <Show when={separator}>
-          <ToolbarSeparator />
-        </Show>
-        <ToolbarButton
-          title="Add review comment"
-          aria-label="Add review comment"
-          onClick={() => start("comment")}
-        >
-          <MessageSquarePlus class="size-3.5" aria-hidden="true" />
-          <span>Comment</span>
-        </ToolbarButton>
-        <ToolbarButton
-          title="Propose text suggestion"
-          aria-label="Propose text suggestion"
-          onClick={() => start("suggestion")}
-        >
-          <FilePenLine class="size-3.5" aria-hidden="true" />
-          <span>Suggest</span>
-        </ToolbarButton>
-      </Show>
-    );
+    if (!project.state.canReview) return;
+    project.startReviewDraft({
+      nodeId: id,
+      path: path(),
+      kind,
+      anchor: selection
+        ? createAnchor(selection.source, selection.from, selection.to)
+        : undefined,
+    });
   }
 
   return (
@@ -286,11 +265,9 @@ function DocumentView(props: {
                   problems={project.problemsForPath(currentPath)}
                   onLocate={(line) => void project.showInPdf(currentPath, line)}
                   onActivate={project.setActiveEditor}
-                  onSymbols={() => project.openToolPanel("symbols")}
                   path={currentPath}
                   profile={fileProfile(currentPath)}
                   completion={project.completion()}
-                  onProblems={() => project.showBottomPanel("problems")}
                   publishSyntax={(items) =>
                     project.publishSyntax(currentPath, items)
                   }
@@ -301,9 +278,10 @@ function DocumentView(props: {
                       : undefined
                   }
                   annotations={annotations}
-                  renderToolbarExtra={
-                    editableSource ? renderReviewToolbar : undefined
+                  registerActions={(actions) =>
+                    commands.registerEditor(panel.id, actions)
                   }
+                  onReview={project.state.canReview ? startReview : undefined}
                 />
               )}
             </Show>
@@ -316,51 +294,87 @@ function DocumentView(props: {
 
 export function ProjectDock() {
   const project = useProject();
+  const [createEntry, setCreateEntry] = createSignal<DockEntryRequest>();
 
   return (
-    <Show when={project.session()} fallback={<DockSkeleton />}>
-      {(session) => (
-        <Dock
-          aria-label="Workspace dock"
-          class="h-full min-h-0 min-w-0 flex-1"
-          layout={project.layout()}
-          stacked={project.compact()}
-          onLayoutChange={project.setLayout}
-          renderTabIcon={(panel) => <DockTabIcon panel={panel} />}
-          empty={
-            <div class="flex h-full min-w-0 flex-col items-center justify-center gap-3 p-6 text-sm">
-              <Show when={project.mainFile()}>
-                {(file) => (
-                  <Button
-                    variant="outline"
-                    class="max-w-full"
-                    onClick={() => project.openFile(file().id)}
+    <>
+      <Show when={project.session()} fallback={<ProjectDockSkeleton />}>
+        {(session) => (
+          <Dock
+            aria-label="Workspace dock"
+            class="h-full min-h-0 min-w-0 flex-1"
+            layout={project.layout()}
+            stacked={project.compact()}
+            onLayoutChange={project.setLayout}
+            renderTabIcon={(panel) => <DockTabIcon panel={panel} />}
+            renderNewMenu={(groupId) => (
+              <>
+                <Show when={project.state.canWrite}>
+                  <MenuItem
+                    value="new-file"
+                    onSelect={() => setCreateEntry({ kind: "text", groupId })}
                   >
-                    <span class="truncate">Open {file().path}</span>
-                  </Button>
-                )}
-              </Show>
-              <Button
-                variant="ghost"
-                onClick={() => project.openToolPanel("project")}
-              >
-                Browse project files
-              </Button>
-            </div>
-          }
-          renderPanel={(panel) =>
-            isToolPanelId(panel.component) ? (
-              <ToolView id={panel.component} />
-            ) : (
-              <DocumentView
-                panel={panel}
-                documents={session().documents}
-                preferences={session().preferences}
-              />
-            )
-          }
-        />
-      )}
-    </Show>
+                    New file…
+                  </MenuItem>
+                  <MenuItem
+                    value="new-folder"
+                    onSelect={() => setCreateEntry({ kind: "folder", groupId })}
+                  >
+                    New folder…
+                  </MenuItem>
+                  <MenuSeparator />
+                </Show>
+                <For each={toolPanelIds}>
+                  {(id) => (
+                    <MenuItem
+                      value={id}
+                      onSelect={() => project.openToolPanel(id, groupId)}
+                    >
+                      {toolPanels[id].title}
+                    </MenuItem>
+                  )}
+                </For>
+              </>
+            )}
+            empty={
+              <div class="flex h-full min-w-0 flex-col items-center justify-center gap-3 p-6 text-sm">
+                <Show when={project.mainFile()}>
+                  {(file) => (
+                    <Button
+                      variant="outline"
+                      class="max-w-full"
+                      onClick={() => project.openFile(file().id)}
+                    >
+                      <span class="truncate">Open {file().path}</span>
+                    </Button>
+                  )}
+                </Show>
+                <Button
+                  variant="ghost"
+                  onClick={() => project.openToolPanel("project")}
+                >
+                  Browse project files
+                </Button>
+              </div>
+            }
+            renderPanel={(panel) =>
+              isToolPanelId(panel.component) ? (
+                <ToolView id={panel.component} />
+              ) : (
+                <DocumentView
+                  panel={panel}
+                  documents={session().documents}
+                  preferences={session().preferences}
+                />
+              )
+            }
+          />
+        )}
+      </Show>
+      <ProjectDockCreateEntry
+        request={createEntry()}
+        onClose={() => setCreateEntry(undefined)}
+      />
+    </>
   );
 }

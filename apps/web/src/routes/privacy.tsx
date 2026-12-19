@@ -1,13 +1,15 @@
-import { Policy } from "~/components/policy-content";
 import { SiteFooter } from "~/components/site-footer";
 import { SiteHeader } from "~/components/site-header";
-import { privacySections } from "~/lib/policy-text";
+import Content, { headings } from "~/content/privacy.mdx";
+import { SiteDocument } from "~/layouts/site-document";
 
 export default function Privacy() {
   return (
     <>
       <SiteHeader />
-      <Policy title="Privacy policy" sections={privacySections} />
+      <SiteDocument title="Privacy policy" headings={headings}>
+        <Content />
+      </SiteDocument>
       <SiteFooter />
     </>
   );

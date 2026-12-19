@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  createDockLayoutPersistence,
+  projectDockLayoutKey,
+  projectDockLayoutPrefix,
+  type DockLayoutStorage,
+} from "~/lib/projects/dock-layout-storage";
+import {
   activateDockPanel,
   addDockPanel,
   createEmptyDockLayout,
@@ -8,13 +14,7 @@ import {
   resizeDockSplit,
   splitDockPanel,
   type DockLayout,
-} from "~/components/ui/dock-primitive";
-import {
-  createDockLayoutPersistence,
-  projectDockLayoutKey,
-  projectDockLayoutPrefix,
-  type DockLayoutStorage,
-} from "~/data/projects/dock-layout";
+} from "~/primitives/dock";
 
 import {
   defaultProjectDockLayout,

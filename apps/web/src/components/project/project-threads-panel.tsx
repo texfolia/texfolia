@@ -17,7 +17,7 @@ import {
 } from "solid-js";
 
 import { SkeletonRows } from "~/components/ui/skeleton";
-import type { AgentThread } from "~/lib/ai/threads";
+import type { AgentThread } from "~/lib/agent/threads";
 import { useAgentThreads } from "~/providers/agent-threads-provider";
 import { useProject } from "~/providers/project-provider";
 

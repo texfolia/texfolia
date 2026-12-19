@@ -5,8 +5,8 @@ import { Toggle, ToggleIcon } from "@ui-sdk/solid/toggle";
 import { Toolbar } from "@ui-sdk/solid/toolbar";
 import { createEffect, createSignal, For, onSettled } from "solid-js";
 
-import { markdownFormat } from "~/lib/rich-text/formats";
-import { markdownExtensions } from "~/lib/rich-text/markdown/schema";
+import { markdownFormat } from "~/lib/editor/rich-text/formats";
+import { markdownExtensions } from "~/lib/editor/rich-text/markdown/schema";
 
 type Mark = "bold" | "italic" | "code";
 

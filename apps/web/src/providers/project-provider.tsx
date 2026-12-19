@@ -1,5 +1,4 @@
 import type { EditorView } from "@codemirror/view";
-import { createHotkeys } from "@tanstack/solid-hotkeys";
 import {
   createContext,
   createMemo,
@@ -11,8 +10,8 @@ import {
 } from "solid-js";
 import * as v from "valibot";
 
-import type { SourceReveal } from "~/components/project/source-editor";
-import { projectDocuments, type MemberProject } from "~/data/projects/load";
+import type { SourceReveal } from "~/components/editor/source-editor";
+import { projectDocuments, type MemberProject } from "~/data/load-project";
 import { CollaborationConnection } from "~/lib/collaboration/connection";
 import { CollaborativeDocuments } from "~/lib/collaboration/documents";
 import { requestCompilation } from "~/lib/compile/compile-project";
@@ -28,7 +27,6 @@ import {
 import { createSyncTexWorker } from "~/lib/editor/latex/workers";
 import { createProjectPdf } from "~/lib/editor/project-pdf";
 import { createProjectSources } from "~/lib/editor/project-sources";
-import { toolPanelIds, toolPanels } from "~/lib/projects/dock-layout";
 import { createLiveConfig } from "~/lib/projects/live-config";
 import { projectMainFile } from "~/lib/projects/main-file";
 import { projectMetadataSchema } from "~/lib/projects/metadata";
@@ -106,7 +104,7 @@ function createProjectValue(data: MemberProject) {
     );
   const mainFile = createMemo(() => projectMainFile(paths(), configuredMain()));
   const dock = createProjectDock(data, files, filesById, mainFile);
-  const { activePanelId, openFile, openOutput, toggleToolPanel } = dock;
+  const { activePanelId, openFile, openOutput } = dock;
   const review = createProjectReview(data.id, () =>
     dock.openToolPanel("review"),
   );
@@ -495,20 +493,6 @@ function createProjectValue(data: MemberProject) {
       connection.destroy();
     };
   });
-
-  createHotkeys(
-    [
-      { hotkey: "Mod+S", callback: () => void save() },
-      { hotkey: "Mod+Shift+B", callback: () => void compile() },
-      ...toolPanelIds.map((id) => ({
-        hotkey: toolPanels[id].shortcut,
-        callback: () => toggleToolPanel(id),
-      })),
-      { hotkey: "Mod+J", callback: () => toggleBottomPanel() },
-      { hotkey: "Mod+Shift+M", callback: () => toggleBottomPanel("problems") },
-    ],
-    { ignoreInputs: false },
-  );
 
   return {
     id: data.id,

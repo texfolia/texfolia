@@ -1,7 +1,8 @@
 # Texfolia
 
 - Verify with `bun run lint`, `bun run typecheck`, and `bun run test:unit`.
-- In `apps/web/src`, UI lives in `components/<feature>/`, with reusable pieces in `components/ui/`; `"use server"` queries and mutations live in `data/<feature>/`; app-wide state providers live in `providers/`; request middleware is the array in `middleware.ts` (`start.middleware`, `(event, next)`), and HTTP endpoints are `GET`/`POST`… exports under `routes/api/` served by `createAPIHandler`; everything else (state, domain logic, `*.server.ts`) stays in `lib/`.
+- In `apps/web/src`, put custom UI SDK behavior in `primitives/`, reusable UI and custom navigation in `components/ui/`, public site components in `components/`, composite UI in major groups under `components/`, and page composition in `layouts/`. Give reusable components matching `.tsx` and `.module.css` files. Keep reusable defaults in CSS modules. Prefer Tailwind for composite UI and local overrides. Consult the installed UI SDK docs before composing or extending a primitive.
+- Server functions, queries, and mutations live in `data/`. Prefer flat, descriptive modules such as `files.ts`. Backend application services live in `server/`. Brand asset wrappers live in `components/icons/`. App-wide state providers live in `providers/`. Request middleware is the array in `middleware.ts` (`start.middleware`, `(event, next)`). HTTP endpoints are `GET`/`POST`… exports under `routes/api/` served by `createAPIHandler`. Feature state, domain logic, and shared utilities live in `lib/`.
 
 <!-- intent-skills:start -->
 
@@ -26,7 +27,7 @@ tanstackIntent:
   for: "File-based routes, loaders, Link/navigation, and search/path params in apps/web/src/routes"
 - id: "@tanstack/ai#ai-core"
   run: "bunx --no-install --package @tanstack/intent intent load @tanstack/ai#ai-core"
-  for: "Managed AI assistant streaming, tools, adapters, and chat state in apps/web/src/lib/ai"
+  for: "Managed AI assistant streaming, tools, adapters, and chat state in apps/web/src/lib/agent and apps/web/src/server/agent"
 - id: "@tanstack/react-table#table-state"
   run: "bunx --no-install --package @tanstack/intent intent load @tanstack/react-table#table-state"
   for: "TanStack Table v9 tables (e.g. projects dashboard)"

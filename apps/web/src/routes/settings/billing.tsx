@@ -5,10 +5,10 @@ import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { PrepaidBilling } from "~/components/settings/prepaid-billing";
-import { SettingsFrame } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
 import { NumberField } from "~/components/ui/number-field";
-import { loadBilling, saveOrganizationCap } from "~/data/settings/billing";
+import { loadBilling, saveOrganizationCap } from "~/data/billing-settings";
+import { SettingsFrame } from "~/layouts/settings-frame";
 import { authClient } from "~/lib/auth/client";
 import { plans } from "~/lib/billing/plans";
 import {

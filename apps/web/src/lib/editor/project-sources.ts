@@ -2,7 +2,7 @@ import type { Config } from "@texfolia/latex";
 import { CONFIG_FILENAME } from "@texfolia/latex";
 import { createEffect, createMemo, createSignal } from "solid-js";
 
-import type { MemberProject } from "~/data/projects/load";
+import type { MemberProject } from "~/data/load-project";
 import type { CollaborativeDocuments } from "~/lib/collaboration/documents";
 import {
   emptyAnalysis,
@@ -12,7 +12,7 @@ import {
 import { LatexAnalyzer } from "~/lib/editor/latex/analysis/analyzer";
 import { latexCompletion } from "~/lib/editor/latex/analysis/completion";
 import { mapLimit } from "~/lib/map-limit";
-import { fetchSource } from "~/lib/storage/browser";
+import { fetchSource } from "~/lib/source-browser";
 
 import { fileProfile } from "./file-profile";
 import { createAnalysisWorker } from "./latex/workers";

@@ -33,7 +33,7 @@ import {
   SidebarMenuLink,
   SidebarSeparator,
 } from "~/components/ui/sidebar";
-import { UserMenu } from "~/components/user-menu";
+import { UserMenu } from "~/components/workspace/user-menu";
 import { searchSettings } from "~/lib/settings/settings-catalog";
 
 const groups = [

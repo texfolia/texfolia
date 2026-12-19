@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { saveArchive } from "~/data/git/archive";
+import { saveArchive } from "~/data/git-archive";
 
 import type { GitFile, GitRepository } from "./repository";
 

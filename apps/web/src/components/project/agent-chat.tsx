@@ -15,16 +15,16 @@ import { createSignal, For, onSettled, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
 import { SelectField } from "~/components/ui/select-field";
-import { readAgentHistory, type ThreadAction } from "~/data/projects/agent";
-import { responseError } from "~/lib/ai/agent-client";
-import type { AiConfiguration } from "~/lib/ai/schema";
+import { readAgentHistory, type ThreadAction } from "~/data/agent";
+import { responseError } from "~/lib/agent/agent-client";
+import type { AiConfiguration } from "~/lib/agent/schema";
 import {
   sendLatestMessage,
   threadModeSchema,
   threadVisibilitySchema,
   type AgentThread,
   type StoredMessage,
-} from "~/lib/ai/threads";
+} from "~/lib/agent/threads";
 import { renderMarkdown } from "~/lib/markdown";
 
 import markdownStyles from "~/components/ui/markdown.module.css";

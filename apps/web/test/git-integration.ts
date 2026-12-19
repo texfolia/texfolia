@@ -20,7 +20,7 @@ import { type GitProvider, gitProvider } from "~/lib/git/providers";
 import { gitHttp, GitRepository } from "~/lib/git/repository";
 import { gitCommand, gitServer, memoryFiles } from "~/lib/git/testing";
 
-import { createProject } from "../src/data/projects/projects.server";
+import { createProject } from "../src/data/projects.server";
 import { withBuildsFixture } from "./builds/miniflare";
 import { projectSocketUrl } from "./collaboration/client";
 import { encodeRequest, replyReader } from "./collaboration/frames";

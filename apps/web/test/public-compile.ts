@@ -10,7 +10,7 @@ import { createDb } from "~/db";
 import { apikey, session, subscription, user } from "~/db/schema";
 
 import { assertLocalUrl } from "../../../scripts/local-environment.mts";
-import { revokeCompileKey } from "../src/data/compile/keys.server";
+import { revokeCompileKey } from "../src/data/compile-key-store.server";
 import { signSessionCookieValue } from "./harness";
 
 // A 1x1 PNG for `\includegraphics`.

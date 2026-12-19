@@ -20,11 +20,11 @@ import {
   lockProject,
   lockProjectReaders,
   sharePrincipal,
-} from "../../src/data/projects/access";
+} from "../../src/data/project-access";
 import {
   deletionNotice,
   invalidateProjectAccess,
-} from "../../src/data/projects/live";
+} from "../../src/data/project-live";
 
 async function roleOf(db: Db, projectId: string, userId: string) {
   return db

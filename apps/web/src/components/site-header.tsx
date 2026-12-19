@@ -10,13 +10,13 @@ import {
 import { createMemo, createSignal, onSettled } from "solid-js";
 
 import { Button } from "~/components/ui/button";
-import { loadAccountId } from "~/data/auth/flows";
+import { loadAccountId } from "~/data/flows";
 
-import { DesktopNavigation, MobileNavigation } from "./site-navigation";
 import { Container, Wordmark } from "./site-section";
+import { DesktopNavigation, MobileNavigation } from "./ui/site-navigation";
 
-import navigation from "./site-navigation.module.css";
 import marketing from "./site.module.css";
+import navigation from "./ui/site-navigation.module.css";
 import buttonStyles from "~/components/ui/button.module.css";
 
 export function SiteHeader() {

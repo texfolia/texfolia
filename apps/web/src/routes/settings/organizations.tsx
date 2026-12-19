@@ -14,12 +14,9 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { OrganizationMembers } from "~/components/settings/organization-members";
 import { OrganizationTeams } from "~/components/settings/organization-teams";
-import { SettingsFrame } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
-import {
-  loadOrganizations,
-  type Organization,
-} from "~/data/settings/organizations";
+import { loadOrganizations, type Organization } from "~/data/organizations";
+import { SettingsFrame } from "~/layouts/settings-frame";
 import { authClient } from "~/lib/auth/client";
 import { isOrgAdmin, mainOrgRole } from "~/lib/auth/organization-roles";
 import {

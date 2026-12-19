@@ -1,0 +1,16 @@
+@layer components {
+  .avatar {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 50%;
+    font-weight: 600;
+  }
+
+  .defaultSize {
+    width: 1.75rem;
+    height: 1.75rem;
+    font-size: 11px;
+  }
+}

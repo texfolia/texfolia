@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import type { ProjectRow } from "~/data/projects/load";
+import type { ProjectRow } from "~/data/load-project";
 
 import {
   filterProjects,

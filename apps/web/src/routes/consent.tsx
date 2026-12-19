@@ -7,7 +7,7 @@ import { createMemo, createSignal, Show } from "solid-js";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { HomeLogo } from "~/components/ui/logo";
-import { loadConsent } from "~/data/auth/flows";
+import { loadConsent } from "~/data/flows";
 import { authClient } from "~/lib/auth/client";
 import { grantedScopes } from "~/lib/mcp/consent";
 

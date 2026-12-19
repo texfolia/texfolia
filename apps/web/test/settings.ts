@@ -15,17 +15,14 @@ import {
   user,
 } from "~/db/schema";
 
-import { getAiSettings, saveAiPreferences } from "../src/data/billing/metering";
-import { saveOrganizationAiCap } from "../src/data/billing/overview";
-import { getUsageDashboard } from "../src/data/billing/usage-analytics.server";
-import {
-  createProject,
-  getProject,
-} from "../src/data/projects/projects.server";
 import {
   getAccountUsage,
   saveAccountAiSettings,
-} from "../src/data/settings/account-settings.server";
+} from "../src/data/account-settings.server";
+import { saveOrganizationAiCap } from "../src/data/billing-overview";
+import { getAiSettings, saveAiPreferences } from "../src/data/metering";
+import { createProject, getProject } from "../src/data/projects.server";
+import { getUsageDashboard } from "../src/data/usage-analytics.server";
 import { formatUsageCsv } from "../src/lib/billing/usage-analytics";
 import { testDatabase } from "./test-database";
 

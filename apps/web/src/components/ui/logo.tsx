@@ -1,10 +1,12 @@
+import styles from "./logo.module.css";
+
 export function LogoMark(props: { class?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
-      class={["shrink-0", props.class ?? ""]}
+      class={[styles.mark, props.class ?? ""]}
     >
       {/* Back folio sheet — subtle depth layer */}
       <path
@@ -29,12 +31,8 @@ export function LogoMark(props: { class?: string }) {
 
 export function HomeLogo() {
   return (
-    <a
-      href="/"
-      aria-label="Texfolia home"
-      class="grid size-12 place-items-center self-center rounded-2xl border border-white/12 bg-linear-to-b from-white/8 to-white/2 shadow-md inset-shadow-xs inset-shadow-white/10"
-    >
-      <LogoMark class="size-7" />
+    <a href="/" aria-label="Texfolia home" class={styles.home}>
+      <LogoMark class={styles.homeMark} />
     </a>
   );
 }

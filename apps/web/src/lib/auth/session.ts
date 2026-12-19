@@ -2,7 +2,7 @@ import { getRequestEvent, redirect } from "@solidjs/web";
 import { getSessionCookie } from "better-auth/cookies";
 
 import { loginPath } from "~/lib/auth/sign-in-search";
-import type { WebRequestContext } from "~/lib/web-request.server";
+import type { WebRequestContext } from "~/server/web-request.server";
 
 export function requestEvent() {
   const event = getRequestEvent();

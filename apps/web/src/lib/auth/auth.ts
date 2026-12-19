@@ -7,13 +7,13 @@ import { createAuthMiddleware } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { jwt } from "better-auth/plugins/jwt";
 
-import { forgetCompilePlans } from "~/data/builds/plans.server";
+import { forgetCompilePlans } from "~/data/plans.server";
 import {
   deletionNotice,
   invalidateOrganizationAccess,
   type LiveProjects,
   teamAccessNotice,
-} from "~/data/projects/live";
+} from "~/data/project-live";
 import type { Db } from "~/db";
 import * as schema from "~/db/schema";
 import { accountSettingsField } from "~/lib/auth/account-settings";
@@ -26,11 +26,6 @@ import {
   memberOrganizations,
   notifyMemberRemoval,
 } from "~/lib/auth/organization-policy";
-import {
-  assertBillingScope,
-  createBillingPlugin,
-  getLazyStripeClient,
-} from "~/lib/billing/stripe";
 import { compileKeyPrefix } from "~/lib/compile/keys";
 import { type EmailMessage, sendEmail } from "~/lib/email/delivery";
 import {
@@ -45,6 +40,11 @@ import {
   mcpScopes,
 } from "~/lib/mcp/oauth";
 import { env } from "~/server-env";
+import {
+  assertBillingScope,
+  createBillingPlugin,
+  getLazyStripeClient,
+} from "~/server/billing/stripe";
 
 // Loaded on first use because only Workers provide the binding module.
 async function deliver(message: EmailMessage) {
@@ -273,7 +273,7 @@ export function createAuth(
       }),
       // Signs MCP access tokens. Sessions stay cookies: no JWT header is set.
       jwt({ disableSettingJwtHeader: true }),
-      // Texfolia is the OAuth server for its own MCP endpoint (src/lib/mcp).
+      // Texfolia is the OAuth server for its own MCP endpoint (src/server/mcp).
       mcp({
         resource: mcpResource(baseURL),
         loginPage: "/login",
@@ -309,7 +309,7 @@ export function createAuth(
             event.type === "charge.refunded"
           ) {
             const { prepaidStripeEvent } =
-              await import("~/lib/billing/prepaid-payments.server");
+              await import("~/server/billing/prepaid-payments.server");
             await prepaidStripeEvent(db, event);
           }
         },

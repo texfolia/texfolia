@@ -1,0 +1,71 @@
+@layer components {
+  .fileTools {
+    height: 2.5rem;
+    flex-wrap: nowrap;
+    gap: 1px;
+    border-style: solid;
+    border-width: 0px;
+    background-color: transparent;
+    padding-inline: 0.25rem;
+    padding-block: 0px;
+    @media (width >= 40rem) {
+      height: 2rem;
+    }
+    & [data-slot="toggle-group"],
+    & [data-slot="toolbar-group"] {
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      border-style: solid;
+      border-width: 0px;
+      background-color: transparent;
+      padding: 0px;
+    }
+    & [data-slot="toolbar-button"],
+    & [data-slot="toggle"] {
+      display: inline-flex;
+      height: 1.75rem;
+      min-width: 1.75rem;
+      align-items: center;
+      justify-content: center;
+      gap: 0.375rem;
+      border-radius: 0.25rem;
+      border-style: solid;
+      border-width: 0px;
+      background-color: transparent;
+      padding-inline: 0.375rem;
+      padding-block: 0px;
+      font-size: 0.75rem;
+      line-height: 1rem;
+      font-weight: 500;
+      color: var(--ui-muted-foreground);
+      @media (width >= 40rem) {
+        height: 1.5rem;
+      }
+      @media (width >= 40rem) {
+        min-width: 1.5rem;
+      }
+      &:hover:not([data-disabled]) {
+        background: var(--hover);
+        color: var(--ui-foreground);
+      }
+      &[data-pressed] {
+        background: var(--pressed);
+        color: var(--ui-foreground);
+      }
+      &[data-disabled] {
+        opacity: 40%;
+      }
+      & svg {
+        width: 0.875rem;
+        height: 0.875rem;
+        stroke-width: 1.75;
+      }
+      @container dock (width < 52rem) {
+        & > span {
+          display: none;
+        }
+      }
+    }
+  }
+}

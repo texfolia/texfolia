@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 
-import { readProjectCommentThreads } from "~/data/projects/comments";
+import { readProjectCommentThreads } from "~/data/comments";
 import type {
   CommentKind,
   ProjectCommentThreadItem,

@@ -25,8 +25,8 @@ import {
   SidebarMenuLink,
   SidebarSeparator,
 } from "~/components/ui/sidebar";
-import { UserMenu } from "~/components/user-menu";
-import { loadRecentProjects } from "~/data/projects/load";
+import { UserMenu } from "~/components/workspace/user-menu";
+import { loadRecentProjects } from "~/data/load-project";
 
 function ProjectsSidebarLink(
   props: ParentProps<{ href: string; label: string; current?: boolean }>,

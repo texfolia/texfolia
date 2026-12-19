@@ -30,7 +30,7 @@ Run the web build to regenerate [solid-env.d.ts](solid-env.d.ts).
 
 Enable Stripe Tax in each Stripe account used for checkout, including the
 sandbox. Configure Pro and Team prices with exclusive tax behavior and the
-corresponding [product tax codes](src/lib/billing/stripe.ts). Checkout requires
+corresponding [product tax codes](src/server/billing/stripe.ts). Checkout requires
 a billing address and offers tax ID collection for both plans.
 
 ## Prepaid usage
@@ -80,30 +80,39 @@ Run `bun run test:e2e` from the repository root against the local Solid Worker.
   `src/worker.ts` are the SolidJS 2.0 fullstack and Cloudflare Worker entry
   points.
 - `src/routes/` contains the file-system pages and API routes.
+- `src/content/` contains MDX documents, including the privacy policy and terms.
 - `~/` resolves to `src/` in the web app, including scripts and tests.
-- `src/components/ui/` contains reusable controls built on ui-sdk. Use its
-  Solid parts for standard interactions and `definePrimitive` for custom behavior.
+- `src/primitives/` contains custom behavior built with UI SDK's `definePrimitive`.
+  Consult the installed SDK docs and use its Solid parts for standard interactions.
+  Keep small primitives in a single file and group complex primitives in a folder.
+- `src/components/ui/` contains reusable Solid components. Pair each component's
+  `.tsx` with a plain `.module.css` for default styles. Use a local Tailwind utility when
+  a caller needs an override such as a full-width button.
   For page navigation, place `Sidebar` and `SidebarInset` inside a labeled
   `SidebarProvider`. Compose the navigation with `SidebarHeader`, `SidebarContent`,
   and `SidebarFooter`. Put `SidebarTrigger` in the page header to open the
   mobile drawer. Projects and Settings provide examples of both layout variants.
 - Pages in `src/routes/` compose their own content, header, and footer.
-  Group components by top-level route under `src/components/`. Use `home/`
-  for the landing page, `projects/` for the project list, `project/` for an
-  open project (including `git-panel.tsx`), and `settings/` for account settings.
-  Keep each directory flat, with CSS modules and tests beside their components.
-  Shared application components such as the site header and footer live at the root.
-  Reference `src/App.css` in CSS modules that use `@apply`. Apply a class to
-  the SDK part and use its documented slots and state attributes for descendants.
+  Group composite components under `src/components/` and keep domain logic in `src/lib/`. Prefer Tailwind for the composition and keep reusable UI defaults in CSS modules.
+  Use `projects/` for the project list, `project/` for the open project, and
+  `settings/` for account settings.
+  Keep CSS modules and tests beside the code they support.
+  Apply a class to the SDK part and use its documented slots and state attributes
+  for descendants.
   `src/App.css` defines the theme and loads the SDK base styles.
+- `src/components/` holds the public header, footer, and landing-page components.
+  The public navigation and its styles live in `src/components/ui/`.
 - `src/lib/editor/themes/` supplies the shared palette for Projects,
   Settings and the editor. Marketing pages and sign-in use a fixed palette. Add presets in `theme-catalog.ts`. The
   `ThemeProvider` follows the system or the saved account selection.
   Preferences and the editor use the same `ThemeSetting` picker. Custom
   palettes use six-digit hex colors and require at least 4.5∶1 contrast
   for text, commands and accents against the chosen background.
-- `src/lib/` contains server functions, queries, feature logic, and shared
-  Worker services (database, storage, collaboration, and compiler).
+- `src/layouts/` composes project, settings, and public document pages.
+- `src/server/` contains backend application services, Worker runtime, and Durable Objects.
+- `src/data/` has flat modules for server functions, queries, and mutations, such as `files.ts`.
+- `src/components/icons/` wraps the SVG brand assets used by the site.
+- `src/lib/` also contains shared infrastructure and utilities such as auth, source-file contracts, and email.
 - `test/` contains feature and integration suites. The remaining React fixtures
   build with `vite.legacy.config.ts` into `dist-legacy/` during the migration.
 

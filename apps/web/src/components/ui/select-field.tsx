@@ -1,12 +1,15 @@
 import { Field, FieldLabel, FieldDescription } from "@ui-sdk/solid/field";
+import { For, Show } from "solid-js";
+
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@ui-sdk/solid/select";
-import { For, Show } from "solid-js";
+} from "~/components/ui/select";
+
+import styles from "./select-field.module.css";
 
 export function SelectField(props: {
   name: string;
@@ -18,8 +21,8 @@ export function SelectField(props: {
   disabled?: boolean;
 }) {
   return (
-    <Field class={props.class ?? "grid gap-1"}>
-      <div class="min-w-0">
+    <Field class={props.class ?? styles.field}>
+      <div class={styles.label}>
         <FieldLabel>{props.label}</FieldLabel>
         <Show when={props.description}>
           <FieldDescription>{props.description}</FieldDescription>
@@ -34,7 +37,7 @@ export function SelectField(props: {
         <SelectTrigger>
           <SelectValue placeholder="Choose one" />
         </SelectTrigger>
-        <SelectContent class="z-50 max-h-64 max-w-[calc(100vw-2rem)] overflow-y-auto">
+        <SelectContent class={styles.options}>
           <For each={props.choices}>
             {(choice) => (
               <SelectItem value={choice.value}>{choice.label}</SelectItem>

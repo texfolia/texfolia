@@ -10,8 +10,8 @@ import {
   stopDocumentCaching,
   unsyncedMarker,
   unsyncedMarkers,
-} from "~/data/collaboration/cache";
-import { DocumentCache } from "~/data/collaboration/document-cache";
+} from "~/lib/collaboration/cache";
+import { DocumentCache } from "~/lib/collaboration/document-cache";
 
 import { fileMessageSchema, type FileMessage, type Person } from "./protocol";
 

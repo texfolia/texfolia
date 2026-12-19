@@ -1,11 +1,14 @@
 import { createDb } from "~/db";
 
 import { createAuth } from "../../src/lib/auth/auth";
-import { servePdfLink, serveSynctexLink } from "../../src/lib/compile/pdf-link";
-import { handleMcpRequest } from "../../src/lib/mcp/handler.server";
-import { serveOAuthMetadata } from "../../src/lib/mcp/metadata.server";
+import {
+  servePdfLink,
+  serveSynctexLink,
+} from "../../src/server/compile/pdf-link";
+import { handleMcpRequest } from "../../src/server/mcp/handler.server";
+import { serveOAuthMetadata } from "../../src/server/mcp/metadata.server";
 
-export { ProjectCollaboration } from "../../src/lib/collaboration/room";
+export { ProjectCollaboration } from "../../src/server/collaboration/room";
 
 // The app's MCP, OAuth and discovery routes, as src/routes wires them.
 export default {

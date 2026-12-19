@@ -22,18 +22,16 @@ function setReducedMotion(matches: boolean) {
 
 void mock.module("./site-header", () => ({ SiteHeader: () => null }));
 const { default: Pricing } = await import("~/routes/pricing");
-const { DeveloperSection } =
-  await import("~/components/home/developer-section");
+const { DeveloperSection } = await import("~/components/developer-section");
 const {
   GitSyncMiniature,
   LiveCoeditMiniature,
   McpAgentMiniature,
   ReviewSuggestionMiniature,
-} = await import("~/components/home/product-miniatures");
-const { WorkspaceShowcase } =
-  await import("~/components/home/workspace-showcase");
+} = await import("~/components/product-miniatures");
+const { WorkspaceShowcase } = await import("~/components/workspace-showcase");
 
-const { DesktopNavigation } = await import("./site-navigation");
+const { DesktopNavigation } = await import("./ui/site-navigation");
 const agent = createAgent();
 let dispose: (() => void) | undefined;
 let host: HTMLDivElement | undefined;

@@ -1,7 +1,7 @@
 import * as v from "valibot";
 
 import { nodeNameSchema, sourcePathSchema } from "~/lib/projects/path-policy";
-import { sourceContentSchema } from "~/lib/storage";
+import { sourceContentSchema } from "~/lib/source-files";
 
 export { nodeNameSchema };
 

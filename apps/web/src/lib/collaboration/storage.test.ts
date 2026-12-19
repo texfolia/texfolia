@@ -7,7 +7,7 @@ import {
   readSnapshot,
   readUpdates,
   writeSnapshot,
-} from "~/data/collaboration/storage";
+} from "~/data/collaboration-storage";
 
 const chunk = 1024 * 1024;
 

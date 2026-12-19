@@ -34,15 +34,15 @@ import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/solid/radio";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import * as v from "valibot";
 
-import { GitRemoteForm } from "~/components/git-remote-form";
+import { GitRemoteForm } from "~/components/project/git-remote-form";
 import { Button } from "~/components/ui/button";
-import { importGitProject } from "~/data/projects/git";
 import {
   addProject,
   importProject,
   loadProjects,
   loadRecentProjects,
-} from "~/data/projects/load";
+} from "~/data/load-project";
+import { importGitProject } from "~/data/project-git";
 import { mebibyte } from "~/lib/billing/plans";
 import { sourcePathSchema } from "~/lib/projects/path-policy";
 import { projectUploadPaths } from "~/lib/projects/upload-paths";
@@ -51,7 +51,7 @@ import {
   maxSourceFileBytes,
   maxSourceProjectBytes,
   sourceFileKind,
-} from "~/lib/storage";
+} from "~/lib/source-files";
 
 import buttonStyles from "~/components/ui/button.module.css";
 

@@ -1,10 +1,10 @@
 import type * as v from "valibot";
 
-import { hashSource } from "~/lib/storage";
+import { hashSource } from "~/lib/source-files";
 
-import type { editorVersionSchema } from "./coordinator";
+import type { editorVersionSchema } from "../../server/builds/coordinator";
+import type { RejectedBuild } from "../../server/builds/submission";
 import type { SavedSource } from "./source-tree";
-import type { RejectedBuild } from "./submission";
 
 /**
  * A request to build the saved project. Every compile comes through

@@ -1,0 +1,135 @@
+@layer components {
+  .tools [data-slot="tabs-list"] {
+    position: relative;
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    gap: 0.125rem;
+    overflow-x: auto;
+    border-style: solid;
+    border-width: 1px;
+    border-color: color-mix(in srgb, #fff 8%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, #fff 8%, transparent);
+    }
+    padding: 0.25rem;
+    border-radius: var(--control-radius);
+    background: rgba(255, 255, 255, 0.025);
+    isolation: isolate;
+  }
+  .tools [data-slot="tabs-tab"] {
+    position: relative;
+    z-index: 10;
+    margin: 0px;
+    display: inline-flex;
+    height: 2rem;
+    cursor: pointer;
+    align-items: center;
+    gap: 0.375rem;
+    border-style: solid;
+    border-width: 0px;
+    background-color: transparent;
+    padding-inline: 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--ui-muted-foreground);
+    -webkit-user-select: none;
+    user-select: none;
+    &:hover {
+      @media (hover: hover) {
+        color: var(--ui-foreground);
+      }
+    }
+    &[data-selected] {
+      color: var(--ui-foreground);
+    }
+    border-radius: var(--control-inset-radius);
+    transition: color 160ms cubic-bezier(0.23, 1, 0.32, 1);
+    & svg {
+      width: 0.875rem;
+      height: 0.875rem;
+      flex-shrink: 0;
+      stroke-width: 1.75;
+    }
+  }
+  .tools [data-slot="tabs-indicator"] {
+    pointer-events: none;
+    position: absolute;
+    top: 0px;
+    left: 0px;
+    z-index: 0;
+    border-style: solid;
+    border-width: 1px;
+    border-color: color-mix(in srgb, #fff 9%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, #fff 9%, transparent);
+    }
+    border-radius: var(--control-inset-radius);
+    width: var(--active-tab-width);
+    height: var(--active-tab-height);
+    transform: translate3d(
+      var(--active-tab-left, 0px),
+      var(--active-tab-top, 0px),
+      0
+    );
+    background: rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    transition:
+      transform 180ms cubic-bezier(0.23, 1, 0.32, 1),
+      opacity 140ms cubic-bezier(0.23, 1, 0.32, 1);
+    &:not([data-visible]) {
+      opacity: 0;
+    }
+    &[data-activation-direction="none"] {
+      transition: none;
+    }
+  }
+  .codeBlock {
+    overflow-x: auto;
+    border-radius: 0.75rem;
+    border-style: solid;
+    border-width: 1px;
+    border-color: color-mix(in srgb, #fff 8%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, #fff 8%, transparent);
+    }
+    padding: 1.25rem;
+    font-family: var(
+      --font-mono,
+      ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      Monaco,
+      Consolas,
+      "Liberation Mono",
+      "Courier New",
+      monospace
+    );
+    font-size: 12.5px;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    color: #d4d8e0;
+    background: linear-gradient(180deg, #0d0f13 0%, #090a0d 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 16px 40px -12px rgba(0, 0, 0, 0.7);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tools [data-slot^="tabs-"] {
+      transition: none;
+    }
+  }
+  .packageTile {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.625rem;
+    padding: 1.25rem;
+    transition: background-color 150ms var(--mkt-ease-out);
+    &:hover {
+      background: rgba(255, 255, 255, 0.028);
+    }
+  }
+}

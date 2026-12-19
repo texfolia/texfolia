@@ -1,6 +1,8 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/solid/avatar";
 import { Show } from "solid-js";
 
+import styles from "./person-avatar.module.css";
+
 export function initials(name: string) {
   return (
     name
@@ -32,10 +34,7 @@ export function PersonAvatar(props: {
 }) {
   return (
     <Avatar
-      class={[
-        "grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold",
-        props.class ?? "size-7 text-[11px]",
-      ]}
+      class={[styles.avatar, props.class ?? styles.defaultSize]}
       style={personTint(props.id)}
       aria-hidden="true"
     >

@@ -31,7 +31,7 @@ const schemes = [
 export function useAppearanceControls(
   store: () => AccountSettingsStore | undefined,
 ) {
-  const { preview } = useTheme();
+  const { appearance: savedAppearance, preview } = useTheme();
   const [settings, setSettings] = createSignal<Settings>(defaultSettings);
   const [draftAppearance, setDraftAppearance] = createSignal<Appearance>();
 
@@ -47,7 +47,7 @@ export function useAppearanceControls(
     queueMicrotask(() => preview(undefined));
   });
 
-  const appearance = () => draftAppearance() ?? settings().appearance;
+  const appearance = () => draftAppearance() ?? savedAppearance();
   const editor = () => settings().editor;
 
   async function persist(next: Settings) {

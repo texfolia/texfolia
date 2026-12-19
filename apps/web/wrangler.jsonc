@@ -103,7 +103,7 @@
       "namespace_id": "1001",
       "simple": { "limit": 30, "period": 60 },
     },
-    // Sharing emails per user (src/lib/sharing/sharing-limit.server.ts).
+    // Sharing emails per user (src/server/sharing/sharing-limit.server.ts).
     {
       "name": "SHARING_EMAILS",
       "namespace_id": "1003",

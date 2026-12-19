@@ -13,34 +13,35 @@ import {
   FileInput,
   FileInputDropzone,
 } from "@ui-sdk/solid/file-input";
-import { createMenuController, MenuContextTrigger } from "@ui-sdk/solid/menu";
-import { Tree } from "@ui-sdk/solid/tree";
 import { createMemo, createSignal, createEffect, For, Show } from "solid-js";
 
+import {
+  createMenuController,
+  MenuContextTrigger,
+} from "~/components/ui/dropdown-menu";
+import { Tree } from "~/components/ui/tree";
 import {
   createProjectFiles,
   type FileQuestion,
   folderFor,
 } from "~/lib/projects/file-actions";
 import type { ProjectNode } from "~/lib/projects/paths";
+import { fileShortcuts, alternateFileDelete } from "~/lib/projects/shortcuts";
 import { isWithin } from "~/lib/projects/tree-actions";
-import { hasSourcePreview } from "~/lib/storage";
+import { hasSourcePreview } from "~/lib/source-files";
+import type { ProjectFilesDrag } from "~/primitives/project-files-selection";
 import { useProject } from "~/providers/project-provider";
 
 import { InlineName } from "./inline-file-name";
 import {
   type ProjectContextAction,
   ProjectContextMenu,
-  type projectShortcuts,
 } from "./project-context-menu";
 import { ProjectFileRows, outputPrefix } from "./project-file-rows";
 import {
-  type ProjectFilesDrag,
   ProjectFilesSelection,
   ProjectFilesSelectionLasso,
 } from "./project-files-selection";
-
-import styles from "./project-files-panel.module.css";
 
 function droppedOn(target: EventTarget | null | undefined) {
   return target instanceof Element
@@ -208,23 +209,18 @@ export function ProjectFilesPanel() {
   }
 
   const [treeFocused, setTreeFocused] = createSignal(false);
-  const shortcut = (action: keyof typeof projectShortcuts) => () => {
+  const shortcut = (action: keyof typeof fileShortcuts) => () => {
     const node = focused() ?? root();
     if (node && (focused() || action === "undo" || action === "redo"))
       void handleAction(action, node);
   };
   createHotkeys(
     [
-      { hotkey: "Mod+X", callback: shortcut("cut") },
-      { hotkey: "Mod+C", callback: shortcut("copy") },
-      { hotkey: "Mod+V", callback: shortcut("paste") },
-      { hotkey: "Mod+D", callback: shortcut("duplicate") },
-      { hotkey: "Mod+Alt+C", callback: shortcut("copy-path") },
-      { hotkey: "F2", callback: shortcut("rename") },
-      { hotkey: "Delete", callback: shortcut("delete") },
-      { hotkey: "Mod+Backspace", callback: shortcut("delete") },
-      { hotkey: "Mod+Z", callback: shortcut("undo") },
-      { hotkey: "Mod+Shift+Z", callback: shortcut("redo") },
+      ...Object.entries(fileShortcuts).map(([id, hotkey]) => ({
+        hotkey,
+        callback: shortcut(id as keyof typeof fileShortcuts),
+      })),
+      { hotkey: alternateFileDelete, callback: shortcut("delete") },
     ],
     () => ({
       enabled: treeFocused() && editing() === null,
@@ -281,7 +277,13 @@ export function ProjectFilesPanel() {
               >
                 <Tree
                   aria-label="Project files"
-                  class={styles.fileTree}
+                  class={[
+                    "max-w-none gap-0 [&_[data-slot=tree-group]]:mt-0 [&_[data-slot=tree-group]]:gap-0",
+                    "[&_[data-slot=tree-label]]:h-6 [&_[data-slot=tree-label]]:min-h-6 [&_[data-slot=tree-label]]:rounded-none [&_[data-slot=tree-label]]:py-0 [&_[data-slot=tree-label]]:text-[13px]",
+                    "[&_[data-slot=tree-label]:is([data-cut],[data-moving])]:opacity-50",
+                    "[&_[data-slot=tree-label]:hover]:bg-hover [&_[data-slot=tree-label]:is([data-selected],:has([data-lassoed]))]:bg-pressed",
+                    "[&_[data-slot=tree-item]:focus-visible>[data-slot=tree-label]]:outline-ring [&_[data-slot=tree-item]:focus-visible>[data-slot=tree-label]]:outline [&_[data-slot=tree-item]:focus-visible>[data-slot=tree-label]]:-outline-offset-1",
+                  ]}
                   mode="multiple"
                   value={picked().filter(
                     (id) => id.startsWith(outputPrefix) || isSelectable(id),

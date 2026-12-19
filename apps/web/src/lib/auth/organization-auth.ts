@@ -1,7 +1,7 @@
 import { organization } from "better-auth/plugins/organization";
 import * as v from "valibot";
 
-import type { deletionNotice, teamAccessNotice } from "~/data/projects/live";
+import type { deletionNotice, teamAccessNotice } from "~/data/project-live";
 import {
   type AuthContext,
   notifyMemberRemoval,

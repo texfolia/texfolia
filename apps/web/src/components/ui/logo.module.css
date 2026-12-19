@@ -1,0 +1,29 @@
+@layer components {
+  .mark {
+    flex-shrink: 0;
+  }
+
+  .home {
+    display: grid;
+    width: 3rem;
+    height: 3rem;
+    place-items: center;
+    align-self: center;
+    border: 1px solid rgb(255 255 255 / 0.12);
+    border-radius: 1rem;
+    background: linear-gradient(
+      to bottom,
+      rgb(255 255 255 / 0.08),
+      rgb(255 255 255 / 0.02)
+    );
+    box-shadow:
+      inset 0 1px rgb(255 255 255 / 0.1),
+      0 4px 6px -1px rgb(0 0 0 / 0.1),
+      0 2px 4px -2px rgb(0 0 0 / 0.1);
+  }
+
+  .homeMark {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+}

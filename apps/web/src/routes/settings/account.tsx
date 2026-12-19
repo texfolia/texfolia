@@ -2,13 +2,13 @@ import { useHead } from "@solidjs/web";
 import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, Show } from "solid-js";
 
+import { Button } from "~/components/ui/button";
+import { loadSettingsUser } from "~/data/session";
 import {
   SettingsFrame,
   SettingsGroup,
   SettingsItem,
-} from "~/components/settings/settings-frame";
-import { Button } from "~/components/ui/button";
-import { loadSettingsUser } from "~/data/settings/session";
+} from "~/layouts/settings-frame";
 import { authClient } from "~/lib/auth/client";
 
 import styles from "~/components/settings/settings.module.css";

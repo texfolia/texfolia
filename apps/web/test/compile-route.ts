@@ -33,19 +33,19 @@ import {
   maxProjectFiles,
   projectFileLimitMessage,
 } from "~/lib/projects/path-policy";
-import { hashSource } from "~/lib/storage";
+import { hashSource } from "~/lib/source-files";
 
-import { readSourceTree } from "../src/data/builds/source-tree";
-import { createCompileKey } from "../src/data/compile/keys.server";
-import { lockProject, sharePrincipal } from "../src/data/projects/access";
-import { getProjectMetadata } from "../src/data/projects/metadata.server";
-import { createProject } from "../src/data/projects/projects.server";
+import { createCompileKey } from "../src/data/compile-key-store.server";
+import { getProjectMetadata } from "../src/data/metadata.server";
+import { lockProject, sharePrincipal } from "../src/data/project-access";
 import {
   createShareLink,
   getSharedProject,
   listShareLinks,
   revokeShareLink,
-} from "../src/data/sharing/project-share-links.server";
+} from "../src/data/project-share-links.server";
+import { createProject } from "../src/data/projects.server";
+import { readSourceTree } from "../src/data/source-tree";
 import { shareCookieName } from "../src/lib/sharing/share-token";
 import {
   createCompilerFixture,

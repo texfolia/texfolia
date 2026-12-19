@@ -2,21 +2,21 @@ import { Keyboard, Link2, SpellCheck, Users } from "@lucide/solid";
 import { useHead } from "@solidjs/web";
 import { For } from "solid-js";
 
-import { DeveloperSection } from "~/components/home/developer-section";
+import { DeveloperSection } from "~/components/developer-section";
 import {
   GitSyncMiniature,
   LiveCoeditMiniature,
   McpAgentMiniature,
   ReviewSuggestionMiniature,
-} from "~/components/home/product-miniatures";
-import { WorkspaceShowcase } from "~/components/home/workspace-showcase";
+} from "~/components/product-miniatures";
 import { SiteFooter } from "~/components/site-footer";
 import { SiteHeader } from "~/components/site-header";
 import { Container, Section } from "~/components/site-section";
 import { Button } from "~/components/ui/button";
+import { WorkspaceShowcase } from "~/components/workspace-showcase";
 
-import workspace from "~/components/home/workspace-theme.module.css";
 import marketing from "~/components/site.module.css";
+import workspace from "~/components/workspace-theme.module.css";
 
 const workspaceCapabilities = [
   {

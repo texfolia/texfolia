@@ -16,10 +16,12 @@ import { animate } from "motion";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import * as v from "valibot";
 
-import github from "~/assets/brands/github.svg?raw";
-import gitlab from "~/assets/brands/gitlab.svg?raw";
-import google from "~/assets/brands/google.svg?raw";
-import microsoft from "~/assets/brands/microsoft.svg?raw";
+import {
+  GitHubIcon,
+  GitLabIcon,
+  GoogleIcon,
+  MicrosoftIcon,
+} from "~/components/icons/brands";
 import { Container, Wordmark } from "~/components/site-section";
 import { Button, ButtonSpinner } from "~/components/ui/button";
 import { authClient } from "~/lib/auth/client";
@@ -28,10 +30,10 @@ import { authSearch, loginPath } from "~/lib/auth/sign-in-search";
 import styles from "~/components/site.module.css";
 
 const providers = [
-  { id: "github", label: "GitHub", icon: github },
-  { id: "gitlab", label: "GitLab", icon: gitlab },
-  { id: "google", label: "Google", icon: google },
-  { id: "microsoft", label: "Microsoft", icon: microsoft },
+  { id: "github", label: "GitHub", Icon: GitHubIcon },
+  { id: "gitlab", label: "GitLab", Icon: GitLabIcon },
+  { id: "google", label: "Google", Icon: GoogleIcon },
+  { id: "microsoft", label: "Microsoft", Icon: MicrosoftIcon },
 ] as const;
 
 type SocialProvider = (typeof providers)[number]["id"];
@@ -286,12 +288,7 @@ export default function Login() {
                   onClick={() => socialSignIn(provider.id)}
                 >
                   <ButtonSpinner />
-                  <span
-                    data-show="idle"
-                    class="inline-flex size-4 shrink-0 [&>svg]:size-full"
-                    aria-hidden="true"
-                    innerHTML={provider.icon}
-                  />
+                  <provider.Icon data-show="idle" />
                   {provider.label}
                 </Button>
               )}

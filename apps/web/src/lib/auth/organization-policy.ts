@@ -6,7 +6,7 @@ import {
 import type { Member, Organization } from "better-auth/plugins/organization";
 
 import { hasOrgRole } from "~/lib/auth/organization-roles";
-import { hasRenewingSubscription } from "~/lib/billing/stripe";
+import { hasRenewingSubscription } from "~/server/billing/stripe";
 
 export type AuthContext = Parameters<
   Parameters<typeof createAuthMiddleware>[0]

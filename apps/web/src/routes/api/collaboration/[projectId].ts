@@ -1,4 +1,4 @@
-import { apiRoute } from "~/lib/api-route.server";
-import { handlers } from "~/lib/collaboration/socket-http.server";
+import { apiRoute } from "~/server/api-route.server";
+import { handlers } from "~/server/collaboration/socket-http.server";
 
 export const GET = apiRoute(handlers.GET);

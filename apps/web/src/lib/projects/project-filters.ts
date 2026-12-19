@@ -1,4 +1,4 @@
-import type { ProjectRow } from "~/data/projects/load";
+import type { ProjectRow } from "~/data/load-project";
 
 export type OwnerFilter = "all" | "mine" | "shared";
 export type ProjectSort = "modified" | "name";
