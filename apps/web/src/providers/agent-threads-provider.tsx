@@ -11,13 +11,13 @@ import {
   readAgentHistory,
   readAgentThreads,
   type ThreadAction,
-} from "~/data/projects/agent";
-import type { AiConfiguration } from "~/lib/ai/schema";
+} from "~/data/agent";
+import type { AiConfiguration } from "~/lib/agent/schema";
 import {
   threadPageSize,
   type AgentThread,
   type StoredMessage,
-} from "~/lib/ai/threads";
+} from "~/lib/agent/threads";
 
 export type ThreadHistory = {
   thread: AgentThread;

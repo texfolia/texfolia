@@ -7,12 +7,12 @@ import routes from "virtual:file-routes";
 import { createDb } from "~/db";
 import { fetchSession } from "~/lib/auth/session";
 import { loginPath } from "~/lib/auth/sign-in-search";
-import { serveOAuthMetadata } from "~/lib/mcp/metadata.server";
-import { readShareCookie } from "~/lib/sharing/share-cookie.server";
+import { serveOAuthMetadata } from "~/server/mcp/metadata.server";
+import { readShareCookie } from "~/server/sharing/share-cookie.server";
 import {
   createWebRequest,
   type WebRequestContext,
-} from "~/lib/web-request.server";
+} from "~/server/web-request.server";
 
 declare module "@solidjs/web" {
   interface RequestEventLocals {

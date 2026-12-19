@@ -4,14 +4,12 @@ import { CONFIG_FILENAME } from "@texfolia/latex";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { acceptSuggestion } from "~/data/apply-suggestion.server";
 import {
   createCommentThread,
   listCommentThreads,
-} from "~/data/projects/comments.server";
-import {
-  createSuggestion,
-  rejectSuggestion,
-} from "~/data/projects/suggestions.server";
+} from "~/data/comments.server";
+import { createSuggestion, rejectSuggestion } from "~/data/suggestions.server";
 import { createDb, type Db } from "~/db";
 import {
   member,
@@ -28,40 +26,39 @@ import {
   projectTagsSchema,
   trashRetentionDays,
 } from "~/lib/projects/project.schema";
-import { encodeSource, maxSourceFileBytes } from "~/lib/storage";
-import { acceptSuggestion } from "~/lib/suggestions/suggestions.server";
+import { encodeSource, maxSourceFileBytes } from "~/lib/source-files";
 
-import type { CollaborationCleanup } from "../../src/data/collaboration/cleanup";
-import { sharePrincipal } from "../../src/data/projects/access";
-import { duplicateProject } from "../../src/data/projects/duplicate.server";
-import { createProjectNode } from "../../src/data/projects/nodes.server";
-import { importProjectFiles } from "../../src/data/projects/project-import.server";
-import { readProjectSource } from "../../src/data/projects/project-source.server";
+import type { CollaborationCleanup } from "../../src/data/collaboration-cleanup";
+import { duplicateProject } from "../../src/data/duplicate.server";
+import { createProjectNode } from "../../src/data/nodes.server";
+import { sharePrincipal } from "../../src/data/project-access";
+import { importProjectFiles } from "../../src/data/project-import.server";
+import {
+  createShareLink,
+  getSharedProject,
+} from "../../src/data/project-share-links.server";
+import { readProjectSource } from "../../src/data/project-source.server";
+import { transferProject } from "../../src/data/project-transfer.server";
 import {
   createProject,
   getProject,
   getProjects,
   renameProject,
   setProjectTags,
-} from "../../src/data/projects/projects.server";
+} from "../../src/data/projects.server";
+import type { SourceBucket } from "../../src/data/source-storage.server";
 import {
   deleteExpiredProjects,
   deleteTrashedProject,
   getTrashedProjects,
   restoreProject,
   trashProject,
-} from "../../src/data/projects/trash.server";
-import {
-  createShareLink,
-  getSharedProject,
-} from "../../src/data/sharing/project-share-links.server";
-import { transferProject } from "../../src/data/sharing/project-transfer.server";
-import type { SourceBucket } from "../../src/data/storage/server";
+} from "../../src/data/trash.server";
 import { defaultTagColor } from "../../src/lib/projects/tag-colors";
 import { collectProjectSources } from "../collection";
 import { saveProjectSource } from "../save-source";
 
-export { ProjectCollaboration } from "../../src/lib/collaboration/room";
+export { ProjectCollaboration } from "../../src/server/collaboration/room";
 
 /**
  * The main document texfolia.toml names opens with the project, for members

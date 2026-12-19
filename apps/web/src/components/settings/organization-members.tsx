@@ -4,7 +4,7 @@ import { For, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
 import { SelectField } from "~/components/ui/select-field";
-import type { Organization } from "~/data/settings/organizations";
+import type { Organization } from "~/data/organizations";
 import { authClient } from "~/lib/auth/client";
 import {
   isOrgAdmin,

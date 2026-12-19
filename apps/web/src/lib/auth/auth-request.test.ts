@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { createDb, type Db } from "~/db";
 
-import { createWebRequest } from "../web-request.server";
+import { createWebRequest } from "../../server/web-request.server";
 
 const env = {
   BETTER_AUTH_URL: "http://localhost:3000",

@@ -1,13 +1,29 @@
-@reference "../../App.css";
-
 @layer utilities {
   .control {
     display: contents;
     &[aria-busy="true"] > * {
-      @apply invisible relative;
+      visibility: hidden;
+      position: relative;
       &::after {
         content: "";
-        @apply bg-foreground/10 visible absolute inset-0 rounded-[inherit] motion-safe:animate-pulse;
+        visibility: visible;
+        position: absolute;
+        inset: 0px;
+        border-radius: inherit;
+        background-color: var(--ui-foreground);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(
+            in oklab,
+            var(--ui-foreground) 10%,
+            transparent
+          );
+        }
+        @media (prefers-reduced-motion: no-preference) {
+          animation: var(
+            --animate-pulse,
+            pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite
+          );
+        }
       }
     }
     &[aria-busy="true"] > [data-slot="segmented-control"] {
@@ -15,11 +31,33 @@
         display: none;
       }
       & > [data-slot="segmented-control-item"] {
-        @apply bg-foreground/10 visible border-transparent shadow-none ring-0 motion-safe:animate-pulse;
+        visibility: visible;
+        border-color: transparent;
+        background-color: var(--ui-foreground);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(
+            in oklab,
+            var(--ui-foreground) 10%,
+            transparent
+          );
+        }
+        box-shadow: none;
+        box-shadow: none;
+        @media (prefers-reduced-motion: no-preference) {
+          animation: var(
+            --animate-pulse,
+            pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite
+          );
+        }
         & > * {
           visibility: hidden;
         }
       }
     }
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
   }
 }

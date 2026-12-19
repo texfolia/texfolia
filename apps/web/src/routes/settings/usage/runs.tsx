@@ -2,14 +2,10 @@ import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { SettingsFrame } from "~/components/settings/settings-frame";
 import { UsageTable, usageUrl } from "~/components/settings/usage-table";
 import { Button } from "~/components/ui/button";
-import {
-  loadUsageRuns,
-  readRunRequests,
-  usageSearch,
-} from "~/data/settings/usage";
+import { loadUsageRuns, readRunRequests, usageSearch } from "~/data/usage";
+import { SettingsFrame } from "~/layouts/settings-frame";
 import {
   usageRunFilterKeys,
   type UsageRunRequest,

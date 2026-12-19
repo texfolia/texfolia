@@ -1,0 +1,21 @@
+@layer components {
+  .trigger[data-placeholder] {
+    color: var(--ui-muted-foreground);
+  }
+
+  .content {
+    border: 1px solid var(--ui-border);
+    border-radius: var(--control-radius);
+    background: var(--popover);
+    padding: 0.25rem;
+    color: var(--popover-foreground);
+  }
+
+  .item[data-highlighted] {
+    background: var(--pressed);
+  }
+
+  .item[data-selected] {
+    font-weight: 500;
+  }
+}

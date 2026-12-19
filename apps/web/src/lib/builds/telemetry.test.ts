@@ -4,7 +4,7 @@ import * as v from "valibot";
 
 import { jobTimingSchema } from "~/lib/compile/telemetry-schema";
 
-import { parseEngineTiming } from "./compiler";
+import { parseEngineTiming } from "../../server/builds/compiler";
 
 const timing = {
   temperature: "cold",

@@ -10,7 +10,7 @@ import {
   changeUsageControls,
   loadUsage,
   type UsageControl,
-} from "~/data/settings/usage";
+} from "~/data/usage";
 import type { OrganizationAiControls } from "~/lib/billing/usage-analytics";
 import { formatUsd } from "~/lib/billing/usage-format";
 

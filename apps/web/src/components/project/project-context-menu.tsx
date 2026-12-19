@@ -1,3 +1,5 @@
+import { Show } from "solid-js";
+
 import {
   type createMenuController,
   Menu,
@@ -6,10 +8,9 @@ import {
   MenuGroupLabel,
   MenuItem,
   MenuSeparator,
-} from "@ui-sdk/solid/menu";
-import { Show } from "solid-js";
-
+} from "~/components/ui/dropdown-menu";
 import type { ProjectNode } from "~/lib/projects/paths";
+import { fileShortcuts, alternateFileDelete } from "~/lib/projects/shortcuts";
 
 export type ProjectContextAction =
   | "open"
@@ -31,18 +32,6 @@ export type ProjectContextAction =
   | "delete"
   | "undo"
   | "redo";
-
-export const projectShortcuts = {
-  cut: "mod+x",
-  copy: "mod+c",
-  paste: "mod+v",
-  duplicate: "mod+d",
-  "copy-path": "mod+alt+c",
-  rename: "f2",
-  delete: "delete mod+backspace",
-  undo: "mod+z",
-  redo: "mod+shift+z",
-} as const satisfies Partial<Record<ProjectContextAction, string>>;
 
 // These open an editor or a dialog, which needs the menu closed and focus back first.
 const afterClose = new Set<ProjectContextAction>([
@@ -123,19 +112,19 @@ export function ProjectContextMenu(props: {
                   <MenuSeparator />
                   <MenuGroup>
                     <Show when={canEdit()}>
-                      <MenuItem value="cut" shortcut={projectShortcuts.cut}>
+                      <MenuItem value="cut" shortcut={fileShortcuts.cut}>
                         Cut
                       </MenuItem>
                     </Show>
                     <Show when={!isRoot()}>
-                      <MenuItem value="copy" shortcut={projectShortcuts.copy}>
+                      <MenuItem value="copy" shortcut={fileShortcuts.copy}>
                         Copy
                       </MenuItem>
                     </Show>
                     <Show when={props.canWrite}>
                       <MenuItem
                         value="paste"
-                        shortcut={projectShortcuts.paste}
+                        shortcut={fileShortcuts.paste}
                         disabled={!props.canPaste}
                       >
                         Paste
@@ -144,7 +133,7 @@ export function ProjectContextMenu(props: {
                     <Show when={canEdit()}>
                       <MenuItem
                         value="duplicate"
-                        shortcut={projectShortcuts.duplicate}
+                        shortcut={fileShortcuts.duplicate}
                       >
                         Duplicate
                       </MenuItem>
@@ -154,7 +143,7 @@ export function ProjectContextMenu(props: {
                   <MenuGroup>
                     <MenuItem
                       value="copy-path"
-                      shortcut={projectShortcuts["copy-path"]}
+                      shortcut={fileShortcuts["copy-path"]}
                     >
                       Copy path
                     </MenuItem>
@@ -180,14 +169,14 @@ export function ProjectContextMenu(props: {
                     <MenuGroup>
                       <MenuItem
                         value="undo"
-                        shortcut={projectShortcuts.undo}
+                        shortcut={fileShortcuts.undo}
                         disabled={!props.canUndo}
                       >
                         Undo move
                       </MenuItem>
                       <MenuItem
                         value="redo"
-                        shortcut={projectShortcuts.redo}
+                        shortcut={fileShortcuts.redo}
                         disabled={!props.canRedo}
                       >
                         Redo move
@@ -197,16 +186,13 @@ export function ProjectContextMenu(props: {
                   <Show when={canEdit()}>
                     <MenuSeparator />
                     <MenuGroup>
-                      <MenuItem
-                        value="rename"
-                        shortcut={projectShortcuts.rename}
-                      >
+                      <MenuItem value="rename" shortcut={fileShortcuts.rename}>
                         Rename…
                       </MenuItem>
                       <MenuItem
                         data-agent-confirm="Moves this project to the trash"
                         value="delete"
-                        shortcut={projectShortcuts.delete}
+                        shortcut={`${fileShortcuts.delete} ${alternateFileDelete}`}
                       >
                         Delete
                       </MenuItem>

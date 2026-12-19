@@ -10,12 +10,9 @@ import {
 } from "@ui-sdk/solid/alert-dialog";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { SettingsFrame } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
-import {
-  loadConnections,
-  removeConnectedApp,
-} from "~/data/settings/connections";
+import { loadConnections, removeConnectedApp } from "~/data/connections";
+import { SettingsFrame } from "~/layouts/settings-frame";
 import { authClient } from "~/lib/auth/client";
 import {
   gitProvider,

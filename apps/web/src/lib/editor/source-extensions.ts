@@ -13,7 +13,6 @@ import {
   indentOnInput,
   indentUnit,
 } from "@codemirror/language";
-import { Prec } from "@codemirror/state";
 import {
   EditorView,
   placeholder,
@@ -39,11 +38,7 @@ const tab: Command = (view) => {
   return true;
 };
 
-export function sourceExtensions(
-  path: string,
-  profile: FileProfile,
-  format: Command,
-) {
+export function sourceExtensions(path: string, profile: FileProfile) {
   const language =
     profile.language === "markdown"
       ? markdown()
@@ -89,9 +84,6 @@ export function sourceExtensions(
           ]
         : []),
       ...(profile.completion ? [autocompletion({ interactionDelay: 0 })] : []),
-      ...(profile.latex
-        ? [Prec.high(keymap.of([{ key: "Alt-Shift-f", run: format }]))]
-        : []),
     ],
   };
 }

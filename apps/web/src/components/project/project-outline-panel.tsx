@@ -1,14 +1,15 @@
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
+
+import { Button } from "~/components/ui/button";
+import { Item, ItemContent } from "~/components/ui/item";
+import { SkeletonRows } from "~/components/ui/skeleton";
 import {
   Tree,
   TreeGroup,
   TreeItem,
   TreeItemIndicator,
   TreeItemLabel,
-} from "@ui-sdk/solid/tree";
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
-
-import { Button } from "~/components/ui/button";
-import { SkeletonRows } from "~/components/ui/skeleton";
+} from "~/components/ui/tree";
 import {
   projectOutline,
   type OutlineEntry,
@@ -94,8 +95,8 @@ export function ProjectOutlinePanel() {
 
   return (
     <section aria-label="Document outline" class="grid gap-2">
-      <div class="flex items-center justify-between gap-2">
-        <span>Outline</span>
+      <Item>
+        <ItemContent>Outline</ItemContent>
         <Button
           variant="outline"
           disabled={loading()}
@@ -103,7 +104,7 @@ export function ProjectOutlinePanel() {
         >
           Refresh
         </Button>
-      </div>
+      </Item>
       <Show when={error()}>
         <p role="alert">{error()}</p>
       </Show>

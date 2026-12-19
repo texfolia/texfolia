@@ -3,11 +3,13 @@ import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
 import { DockPanelTools } from "~/components/ui/dock";
-import { PdfSkeleton, Skeleton } from "~/components/ui/skeleton";
+import { Skeleton } from "~/components/ui/skeleton";
 import { rotatePdfPoint, type SyncTexBox } from "~/lib/editor/latex/synctex";
-import { downloadFile } from "~/lib/storage/browser";
+import { downloadFile } from "~/lib/source-browser";
 
-import toolbar from "./editor-toolbar.module.css";
+import { PdfSkeleton } from "./pdf-skeleton";
+
+import toolbar from "../editor/editor-toolbar.module.css";
 
 export function PdfViewer(props: {
   pdf: File;

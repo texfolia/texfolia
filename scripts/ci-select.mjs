@@ -20,6 +20,7 @@ const webUiFiles = new Set([
 const isWebUi = (path) =>
   webUiFiles.has(path) ||
   path.startsWith("apps/web/src/components/") ||
+  path.startsWith("apps/web/src/layouts/") ||
   (path.startsWith("apps/web/src/") && path.endsWith(".module.css"));
 
 // Integration suites. Each loads the whole app, so any runtime web change

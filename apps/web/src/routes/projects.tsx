@@ -13,15 +13,6 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/solid/segmented-control";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectItemText,
-  SelectTrigger,
-  SelectValue,
-} from "@ui-sdk/solid/select";
 import { Toggle, ToggleGroup, ToggleIcon } from "@ui-sdk/solid/toggle";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
@@ -30,22 +21,26 @@ import { ProjectsSidebar } from "~/components/projects/projects-sidebar";
 import { ProjectsTable } from "~/components/projects/projects-table";
 import { Button } from "~/components/ui/button";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectItemText,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import {
   SidebarProvider,
   SidebarInset,
   SidebarTrigger,
 } from "~/components/ui/sidebar";
-import { loadAccountId } from "~/data/auth/flows";
+import { loadAccountId } from "~/data/flows";
 import {
   changeProject,
   loadProjects,
   loadRecentProjects,
   type ProjectAction,
-} from "~/data/projects/load";
-import {
-  savedProjectsView,
-  saveProjectsView,
-  type ProjectsView,
-} from "~/data/projects/view";
+} from "~/data/load-project";
 import {
   filterProjects,
   isFiltered,
@@ -57,6 +52,11 @@ import {
 } from "~/lib/projects/project-filters";
 import { trashRetentionDays } from "~/lib/projects/project.schema";
 import { tagChipStyle } from "~/lib/projects/tag-colors";
+import {
+  savedProjectsView,
+  saveProjectsView,
+  type ProjectsView,
+} from "~/lib/projects/view";
 
 import styles from "~/components/projects/projects.module.css";
 

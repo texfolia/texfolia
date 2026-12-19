@@ -2,20 +2,20 @@ import { DurableObject } from "cloudflare:workers";
 import * as v from "valibot";
 
 import { createDb } from "~/db";
-import { projectTools } from "~/lib/ai/tools.server";
-import { editorVersionSchema } from "~/lib/builds/coordinator";
-import type { BuildSubmission } from "~/lib/builds/submission";
-import { publicCompile } from "~/lib/compile/public.server";
+import { projectTools } from "~/server/agent/tools.server";
+import { editorVersionSchema } from "~/server/builds/coordinator";
+import type { BuildSubmission } from "~/server/builds/submission";
+import { publicCompile } from "~/server/compile/public.server";
 
-import { lockProject } from "../../src/data/projects/access";
+import { lockProject } from "../../src/data/project-access";
 import { createAuth } from "../../src/lib/auth/auth";
 import {
   CompileUsage,
   handleBuildQueue,
   ProjectBuilds as Builds,
-} from "../../src/lib/builds/project-builds.server";
-import { handlers as compileHandlers } from "../../src/lib/compile/project-compile-http.server";
-import { handlers as sourceHandlers } from "../../src/lib/projects/source-http.server";
+} from "../../src/server/builds/project-builds.server";
+import { handlers as compileHandlers } from "../../src/server/compile/project-compile-http.server";
+import { handlers as sourceHandlers } from "../../src/server/projects/source-http.server";
 
 type TestEnv = Env & { SUBMISSIONS: Fetcher };
 

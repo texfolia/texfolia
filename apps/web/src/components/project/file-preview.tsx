@@ -1,11 +1,11 @@
 import { createEffect, createSignal, Show } from "solid-js";
 
-import { PdfSkeleton } from "~/components/ui/skeleton";
 import type { CollaborativeFile } from "~/lib/collaboration/file";
 import type { FileProfile } from "~/lib/editor/file-profile";
 import type { SyncTexBox } from "~/lib/editor/latex/synctex";
 import { renderMarkdown } from "~/lib/markdown";
 
+import { PdfSkeleton } from "./pdf-skeleton";
 import { PdfViewer } from "./pdf-viewer";
 
 import markdownStyles from "~/components/ui/markdown.module.css";

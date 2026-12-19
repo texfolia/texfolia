@@ -1,23 +1,21 @@
 import { File, Folder, FolderOpen } from "@lucide/solid";
-import { MenuContextTrigger } from "@ui-sdk/solid/menu";
+import { createMemo, For, Show } from "solid-js";
+
+import { MenuContextTrigger } from "~/components/ui/dropdown-menu";
 import {
   TreeGroup,
   TreeItem,
   TreeItemIndicator,
   TreeItemLabel,
-} from "@ui-sdk/solid/tree";
-import { createMemo, For, Show } from "solid-js";
-
+} from "~/components/ui/tree";
 import { draftId, type Draft } from "~/lib/projects/file-actions";
 import type { ProjectNode } from "~/lib/projects/paths";
+import type { ProjectFilesDrag } from "~/primitives/project-files-selection";
 import { useProject } from "~/providers/project-provider";
 
 import { InlineNameInput } from "./inline-file-name";
 import type { ProjectMenuController } from "./project-context-menu";
-import {
-  ProjectFilesSelectionItem,
-  type ProjectFilesDrag,
-} from "./project-files-selection";
+import { ProjectFilesSelectionItem } from "./project-files-selection";
 
 // Tree values of compile outputs, which sit beside the sources.
 export const outputPrefix = "out:";

@@ -27,7 +27,7 @@ import {
   loadLinks,
   loadProjectAccess,
   removeShareLink,
-} from "~/data/projects/sharing";
+} from "~/data/sharing";
 import {
   projectRoleLinkTitles,
   projectRoleVerbs,

@@ -9,30 +9,17 @@ import {
   type ParentProps,
 } from "solid-js";
 
-import { loadAccountId } from "~/data/auth/flows";
+import { loadAccountId } from "~/data/flows";
 import {
   activeMode,
   slotSource,
   type Appearance,
 } from "~/lib/editor/themes/appearance";
-import {
-  applyPageTheme,
-  pageThemeProperties,
-} from "~/lib/editor/themes/page-theme";
-import type { Mode } from "~/lib/editor/themes/roles";
+import { pageThemeStyle } from "~/lib/editor/themes/page-theme";
 import { initialAppearance } from "~/lib/editor/themes/theme-cookie";
 import { resolveVariant, type ResolvedTheme } from "~/lib/editor/themes/themes";
 import { holdAccountSettings } from "~/lib/settings/account-settings.browser";
 import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
-
-function initialColors(appearance: Appearance, mode: Mode) {
-  const properties = pageThemeProperties(
-    resolveVariant(slotSource(appearance, mode)),
-  );
-  return Object.entries({ "color-scheme": mode, ...properties })
-    .map(([name, value]) => `${name}:${value}`)
-    .join(";");
-}
 
 type ThemeContextValue = {
   /** Whether the system prefers dark. */
@@ -61,11 +48,6 @@ export function ThemeProvider(
       ? (getRequestEvent()?.request.headers.get("cookie") ?? "")
       : document.cookie,
   );
-  const colors = (mode: Mode) => initialColors(initial, mode);
-  const systemColors =
-    initial.scheme === "system"
-      ? `:root{${colors("light")}}@media(prefers-color-scheme: dark){:root{${colors("dark")}}}`
-      : `:root{${colors(initial.scheme)}}`;
   const [dark, setDark] = createSignal(
     typeof window !== "undefined" &&
       window.matchMedia("(prefers-color-scheme: dark)").matches,
@@ -73,10 +55,18 @@ export function ThemeProvider(
   const [appearance, setAppearance] = createSignal(initial);
   const [store, setStore] = createSignal<AccountSettingsStore>();
   const [preview, setPreview] = createSignal<Appearance>();
-  const theme = createMemo(() => {
-    const shown = preview() ?? appearance();
-    return resolveVariant(slotSource(shown, activeMode(shown.scheme, dark())));
-  });
+  const shown = createMemo(() => preview() ?? appearance());
+  const scheme = () => shown().scheme;
+  const lightTheme = createMemo(() =>
+    resolveVariant(slotSource(shown(), "light")),
+  );
+  const darkTheme = createMemo(() =>
+    resolveVariant(slotSource(shown(), "dark")),
+  );
+  const theme = createMemo(() =>
+    activeMode(scheme(), dark()) === "dark" ? darkTheme() : lightTheme(),
+  );
+  const style = createMemo(() => pageThemeStyle(lightTheme(), darkTheme()));
 
   onSettled(() => {
     const query = window.matchMedia("(prefers-color-scheme: dark)");
@@ -103,13 +93,25 @@ export function ThemeProvider(
       };
     },
   );
-  createEffect(theme, (value) => applyPageTheme(value));
+  createEffect(scheme, (value) => {
+    const { dataset } = document.documentElement;
+    dataset.colorScheme = value;
+    return () => delete dataset.colorScheme;
+  });
+  createEffect(
+    () => theme().id,
+    (id) => {
+      const { dataset } = document.documentElement;
+      dataset.theme = id;
+      return () => delete dataset.theme;
+    },
+  );
 
   return (
     <ThemeContext
       value={{ dark, theme, appearance, store, preview: setPreview }}
     >
-      <style>{systemColors}</style>
+      <style>{style()}</style>
       {props.children}
     </ThemeContext>
   );

@@ -13,23 +13,28 @@ import {
   subscription,
   user,
 } from "~/db/schema";
+import { plans } from "~/lib/billing/plans";
+import { BillingError, nanoDollars } from "~/lib/billing/usage";
+import { formatUsageRunsCsv } from "~/lib/billing/usage-analytics";
 import {
   type AiConfig,
   type AiFetch,
   gatewayRequestCost,
-} from "~/lib/ai/gateway.server";
-import { plans } from "~/lib/billing/plans";
-import { reconcileTeamSeats } from "~/lib/billing/seats";
-import { BillingError, nanoDollars } from "~/lib/billing/usage";
-import { formatUsageRunsCsv } from "~/lib/billing/usage-analytics";
+} from "~/server/agent/gateway.server";
+import { reconcileTeamSeats } from "~/server/billing/seats";
 
 import {
   saveOrganizationAiChatTitles,
   saveOrganizationAiMember,
   saveOrganizationAiModels,
   setOrganizationAiCap,
-} from "../src/data/billing/ai-controls";
-import { aiEntitlement, compilePlan } from "../src/data/billing/entitlements";
+} from "../src/data/ai-controls";
+import {
+  billingOverview,
+  paymentIssues,
+  saveOrganizationAiCap,
+} from "../src/data/billing-overview";
+import { aiEntitlement, compilePlan } from "../src/data/entitlements";
 import {
   aiSpend,
   getAiSettings,
@@ -39,22 +44,14 @@ import {
   recordRequestUsage,
   reserveAiRequest,
   saveAiPreferences,
-} from "../src/data/billing/metering";
-import {
-  billingOverview,
-  paymentIssues,
-  saveOrganizationAiCap,
-} from "../src/data/billing/overview";
-import {
-  billingPeriod,
-  type BillingScope,
-} from "../src/data/billing/prepaid.server";
-import { getUsageDashboard } from "../src/data/billing/usage-analytics.server";
+} from "../src/data/metering";
+import { billingPeriod, type BillingScope } from "../src/data/prepaid.server";
+import { getUsageDashboard } from "../src/data/usage-analytics.server";
 import {
   exportUsageRuns,
   getUsageRunRequests,
   getUsageRuns,
-} from "../src/data/billing/usage-runs.server";
+} from "../src/data/usage-runs.server";
 import { testDatabase } from "./test-database";
 
 const { db } = await testDatabase();

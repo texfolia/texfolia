@@ -10,6 +10,7 @@ import {
 } from "@ui-sdk/solid/tooltip";
 import { createMemo } from "solid-js";
 
+import { projectShortcuts } from "~/lib/projects/shortcuts";
 import { useProject } from "~/providers/project-provider";
 
 import workspace from "./workspace.module.css";
@@ -36,7 +37,7 @@ export function ProjectFooter() {
   return (
     <footer aria-label="Project status" class={workspace.footer}>
       <Toolbar aria-label="Project tools">
-        <Tooltip shortcut="mod+j">
+        <Tooltip shortcut={projectShortcuts.bottom}>
           <TooltipTrigger
             render={(triggerProps) => (
               <Toggle
@@ -62,7 +63,7 @@ export function ProjectFooter() {
       </Toolbar>
 
       <div class="flex min-w-0 flex-1 items-center gap-1 max-sm:order-first max-sm:basis-full">
-        <Tooltip shortcut="mod+shift+m">
+        <Tooltip shortcut={projectShortcuts.problems}>
           <TooltipTrigger
             render={(triggerProps) => (
               <Button

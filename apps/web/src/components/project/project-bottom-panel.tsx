@@ -20,6 +20,7 @@ import {
 
 import { logPath } from "~/lib/builds/artifacts";
 import type { FileDiagnostic } from "~/lib/editor/latex/analysis/analysis";
+import { projectShortcuts } from "~/lib/projects/shortcuts";
 import { type BottomPanel, useProject } from "~/providers/project-provider";
 
 // Each tab, in order. Add a tab here and a panel in ProjectBottomPanel.
@@ -212,7 +213,7 @@ export function ProjectBottomPanel() {
             </For>
           </TabsList>
           <Toolbar aria-label="Bottom panel actions">
-            <Tooltip shortcut="mod+j">
+            <Tooltip shortcut={projectShortcuts.bottom}>
               <TooltipTrigger
                 render={(triggerProps) => (
                   <ToolbarButton

@@ -427,8 +427,11 @@ async function verifyWorkspace(page: Page, browser: Browser) {
       .getByRole("button", { name: "Close Search", exact: true })
       .click();
     await verifyPdfNavigation(page, peer);
-    const tools = page.getByRole("toolbar", { name: "Source tools" });
-    await tools.getByRole("button", { name: "Find", exact: true }).click();
+    await editor.click();
+    const tools = page.getByRole("toolbar", { name: "Editor actions" });
+    await tools
+      .getByRole("button", { name: "Find in file", exact: true })
+      .click();
     const mainRegion = page.getByRole("region", { name: "File main.tex" });
     await mainRegion.locator(".cm-search").waitFor();
     await mainRegion.locator('.cm-search button[name="close"]').click();
@@ -545,7 +548,7 @@ async function verifyFiles(page: Page, peer: Page) {
   await page.getByLabel("New file name", { exact: true }).press("Enter");
   const draft = page.getByLabel("Source for draft.tex");
   await draft.waitFor();
-  const tools = page.getByRole("toolbar", { name: "Source tools" });
+  const tools = page.getByRole("toolbar", { name: "Editor actions" });
   await draft.fill("$10^10 + x_12$");
   await tools.getByRole("button", { name: "Problems", exact: true }).click();
   await page

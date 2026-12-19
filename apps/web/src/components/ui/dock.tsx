@@ -1,4 +1,4 @@
-import { Columns2, FileText, Rows2, X } from "@lucide/solid";
+import { Columns2, FileText, Plus, Rows2, X } from "@lucide/solid";
 import { Portal, type JSX } from "@solidjs/web";
 import type { ChangeDetails, StateOf, TypesOf } from "@ui-sdk/core";
 import { Button as UiButton } from "@ui-sdk/solid/button";
@@ -14,7 +14,6 @@ import {
   ResizablePanel,
 } from "@ui-sdk/solid/resizable";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/solid/tabs";
-import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
 import {
   createContext,
   createMemo,
@@ -29,7 +28,6 @@ import {
 import {
   dock,
   type DockChangeReason,
-  type DockDropZone,
   type DockEmptyNode,
   emptyDockTarget,
   normalizeDockLayout,
@@ -38,7 +36,9 @@ import {
   type DockNode,
   type DockPanel,
   type DockSplitNode,
-} from "./dock-primitive";
+} from "~/primitives/dock";
+
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "./dropdown-menu";
 
 import styles from "./dock.module.css";
 
@@ -66,6 +66,7 @@ export type DockProps = Omit<
   onActivePanelChange?: (panelId: string | null) => void;
   renderPanel: (panel: DockPanel) => JSX.Element;
   renderTabIcon?: (panel: DockPanel) => JSX.Element;
+  renderNewMenu?: (groupId: string | undefined) => JSX.Element;
   stacked?: boolean;
   empty?: JSX.Element;
 };
@@ -77,6 +78,7 @@ type ViewProps = {
   empty?: JSX.Element;
   renderPanel: (panel: DockPanel) => JSX.Element;
   renderTabIcon?: (panel: DockPanel) => JSX.Element;
+  renderNewMenu?: (groupId: string | undefined) => JSX.Element;
 };
 
 function findNodeById(node: DockNode | null, id: string): DockNode | undefined {
@@ -91,29 +93,12 @@ function findNodeById(node: DockNode | null, id: string): DockNode | undefined {
   return undefined;
 }
 
-function dropOverlayClass(state: { zone: DockDropZone | null }) {
-  const base =
-    "bg-primary/15 pointer-events-none absolute z-20 transition-all duration-75";
-  switch (state.zone) {
-    case "left":
-      return `${base} inset-y-0 left-0 w-1/2`;
-    case "right":
-      return `${base} inset-y-0 right-0 w-1/2`;
-    case "top":
-      return `${base} inset-x-0 top-0 h-1/2`;
-    case "bottom":
-      return `${base} inset-x-0 bottom-0 h-1/2`;
-    default:
-      return `${base} inset-0`;
-  }
-}
-
-const PanelToolsHost = createContext<(() => HTMLElement | undefined) | null>(
-  null,
-);
+export const DockPanelToolsHost = createContext<
+  (() => HTMLElement | undefined) | null
+>(null);
 
 export function DockPanelTools(props: ParentProps) {
-  const host = useContext(PanelToolsHost);
+  const host = useContext(DockPanelToolsHost);
   if (!host) return props.children;
   return (
     <Show when={host()}>
@@ -130,32 +115,20 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
     const id = activeTab();
     return id ? props.layout().panels[id] : undefined;
   };
-  const canSplit = () => tabIds().length > 1;
   const close = (id: string, event?: Event) => props.api.closePanel(id, event);
 
   return (
-    <DockGroup
-      value={props.group().id}
-      class="bg-background relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-    >
+    <DockGroup value={props.group().id} class={styles.group}>
       <Tabs
-        class="flex h-full min-h-0 min-w-0 flex-1 flex-col"
+        class={styles.tabs}
         value={activeTab()}
         onValueChange={(next) => {
           if (next) props.api.selectGroupTab(props.group().id, next);
         }}
       >
-        <div class={[styles.tabBar, "@container/dock"]}>
-          <div
-            class={[
-              "flex h-9 min-w-0 flex-1 items-stretch sm:h-8",
-              canSplit() ? "basis-56" : "basis-32",
-            ]}
-          >
-            <TabsList
-              aria-label="Open tabs"
-              class="flex min-w-0 flex-1 [scrollbar-width:none] items-stretch gap-0 overflow-x-auto overflow-y-hidden border-0 p-0"
-            >
+        <div class={styles.tabBar}>
+          <div class={styles.tabStrip}>
+            <TabsList aria-label="Open tabs" class={styles.tabList}>
               <For each={tabIds()}>
                 {(panelId) => {
                   const panel = () => props.layout().panels[panelId];
@@ -184,7 +157,7 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
                           fallback={
                             <FileText
                               aria-hidden="true"
-                              class="size-3.5 shrink-0 opacity-70"
+                              class={styles.tabIcon}
                               strokeWidth={1.75}
                             />
                           }
@@ -192,9 +165,8 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
                           {props.renderTabIcon!(panel()!)}
                         </Show>
                         <span
-                          class={
-                            panel()?.preview ? "truncate italic" : "truncate"
-                          }
+                          class={styles.tabTitle}
+                          data-preview={panel()?.preview ? "" : undefined}
                         >
                           {name()}
                         </span>
@@ -212,73 +184,41 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
                 }}
               </For>
             </TabsList>
-            <Show when={canSplit() && activePanel()}>
-              {(panel) => (
-                <Toolbar
-                  aria-label="Split group"
-                  class="flex shrink-0 items-center gap-px border-0 bg-transparent px-1 py-0"
-                >
-                  <Show when={!props.stacked}>
-                    <ToolbarButton
-                      aria-label={`Split ${panel().title} right`}
-                      title="Split right"
-                      class={styles.tabTool}
-                      onClick={(event) =>
-                        props.api.splitPanel(panel().id, "right", event)
-                      }
-                    >
-                      <Columns2
-                        size={13}
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    </ToolbarButton>
-                  </Show>
-                  <ToolbarButton
-                    aria-label={`Split ${panel().title} down`}
-                    title="Split down"
-                    class={styles.tabTool}
-                    onClick={(event) =>
-                      props.api.splitPanel(panel().id, "bottom", event)
-                    }
-                  >
-                    <Rows2 size={13} strokeWidth={1.75} aria-hidden="true" />
-                  </ToolbarButton>
-                </Toolbar>
-              )}
-            </Show>
           </div>
           <div
             ref={(element) => {
               tools = element;
             }}
-            class="ms-auto max-w-full min-w-0 overflow-x-auto"
+            class={styles.panelTools}
+          />
+          <DockGroupActions
+            groupId={props.group().id}
+            activePanel={activePanel()}
+            api={props.api}
+            stacked={props.stacked}
+            renderNewMenu={props.renderNewMenu}
           />
         </div>
-        <div class="relative min-h-0 flex-1 overflow-hidden">
+        <div class={styles.panelStack}>
           <For each={tabIds()}>
             {(panelId) => {
               const initialPanel = untrack(
                 () => props.layout().panels[panelId],
               );
               return (
-                <TabsPanel
-                  value={panelId}
-                  keepMounted
-                  class="h-full min-h-0 w-full overflow-hidden pt-0"
-                >
-                  <PanelToolsHost
+                <TabsPanel value={panelId} keepMounted class={styles.panel}>
+                  <DockPanelToolsHost
                     value={() => (activeTab() === panelId ? tools : undefined)}
                   >
                     {initialPanel ? props.renderPanel(initialPanel) : null}
-                  </PanelToolsHost>
+                  </DockPanelToolsHost>
                 </TabsPanel>
               );
             }}
           </For>
         </div>
       </Tabs>
-      <DockDropOverlay value={props.group().id} class={dropOverlayClass} />
+      <DockDropOverlay value={props.group().id} class={styles.dropOverlay} />
     </DockGroup>
   );
 }
@@ -296,7 +236,7 @@ function DockSplitView(props: ViewProps & { split: () => DockSplitNode }) {
       orientation={orientation()}
       layout={props.split().sizes}
       onLayoutChange={(sizes) => props.api.resizeSplit(props.split().id, sizes)}
-      class="flex h-full min-h-0 w-full min-w-0 flex-1 rounded-none border-0 data-[orientation=vertical]:flex-col"
+      class={styles.split}
     >
       <For each={childIds()}>
         {(childId, index) => (
@@ -311,11 +251,7 @@ function DockSplitView(props: ViewProps & { split: () => DockSplitNode }) {
                 class={styles.splitHandle}
               />
             </Show>
-            <ResizablePanel
-              id={childId}
-              minSize={15}
-              class="flex min-h-0 min-w-0 overflow-hidden p-0"
-            >
+            <ResizablePanel id={childId} minSize={15} class={styles.splitPanel}>
               <DockNodeView
                 layout={props.layout}
                 api={props.api}
@@ -324,6 +260,7 @@ function DockSplitView(props: ViewProps & { split: () => DockSplitNode }) {
                 nodeId={childId}
                 renderPanel={props.renderPanel}
                 renderTabIcon={props.renderTabIcon}
+                renderNewMenu={props.renderNewMenu}
               />
             </ResizablePanel>
           </>
@@ -333,21 +270,92 @@ function DockSplitView(props: ViewProps & { split: () => DockSplitNode }) {
   );
 }
 
-function DockEmptyView(props: {
-  node: () => DockEmptyNode;
-  empty?: JSX.Element;
-}) {
+function DockGroupActions(
+  props: Pick<ViewProps, "api" | "stacked" | "renderNewMenu"> & {
+    groupId?: string;
+    activePanel?: DockPanel;
+    emptyPane?: boolean;
+  },
+) {
   return (
-    <DockGroup
-      value={props.node().id}
-      class="bg-background relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-    >
-      {props.empty ?? (
-        <div class="text-muted-foreground flex h-full items-center justify-center p-4 text-sm">
-          No open panels
-        </div>
-      )}
-      <DockDropOverlay value={props.node().id} class={dropOverlayClass} />
+    <div class={styles.tabActions}>
+      <Show when={props.renderNewMenu}>
+        <Menu>
+          <MenuTrigger
+            aria-label="New tab or file"
+            title="New"
+            class={styles.tabTool}
+          >
+            <Plus size={15} aria-hidden="true" />
+          </MenuTrigger>
+          <MenuContent align="end">
+            {props.renderNewMenu?.(props.groupId)}
+          </MenuContent>
+        </Menu>
+      </Show>
+      <Show when={props.activePanel}>
+        {(panel) => (
+          <Menu
+            onAction={(value) => {
+              if (value === "right" || value === "bottom")
+                props.api.splitPanel(panel().id, value);
+            }}
+          >
+            <MenuTrigger
+              aria-label="Split pane"
+              title="Split pane"
+              class={styles.tabTool}
+            >
+              <Columns2 size={15} aria-hidden="true" />
+            </MenuTrigger>
+            <MenuContent align="end">
+              <MenuItem value="right" disabled={props.stacked}>
+                <Columns2 size={15} aria-hidden="true" />
+                Split right
+              </MenuItem>
+              <MenuItem value="bottom">
+                <Rows2 size={15} aria-hidden="true" />
+                Split down
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        )}
+      </Show>
+      <Show when={props.emptyPane && props.groupId}>
+        {(id) => (
+          <UiButton
+            aria-label="Close empty pane"
+            title="Close empty pane"
+            class={styles.tabTool}
+            onClick={() => props.api.closeEmptyPane(id())}
+          >
+            <X size={15} aria-hidden="true" />
+          </UiButton>
+        )}
+      </Show>
+    </div>
+  );
+}
+
+function DockEmptyView(
+  props: Pick<ViewProps, "api" | "empty" | "renderNewMenu"> & {
+    node: () => DockEmptyNode;
+  },
+) {
+  return (
+    <DockGroup value={props.node().id} class={styles.group}>
+      <div class={[styles.tabBar, styles.emptyTabBar]}>
+        <DockGroupActions
+          groupId={props.node().id}
+          api={props.api}
+          renderNewMenu={props.renderNewMenu}
+          emptyPane
+        />
+      </div>
+      <div class={styles.panelStack}>
+        {props.empty ?? <div class={styles.empty}>No open panels</div>}
+      </div>
+      <DockDropOverlay value={props.node().id} class={styles.dropOverlay} />
     </DockGroup>
   );
 }
@@ -374,12 +382,15 @@ function DockNodeView(props: ViewProps & { nodeId: string }) {
                   group={() => current() as DockGroupNode}
                   renderPanel={props.renderPanel}
                   renderTabIcon={props.renderTabIcon}
+                  renderNewMenu={props.renderNewMenu}
                 />
               }
             >
               <DockEmptyView
                 node={() => current() as DockEmptyNode}
                 empty={props.empty}
+                api={props.api}
+                renderNewMenu={props.renderNewMenu}
               />
             </Show>
           }
@@ -392,6 +403,7 @@ function DockNodeView(props: ViewProps & { nodeId: string }) {
             split={() => current() as DockSplitNode}
             renderPanel={props.renderPanel}
             renderTabIcon={props.renderTabIcon}
+            renderNewMenu={props.renderNewMenu}
           />
         </Show>
       )}
@@ -416,6 +428,7 @@ export function Dock(props: DockProps) {
     "onActivePanelChange",
     "renderPanel",
     "renderTabIcon",
+    "renderNewMenu",
     "stacked",
     "empty",
     "class",
@@ -432,10 +445,7 @@ export function Dock(props: DockProps) {
       class: (state: StateOf<typeof dock, "root">) => {
         const extra =
           typeof props.class === "function" ? props.class(state) : props.class;
-        return [
-          "relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden",
-          extra,
-        ];
+        return [styles.root, extra];
       },
       get children() {
         return (
@@ -443,14 +453,22 @@ export function Dock(props: DockProps) {
             when={rootId()}
             fallback={
               <>
-                {props.empty ?? (
-                  <div class="text-muted-foreground flex h-full items-center justify-center p-4 text-sm">
-                    No open panels
+                <Show when={props.renderNewMenu}>
+                  <div class={[styles.tabBar, styles.emptyTabBar]}>
+                    <DockGroupActions
+                      api={handle.api}
+                      renderNewMenu={props.renderNewMenu}
+                    />
                   </div>
-                )}
+                </Show>
+                <div class={styles.panelStack}>
+                  {props.empty ?? (
+                    <div class={styles.empty}>No open panels</div>
+                  )}
+                </div>
                 <DockDropOverlay
                   value={emptyDockTarget}
-                  class={dropOverlayClass}
+                  class={styles.dropOverlay}
                 />
               </>
             }
@@ -464,6 +482,7 @@ export function Dock(props: DockProps) {
                 nodeId={id()}
                 renderPanel={props.renderPanel}
                 renderTabIcon={props.renderTabIcon}
+                renderNewMenu={props.renderNewMenu}
               />
             )}
           </Show>

@@ -18,35 +18,32 @@ import {
   encodeSource,
   sourceContentSchema,
   sourceHashFromKey,
-} from "~/lib/storage";
+} from "~/lib/source-files";
 
-import { readSourceTree } from "../../src/data/builds/source-tree";
-import { lockProject } from "../../src/data/projects/access";
-import { getProjectMetadata } from "../../src/data/projects/metadata.server";
+import { getProjectMetadata } from "../../src/data/metadata.server";
 import {
   createProjectNode,
   renameProjectNode,
-} from "../../src/data/projects/nodes.server";
+} from "../../src/data/nodes.server";
+import { lockProject } from "../../src/data/project-access";
 import {
   deleteProjectNode,
   readProjectSource,
-} from "../../src/data/projects/project-source.server";
-import {
-  createProject,
-  getProject,
-} from "../../src/data/projects/projects.server";
-import {
-  deleteTrashedProject,
-  trashProject,
-} from "../../src/data/projects/trash.server";
+} from "../../src/data/project-source.server";
+import { createProject, getProject } from "../../src/data/projects.server";
 import {
   collectSourceGarbage,
   type SourceBucket,
-} from "../../src/data/storage/server";
+} from "../../src/data/source-storage.server";
+import { readSourceTree } from "../../src/data/source-tree";
+import {
+  deleteTrashedProject,
+  trashProject,
+} from "../../src/data/trash.server";
 import { collectProjectSources } from "../collection";
 import { saveProjectSource } from "../save-source";
 
-export { ProjectCollaboration } from "../../src/lib/collaboration/room";
+export { ProjectCollaboration } from "../../src/server/collaboration/room";
 
 // Test projects belong to a Free personal workspace.
 const {

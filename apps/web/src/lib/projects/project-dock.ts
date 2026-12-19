@@ -1,5 +1,17 @@
 import { createMemo, createSignal, onSettled } from "solid-js";
 
+import type { MemberProject } from "~/data/load-project";
+import {
+  defaultProjectDockLayout,
+  filePanel,
+  isToolPanelId,
+  outputPanel,
+  previewPanel,
+  toolPanel,
+  toolPanels,
+  type ToolPanelId,
+} from "~/lib/projects/dock-layout";
+import { createDockLayoutPersistence } from "~/lib/projects/dock-layout-storage";
 import {
   activateDockPanel,
   addDockPanel,
@@ -14,19 +26,7 @@ import {
   type DockLayout,
   type DockPanel,
   type OpenDockPanelOptions,
-} from "~/components/ui/dock-primitive";
-import { createDockLayoutPersistence } from "~/data/projects/dock-layout";
-import type { MemberProject } from "~/data/projects/load";
-import {
-  defaultProjectDockLayout,
-  filePanel,
-  isToolPanelId,
-  outputPanel,
-  previewPanel,
-  toolPanel,
-  toolPanels,
-  type ToolPanelId,
-} from "~/lib/projects/dock-layout";
+} from "~/primitives/dock";
 
 type ProjectFile = MemberProject["documents"][number];
 // Tools on one side share a group as tabs. The first opens a split at that
@@ -116,9 +116,13 @@ export function createProjectDock(
     return Boolean(layout().panels[id]);
   }
 
-  function openToolPanel(id: ToolPanelId) {
+  function openToolPanel(id: ToolPanelId, groupId?: string) {
     setLayout((current) =>
-      addDockPanel(current, toolPanel(id), toolTarget(current, id)),
+      addDockPanel(
+        current,
+        toolPanel(id),
+        groupId ? { groupId } : toolTarget(current, id),
+      ),
     );
   }
   function toggleToolPanel(id: ToolPanelId) {
@@ -133,22 +137,22 @@ export function createProjectDock(
   ) {
     startDockPanelDrag(el, toolPanel(id), event);
   }
-  function showPanel(panel: DockPanel, keep = true) {
+  function showPanel(panel: DockPanel, keep = true, groupId?: string) {
     setLayout((current) => {
       if (current.panels[panel.id]) {
         const next = keep ? keepDockPanel(current, panel.id) : current;
         return activateDockPanel(next, panel.id);
       }
-      const target = documentTarget(current);
+      const target = groupId ? { groupId } : documentTarget(current);
       return keep
         ? addDockPanel(current, panel, target)
         : previewDockPanel(current, panel, target);
     });
   }
 
-  function openFile(id: string, keep = false) {
+  function openFile(id: string, keep = false, groupId?: string) {
     const file = filesById().get(id);
-    if (file) showPanel(filePanel(file), keep);
+    if (file) showPanel(filePanel(file), keep, groupId);
   }
 
   function dragFile(id: string, event: PointerEvent, el: HTMLElement) {

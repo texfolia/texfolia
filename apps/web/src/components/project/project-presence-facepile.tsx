@@ -10,8 +10,6 @@ import {
   useProjectPresence,
 } from "./project-presence";
 
-import styles from "./project-presence.module.css";
-
 const shown = 4;
 
 function initials(name: string) {
@@ -44,10 +42,16 @@ export function ProjectPresenceFacepile() {
                       {...trigger}
                       value={person().value}
                       aria-label={`Follow ${person().name}`}
-                      class={styles.person}
+                      class="group/person relative -ms-1 grid size-[1.625rem] place-items-center rounded-full border-0 bg-transparent p-0 outline-none first:ms-0 hover:z-1 focus-visible:z-1 data-following:z-2"
                       style={{ "--person-color": person().color }}
                     >
-                      <Avatar class={styles.avatar} aria-hidden="true">
+                      <Avatar
+                        class={[
+                          "text-foreground grid size-[1.375rem] place-items-center overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--person-color)_30%,var(--chrome))] text-[9.5px] leading-none font-semibold tracking-tight transition-shadow duration-120 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+                          "shadow-[0_0_0_2px_var(--chrome),inset_0_0_0_1.5px_var(--person-color)] group-focus-visible/person:shadow-[0_0_0_2px_var(--chrome),0_0_0_4px_var(--ui-ring)] group-data-following/person:shadow-[0_0_0_2px_var(--chrome),0_0_0_3.5px_var(--person-color)]",
+                        ]}
+                        aria-hidden="true"
+                      >
                         <AvatarFallback>
                           {initials(person().name)}
                         </AvatarFallback>

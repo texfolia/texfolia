@@ -41,11 +41,7 @@ test("dock features follow the extension, including mixed-case paths", () => {
 
 test("typing a TeX command starts CodeMirror suggestions only in supported files", () => {
   function type(path: string) {
-    const { language, extensions } = sourceExtensions(
-      path,
-      fileProfile(path),
-      () => false,
-    );
+    const { language, extensions } = sourceExtensions(path, fileProfile(path));
     const state = EditorState.create({ extensions: [language, extensions] });
     return state.update({
       changes: { from: 0, insert: "\\sec" },
@@ -62,11 +58,7 @@ test("typing a TeX command starts CodeMirror suggestions only in supported files
 
 test("TOML syntax applies to every TOML file and Texfolia suggestions only to the root config", async () => {
   async function suggestions(path: string, doc: string) {
-    const { language, extensions } = sourceExtensions(
-      path,
-      fileProfile(path),
-      () => false,
-    );
+    const { language, extensions } = sourceExtensions(path, fileProfile(path));
     const state = EditorState.create({
       doc,
       extensions: [language, extensions],

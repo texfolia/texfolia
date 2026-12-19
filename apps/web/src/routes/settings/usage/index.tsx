@@ -2,10 +2,10 @@ import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { createMemo, For, Show } from "solid-js";
 
-import { SettingsFrame } from "~/components/settings/settings-frame";
 import { UsageControls } from "~/components/settings/usage-controls";
 import { UsageTable, usageUrl } from "~/components/settings/usage-table";
-import { loadUsage } from "~/data/settings/usage";
+import { loadUsage } from "~/data/usage";
+import { SettingsFrame } from "~/layouts/settings-frame";
 import { usagePeriods } from "~/lib/billing/usage-analytics";
 import {
   formatCompactNumber,

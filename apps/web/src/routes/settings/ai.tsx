@@ -2,13 +2,10 @@ import { revalidate } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import {
-  SettingsFrame,
-  SettingsGroup,
-} from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
 import { SelectField } from "~/components/ui/select-field";
-import { changeAiModel, loadAiSettings } from "~/data/settings/ai";
+import { changeAiModel, loadAiSettings } from "~/data/ai-settings";
+import { SettingsFrame, SettingsGroup } from "~/layouts/settings-frame";
 
 import styles from "~/components/settings/settings.module.css";
 

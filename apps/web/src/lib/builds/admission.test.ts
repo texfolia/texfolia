@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 import { unknownEngineTiming } from "~/lib/compile/telemetry-schema";
 
+import { createBuildsRuntime } from "../../server/builds/runtime.testing";
 import type { Plan } from "./limits";
-import { createBuildsRuntime } from "./runtime.testing";
 
 const source = { mainFile: "main.tex" };
 const output = {

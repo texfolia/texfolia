@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import * as Y from "yjs";
 
-import { maxSourceFileBytes } from "~/lib/storage";
+import { maxSourceFileBytes } from "~/lib/source-files";
 
 import { maxCollaborationBytes } from "./protocol";
 import { checkUpdate, measureUsage } from "./usage";

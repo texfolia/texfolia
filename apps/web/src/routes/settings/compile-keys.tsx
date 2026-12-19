@@ -12,13 +12,13 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { SettingsFrame } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
 import {
   addCompileKey,
   loadCompileKeys,
   removeCompileKey,
-} from "~/data/settings/compile-keys";
+} from "~/data/compile-keys";
+import { SettingsFrame } from "~/layouts/settings-frame";
 
 import styles from "~/components/settings/settings.module.css";
 

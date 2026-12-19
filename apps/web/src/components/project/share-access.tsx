@@ -19,7 +19,7 @@ import {
   changeAccess,
   loadProjectAccess,
   type AccessAction,
-} from "~/data/projects/sharing";
+} from "~/data/sharing";
 import { projectRoleLabels, type ProjectRole } from "~/lib/projects/roles";
 
 import {

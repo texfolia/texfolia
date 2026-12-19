@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -23,7 +24,14 @@ import {
 } from "./ci-select.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const repository = new Repository(root);
+const files = execFileSync(
+  "git",
+  ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+  { cwd: root, encoding: "utf8" },
+)
+  .split("\0")
+  .filter((path) => path && existsSync(join(root, path)));
+const repository = new Repository(root, files);
 const timings = readTimings();
 const plan = (paths, options = {}) =>
   selectChecks(paths, { repository, timings, ...options });
@@ -96,6 +104,10 @@ test("Web UI and root browser changes select the compiler-backed browser job", (
     "e2e/web.ts",
     "apps/web/src/App.tsx",
     "apps/web/src/components/project/workspace.module.css",
+    "apps/web/src/components/project/project-dock.tsx",
+    "apps/web/src/layouts/project-layout.tsx",
+    "apps/web/src/components/workspace-showcase.tsx",
+    "apps/web/src/components/ui/site-navigation.tsx",
     "apps/web/src/components/ui/select-field.tsx",
   ]) {
     const result = plan([path]);

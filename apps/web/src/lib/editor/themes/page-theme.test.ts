@@ -1,26 +1,13 @@
 import { expect, test } from "bun:test";
 
+import { parseSavedAppearance, slotSource } from "./appearance";
 import { presetVariant, type VariantId } from "./catalog";
-import { applyPageTheme, pageThemeProperties } from "./page-theme";
+import { hex } from "./color";
+import { pageThemeProperties, pageThemeStyle } from "./page-theme";
+import { appearanceCookie, initialAppearance } from "./theme-cookie";
 import { resolveVariant } from "./themes";
 
 const theme = (id: string) => resolveVariant(presetVariant(id as VariantId));
-
-function fakeRoot() {
-  const properties = new Map<string, string>();
-  return {
-    properties,
-    dataset: {} as Record<string, string>,
-    style: {
-      colorScheme: "",
-      setProperty: (name: string, value: string) => properties.set(name, value),
-      removeProperty: (name: string) => {
-        properties.delete(name);
-        return "";
-      },
-    },
-  };
-}
 
 test("a theme's roles become the app's tokens, which drive ui-sdk's", () => {
   const dracula = theme("dracula/dark");
@@ -34,20 +21,27 @@ test("a theme's roles become the app's tokens, which drive ui-sdk's", () => {
   expect(properties["--ui-muted-foreground"]).toBe("var(--muted-foreground)");
 });
 
-test("applying a theme sets its tokens and mode, and cleanup removes them", () => {
-  const root = fakeRoot();
-  const clear = applyPageTheme(
-    theme("github/light"),
-    root as unknown as HTMLElement,
+test("the page stylesheet gives the browser both preset palettes", () => {
+  const style = pageThemeStyle(theme("github/light"), theme("dracula/dark"));
+
+  expect(style).toContain("--background:light-dark(#ffffff,#282a36)");
+  expect(style).toContain("--ui-foreground:var(--foreground)");
+});
+
+test("a saved custom palette survives the first-paint cookie", () => {
+  const appearance = parseSavedAppearance({
+    scheme: "dark",
+    light: "github/light",
+    dark: "custom/dark",
+    custom: {
+      light: { base: "github/light", colors: {} },
+      dark: { base: "dracula/dark", colors: { background: "#123456" } },
+    },
+  });
+  const initial = initialAppearance(appearanceCookie(appearance));
+
+  expect(initial.dark).toBe("custom/dark");
+  expect(resolveVariant(slotSource(initial, "dark")).colors.background).toBe(
+    hex("#123456"),
   );
-
-  expect(root.properties.get("--background")).toBe("#ffffff");
-  expect(root.properties.get("--ui-foreground")).toBe("var(--foreground)");
-  expect(root.style.colorScheme).toBe("light");
-  expect(root.dataset.theme).toBe("github/light");
-
-  clear();
-
-  expect(root.properties.size).toBe(0);
-  expect(root.dataset.theme).toBeUndefined();
 });

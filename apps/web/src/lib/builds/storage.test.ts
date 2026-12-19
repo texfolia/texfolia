@@ -4,7 +4,7 @@ import {
   isBuildFileKey,
   readBuildFile,
   readBuildFileObject,
-} from "~/data/builds/storage";
+} from "~/data/build-storage";
 
 import { buildFileResponse } from "./storage";
 

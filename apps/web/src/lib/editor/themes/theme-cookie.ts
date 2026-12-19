@@ -22,7 +22,7 @@ export function initialAppearance(cookies: string) {
   return defaultAppearance;
 }
 
-export function appearanceCookie({ scheme, light, dark }: Appearance) {
-  const value = encodeURIComponent(JSON.stringify({ scheme, light, dark }));
+export function appearanceCookie(appearance: Appearance) {
+  const value = encodeURIComponent(JSON.stringify(appearance));
   return `${themeCookie}${value}; Path=/; Max-Age=31536000; SameSite=Lax`;
 }

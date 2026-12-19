@@ -1,57 +1,115 @@
-@reference "../../App.css";
-
 @layer components {
   .trigger {
-    @apply w-full min-w-0;
+    width: 100%;
+    min-width: 0px;
     & [data-slot="select-value"] {
-      @apply min-w-0 flex-1 truncate text-start;
+      min-width: 0px;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: start;
     }
   }
-
   .content {
-    @apply flex w-(--anchor-width) min-w-64 flex-col overflow-hidden p-0;
+    display: flex;
+    width: var(--anchor-width);
+    min-width: 16rem;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0px;
     max-height: min(24rem, var(--available-height));
     & [data-slot="select-input"] {
-      @apply border-border h-9 w-full shrink-0 rounded-none border-0 border-b bg-transparent px-3 text-sm shadow-none outline-none focus-visible:outline-none;
+      height: 2.25rem;
+      width: 100%;
+      flex-shrink: 0;
+      border-radius: 0;
+      border-style: solid;
+      border-width: 0px;
+      border-bottom-style: solid;
+      border-bottom-width: 1px;
+      border-color: var(--ui-border);
+      background-color: transparent;
+      padding-inline: 0.75rem;
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+      box-shadow: none;
+      outline-style: none;
+      &:focus-visible {
+        outline-style: none;
+      }
     }
     & [data-slot="select-empty"] {
-      @apply text-muted-foreground px-3 py-2 text-sm;
+      padding-inline: 0.75rem;
+      padding-block: 0.5rem;
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+      color: var(--ui-muted-foreground);
     }
   }
-
   .scroll {
-    @apply relative flex min-h-0 flex-1 flex-col;
+    position: relative;
+    display: flex;
+    min-height: 0px;
+    flex: 1;
+    flex-direction: column;
     & [data-slot="scroll-area-viewport"] {
-      @apply h-full max-h-80 w-full;
+      height: 100%;
+      max-height: 20rem;
+      width: 100%;
     }
     & [data-slot="select-list"] {
-      @apply p-1;
+      padding: 0.25rem;
     }
     & [data-slot="scroll-area-scrollbar"] {
-      @apply w-2 p-0.5 opacity-0 transition-opacity;
+      width: 0.5rem;
+      padding: 0.125rem;
+      opacity: 0%;
+      transition-property: opacity;
+      transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+      transition-duration: 150ms;
       &[data-visible] {
-        @apply opacity-100;
+        opacity: 100%;
       }
     }
     & [data-slot="scroll-area-thumb"] {
-      @apply bg-foreground/25 rounded-full;
+      border-radius: calc(infinity * 1px);
+      background-color: var(--ui-foreground);
+      @supports (color: color-mix(in lab, red, red)) {
+        background-color: color-mix(
+          in oklab,
+          var(--ui-foreground) 25%,
+          transparent
+        );
+      }
     }
   }
-
   .item {
-    @apply gap-2.5;
+    gap: 0.625rem;
   }
-
   .swatch {
-    @apply inline-flex h-5 shrink-0 items-center gap-0.5 rounded-sm border px-1;
+    display: inline-flex;
+    height: 1.25rem;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.125rem;
+    border-radius: 0.25rem;
+    border-style: solid;
+    border-width: 1px;
+    padding-inline: 0.25rem;
     background: var(--swatch-background);
-    border-color: color-mix(
-      in oklab,
-      var(--swatch-foreground) 20%,
-      transparent
-    );
+    border-color: var(--swatch-foreground);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(
+        in oklab,
+        var(--swatch-foreground) 20%,
+        transparent
+      );
+    }
     & > span {
-      @apply size-2 rounded-full;
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: calc(infinity * 1px);
     }
   }
 }

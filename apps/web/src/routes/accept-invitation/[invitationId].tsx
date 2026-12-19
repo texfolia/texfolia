@@ -5,7 +5,7 @@ import { createMemo, createSignal, Show } from "solid-js";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { HomeLogo } from "~/components/ui/logo";
-import { loadInvitation } from "~/data/auth/flows";
+import { loadInvitation } from "~/data/flows";
 import { authClient } from "~/lib/auth/client";
 
 import styles from "~/components/site.module.css";

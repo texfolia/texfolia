@@ -1,0 +1,116 @@
+import { expect, test } from "bun:test";
+
+import { createDb } from "~/db";
+
+import type { ThreadMode } from "../../lib/agent/threads";
+import { type AgentEnv, projectTools } from "./tools.server";
+
+function toolNames({
+  canReview,
+  canWrite,
+  mode = "edit",
+}: {
+  canReview?: boolean;
+  canWrite: boolean;
+  mode?: ThreadMode;
+}) {
+  return projectTools({
+    db: createDb("postgres://localhost/unused"),
+    env: {} as AgentEnv,
+    projectId: crypto.randomUUID(),
+    userId: "user",
+    canReview,
+    canWrite,
+    mode,
+    userName: "User",
+    agentName: "Texfolia agent",
+    signal: new AbortController().signal,
+  })
+    .map((tool): string => tool.name)
+    .sort();
+}
+
+const readAndResearch = [
+  "git_diff",
+  "git_status",
+  "list_comments",
+  "list_files",
+  "list_skills",
+  "lookup_reference",
+  "read_compile_logs",
+  "read_file",
+  "search_project",
+  "search_scholarly",
+];
+
+const reviewTools = [
+  "create_comment",
+  "create_suggestion",
+  "reject_suggestion",
+  "reply_to_comment",
+  "resolve_comment",
+];
+
+const writeTools = [
+  "apply_suggestion",
+  "compile",
+  "create_file",
+  "delete_file",
+  "edit_file",
+  "git_checkout",
+  "git_commit",
+  "git_create_branch",
+  "git_pull",
+  "git_push",
+  "rename_file",
+];
+
+test("viewers get read and research tools without review or write tools", () => {
+  expect(toolNames({ canReview: false, canWrite: false })).toEqual(
+    readAndResearch,
+  );
+});
+
+test("reviewers get read, research, and review tools without write tools", () => {
+  expect(
+    toolNames({ canReview: true, canWrite: false, mode: "review" }),
+  ).toEqual([...readAndResearch, ...reviewTools].sort());
+});
+
+test("editors in edit mode get read, research, review, and write tools", () => {
+  expect(toolNames({ canReview: true, canWrite: true, mode: "edit" })).toEqual(
+    [...readAndResearch, ...reviewTools, ...writeTools].sort(),
+  );
+});
+
+test("review mode withholds write tools even for editors, while keeping review tools", () => {
+  expect(
+    toolNames({ canReview: true, canWrite: true, mode: "review" }),
+  ).toEqual([...readAndResearch, ...reviewTools].sort());
+});
+
+test("every tool inputSchema converts cleanly to JSON Schema", () => {
+  const tools = projectTools({
+    db: createDb("postgres://localhost/unused"),
+    env: {} as AgentEnv,
+    projectId: crypto.randomUUID(),
+    userId: "user",
+    canWrite: true,
+    mode: "edit",
+    userName: "User",
+    agentName: "Texfolia agent",
+    signal: new AbortController().signal,
+  });
+  for (const tool of tools) {
+    const schema = tool.inputSchema as {
+      "~standard"?: {
+        jsonSchema?: { input?: (opts: { target: string }) => unknown };
+      };
+    };
+    const jsonSchema = schema["~standard"]?.jsonSchema?.input?.({
+      target: "draft-2020-12",
+    });
+
+    expect(jsonSchema).toBeTruthy();
+  }
+});

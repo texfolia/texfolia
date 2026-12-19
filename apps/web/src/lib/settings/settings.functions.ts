@@ -5,7 +5,7 @@ import {
   rememberAppearance,
   fetchSettings,
   putSettings,
-} from "~/data/settings/preferences";
+} from "~/data/preferences";
 
 import { settingsSchema, type Settings } from "./settings.schema";
 

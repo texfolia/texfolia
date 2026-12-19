@@ -1,4 +1,4 @@
-import { unsyncedDocuments } from "~/data/collaboration/cache";
+import { unsyncedDocuments } from "~/lib/collaboration/cache";
 
 import { CollaborativeFile } from "./file";
 

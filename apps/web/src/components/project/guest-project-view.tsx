@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
-import type { GuestProject } from "~/data/projects/load";
+import type { GuestProject } from "~/data/load-project";
 
 export function GuestProjectView(props: { project: GuestProject }) {
   const project = props.project;

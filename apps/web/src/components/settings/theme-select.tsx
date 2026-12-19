@@ -4,6 +4,8 @@ import {
   ScrollAreaThumb,
   ScrollAreaViewport,
 } from "@ui-sdk/solid/scroll-area";
+import { For } from "solid-js";
+
 import {
   Select,
   SelectContent,
@@ -17,9 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
   SelectValueIcon,
-} from "@ui-sdk/solid/select";
-import { For } from "solid-js";
-
+} from "~/components/ui/select";
 import {
   presetVariant,
   themeFamilies,

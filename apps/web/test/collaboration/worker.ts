@@ -12,30 +12,30 @@ import type {
 import { LiveAccess } from "~/lib/builds/live-access";
 import type { ProjectEventDelivery } from "~/lib/collaboration/protocol";
 
-import { requestCollaborationCleanup } from "../../src/data/collaboration/cleanup";
-import { lockProject } from "../../src/data/projects/access";
-import { invalidateOrganizationAccess } from "../../src/data/projects/live";
-import { deleteProjectNode } from "../../src/data/projects/project-source.server";
-import {
-  deleteTrashedProject,
-  restoreProject,
-  trashProject,
-} from "../../src/data/projects/trash.server";
+import { requestCollaborationCleanup } from "../../src/data/collaboration-cleanup";
+import { lockProject } from "../../src/data/project-access";
+import { invalidateOrganizationAccess } from "../../src/data/project-live";
 import {
   createShareLink,
   redeemShareLink,
   revokeShareLink,
-} from "../../src/data/sharing/project-share-links.server";
+} from "../../src/data/project-share-links.server";
 import {
   grantProjectAccess,
   revokeProjectAccess,
-} from "../../src/data/sharing/project-sharing.server";
+} from "../../src/data/project-sharing.server";
+import { deleteProjectNode } from "../../src/data/project-source.server";
+import {
+  deleteTrashedProject,
+  restoreProject,
+  trashProject,
+} from "../../src/data/trash.server";
 import { createAuth } from "../../src/lib/auth/auth";
-import { ProjectCollaboration as Room } from "../../src/lib/collaboration/room";
-import { handlers as collaborationHandlers } from "../../src/lib/collaboration/socket-http.server";
-import { handlers as compileHandlers } from "../../src/lib/compile/project-compile-http.server";
-import { handlers as accountSettingsHandlers } from "../../src/lib/settings/account-settings-http.server";
 import { projectRoleSchema } from "../../src/lib/sharing/project-sharing.schema";
+import { ProjectCollaboration as Room } from "../../src/server/collaboration/room";
+import { handlers as collaborationHandlers } from "../../src/server/collaboration/socket-http.server";
+import { handlers as compileHandlers } from "../../src/server/compile/project-compile-http.server";
+import { handlers as accountSettingsHandlers } from "../../src/server/settings/account-settings-http.server";
 import { collectProjectSources } from "../collection";
 
 // Count Postgres use and alarms so tests can assert edits stay off the database.

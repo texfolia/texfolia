@@ -12,7 +12,7 @@ import {
   type Collaborator,
 } from "~/lib/collaboration/presence";
 
-import { presence } from "./presence-primitive";
+import { presence } from "../../primitives/presence";
 
 export const {
   Root: PresenceRoot,

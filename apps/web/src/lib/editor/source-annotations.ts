@@ -11,7 +11,7 @@ import {
   WidgetType,
 } from "@codemirror/view";
 
-import reviewStyles from "~/components/project/review-annotations.module.css";
+import reviewStyles from "~/components/editor/review-annotations.module.css";
 
 export type SourceAnnotationKind = "comment" | "suggestion";
 

@@ -12,6 +12,10 @@ import {
   ComboboxList,
   ComboboxValue,
 } from "@ui-sdk/solid/combobox";
+import { createSignal, For, onSettled, Show } from "solid-js";
+
+import { Button } from "~/components/ui/button";
+import { PersonAvatar } from "~/components/ui/person-avatar";
 import {
   Select,
   SelectContent,
@@ -21,11 +25,7 @@ import {
   SelectSeparator,
   SelectTrigger,
   SelectValue,
-} from "@ui-sdk/solid/select";
-import { createSignal, For, onSettled, Show } from "solid-js";
-
-import { Button } from "~/components/ui/button";
-import { PersonAvatar } from "~/components/ui/person-avatar";
+} from "~/components/ui/select";
 import {
   projectRoleLabels,
   projectRoles,

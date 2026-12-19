@@ -15,9 +15,9 @@ import {
   projectNode,
   user,
 } from "~/db/schema";
-import { hashSource } from "~/lib/storage";
+import { hashSource } from "~/lib/source-files";
 
-import { createProject } from "../../src/data/projects/projects.server";
+import { createProject } from "../../src/data/projects.server";
 import { connectDocument, eventually } from "./client";
 
 export async function checkDeletion({

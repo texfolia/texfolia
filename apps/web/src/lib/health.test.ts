@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 
-import { checkHealth } from "./health-http.server";
+import { checkHealth } from "../server/health-http.server";
 
 test("reports a database that answers", async () => {
   const response = await checkHealth(async () => {});

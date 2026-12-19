@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { decodeSource, maxSourceFileBytes } from "~/lib/storage";
+import { decodeSource, maxSourceFileBytes } from "~/lib/source-files";
 
 import type { ProjectNode } from "./paths";
 import { uploadProjectFiles } from "./upload";

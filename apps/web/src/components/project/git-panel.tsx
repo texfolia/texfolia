@@ -3,11 +3,14 @@ import { Input } from "@ui-sdk/solid/input";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { createSignal, For, onSettled, Show } from "solid-js";
 
-import { authorizeGit, GitRemoteForm } from "~/components/git-remote-form";
+import {
+  authorizeGit,
+  GitRemoteForm,
+} from "~/components/project/git-remote-form";
 import { Button } from "~/components/ui/button";
 import { SelectField } from "~/components/ui/select-field";
-import { suggestCommitMessage } from "~/data/projects/agent";
-import { changeRepository, type GitRequest } from "~/data/projects/git";
+import { suggestCommitMessage } from "~/data/agent";
+import { changeRepository, type GitRequest } from "~/data/project-git";
 import type { GitResult } from "~/lib/git/schema";
 
 export function GitPanel(props: {

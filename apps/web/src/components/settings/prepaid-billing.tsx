@@ -13,7 +13,7 @@ import {
   createPrepaidCheckout,
   setPrepaidAutoRefill,
   type PrepaidOverview,
-} from "~/data/settings/billing";
+} from "~/data/billing-settings";
 
 import styles from "./settings.module.css";
 

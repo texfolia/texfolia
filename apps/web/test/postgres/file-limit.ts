@@ -9,10 +9,10 @@ import {
   projectFileLimitMessage,
 } from "~/lib/projects/path-policy";
 
-import { duplicateProject } from "../../src/data/projects/duplicate.server";
-import { createProjectNode } from "../../src/data/projects/nodes.server";
-import { createProject } from "../../src/data/projects/projects.server";
-import type { SourceBucket } from "../../src/data/storage/server";
+import { duplicateProject } from "../../src/data/duplicate.server";
+import { createProjectNode } from "../../src/data/nodes.server";
+import { createProject } from "../../src/data/projects.server";
+import type { SourceBucket } from "../../src/data/source-storage.server";
 
 const unused: SourceBucket = {
   async get() {

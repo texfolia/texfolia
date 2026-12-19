@@ -11,9 +11,9 @@ import {
   user,
 } from "~/db/schema";
 
-import { lockProject } from "../../src/data/projects/access";
-import { getProjectMetadata } from "../../src/data/projects/metadata.server";
-import { getProjects } from "../../src/data/projects/projects.server";
+import { getProjectMetadata } from "../../src/data/metadata.server";
+import { lockProject } from "../../src/data/project-access";
+import { getProjects } from "../../src/data/projects.server";
 
 // Settles with "waiting" if `promise` is still pending after `ms`.
 function within<T>(promise: Promise<T>, ms: number) {

@@ -5,7 +5,7 @@ import type Stripe from "stripe";
 import {
   fetchStripeInvoices,
   getUsageDashboard,
-} from "~/data/billing/usage-analytics.server";
+} from "~/data/usage-analytics.server";
 
 import { BillingError } from "./usage";
 import {

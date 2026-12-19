@@ -13,11 +13,11 @@ import {
 } from "~/lib/builds/compiler-protocol";
 import type { CompileEngine } from "~/lib/compile/engines";
 import { engineTimingSchema } from "~/lib/compile/telemetry-schema";
-import { hashSource } from "~/lib/storage";
-import { r2Endpoint } from "~/lib/storage/buckets";
-import { s3Bucket } from "~/lib/storage/s3-bucket";
+import { hashSource } from "~/lib/source-files";
+import { r2Endpoint } from "~/server/storage/buckets";
+import { s3Bucket } from "~/server/storage/s3-bucket";
 
-import { readSourceTree } from "../src/data/builds/source-tree";
+import { readSourceTree } from "../src/data/source-tree";
 
 // Saves projects to Postgres and MinIO and compiles them through the Go
 // service, listing their sources as the app does.

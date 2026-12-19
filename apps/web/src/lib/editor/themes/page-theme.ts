@@ -2,6 +2,10 @@ import { extreme, hex, mix, readable } from "./color";
 import { roleList } from "./roles";
 import type { ResolvedTheme } from "./themes";
 
+export function usesWorkspaceTheme(pathname: string) {
+  return /^\/(?:projects|project|settings)(?:\/|$)/.test(pathname);
+}
+
 /** ui-sdk's tokens, each following one of the app's semantic tokens. */
 const uiTokens = {
   "--ui-background": "var(--background)",
@@ -45,24 +49,20 @@ export function pageThemeProperties(
   };
 }
 
-/**
- * Gives the page a theme's semantic tokens, and points ui-sdk's tokens at
- * them, so components, Tailwind classes and the editor share its colors.
- * Inline on the root, they win over the stylesheet's defaults, which the
- * returned cleanup brings back.
- */
-export function applyPageTheme(
-  theme: ResolvedTheme,
-  root: HTMLElement = document.documentElement,
-) {
-  const properties = pageThemeProperties(theme);
-  for (const [name, value] of Object.entries(properties))
-    root.style.setProperty(name, value);
-  root.style.colorScheme = theme.mode;
-  root.dataset.theme = theme.id;
-  return () => {
-    for (const name of Object.keys(properties)) root.style.removeProperty(name);
-    root.style.removeProperty("color-scheme");
-    delete root.dataset.theme;
-  };
+export function pageThemeStyle(
+  lightTheme: ResolvedTheme,
+  darkTheme: ResolvedTheme,
+): string {
+  const light = pageThemeProperties(lightTheme);
+  const dark = pageThemeProperties(darkTheme);
+  const declarations = Object.entries(light).map(([name, value]) => {
+    const darkValue = dark[name];
+    return `${name}:${value === darkValue ? value : `light-dark(${value},${darkValue})`}`;
+  });
+  return `
+    :root[data-color-scheme=system]{color-scheme:light dark}
+    :root[data-color-scheme=light]{color-scheme:light}
+    :root[data-color-scheme=dark]{color-scheme:dark}
+    :root[data-color-scheme]{${declarations.join(";")}}
+  `;
 }

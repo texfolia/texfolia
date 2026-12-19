@@ -3,7 +3,7 @@ import {
   encodeSource,
   maxSourceFileBytes,
   sourceFileKind,
-} from "~/lib/storage";
+} from "~/lib/source-files";
 
 import { projectNodePaths, childSourcePath, type ProjectNode } from "./paths";
 

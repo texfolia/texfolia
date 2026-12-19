@@ -5,7 +5,7 @@ import { compileRollingWindowMs, plans } from "~/lib/billing/plans";
 import { BillingError } from "~/lib/billing/usage";
 import type { planSchema } from "~/lib/compile/telemetry-schema";
 
-import type { RejectedBuild } from "./submission";
+import type { RejectedBuild } from "../../server/builds/submission";
 import { EngineError, HttpError } from "./types";
 import type { Engine } from "./types";
 

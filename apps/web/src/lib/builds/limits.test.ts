@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 
 import { unknownEngineTiming } from "~/lib/compile/telemetry-schema";
 
+import { emptyProject } from "../../server/builds/stores.testing";
 import {
   checkCompileAdmission,
   compilePolicy,
@@ -11,7 +12,6 @@ import {
   withCompileUsage,
 } from "./limits";
 import type { CompileUsage } from "./limits";
-import { emptyProject } from "./stores.testing";
 import { EngineError, HttpError } from "./types";
 
 function fixture() {

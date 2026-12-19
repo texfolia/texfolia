@@ -29,8 +29,9 @@ import {
   type ParentProps,
 } from "solid-js";
 
+import { sidebar, type SidebarOptions } from "~/primitives/sidebar";
+
 import { Button, type ButtonProps } from "./button";
-import { sidebar, type SidebarOptions } from "./sidebar-primitive";
 import { Skeleton } from "./skeleton";
 
 import styles from "./sidebar.module.css";
@@ -82,24 +83,18 @@ export function SidebarTrigger(props: { class?: string }) {
       fallback={
         <span
           aria-hidden="true"
-          class={[
-            "inline-flex shrink-0 items-center justify-center md:hidden",
-            props.class ?? "size-10",
-          ]}
+          class={[styles.triggerPlaceholder, props.class ?? styles.triggerSize]}
         >
-          <Menu class="size-5" />
+          <Menu class={styles.triggerIcon} />
         </span>
       }
     >
       <DrawerTrigger
         controller={drawer}
-        class={[
-          "shrink-0 border-0 bg-transparent p-0 md:hidden",
-          props.class ?? "size-10",
-        ]}
+        class={[styles.trigger, props.class ?? styles.triggerSize]}
         aria-label={`Open ${label().toLowerCase()} navigation`}
       >
-        <Menu aria-hidden="true" class="size-5" />
+        <Menu aria-hidden="true" class={styles.triggerIcon} />
       </DrawerTrigger>
     </Show>
   );
@@ -117,12 +112,14 @@ export function Sidebar(
       <Drawer controller={drawer} side="start" preventEdgeSwipe>
         <DrawerBackdrop />
         <DrawerContent class={styles.drawer} keepMounted>
-          <DrawerTitle class="sr-only">{label()} navigation</DrawerTitle>
+          <DrawerTitle class={styles.drawerTitle}>
+            {label()} navigation
+          </DrawerTitle>
           <DrawerClose
             aria-label={`Close ${label().toLowerCase()} navigation`}
-            class="absolute end-3 top-3 size-10 border-0 bg-transparent p-0"
+            class={styles.drawerClose}
           >
-            <X aria-hidden="true" class="size-5" />
+            <X aria-hidden="true" class={styles.triggerIcon} />
           </DrawerClose>
           <SidebarRoot
             {...props}
@@ -265,20 +262,20 @@ export function SidebarMenuSkeleton(props: {
         when={props.account}
         fallback={
           <Show when={props.showIcon}>
-            <Skeleton class="size-4 shrink-0 rounded-sm" />
+            <Skeleton class={styles.skeletonIcon} />
           </Show>
         }
       >
-        <Skeleton class="size-8 shrink-0 rounded-full" />
+        <Skeleton class={styles.skeletonAvatar} />
       </Show>
-      <span class="grid min-w-0 flex-1 gap-1 in-data-collapsed:hidden">
-        <Skeleton class="h-3.5 w-2/3" />
+      <span class={styles.skeletonLabel}>
+        <Skeleton class={styles.skeletonName} />
         <Show when={props.account}>
-          <Skeleton class="h-3 w-full" />
+          <Skeleton class={styles.skeletonDetail} />
         </Show>
       </span>
       <Show when={props.badge || props.account}>
-        <Skeleton class="h-3.5 w-5 shrink-0 in-data-collapsed:hidden" />
+        <Skeleton class={styles.skeletonBadge} />
       </Show>
     </div>
   );

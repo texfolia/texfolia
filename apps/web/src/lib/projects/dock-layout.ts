@@ -1,3 +1,4 @@
+import { hasSourcePreview } from "~/lib/source-files";
 import {
   addDockPanel,
   createEmptyDockLayout,
@@ -9,62 +10,53 @@ import {
   type DockNode,
   type DockPanel,
   type DockSplitNode,
-} from "~/components/ui/dock-primitive";
-import { hasSourcePreview } from "~/lib/storage";
+} from "~/primitives/dock";
 
 export const toolPanels = {
   chats: {
-    shortcut: "Mod+Shift+H",
     title: "Chats",
     position: "left",
     size: 20,
   },
   agent: {
-    shortcut: "Mod+Shift+A",
     title: "Agent",
     position: "left",
     size: 28,
   },
   search: {
-    shortcut: "Mod+Shift+F",
     title: "Search",
     position: "right",
     size: 28,
   },
   outline: {
-    shortcut: "Mod+Shift+O",
     title: "Outline",
     position: "right",
     size: 24,
   },
   symbols: {
-    shortcut: "Mod+Shift+Y",
     title: "Symbols",
     position: "right",
     size: 24,
   },
-  git: { shortcut: "Mod+Shift+G", title: "Git", position: "right", size: 26 },
+  git: { title: "Git", position: "right", size: 26 },
   review: {
-    shortcut: "Mod+Shift+R",
     title: "Review",
     position: "right",
     size: 28,
   },
   project: {
-    shortcut: "Mod+Shift+E",
     title: "Project",
     position: "right",
     size: 24,
   },
   settings: {
-    shortcut: "Mod+,",
     title: "Settings",
     position: "center",
     size: 42,
   },
 } as const satisfies Record<
   string,
-  { title: string; position: DockDropZone; size: number; shortcut: string }
+  { title: string; position: DockDropZone; size: number }
 >;
 export type ToolPanelId = keyof typeof toolPanels;
 export const toolPanelIds = Object.keys(toolPanels).filter(isToolPanelId);

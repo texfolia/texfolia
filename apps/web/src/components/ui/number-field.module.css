@@ -1,15 +1,26 @@
-@reference "../../App.css";
-
 @layer components {
   .group {
-    @apply inline-flex h-8 items-stretch overflow-hidden border p-0 transition-[border-color,box-shadow] motion-reduce:transition-none;
+    display: inline-flex;
+    height: 2rem;
+    align-items: stretch;
+    overflow: hidden;
+    border: 1px solid;
+    padding: 0;
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        border-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
     border-color: var(--ui-input);
     border-radius: var(--control-radius);
-    background: var(--ui-background);
+    background-color: var(--ui-background);
     box-shadow: var(--control-shadow);
 
     &:focus-within {
-      @apply border-ring ring-ring/50 ring-[3px];
+      border-color: var(--ui-ring);
+      box-shadow:
+        0 0 0 3px color-mix(in oklab, var(--ui-ring) 50%, transparent),
+        var(--control-shadow);
     }
 
     &
@@ -17,15 +28,42 @@
         [data-slot="number-input-decrement"],
         [data-slot="number-input-increment"]
       ) {
-      @apply text-muted-foreground hover:bg-muted hover:text-foreground h-full w-8 shrink-0 rounded-none border-0 bg-transparent shadow-none;
+      color: var(--ui-muted-foreground);
+      height: 100%;
+      width: 2rem;
+      flex-shrink: 0;
+      border: 0;
+      border-radius: 0;
+      background-color: transparent;
+      box-shadow: none;
+      @media (hover: hover) {
+        &:hover {
+          background-color: var(--ui-muted);
+          color: var(--ui-foreground);
+        }
+      }
       --ui-icon-size: 0.875rem;
       &[data-disabled] {
-        @apply opacity-40;
+        opacity: 0.4;
       }
     }
 
     & [data-slot="number-input-control"] {
-      @apply h-full min-w-0 flex-1 rounded-none border-0 border-x bg-transparent px-2 text-center tabular-nums shadow-none outline-none focus-visible:outline-none;
+      height: 100%;
+      min-width: 0;
+      flex: 1;
+      border: 0;
+      border-inline: 1px solid;
+      border-radius: 0;
+      background-color: transparent;
+      padding-inline: 0.5rem;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      box-shadow: none;
+      outline-style: none;
+      &:focus-visible {
+        outline-style: none;
+      }
       border-color: var(--ui-input);
     }
   }

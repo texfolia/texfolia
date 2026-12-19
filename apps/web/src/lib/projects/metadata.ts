@@ -1,6 +1,6 @@
 import * as v from "valibot";
 
-import { hashSource } from "~/lib/storage";
+import { hashSource } from "~/lib/source-files";
 
 import { projectRoles } from "./roles";
 
