@@ -652,8 +652,14 @@ async function verifyDock(page: Page) {
         .length,
   );
   await page.getByRole("tab", { name: "sources.bib", exact: true }).click();
+  const sourceGroup = page.locator('[data-slot="dock-group"]').filter({
+    has: page.getByRole("tab", { name: "sources.bib", exact: true }),
+  });
+  await sourceGroup
+    .getByRole("button", { name: "Split pane", exact: true })
+    .click();
   await page
-    .getByRole("button", { name: "Split notes/sources.bib right", exact: true })
+    .getByRole("menuitem", { name: "Split right", exact: true })
     .click();
   await page.waitForFunction(
     (expected) =>
@@ -974,6 +980,7 @@ try {
   await verifyProjectsSidebar(page);
   await verifyImportAndTags(page);
   await verifySettings(page);
+  await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   await page.getByRole("button", { name: /@example\.com$/ }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await page.waitForURL(new URL("/login", origin).href, { timeout: 15000 });
