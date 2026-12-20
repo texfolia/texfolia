@@ -176,11 +176,25 @@ export const actions: Actions = {
       return fail(403, { error: "Forbidden" });
 
     const form = await request.formData();
-    const engine = String(form.get("engine") || "pdflatex");
-    const mainFile = String(form.get("mainFile") || "main.tex");
+    const rawEngine = String(form.get("engine") || "pdflatex");
+    const engine =
+      rawEngine === "xelatex" || rawEngine === "lualatex"
+        ? rawEngine
+        : "pdflatex";
+    const mainFile = String(form.get("mainFile") || "main.tex").trim();
+    const rawName = form.get("name");
+    const name =
+      typeof rawName === "string" && rawName.trim().length > 0
+        ? rawName.trim()
+        : undefined;
     await locals.db
       .update(project)
-      .set({ configEngine: engine, configMainFile: mainFile })
+      .set({
+        configEngine: engine,
+        configMainFile: mainFile || "main.tex",
+        ...(name ? { name } : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(project.id, params.projectId));
     return { ok: true };
   },

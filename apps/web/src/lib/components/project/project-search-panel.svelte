@@ -8,21 +8,50 @@
   let caseSensitive = $state(false);
   let regex = $state(false);
   let searching = $state(false);
+  let hasSearched = $state(false);
   let error = $state("");
   let results = $state<
     { path: string; matches: { line: number; preview: string }[] }[]
   >([]);
 
-  function runSearch(e: SubmitEvent) {
+  async function ensureTextSources() {
+    const missing = workspace.nodes.filter(
+      (n) =>
+        n.kind === "text" &&
+        workspace.contents[n.id] === undefined &&
+        n.content === undefined,
+    );
+    if (missing.length === 0) return;
+    await Promise.all(
+      missing.map(async (node) => {
+        try {
+          const res = await fetch(
+            `/api/sources/${workspace.projectId}/${node.id}`,
+          );
+          if (!res.ok) return;
+          const data = (await res.json()) as { content?: string };
+          workspace.contents[node.id] =
+            typeof data.content === "string" ? data.content : "";
+        } catch {
+          return;
+        }
+      }),
+    );
+  }
+
+  async function runSearch(e: SubmitEvent) {
     e.preventDefault();
     const q = query.trim();
     if (!q) {
       results = [];
+      hasSearched = false;
       return;
     }
     searching = true;
+    hasSearched = true;
     error = "";
     try {
+      await ensureTextSources();
       const flags = caseSensitive ? "g" : "gi";
       const pattern = regex
         ? new RegExp(q, flags)
@@ -96,7 +125,7 @@
   {/if}
 
   <div class="mt-3 min-h-0 flex-1 overflow-auto">
-    {#if results.length === 0 && query.trim().length > 0 && !searching}
+    {#if hasSearched && results.length === 0 && !searching}
       <p class="text-muted-foreground text-xs">No matches.</p>
     {:else if results.length > 0}
       <ul aria-label="Search results" class="space-y-3">

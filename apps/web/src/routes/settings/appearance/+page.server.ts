@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 
 import { user } from "#lib/server/db/schema.ts";
+import { parseSettings } from "#lib/settings/settings.schema.ts";
 
 import type { PageServerLoad } from "./$types";
 
@@ -11,26 +12,10 @@ export const load: PageServerLoad = async ({ locals }) => {
     .where(eq(user.id, locals.user!.id))
     .limit(1);
 
-  const raw = (row?.settings ?? {}) as Record<string, unknown>;
-  const appearance = (raw.appearance ?? {}) as Record<string, unknown>;
-  const scheme =
-    appearance.scheme === "light" ||
-    appearance.scheme === "dark" ||
-    appearance.scheme === "system"
-      ? appearance.scheme
-      : raw.theme === "light" || raw.theme === "dark" || raw.theme === "system"
-        ? raw.theme
-        : "system";
+  const settings = parseSettings(row?.settings);
 
   return {
-    appearance: {
-      scheme,
-      light:
-        typeof appearance.light === "string"
-          ? appearance.light
-          : "github-light",
-      dark:
-        typeof appearance.dark === "string" ? appearance.dark : "github-dark",
-    },
+    appearance: settings.appearance,
+    editor: settings.editor,
   };
 };

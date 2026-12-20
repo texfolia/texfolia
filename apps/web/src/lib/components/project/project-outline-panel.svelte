@@ -15,6 +15,44 @@
   let { workspace }: { workspace: ProjectWorkspaceState } = $props();
 
   let refreshSeq = $state(0);
+  let loading = $state(false);
+
+  async function ensureTexSources() {
+    const missing = workspace.nodes.filter(
+      (n) =>
+        n.kind === "text" &&
+        n.path.endsWith(".tex") &&
+        workspace.contents[n.id] === undefined &&
+        n.content === undefined,
+    );
+    if (missing.length === 0) return;
+    loading = true;
+    try {
+      await Promise.all(
+        missing.map(async (node) => {
+          try {
+            const res = await fetch(
+              `/api/sources/${workspace.projectId}/${node.id}`,
+            );
+            if (!res.ok) return;
+            const data = (await res.json()) as { content?: string };
+            workspace.contents[node.id] =
+              typeof data.content === "string" ? data.content : "";
+          } catch {
+            return;
+          }
+        }),
+      );
+    } finally {
+      loading = false;
+    }
+  }
+
+  $effect(() => {
+    void refreshSeq;
+    void ensureTexSources();
+  });
+
   const items = $derived.by(() => {
     void refreshSeq;
     return workspace.outline;
@@ -73,7 +111,9 @@
   </div>
 
   <div class="min-h-0 flex-1 overflow-auto p-1.5">
-    {#if items.length === 0}
+    {#if loading && items.length === 0}
+      <p class="text-muted-foreground p-2 text-xs">Loading outline…</p>
+    {:else if items.length === 0}
       <p class="text-muted-foreground p-2 text-xs">No headings found.</p>
     {:else}
       <Tree aria-label="Outline" class="space-y-0.5">

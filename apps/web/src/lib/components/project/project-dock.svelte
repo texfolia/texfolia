@@ -26,7 +26,6 @@
   import ProjectFilesPanel from "./project-files-panel.svelte";
   import ProjectOutlinePanel from "./project-outline-panel.svelte";
   import ProjectSearchPanel from "./project-search-panel.svelte";
-  import ProjectSettingsPanel from "./project-settings-panel.svelte";
   import ProjectSymbolsPanel from "./project-symbols-panel.svelte";
   import ProjectThreadsPanel, {
     type AgentThreadSummary,
@@ -173,7 +172,7 @@
       </MenuItem>
       <MenuSeparator />
     {/if}
-    {#each toolPanelIds as id (id)}
+    {#each toolPanelIds.filter((id) => id !== "settings") as id (id)}
       <MenuItem
         value="tool:{id}"
         onSelect={() => workspace.openToolPanel(id, groupId)}
@@ -261,13 +260,6 @@
       />
     {:else if panel.component === "git"}
       <GitPanel {workspace} />
-    {:else if panel.component === "settings"}
-      <ProjectSettingsPanel
-        {workspace}
-        bind:vimMode
-        bind:wrapLines
-        bind:fontSize
-      />
     {:else if panel.component === "generated"}
       {const path = $derived(String(panel.params?.path ?? panel.title))}
       <FilePreview

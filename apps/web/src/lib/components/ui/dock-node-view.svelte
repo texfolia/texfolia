@@ -65,7 +65,7 @@
             {#each node.tabs as panelId (panelId)}
               {const panel = $derived(layout.panels[panelId])}
               {#if panel}
-                <DockTabItem {panel} />
+                <DockTabItem {panelId} {panel} />
               {/if}
             {/each}
           </TabsList>
@@ -80,9 +80,9 @@
         {#each node.tabs as panelId (panelId)}
           {const panel = $derived(layout.panels[panelId])}
           {#if panel}
-            <TabsPanel value={panel.id} keepMounted class={styles.panel}>
+            <TabsPanel value={panelId} keepMounted class={styles.panel}>
               <DockPanelSlot
-                active={node.activeTab === panel.id}
+                active={node.activeTab === panelId}
                 host={panelToolsHost}
               >
                 {@render ctx.getRenderPanel()(panel)}

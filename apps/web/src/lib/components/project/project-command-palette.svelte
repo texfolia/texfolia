@@ -104,6 +104,7 @@
           aria-hidden="true"
         />
         <CommandInput
+          aria-label="Search commands and files"
           placeholder="Search commands and files…"
           class="text-foreground placeholder:text-muted-foreground h-8 w-full border-0 bg-transparent px-2 text-xs outline-none"
         />
@@ -181,7 +182,7 @@
           >
             Panels
           </CommandGroupLabel>
-          {#each toolPanelIds.filter((id) => id !== "search") as panelId (panelId)}
+          {#each toolPanelIds.filter((id) => id !== "search" && id !== "settings") as panelId (panelId)}
             {const verb = $derived(
               panelId === "chats" || panelId === "agent" ? "Toggle" : "Show",
             )}
@@ -201,6 +202,19 @@
               </kbd>
             </CommandItem>
           {/each}
+          <CommandItem
+            value="dialog:settings"
+            class="flex items-center justify-between rounded px-2 py-1.5 text-xs"
+            onSelect={() =>
+              closeAnd(() => {
+                workspace.settingsDialogOpen = true;
+              })}
+          >
+            <span>Open Settings</span>
+            <kbd class="text-muted-foreground text-[10px]">
+              {formatDisplayShortcut(toolShortcuts.settings)}
+            </kbd>
+          </CommandItem>
           <CommandItem
             value="panel:bottom"
             class="flex items-center justify-between rounded px-2 py-1.5 text-xs"

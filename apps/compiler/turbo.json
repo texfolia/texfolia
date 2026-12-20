@@ -6,11 +6,10 @@
       "extends": false
     },
     "format:check": {
-      "command": [
-        "sh",
-        "-ec",
-        "files=$(gofmt -l .); test -z \"$files\" || { printf '%s\\n' \"$files\"; exit 1; }"
-      ]
+      "command": ["bun", "scripts/check.ts", "format"]
+    },
+    "lint": {
+      "command": ["bun", "scripts/check.ts", "lint"]
     },
     "test": {
       "command": ["go", "test", "-race", "./..."],

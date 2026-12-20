@@ -151,6 +151,7 @@ export class ProjectWorkspaceState {
   bottomTab = $state<"problems" | "output">("problems");
   commandPaletteOpen = $state(false);
   shareDialogOpen = $state(false);
+  settingsDialogOpen = $state(false);
   createEntryRequest = $state<{
     kind: "text" | "folder";
     groupId?: string;
@@ -228,7 +229,11 @@ export class ProjectWorkspaceState {
     const fallback = defaultProjectDockLayout(files, mainNode?.id ?? null);
     const outputPaths = new Set(this.outputPaths);
     const restored = this.#persistence.restore(
-      { filesById, outputPaths },
+      {
+        filesById,
+        outputPaths,
+        isToolPanelAllowed: (id) => id !== "settings",
+      },
       () => fallback,
     );
     this.layout = restored;
@@ -414,7 +419,12 @@ export class ProjectWorkspaceState {
 
   openOutput(path: string, keep = false) {
     const panel = outputPanel(path);
-    const options: OpenDockPanelOptions = { position: "right", size: 46 };
+    const docTarget = documentTarget(this.layout);
+    const options: OpenDockPanelOptions = {
+      groupId: docTarget.groupId,
+      position: "right",
+      size: 46,
+    };
     const existing = findDockGroupByPanel(this.layout.root, panel.id);
     if (existing) {
       this.setLayout(

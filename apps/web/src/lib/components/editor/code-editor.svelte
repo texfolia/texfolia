@@ -8,12 +8,9 @@
   import { defaultKeymap, indentWithTab } from "@codemirror/commands";
   import {
     bracketMatching,
-    defaultHighlightStyle,
     foldGutter,
     foldKeymap,
-    HighlightStyle,
     indentOnInput,
-    syntaxHighlighting,
   } from "@codemirror/language";
   import { type Diagnostic, linter, lintGutter } from "@codemirror/lint";
   import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
@@ -26,13 +23,11 @@
     keymap,
     lineNumbers,
   } from "@codemirror/view";
-  import { tags } from "@lezer/highlight";
   import { latex } from "@texfolia/codemirror-lang-latex";
   import { formatLatex } from "@texfolia/fmt";
   import { isLintReady, lint as lintLatex } from "@texfolia/lint";
   import { onMount } from "svelte";
   import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
-  import { IndexeddbPersistence } from "y-indexeddb";
   import { Awareness } from "y-protocols/awareness";
   import * as Y from "yjs";
 
@@ -55,6 +50,8 @@
     type SourceSelectionRange,
   } from "#lib/editor/source-annotations.ts";
   import { sourceExtensions } from "#lib/editor/source-extensions.ts";
+  import { getThemeContext } from "#lib/editor/themes/theme-context.ts";
+  import { editorTheme } from "#lib/editor/themes/theme-extensions.ts";
 
   import type { EditorActions } from "./editor-actions";
 
@@ -125,25 +122,12 @@
   let ydoc: Y.Doc | null = null;
   let ytext: Y.Text | null = null;
 
+  const themeCtx = getThemeContext();
+
   const readOnlyComp = new Compartment();
   const vimComp = new Compartment();
   const prefsComp = new Compartment();
-
-  const texfoliaHighlight = HighlightStyle.define([
-    { tag: tags.keyword, color: "var(--source-command, #6736a6)" },
-    { tag: tags.macroName, color: "var(--source-command, #6736a6)" },
-    {
-      tag: tags.comment,
-      color: "var(--muted-foreground)",
-      fontStyle: "italic",
-    },
-    { tag: tags.string, color: "var(--source-literal, #176c68)" },
-    { tag: tags.number, color: "var(--source-value, #985020)" },
-    { tag: tags.heading, fontWeight: "600", color: "var(--foreground)" },
-    { tag: tags.emphasis, fontStyle: "italic" },
-    { tag: tags.strong, fontWeight: "700" },
-    { tag: tags.bracket, color: "var(--muted-foreground)" },
-  ]);
+  const themeComp = new Compartment();
 
   function prefsExtension(size: number, wrap: boolean): Extension {
     return [
@@ -151,30 +135,12 @@
         "&": {
           height: "100%",
           fontSize: `${size}px`,
-          backgroundColor: "var(--background)",
-          color: "var(--foreground)",
         },
         ".cm-scroller": {
           fontFamily:
-            'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
+            '"JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
           lineHeight: "1.6",
           overflow: "auto",
-        },
-        ".cm-gutters": {
-          backgroundColor: "var(--chrome-panel)",
-          color: "var(--muted-foreground)",
-          borderRight: "1px solid var(--hairline)",
-        },
-        ".cm-activeLineGutter": {
-          backgroundColor: "var(--hover)",
-          color: "var(--foreground)",
-        },
-        ".cm-activeLine": {
-          backgroundColor:
-            "color-mix(in oklab, var(--foreground) 3.5%, transparent)",
-        },
-        ".cm-cursor": {
-          borderLeftColor: "var(--primary)",
         },
       }),
       wrap ? EditorView.lineWrapping : [],
@@ -253,23 +219,21 @@
       colorLight: `${userColor}33`,
     });
 
-    const persistence = new IndexeddbPersistence(
-      `texfolia:${projectId}:${nodeId}`,
-      doc,
-    );
+    const clientId = crypto.randomUUID();
+    const syncUrl = `/api/collaboration/${projectId}?nodeId=${encodeURIComponent(nodeId)}&clientId=${encodeURIComponent(clientId)}`;
+    let es: EventSource | null = null;
+    let ws: WebSocket | null = null;
+    let pushTimer: ReturnType<typeof setTimeout> | null = null;
+    let remoteSynced = false;
+    let fallbackSeedTimer: ReturnType<typeof setTimeout> | null = null;
 
-    persistence.whenSynced.then(() => {
+    function seedIfEmpty() {
       if (text.length === 0 && initialContent.length > 0) {
         doc.transact(() => {
           text.insert(0, initialContent);
         }, "seed");
       }
-    });
-
-    const syncUrl = `/api/collaboration/${projectId}?nodeId=${encodeURIComponent(nodeId)}`;
-    let es: EventSource | null = null;
-    let ws: WebSocket | null = null;
-    let pushTimer: ReturnType<typeof setTimeout> | null = null;
+    }
 
     function uint8ToBase64(bytes: Uint8Array): string {
       let binary = "";
@@ -281,6 +245,15 @@
       const out = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
       return out;
+    }
+
+    function applyRemoteUpdate(b64: string) {
+      remoteSynced = true;
+      if (fallbackSeedTimer) {
+        clearTimeout(fallbackSeedTimer);
+        fallbackSeedTimer = null;
+      }
+      Y.applyUpdate(doc, base64ToUint8(b64), "remote");
     }
 
     function connectTransport() {
@@ -297,11 +270,9 @@
           try {
             const payload = JSON.parse(String(event.data));
             if (payload.update) {
-              Y.applyUpdate(doc, base64ToUint8(payload.update), "remote");
+              applyRemoteUpdate(payload.update);
             }
-          } catch {
-            // ignore
-          }
+          } catch {}
         });
         socket.addEventListener("error", () => {
           if (!wsOpened) {
@@ -323,29 +294,38 @@
     function connectSse() {
       if (es) return;
       es = new EventSource(syncUrl);
-      es.addEventListener("sync", (event) => {
+      const handleSyncEvent = (event: Event) => {
         try {
           const payload = JSON.parse((event as MessageEvent).data);
           if (payload.update) {
-            Y.applyUpdate(doc, base64ToUint8(payload.update), "remote");
+            applyRemoteUpdate(payload.update);
           }
-        } catch {
-          // ignore
-        }
-      });
+          if (Array.isArray(payload.peers)) {
+            onCollaboratorsChange?.(payload.peers);
+          }
+        } catch {}
+      };
+      es.addEventListener("sync", handleSyncEvent);
+      es.addEventListener("update", handleSyncEvent);
       es.addEventListener("presence", (event) => {
         try {
           const payload = JSON.parse((event as MessageEvent).data);
           if (Array.isArray(payload.collaborators)) {
             onCollaboratorsChange?.(payload.collaborators);
           }
-        } catch {
-          // ignore
+        } catch {}
+      });
+      es.addEventListener("error", () => {
+        if (!remoteSynced) {
+          seedIfEmpty();
         }
       });
     }
 
     connectTransport();
+    fallbackSeedTimer = setTimeout(() => {
+      if (!remoteSynced) seedIfEmpty();
+    }, 800);
 
     const onDocUpdate = (update: Uint8Array, origin: unknown) => {
       if (origin === "remote" || origin === "seed") return;
@@ -354,13 +334,27 @@
       pushTimer = setTimeout(() => {
         const encoded = uint8ToBase64(update);
         if (ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ update: encoded, userName, userColor }));
+          ws.send(
+            JSON.stringify({
+              nodeId,
+              clientId,
+              update: encoded,
+              userName,
+              color: userColor,
+            }),
+          );
           return;
         }
-        fetch(syncUrl, {
+        fetch(`/api/collaboration/${projectId}`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ update: encoded, userName, userColor }),
+          body: JSON.stringify({
+            nodeId,
+            clientId,
+            update: encoded,
+            userName,
+            color: userColor,
+          }),
         }).catch(() => {});
       }, 120);
     };
@@ -467,7 +461,7 @@
     }
 
     const state = EditorState.create({
-      doc: text.toString() || initialContent,
+      doc: text.toString(),
       extensions: [
         lineNumbers(),
         highlightActiveLineGutter(),
@@ -478,8 +472,7 @@
         bracketMatching(),
         closeBrackets(),
         search(),
-        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-        syntaxHighlighting(texfoliaHighlight),
+        themeComp.of(editorTheme(themeCtx.theme)),
         lintGutter(),
         texLinter,
         keymapHistory.of({
@@ -581,16 +574,23 @@
     return () => {
       onRegisterActions?.(null);
       if (pushTimer) clearTimeout(pushTimer);
+      if (fallbackSeedTimer) clearTimeout(fallbackSeedTimer);
       doc.off("update", onDocUpdate);
       es?.close();
       ws?.close();
-      persistence.destroy();
       view?.destroy();
       view = null;
       doc.destroy();
       ydoc = null;
       ytext = null;
     };
+  });
+
+  $effect(() => {
+    const resolved = themeCtx.theme;
+    view?.dispatch({
+      effects: themeComp.reconfigure(editorTheme(resolved)),
+    });
   });
 
   $effect(() => {

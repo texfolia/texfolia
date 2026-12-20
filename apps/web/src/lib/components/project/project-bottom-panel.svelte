@@ -1,7 +1,7 @@
 <script lang="ts">
   import { CircleX, Info, TriangleAlert, X } from "@lucide/svelte";
+  import { Button as UiButton } from "@ui-sdk/svelte/button";
   import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs";
-  import { ToolbarButton } from "@ui-sdk/svelte/toolbar";
   import {
     Tooltip,
     TooltipContent,
@@ -89,14 +89,14 @@
       <Tooltip>
         <TooltipTrigger>
           {#snippet render({ props })}
-            <ToolbarButton
+            <UiButton
               {...props}
               aria-label="Close panel"
               class="text-muted-foreground hover:bg-hover hover:text-foreground grid size-6 place-items-center rounded"
               onclick={() => workspace.setBottomOpen(false)}
             >
               <X class="size-3.5" aria-hidden="true" />
-            </ToolbarButton>
+            </UiButton>
           {/snippet}
         </TooltipTrigger>
         <TooltipContent side="top" class="flex items-center gap-2 text-xs">

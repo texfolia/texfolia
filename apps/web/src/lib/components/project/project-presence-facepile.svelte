@@ -26,33 +26,34 @@
 
 {#if visible.length > 0}
   <div class="flex items-center" aria-label="Active collaborators">
-    {#each visible as person (person.name)}
-      {const following = $derived(workspace.followingName === person.name)}
+    {#each visible as person, idx (`${person.id ?? person.name}:${idx}`)}
+      {const displayName = $derived(person.name || "Collaborator")}
+      {const following = $derived(workspace.followingName === displayName)}
       <Tooltip>
         <TooltipTrigger>
           {#snippet render({ props })}
             <button
               {...props}
               type="button"
-              aria-label="Follow {person.name}"
+              aria-label="Follow {displayName}"
               aria-pressed={following}
               data-following={following ? "" : undefined}
               style="--person-color: {person.color}"
               class="-ms-1 grid size-[1.625rem] place-items-center rounded-full first:ms-0"
-              onclick={() => workspace.toggleFollow(person.name)}
+              onclick={() => workspace.toggleFollow(displayName)}
             >
               <span
                 class="text-foreground ring-background grid size-[1.375rem] place-items-center rounded-full bg-[color-mix(in_oklab,var(--person-color)_30%,var(--chrome))] text-[10px] font-semibold ring-1 {following
                   ? 'ring-[3px] ring-(--person-color)'
                   : ''}"
               >
-                {initialsOf(person.name)}
+                {initialsOf(displayName)}
               </span>
             </button>
           {/snippet}
         </TooltipTrigger>
         <TooltipContent side="bottom" class="text-xs">
-          <span>{person.name}</span>
+          <span>{displayName}</span>
           {#if person.filePath}
             <span class="text-muted-foreground"> in {person.filePath}</span>
           {/if}

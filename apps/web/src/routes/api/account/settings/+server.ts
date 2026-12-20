@@ -1,7 +1,9 @@
 import { error, json } from "@sveltejs/kit";
 import { eq } from "drizzle-orm";
 
+import { appearanceCookie } from "#lib/editor/themes/theme-cookie.ts";
 import { user } from "#lib/server/db/schema.ts";
+import { parseSettings } from "#lib/settings/settings.schema.ts";
 
 import type { RequestHandler } from "./$types";
 
@@ -28,7 +30,7 @@ export const GET: RequestHandler = async ({ locals }) => {
     .from(user)
     .where(eq(user.id, locals.user.id))
     .limit(1);
-  return json({ settings: asRecord(row?.settings) });
+  return json({ settings: parseSettings(row?.settings) });
 };
 
 export const PATCH: RequestHandler = async ({ request, locals }) => {
@@ -46,11 +48,23 @@ export const PATCH: RequestHandler = async ({ request, locals }) => {
     .where(eq(user.id, locals.user.id))
     .limit(1);
 
-  const next = { ...asRecord(row?.settings), ...patch };
+  const current = parseSettings(row?.settings);
+  const merged = parseSettings({
+    editor: { ...current.editor, ...asRecord(patch.editor) },
+    compile: { ...current.compile, ...asRecord(patch.compile) },
+    spelling: { ...current.spelling, ...asRecord(patch.spelling) },
+    appearance: { ...current.appearance, ...asRecord(patch.appearance) },
+  });
+
   await locals.db
     .update(user)
-    .set({ settings: next as typeof user.$inferInsert.settings })
+    .set({ settings: merged as unknown as typeof user.$inferInsert.settings })
     .where(eq(user.id, locals.user.id));
 
-  return json({ settings: next });
+  const headers = new Headers();
+  if (patch.appearance) {
+    headers.append("Set-Cookie", appearanceCookie(merged.appearance));
+  }
+
+  return json({ settings: merged }, { headers });
 };

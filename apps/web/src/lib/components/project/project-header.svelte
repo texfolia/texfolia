@@ -211,8 +211,10 @@
         <ToolbarButton
           aria-label="Settings"
           title="Settings"
-          aria-pressed={workspace.isToolPanelOpen("settings")}
-          onclick={() => workspace.toggleToolPanel("settings")}
+          aria-pressed={workspace.settingsDialogOpen}
+          onclick={() => {
+            workspace.settingsDialogOpen = !workspace.settingsDialogOpen;
+          }}
         >
           <SettingsIcon aria-hidden="true" />
           <span class="hidden sm:inline">Settings</span>

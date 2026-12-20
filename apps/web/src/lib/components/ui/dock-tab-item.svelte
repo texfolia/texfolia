@@ -10,38 +10,43 @@
 
   import styles from "./dock.module.css";
 
-  let { panel }: { panel: DockPanel } = $props();
+  let { panelId, panel }: { panelId: string; panel: DockPanel | undefined } =
+    $props();
 
   const ctx = getDockContext();
   const tabDragPart = usePart(ctx.handle, "tab-drag", () => ({
-    value: panel.id,
+    value: panelId,
   }));
 
-  const displayTitle = $derived(panel.title.split("/").pop() || panel.title);
+  const title = $derived(panel?.title ?? "");
+  const displayTitle = $derived(title.split("/").pop() || title);
 </script>
 
 {#snippet tabContent()}
   <TabsTab
-    value={panel.id}
-    title={panel.title}
-    ondblclick={(e) => ctx.handle.api.keepPanel(panel.id, e)}
+    value={panelId}
+    {title}
+    ondblclick={(e) => ctx.handle.api.keepPanel(panelId, e)}
     onauxclick={(e) => {
       if (e.button === 1) {
         e.preventDefault();
-        ctx.handle.api.closePanel(panel.id, e);
+        ctx.handle.api.closePanel(panelId, e);
       }
     }}
     onkeydown={(e) => {
       if (e.key === "Delete") {
         e.preventDefault();
-        ctx.handle.api.closePanel(panel.id, e);
+        ctx.handle.api.closePanel(panelId, e);
       }
     }}
   >
-    {#if ctx.getRenderTabIcon()}
+    {#if panel && ctx.getRenderTabIcon()}
       {@render ctx.getRenderTabIcon()?.(panel)}
     {/if}
-    <span class={styles.tabTitle} data-preview={panel.preview ? "" : undefined}>
+    <span
+      class={styles.tabTitle}
+      data-preview={panel?.preview ? "" : undefined}
+    >
       {displayTitle}
     </span>
   </TabsTab>
@@ -49,11 +54,11 @@
     type="button"
     tabindex={-1}
     class={styles.tabClose}
-    aria-label="Close {panel.title}"
+    aria-label="Close {title}"
     data-dock-no-drag=""
     onclick={(e) => {
       e.stopPropagation();
-      ctx.handle.api.closePanel(panel.id, e);
+      ctx.handle.api.closePanel(panelId, e);
     }}
   >
     <X aria-hidden="true" />

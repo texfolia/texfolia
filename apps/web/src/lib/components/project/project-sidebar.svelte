@@ -144,7 +144,38 @@
 
     <div data-slot="sidebar-footer" data-collapsed={collapsed ? "" : undefined}>
       <ul data-slot="sidebar-menu" data-collapsed={collapsed ? "" : undefined}>
-        {@render panelToggle("settings", collapsed)}
+        <li data-slot="sidebar-item">
+          <Tooltip shortcut={toolShortcuts.settings}>
+            <TooltipTrigger>
+              {#snippet render({ props })}
+                {const SettingsIcon = $derived(toolIcons.settings)}
+                <Toggle
+                  {...props}
+                  data-sidebar="menu-button"
+                  data-collapsed={collapsed ? "" : undefined}
+                  aria-label="Settings"
+                  pressed={workspace.settingsDialogOpen}
+                  onPressedChange={(pressed) => {
+                    workspace.settingsDialogOpen = pressed;
+                    workspace.mobileSidebarOpen = false;
+                  }}
+                >
+                  <SettingsIcon aria-hidden="true" />
+                  <span
+                    data-slot="sidebar-label"
+                    data-collapsed={collapsed ? "" : undefined}
+                  >
+                    Settings
+                  </span>
+                </Toggle>
+              {/snippet}
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              Settings
+              <TooltipShortcut />
+            </TooltipContent>
+          </Tooltip>
+        </li>
         <li data-slot="sidebar-item">
           <a
             href="/settings/account"

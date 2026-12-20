@@ -6,7 +6,7 @@
     ResizableHandle,
     ResizablePanel,
   } from "@ui-sdk/svelte/resizable";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
 
   import type {
     AgentMessage,
@@ -18,6 +18,7 @@
   import ProjectFooter from "#lib/components/project/project-footer.svelte";
   import ProjectHeader from "#lib/components/project/project-header.svelte";
   import ProjectPresenceScope from "#lib/components/project/project-presence-scope.svelte";
+  import ProjectSettingsDialog from "#lib/components/project/project-settings-dialog.svelte";
   import ProjectSidebar from "#lib/components/project/project-sidebar.svelte";
   import type { AgentThreadSummary } from "#lib/components/project/project-threads-panel.svelte";
   import type { ReviewItem } from "#lib/components/project/review-panel.svelte";
@@ -26,6 +27,7 @@
     ProjectWorkspaceState,
     type WorkspaceNode,
   } from "#lib/projects/workspace-state.svelte.ts";
+  import type { Settings } from "#lib/settings/settings.schema.ts";
 
   import workspaceStyles from "#lib/components/project/workspace.module.css";
   import dockStyles from "#lib/components/ui/dock.module.css";
@@ -41,41 +43,51 @@
     return map;
   });
 
-  // svelte-ignore state_referenced_locally
-  const workspace = new ProjectWorkspaceState({
-    projectId: data.project.id,
-    userId: data.userId,
-    projectName: data.project.name,
-    mainFile: data.project.configMainFile,
-    engine: data.project.configEngine,
-    canWrite: data.canEdit,
-    canReview: data.canComment,
-    canManage: data.canManage,
-    nodes: data.nodes.map((n) => ({
-      id: n.id,
-      parentId: n.parentId,
-      name: n.name,
-      path: n.path,
-      kind: n.kind as "folder" | "text" | "binary",
-      sizeBytes: n.sizeBytes ?? 0,
-    })),
-    contents: initialContents,
-    builds: data.jobs.map((j) => ({
-      id: j.id,
-      status: j.status,
-      engine: data.project.configEngine,
-      durationMs: j.durationMs,
-      log: j.log,
-      pdfPath: j.status === "succeeded" ? "output.pdf" : null,
-      artifacts: j.status === "succeeded" ? [{ path: "output.pdf" }] : [],
-      createdAt: j.createdAt,
-    })),
-    gitBranch: data.project.gitBranch,
+  const workspace = untrack(
+    () =>
+      new ProjectWorkspaceState({
+        projectId: data.project.id,
+        userId: data.userId,
+        projectName: data.project.name,
+        mainFile: data.project.configMainFile,
+        engine: data.project.configEngine,
+        canWrite: data.canEdit,
+        canReview: data.canComment,
+        canManage: data.canManage,
+        nodes: data.nodes.map((n) => ({
+          id: n.id,
+          parentId: n.parentId,
+          name: n.name,
+          path: n.path,
+          kind: n.kind as "folder" | "text" | "binary",
+          sizeBytes: n.sizeBytes ?? 0,
+        })),
+        contents: initialContents,
+        builds: data.jobs.map((j) => ({
+          id: j.id,
+          status: j.status,
+          engine: data.project.configEngine,
+          durationMs: j.durationMs,
+          log: j.log,
+          pdfPath: j.status === "succeeded" ? "output.pdf" : null,
+          artifacts: j.status === "succeeded" ? [{ path: "output.pdf" }] : [],
+          createdAt: j.createdAt,
+        })),
+        gitBranch: data.project.gitBranch,
+      }),
+  );
+
+  let userSettingsOverride = $state.raw<Settings | undefined>(undefined);
+  const userSettings = $derived(userSettingsOverride ?? data.settings);
+
+  $effect(() => {
+    void data.settings;
+    userSettingsOverride = undefined;
   });
 
-  let vimMode = $state(false);
-  let wrapLines = $state(true);
-  let fontSize = $state(13.5);
+  const vimMode = $derived(userSettings.editor.keymap === "vim");
+  const wrapLines = $derived(userSettings.editor.wrapLines);
+  const fontSize = $derived(userSettings.editor.fontSize);
 
   let agentThreads = $state<AgentThreadSummary[]>([]);
   let agentMessages = $state<AgentMessage[]>([]);
@@ -108,11 +120,15 @@
     }),
   );
 
-  // Keep nodes/builds synced when SvelteKit invalidates
   $effect(() => {
+    workspace.projectId = data.project.id;
+    workspace.userId = data.userId;
     workspace.projectName = data.project.name;
     workspace.mainFile = data.project.configMainFile;
     workspace.engine = data.project.configEngine;
+    workspace.canWrite = data.canEdit;
+    workspace.canReview = data.canComment;
+    workspace.canManage = data.canManage;
     workspace.gitBranch = data.project.gitBranch;
     workspace.nodes = data.nodes.map((n) => ({
       id: n.id,
@@ -124,13 +140,16 @@
     }));
   });
 
-  // Load text content lazily whenever a text file panel is opened
   $effect(() => {
     const active = workspace.activeFileNode;
     if (!active || active.kind !== "text") return;
     if (workspace.contents[active.id] !== undefined) return;
     fetch(`/api/sources/${workspace.projectId}/${active.id}`)
-      .then((res) => (res.ok ? res.text() : ""))
+      .then(async (res) => {
+        if (!res.ok) return "";
+        const data = (await res.json()) as { content?: string };
+        return typeof data.content === "string" ? data.content : "";
+      })
       .then((text) => {
         workspace.contents = { ...workspace.contents, [active.id]: text };
       })
@@ -153,8 +172,8 @@
           `/api/sources/${workspace.projectId}/${nodeId}`,
           {
             method: "PUT",
-            headers: { "content-type": "text/plain; charset=utf-8" },
-            body: text,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ content: text }),
           },
         );
         if (res.ok) {
@@ -181,10 +200,15 @@
         body: JSON.stringify({
           engine: workspace.engine,
           mainFile: workspace.mainFile,
+          fast: userSettings.compile.fastPreview,
         }),
       });
       const result = (await res.json()) as {
         error?: string;
+        jobId?: string;
+        status?: string;
+        durationMs?: number | null;
+        log?: string | null;
         job?: {
           id: string;
           status: string;
@@ -195,8 +219,19 @@
           createdAt?: string;
         };
       };
-      if (res.ok && result.job) {
-        const job = result.job;
+      const job =
+        result.job ??
+        (result.jobId
+          ? {
+              id: result.jobId,
+              status: result.status ?? "failed",
+              engine: workspace.engine,
+              durationMs: result.durationMs ?? null,
+              log: result.log ?? null,
+              createdAt: new Date().toISOString(),
+            }
+          : null);
+      if (res.ok && job) {
         const build = {
           id: job.id,
           status: job.status,
@@ -214,7 +249,7 @@
           workspace.statusText = `Compiled in ${job.durationMs ?? 0}ms`;
           workspace.openOutput("output.pdf", false);
         } else {
-          workspace.statusText = "Compile failed";
+          workspace.statusText = result.error || "Compile failed";
           workspace.toggleBottomPanel("output");
         }
       } else {
@@ -245,24 +280,28 @@
       body: JSON.stringify({ kind, name, parentId }),
     });
     if (res.ok) {
-      const created = (await res.json()) as { node?: { id?: string } };
+      const payload = (await res.json()) as {
+        nodes?: Array<{ id: string; name: string; parentId: string | null }>;
+      };
       await invalidateAll();
-      if (kind === "text" && created?.node?.id) {
-        workspace.contents = { ...workspace.contents, [created.node.id]: "" };
-        workspace.openFile(created.node.id, true, groupId);
+      if (kind === "text") {
+        const created = payload.nodes?.find(
+          (n) => n.name === name && (n.parentId ?? null) === (parentId ?? null),
+        );
+        if (created?.id) {
+          workspace.contents = { ...workspace.contents, [created.id]: "" };
+          workspace.openFile(created.id, true, groupId);
+        }
       }
     }
   }
 
   async function handleRenameNode(nodeId: string, name: string) {
-    const res = await fetch(
-      `/api/projects/${workspace.projectId}/nodes/${nodeId}`,
-      {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name }),
-      },
-    );
+    const res = await fetch(`/api/projects/${workspace.projectId}/nodes`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ nodeId, name }),
+    });
     if (res.ok) {
       await invalidateAll();
       const updated = workspace.filesById.get(nodeId);
@@ -272,7 +311,7 @@
 
   async function handleDeleteNode(nodeId: string) {
     const res = await fetch(
-      `/api/projects/${workspace.projectId}/nodes/${nodeId}`,
+      `/api/projects/${workspace.projectId}/nodes?nodeId=${encodeURIComponent(nodeId)}`,
       { method: "DELETE" },
     );
     if (res.ok) {
@@ -281,15 +320,15 @@
   }
 
   async function handleUploadFiles(files: FileList, parentId: string | null) {
+    const formData = new FormData();
     for (const file of Array.from(files)) {
-      const formData = new FormData();
-      formData.append("file", file);
-      if (parentId) formData.append("parentId", parentId);
-      await fetch(`/api/projects/${workspace.projectId}/nodes`, {
-        method: "POST",
-        body: formData,
-      });
+      formData.append("files", file);
     }
+    if (parentId) formData.append("parentId", parentId);
+    await fetch(`/api/projects/${workspace.projectId}/nodes`, {
+      method: "POST",
+      body: formData,
+    });
     await invalidateAll();
   }
 
@@ -339,9 +378,7 @@
         };
         workspace.openOutput("output.pdf", false);
       }
-    } catch {
-      // ignore
-    }
+    } catch {}
   }
 
   async function handleInverseSync(page: number, x: number, y: number) {
@@ -361,9 +398,7 @@
         );
         if (match) workspace.revealSource(match.path, hit.line);
       }
-    } catch {
-      // ignore
-    }
+    } catch {}
   }
 
   async function postFormAction(
@@ -426,9 +461,7 @@
           agentThreads = payload.threads;
         }
       }
-    } catch {
-      // ignore
-    }
+    } catch {}
   }
 
   async function handleSendAgentMessage(message: string, model: string) {
@@ -504,9 +537,7 @@
                   : m,
               );
             }
-          } catch {
-            // ignore
-          }
+          } catch {}
         }
       }
       await loadAgentThreads();
@@ -558,6 +589,7 @@
 
       if (mod && !e.shiftKey && !e.altKey && key === "k") {
         e.preventDefault();
+        e.stopImmediatePropagation();
         workspace.commandPaletteOpen = !workspace.commandPaletteOpen;
         return;
       }
@@ -566,7 +598,11 @@
 
       if (mod && !e.shiftKey && !e.altKey && key === "s") {
         e.preventDefault();
-        saveAllDirty();
+        void saveAllDirty().then(() => {
+          if (userSettings.compile.onSave) {
+            void compileProject();
+          }
+        });
       } else if (mod && e.shiftKey && !e.altKey && key === "b") {
         e.preventDefault();
         compileProject();
@@ -578,7 +614,7 @@
         workspace.toggleBottomPanel("problems");
       } else if (mod && !e.shiftKey && !e.altKey && key === ",") {
         e.preventDefault();
-        workspace.toggleToolPanel("settings");
+        workspace.settingsDialogOpen = !workspace.settingsDialogOpen;
       } else if (mod && e.shiftKey && !e.altKey) {
         const panelMap: Record<
           string,
@@ -601,9 +637,9 @@
       }
     }
 
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       cleanupDock();
     };
   });
@@ -645,9 +681,9 @@
             <ProjectDock
               {workspace}
               userName={data.userName}
-              bind:vimMode
-              bind:wrapLines
-              bind:fontSize
+              {vimMode}
+              {wrapLines}
+              {fontSize}
               {reviewThreads}
               {agentThreads}
               {agentThreadTitle}
@@ -744,5 +780,12 @@
     createdShareUrl={form && "shareUrl" in form && form.shareUrl
       ? String(form.shareUrl)
       : null}
+  />
+  <ProjectSettingsDialog
+    {workspace}
+    settings={userSettings}
+    onSettingsChange={(next) => {
+      userSettingsOverride = next;
+    }}
   />
 {/if}
