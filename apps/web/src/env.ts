@@ -4,11 +4,18 @@ import * as v from "valibot";
 const optionalString = v.optional(v.string(), "");
 
 export const variables = defineEnvVars({
-  DATABASE_URL: { description: "The database connection string." },
+  DATABASE_URL: {
+    description: "The database connection string.",
+    schema: optionalString,
+  },
   ORIGIN: {
     description: "The app origin (base URL), e.g. `http://localhost:5173`.",
+    schema: optionalString,
   },
-  BETTER_AUTH_SECRET: { description: "Secret used to sign auth tokens." },
+  BETTER_AUTH_SECRET: {
+    description: "Secret used to sign auth tokens.",
+    schema: optionalString,
+  },
   COMPILER_URL: {
     description: "LaTeX compiler service URL.",
     schema: optionalString,

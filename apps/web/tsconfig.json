@@ -2,6 +2,7 @@
   "extends": "$app/tsconfig",
   "compilerOptions": {
     "strict": true,
+    "customConditions": ["@texfolia/source"],
     "types": ["$app/types", "node", "bun"]
   },
   "include": ["src", "vite.config.ts", ".cloudflare/types", "drizzle.config.ts"]

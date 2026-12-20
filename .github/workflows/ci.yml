@@ -195,6 +195,9 @@ jobs:
           workspace-cache: "true"
       - name: Build web workspace dependencies
         run: bun run build --filter=web^...
+      - name: Apply database schema
+        if: matrix.db
+        run: bun run db:push
       - name: Run suites
         timeout-minutes: 3
         env:

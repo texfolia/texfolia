@@ -32,22 +32,6 @@ export default defineConfig(({ mode }) => {
               "postgres://postgres:postgres@localhost:5432/postgres",
           },
         }),
-        COLLABORATION: bindings.durableObject({
-          worker: isLocal ? "texfolia-web-local" : "texfolia-web",
-          exportName: "ProjectCollaboration",
-        }),
-        BUILDS: bindings.durableObject({
-          worker: isLocal ? "texfolia-web-local" : "texfolia-web",
-          exportName: "ProjectBuilds",
-        }),
-        COMPILE_USAGE: bindings.durableObject({
-          worker: isLocal ? "texfolia-web-local" : "texfolia-web",
-          exportName: "CompileUsage",
-        }),
-        AGENTS: bindings.durableObject({
-          worker: isLocal ? "texfolia-web-local" : "texfolia-web",
-          exportName: "ProjectAgents",
-        }),
         EMAIL: bindings.sendEmail(),
         REFERENCE_LOOKUPS: bindings.rateLimit({
           namespace: "1001",
