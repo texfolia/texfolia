@@ -2,12 +2,12 @@ import * as v from "valibot";
 
 import {
   cachedSettings,
-  rememberAppearance,
   fetchSettings,
   putSettings,
+  rememberAppearance,
 } from "~/data/preferences";
 
-import { settingsSchema, type Settings } from "./settings.schema";
+import { type Settings, settingsSchema } from "./settings.schema";
 
 export type AccountSettingsStore = {
   get(): Settings;

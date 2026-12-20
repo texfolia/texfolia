@@ -1,13 +1,13 @@
 import { defineRelationsPart } from "drizzle-orm";
 import {
-  pgTable,
-  text,
   bigint,
-  timestamp,
   boolean,
+  index,
   integer,
   jsonb,
-  index,
+  pgTable,
+  text,
+  timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 

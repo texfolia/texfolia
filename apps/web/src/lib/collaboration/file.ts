@@ -13,7 +13,7 @@ import {
 } from "~/lib/collaboration/cache";
 import { DocumentCache } from "~/lib/collaboration/document-cache";
 
-import { fileMessageSchema, type FileMessage, type Person } from "./protocol";
+import { type FileMessage, fileMessageSchema, type Person } from "./protocol";
 
 type Saved = Extract<FileMessage, { type: "saved" }>;
 /** How long the text waits for typing to pause before it is reported. */

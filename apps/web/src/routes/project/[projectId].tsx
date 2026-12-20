@@ -1,4 +1,4 @@
-import { useParams, type RouteDefinition } from "@solidjs/router";
+import { type RouteDefinition, useParams } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { createMemo, Match, Switch } from "solid-js";
 

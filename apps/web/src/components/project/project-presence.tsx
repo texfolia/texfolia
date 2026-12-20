@@ -2,14 +2,14 @@ import { createParts } from "@ui-sdk/solid/primitive";
 import {
   createContext,
   createSignal,
-  useContext,
   type ParentProps,
+  useContext,
 } from "solid-js";
 
 import {
+  type Collaborator,
   useCollaborators,
   useFollowing,
-  type Collaborator,
 } from "~/lib/collaboration/presence";
 
 import { presence } from "../../primitives/presence";

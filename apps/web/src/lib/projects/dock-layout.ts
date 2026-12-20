@@ -2,14 +2,14 @@ import { hasSourcePreview } from "~/lib/source-files";
 import {
   addDockPanel,
   createEmptyDockLayout,
-  normalizeDockLayout,
-  previewDockPanel,
   type DockDropZone,
   type DockGroupNode,
   type DockLayout,
   type DockNode,
   type DockPanel,
   type DockSplitNode,
+  normalizeDockLayout,
+  previewDockPanel,
 } from "~/primitives/dock";
 
 export const toolPanels = {

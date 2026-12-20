@@ -14,16 +14,16 @@ import {
   indentUnit,
 } from "@codemirror/language";
 import {
-  EditorView,
-  placeholder,
-  keymap,
   type Command,
+  EditorView,
+  keymap,
+  placeholder,
 } from "@codemirror/view";
 import { languageForFilename } from "@texfolia/codemirror-lang-latex";
 import { CONFIG_FILENAME } from "@texfolia/latex";
 
 import type { FileProfile } from "./file-profile";
-import { tomlLanguage, configCompletion } from "./toml";
+import { configCompletion, tomlLanguage } from "./toml";
 
 const tab: Command = (view) => {
   const { state } = view;

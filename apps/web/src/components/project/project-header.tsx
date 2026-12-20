@@ -6,8 +6,8 @@ import {
   Omega,
   Play,
   Save,
-  Slash,
   Settings as SettingsIcon,
+  Slash,
 } from "@lucide/solid";
 import { createFormatForDisplay } from "@tanstack/solid-hotkeys";
 import {

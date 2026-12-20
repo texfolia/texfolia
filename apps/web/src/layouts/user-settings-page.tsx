@@ -2,15 +2,15 @@ import { useLocation } from "@solidjs/router";
 import { createMemo, Show } from "solid-js";
 
 import {
-  SidebarProvider,
   SidebarInset,
+  SidebarProvider,
   SidebarTrigger,
 } from "~/components/ui/sidebar";
 import { loadSettingsUser } from "~/data/session";
 
 import {
-  SettingsSidebar,
   preferenceSection,
+  SettingsSidebar,
 } from "../components/settings/settings-sidebar";
 import { SettingsWorkspace } from "../components/settings/settings-workspace";
 

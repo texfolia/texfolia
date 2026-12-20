@@ -11,8 +11,8 @@ import {
   TreeItemLabel,
 } from "~/components/ui/tree";
 import {
-  projectOutline,
   type OutlineEntry,
+  projectOutline,
 } from "~/lib/editor/latex/analysis/outline";
 import { useProject } from "~/providers/project-provider";
 

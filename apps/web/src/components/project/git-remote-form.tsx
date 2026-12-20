@@ -8,9 +8,9 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { loadGitConnections } from "~/data/project-git";
 import { authClient } from "~/lib/auth/client";
 import {
+  type GitProvider,
   gitProvider,
   gitProviders,
-  type GitProvider,
 } from "~/lib/git/providers";
 import { gitRemoteSchema } from "~/lib/git/schema";
 

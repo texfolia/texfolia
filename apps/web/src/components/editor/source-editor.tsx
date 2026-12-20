@@ -5,10 +5,10 @@ import { setDiagnostics } from "@codemirror/lint";
 import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState } from "@codemirror/state";
 import {
-  highlightActiveLine,
-  highlightActiveLineGutter,
   drawSelection,
   EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
   keymap,
   lineNumbers,
 } from "@codemirror/view";
@@ -33,9 +33,9 @@ import {
 } from "~/lib/editor/latex/format";
 import { cachedLatexMacros, mathPreview } from "~/lib/editor/math/preview";
 import {
+  type EditorAnnotations,
   setSourceAnnotationsEffect,
   sourceAnnotationsExtension,
-  type EditorAnnotations,
   type SourceSelectionRange,
 } from "~/lib/editor/source-annotations";
 import { sourceExtensions } from "~/lib/editor/source-extensions";

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 
 import {
+  agentChange,
   type AppliedEdit,
   applyChanges,
-  agentChange,
   editContext,
   revertEdits,
 } from "./revert";

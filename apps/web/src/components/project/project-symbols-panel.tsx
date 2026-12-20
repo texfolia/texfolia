@@ -4,8 +4,8 @@ import { createMemo, createSignal, For } from "solid-js";
 
 import { Button } from "~/components/ui/button";
 import {
-  searchLatexSymbols,
   type LatexSymbol,
+  searchLatexSymbols,
 } from "~/lib/editor/symbols/catalog";
 import {
   addLatexPackage,

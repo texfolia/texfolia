@@ -1,21 +1,21 @@
 import {
-  nextNodeId,
+  findDockEmpty,
   findDockGroup,
   findDockGroupByPanel,
-  findDockEmpty,
   listDockGroups,
   mapNode,
+  nextNodeId,
   normalizeDockLayout,
   normalizeSizes,
 } from "./layout";
 import type {
+  DockDropZone,
   DockEmptyNode,
+  DockGroupNode,
   DockLayout,
   DockNode,
-  DockPanel,
-  DockGroupNode,
   DockOrientation,
-  DockDropZone,
+  DockPanel,
   DockSplitDirection,
   OpenDockPanelOptions,
 } from "./types";

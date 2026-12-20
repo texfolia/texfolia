@@ -5,8 +5,8 @@ import {
 } from "@tanstack/ai-client";
 import {
   Collapsible,
-  CollapsibleTrigger,
   CollapsiblePanel,
+  CollapsibleTrigger,
 } from "@ui-sdk/solid/collapsible";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
@@ -19,11 +19,11 @@ import { readAgentHistory, type ThreadAction } from "~/data/agent";
 import { responseError } from "~/lib/agent/agent-client";
 import type { AiConfiguration } from "~/lib/agent/schema";
 import {
+  type AgentThread,
   sendLatestMessage,
+  type StoredMessage,
   threadModeSchema,
   threadVisibilitySchema,
-  type AgentThread,
-  type StoredMessage,
 } from "~/lib/agent/threads";
 import { renderMarkdown } from "~/lib/markdown";
 

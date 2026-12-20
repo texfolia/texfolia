@@ -13,9 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 wasm-bindgen = { version = "=0.2.121", default-features = false }
-serde_json = { version = "1", default-features = false, features = [
-  "alloc",
-], optional = true }
+serde_json = { version = "1", default-features = false, features = ["alloc"], optional = true }
 texfolia_core = { path = "../texfolia_core", default-features = false }
 
 [lints]

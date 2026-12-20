@@ -1,7 +1,7 @@
 import { LucideProvider } from "@lucide/solid";
 import { useLocation } from "@solidjs/router";
 import { HotkeysProvider } from "@tanstack/solid-hotkeys";
-import { Loading, Show, type ParentProps } from "solid-js";
+import { Loading, type ParentProps, Show } from "solid-js";
 
 import { AgentApprovals } from "~/components/workspace/agent-approvals";
 import { PageSkeleton } from "~/layouts/page-skeleton";

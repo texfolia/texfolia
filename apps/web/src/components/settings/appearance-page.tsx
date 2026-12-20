@@ -5,10 +5,10 @@ import {
 import { createEffect, createSignal, For, onCleanup } from "solid-js";
 
 import {
-  chooseVariant,
-  slotSource,
   type Appearance,
+  chooseVariant,
   type Scheme,
+  slotSource,
 } from "~/lib/editor/themes/appearance";
 import { isVariantId, type VariantId } from "~/lib/editor/themes/catalog";
 import type { Mode } from "~/lib/editor/themes/roles";

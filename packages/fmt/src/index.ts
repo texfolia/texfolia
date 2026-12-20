@@ -6,12 +6,7 @@ import initWasm, { Formatter, type InitInput } from "./wasm/fmt.js";
  * warnings. The names are tex-fmt's, so its configs keep working.
  */
 export type TexFmtVerbosity =
-  | "error"
-  | "quiet"
-  | "warn"
-  | "info"
-  | "verbose"
-  | "trace";
+  "error" | "quiet" | "warn" | "info" | "verbose" | "trace";
 
 /**
  * Every formatting option of `texfolia.toml`'s `[fmt]` table (tex-fmt's

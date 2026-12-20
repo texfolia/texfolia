@@ -3,19 +3,19 @@ import {
   Bot,
   Building2,
   ChartColumn,
+  CodeXml,
   CreditCard,
   KeyRound,
-  Plug,
   Palette,
-  CodeXml,
-  SpellCheck,
   Play,
+  Plug,
   Search,
-  X,
+  SpellCheck,
   UserRound,
+  X,
 } from "@lucide/solid";
 import { useLocation } from "@solidjs/router";
-import { InputGroup, InputClear } from "@ui-sdk/solid/input";
+import { InputClear, InputGroup } from "@ui-sdk/solid/input";
 import { createSignal, For, Show } from "solid-js";
 
 import {

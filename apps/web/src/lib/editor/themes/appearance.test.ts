@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import * as v from "valibot";
 
 import {
+  type Appearance,
   appearanceSchema,
   chooseVariant,
   customSource,
@@ -12,7 +13,6 @@ import {
   importTheme,
   parseSavedAppearance,
   slotSource,
-  type Appearance,
 } from "./appearance";
 import type { VariantId } from "./catalog";
 import { hex } from "./color";

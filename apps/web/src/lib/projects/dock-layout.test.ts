@@ -2,29 +2,29 @@ import { describe, expect, test } from "bun:test";
 
 import {
   createDockLayoutPersistence,
+  type DockLayoutStorage,
   projectDockLayoutKey,
   projectDockLayoutPrefix,
-  type DockLayoutStorage,
 } from "~/lib/projects/dock-layout-storage";
 import {
   activateDockPanel,
   addDockPanel,
   createEmptyDockLayout,
+  type DockLayout,
   listDockGroups,
   resizeDockSplit,
   splitDockPanel,
-  type DockLayout,
 } from "~/primitives/dock";
 
 import {
   defaultProjectDockLayout,
+  type DockProjectFile,
   filePanel,
   outputPanel,
   previewPanel,
   restoreDockLayout,
   serializeDockLayout,
   toolPanel,
-  type DockProjectFile,
 } from "./dock-layout";
 
 function memoryStorage() {

@@ -6,8 +6,8 @@ import {
   awarenessFrame,
   encodeCompileReply,
   fileRequest,
-  maxCollaborationBytes,
   isProjectEvent,
+  maxCollaborationBytes,
   maxNameLength,
   readAwareness,
 } from "./protocol";

@@ -21,10 +21,10 @@ import {
 
 import { ProjectCover } from "./project-cover";
 import {
-  People,
-  NameCell,
-  ChangedCell,
   ActionsCell,
+  ChangedCell,
+  NameCell,
+  People,
   ProjectsTableContext,
 } from "./projects-table-cells";
 

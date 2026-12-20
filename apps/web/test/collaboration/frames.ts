@@ -9,8 +9,8 @@ import {
 } from "y-protocols/sync";
 
 import {
-  fileMessageSchema,
   type FileMessage,
+  fileMessageSchema,
 } from "~/lib/collaboration/protocol";
 
 export type DocumentMessage =

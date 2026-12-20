@@ -1,6 +1,6 @@
 import {
-  createSettingsStore,
   type AccountSettingsStore,
+  createSettingsStore,
 } from "./settings.functions";
 
 export type AccountSettings = {

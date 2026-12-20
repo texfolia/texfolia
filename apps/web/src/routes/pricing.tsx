@@ -16,9 +16,9 @@ import { Button } from "~/components/ui/button";
 import {
   aiMarkup,
   mebibyte,
+  type Plan,
   plans,
   usagePrices,
-  type Plan,
 } from "~/lib/billing/plans";
 
 import styles from "~/components/pricing.module.css";

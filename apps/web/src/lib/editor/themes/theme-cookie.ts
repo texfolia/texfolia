@@ -1,7 +1,7 @@
 import {
+  type Appearance,
   defaultAppearance,
   parseSavedAppearance,
-  type Appearance,
 } from "./appearance";
 
 const themeCookie = "texfolia-theme=";

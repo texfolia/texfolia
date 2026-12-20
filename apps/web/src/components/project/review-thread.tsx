@@ -26,7 +26,7 @@ import {
 } from "~/data/suggestions";
 import type { ProjectCommentThreadItem } from "~/lib/comments/schema";
 import { renderMarkdown } from "~/lib/markdown";
-import { useProject, type ReviewDraft } from "~/providers/project-provider";
+import { type ReviewDraft, useProject } from "~/providers/project-provider";
 
 import markdown from "~/components/ui/markdown.module.css";
 

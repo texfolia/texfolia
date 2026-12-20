@@ -7,8 +7,7 @@ import {
 } from "~/lib/editor/latex/analysis/worker";
 
 type AnalysisWorkerMessage =
-  | { type: "init"; wasmModule?: WebAssembly.Module }
-  | AnalyzeRequest;
+  { type: "init"; wasmModule?: WebAssembly.Module } | AnalyzeRequest;
 
 const analysis = createProjectAnalysisWorker((response) =>
   self.postMessage(response),

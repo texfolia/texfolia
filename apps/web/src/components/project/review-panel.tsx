@@ -9,7 +9,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
-import { useProject, type ReviewDraft } from "~/providers/project-provider";
+import { type ReviewDraft, useProject } from "~/providers/project-provider";
 
 import {
   DraftForm,

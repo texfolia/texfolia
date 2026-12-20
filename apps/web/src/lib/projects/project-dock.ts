@@ -8,24 +8,24 @@ import {
   outputPanel,
   previewPanel,
   toolPanel,
-  toolPanels,
   type ToolPanelId,
+  toolPanels,
 } from "~/lib/projects/dock-layout";
 import { createDockLayoutPersistence } from "~/lib/projects/dock-layout-storage";
 import {
   activateDockPanel,
   addDockPanel,
+  type DockLayout,
+  type DockPanel,
   findDockEmpty,
   findDockGroup,
   keepDockPanel,
   listDockGroups,
+  type OpenDockPanelOptions,
   previewDockPanel,
   setDockPanelTitle,
   startDockPanelDrag,
   toggleDockPanel,
-  type DockLayout,
-  type DockPanel,
-  type OpenDockPanelOptions,
 } from "~/primitives/dock";
 
 type ProjectFile = MemberProject["documents"][number];

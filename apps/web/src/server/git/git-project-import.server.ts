@@ -3,7 +3,7 @@ import { deleteTrashedProject, trashProject } from "~/data/trash.server";
 import type { Db } from "~/db";
 
 import type { GitAction } from "../../lib/git/schema";
-import { runGitAction, type GitIdentity } from "./git-action.server";
+import { type GitIdentity, runGitAction } from "./git-action.server";
 
 export async function importRepository({
   db,

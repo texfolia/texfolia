@@ -55,7 +55,7 @@ license is in `node_modules`, the Go module cache, or the engine image.
 
 [Bun](https://bun.sh), [Turborepo](https://turborepo.com),
 [TypeScript](https://www.typescriptlang.org), [Vite](https://vite.dev),
-[Oxc](https://oxc.rs) (oxlint), [Playwright](https://playwright.dev)
+[Playwright](https://playwright.dev)
 and [Go](https://go.dev).
 
 The local development setup takes its shape from

@@ -5,13 +5,13 @@ import {
   createSignal,
   createStore,
   onSettled,
-  useContext,
   type ParentProps,
+  useContext,
 } from "solid-js";
 import * as v from "valibot";
 
 import type { SourceReveal } from "~/components/editor/source-editor";
-import { projectDocuments, type MemberProject } from "~/data/load-project";
+import { type MemberProject, projectDocuments } from "~/data/load-project";
 import { CollaborationConnection } from "~/lib/collaboration/connection";
 import { CollaborativeDocuments } from "~/lib/collaboration/documents";
 import { requestCompilation } from "~/lib/compile/compile-project";

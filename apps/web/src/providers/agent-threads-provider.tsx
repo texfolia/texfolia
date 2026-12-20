@@ -1,8 +1,8 @@
 import {
   createContext,
   createSignal,
-  useContext,
   type ParentProps,
+  useContext,
 } from "solid-js";
 
 import {
@@ -14,9 +14,9 @@ import {
 } from "~/data/agent";
 import type { AiConfiguration } from "~/lib/agent/schema";
 import {
-  threadPageSize,
   type AgentThread,
   type StoredMessage,
+  threadPageSize,
 } from "~/lib/agent/threads";
 
 export type ThreadHistory = {

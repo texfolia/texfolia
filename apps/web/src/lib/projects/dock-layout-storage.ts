@@ -1,7 +1,7 @@
 import {
+  restoreDockLayout,
   type RestoreDockLayoutContext,
   serializeDockLayout,
-  restoreDockLayout,
 } from "~/lib/projects/dock-layout";
 import type { DockLayout } from "~/primitives/dock";
 

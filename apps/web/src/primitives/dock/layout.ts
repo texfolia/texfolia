@@ -1,10 +1,10 @@
 import type {
+  DockEmptyNode,
+  DockGroupNode,
   DockLayout,
   DockNode,
-  DockGroupNode,
-  DockEmptyNode,
-  DockSplitNode,
   DockPanel,
+  DockSplitNode,
 } from "./types";
 
 export function createEmptyDockLayout(): DockLayout {

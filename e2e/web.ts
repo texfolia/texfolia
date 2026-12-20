@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
-import { chromium, type Browser, type Page } from "playwright";
+import { type Browser, chromium, type Page } from "playwright";
 
 const origin = new URL(process.env.TEXFOLIA_E2E_URL ?? "http://localhost:3000");
 // Miniflare writes each sent email's text part under

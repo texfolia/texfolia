@@ -1,20 +1,18 @@
 import {
   bindDrag,
   bindDragPreview,
+  type ChangeDetails,
   createChange,
   createLasso,
   definePrimitive,
-  dragThreshold,
-  live,
-  type ChangeDetails,
   type DragPreview,
+  dragThreshold,
   type LassoDraft,
+  live,
 } from "@ui-sdk/core";
 
 export type ProjectFilesSelectionReason =
-  | "lasso"
-  | "outside-press"
-  | "imperative";
+  "lasso" | "outside-press" | "imperative";
 
 export type ProjectFilesDrag = { ids: string[]; target?: string };
 

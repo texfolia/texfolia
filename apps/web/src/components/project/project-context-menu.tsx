@@ -10,7 +10,7 @@ import {
   MenuSeparator,
 } from "~/components/ui/dropdown-menu";
 import type { ProjectNode } from "~/lib/projects/paths";
-import { fileShortcuts, alternateFileDelete } from "~/lib/projects/shortcuts";
+import { alternateFileDelete, fileShortcuts } from "~/lib/projects/shortcuts";
 
 export type ProjectContextAction =
   | "open"

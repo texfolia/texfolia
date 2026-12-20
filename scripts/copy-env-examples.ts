@@ -1,6 +1,6 @@
 // `bun dev` runs this so a fresh checkout starts with the local defaults.
 // Existing .env files are never touched.
-import { copyFile, constants } from "node:fs/promises";
+import { constants, copyFile } from "node:fs/promises";
 
 for (const dir of ["apps/web"]) {
   try {

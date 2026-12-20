@@ -8,7 +8,7 @@ import {
   TreeItemIndicator,
   TreeItemLabel,
 } from "~/components/ui/tree";
-import { draftId, type Draft } from "~/lib/projects/file-actions";
+import { type Draft, draftId } from "~/lib/projects/file-actions";
 import type { ProjectNode } from "~/lib/projects/paths";
 import type { ProjectFilesDrag } from "~/primitives/project-files-selection";
 import { useProject } from "~/providers/project-provider";

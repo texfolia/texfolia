@@ -67,8 +67,7 @@ function foldEnvironment(tree: {
 }
 
 export type CodeLanguageResolver =
-  | readonly LanguageDescription[]
-  | ((info: string) => Language | Parser | null);
+  readonly LanguageDescription[] | ((info: string) => Language | Parser | null);
 
 export type LatexConfig = {
   /** Enable built-in LaTeX command & environment autocompletion. Default: `true`. */

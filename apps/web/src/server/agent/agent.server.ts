@@ -6,9 +6,9 @@ import type { Db } from "~/db";
 import type { Auth } from "~/lib/auth/auth";
 
 import {
+  agentConfiguration,
   aiAccess,
   aiErrorResponse,
-  agentConfiguration,
   checkAiOrigin,
 } from "./chat.server";
 import { aiConfig, gatewayRequestCost } from "./gateway.server";

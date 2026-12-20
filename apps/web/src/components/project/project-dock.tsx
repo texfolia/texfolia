@@ -16,7 +16,7 @@ import { SettingsWorkspace } from "~/components/settings/settings-workspace";
 import { Button } from "~/components/ui/button";
 import { Dock } from "~/components/ui/dock";
 import { MenuItem, MenuSeparator } from "~/components/ui/dropdown-menu";
-import { SkeletonLines, Skeleton } from "~/components/ui/skeleton";
+import { Skeleton, SkeletonLines } from "~/components/ui/skeleton";
 import type { CollaborativeDocuments } from "~/lib/collaboration/documents";
 import { fileProfile } from "~/lib/editor/file-profile";
 import { visualModeFor } from "~/lib/editor/rich-text/visual-mode";
@@ -26,9 +26,9 @@ import type {
 } from "~/lib/editor/source-annotations";
 import {
   isToolPanelId,
+  type ToolPanelId,
   toolPanelIds,
   toolPanels,
-  type ToolPanelId,
 } from "~/lib/projects/dock-layout";
 import { createAnchor } from "~/lib/review/anchor";
 import { resolveReviewAnnotations } from "~/lib/review/annotations";
@@ -42,8 +42,8 @@ import { GitPanel } from "./git-panel";
 import { PdfSkeleton } from "./pdf-skeleton";
 import { useProjectCommands } from "./project-commands";
 import {
-  ProjectDockCreateEntry,
   type DockEntryRequest,
+  ProjectDockCreateEntry,
 } from "./project-dock-create-entry";
 import { ProjectDockSkeleton } from "./project-dock-skeleton";
 import { ProjectFilesPanel } from "./project-files-panel";

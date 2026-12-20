@@ -29,13 +29,13 @@ import {
   removeShareLink,
 } from "~/data/sharing";
 import {
+  type ProjectRole,
   projectRoleLinkTitles,
   projectRoleVerbs,
-  type ProjectRole,
 } from "~/lib/projects/roles";
 
 import { AccessSection, type ShareProps } from "./share-access";
-import { ShareSelect, roles, isRole } from "./share-fields";
+import { isRole, roles, ShareSelect } from "./share-fields";
 
 import styles from "./share-dialog.module.css";
 

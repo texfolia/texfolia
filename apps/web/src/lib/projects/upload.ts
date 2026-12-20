@@ -5,7 +5,7 @@ import {
   sourceFileKind,
 } from "~/lib/source-files";
 
-import { projectNodePaths, childSourcePath, type ProjectNode } from "./paths";
+import { childSourcePath, type ProjectNode, projectNodePaths } from "./paths";
 
 type CreateNode = (input: {
   parentId: string;

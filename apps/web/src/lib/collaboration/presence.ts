@@ -19,8 +19,7 @@ const keyOf = (person: Pick<Person, "name" | "color">) =>
 function localUser(files: Iterable<CollaborativeFile>) {
   for (const file of files) {
     const user = file.awareness.getLocalState()?.user as
-      | Pick<Person, "name" | "color">
-      | undefined;
+      Pick<Person, "name" | "color"> | undefined;
     if (user) return user;
   }
   return undefined;

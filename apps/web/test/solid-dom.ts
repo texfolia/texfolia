@@ -101,6 +101,7 @@ delegateEvents(["click"]);
 export const { createSignal } = (await import(
   solidJsPath
 )) as typeof import("solid-js");
+
 afterAll(() => {
   GlobalRegistrator.unregister();
 });

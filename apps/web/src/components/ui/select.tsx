@@ -1,8 +1,8 @@
 import type { ComponentProps } from "@solidjs/web";
 import {
-  SelectTrigger as SdkSelectTrigger,
   SelectContent as SdkSelectContent,
   SelectItem as SdkSelectItem,
+  SelectTrigger as SdkSelectTrigger,
 } from "@ui-sdk/solid/select";
 
 import styles from "./select.module.css";

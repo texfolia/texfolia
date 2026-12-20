@@ -1,4 +1,4 @@
-// oxlint-disable-next-line no-control-regex -- Redirect targets must reject control characters.
+// eslint-disable-next-line no-control-regex -- Redirect targets must reject control characters.
 const redirectTarget = /^\/(?!\/)[^\u0000- \\]*$/;
 
 // Always return the keys: the router keeps raw search values a validator omits.

@@ -1,7 +1,7 @@
 import type { Tag, tags } from "@lezer/highlight";
 import type { latexTags } from "@texfolia/codemirror-lang-latex";
 
-import { extreme, hex, mix, readable, type Hex } from "./color";
+import { extreme, type Hex, hex, mix, readable } from "./color";
 
 export type Mode = "light" | "dark";
 
