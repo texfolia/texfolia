@@ -1,7 +1,7 @@
 import { isLatexFilename } from "@texfolia/codemirror-lang-latex";
 import { CONFIG_FILENAME } from "@texfolia/latex";
 
-import { imageType } from "~/lib/source-files";
+import { imageType } from "#lib/source-files.ts";
 
 export function fileProfile(path: string) {
   const latex = isLatexFilename(path);

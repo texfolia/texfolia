@@ -1,7 +1,7 @@
 import type {
   SourceAnnotation,
   SourceAnnotationKind,
-} from "~/lib/editor/source-annotations";
+} from "#lib/editor/source-annotations.ts";
 
 import { resolveAnchor, type StoredAnchor } from "./anchor";
 

@@ -1,6 +1,12 @@
 import { readSyncTex, type SyncTex, type SyncTexBox } from "@texfolia/synctex";
 
-import type { BuildSnapshot } from "~/lib/builds/build-schema";
+type BuildSnapshot = {
+  artifacts?: {
+    id: string;
+    pdf?: string | null;
+    files: { path: string }[];
+  } | null;
+};
 
 export type { SyncTex, SyncTexBox };
 

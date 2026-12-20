@@ -1,0 +1,41 @@
+import { building } from "$app/env";
+import { DATABASE_URL } from "$app/env/private";
+import type { Handle } from "@sveltejs/kit/hooks";
+import { svelteKitHandler } from "better-auth/svelte-kit";
+
+import { createAuth } from "#lib/server/auth.ts";
+import { createDb } from "#lib/server/db/index.ts";
+import { resolveBuckets } from "#lib/server/storage.ts";
+
+export const handle: Handle = async ({ event, resolve }) => {
+  const connectionString =
+    event.platform?.env?.HYPERDRIVE?.connectionString ?? DATABASE_URL;
+  const db = createDb(connectionString);
+  const auth = createAuth(db, event.platform?.env);
+  const { sources, artifacts } = resolveBuckets(event.platform?.env);
+
+  event.locals.db = db;
+  event.locals.auth = auth;
+  event.locals.sources = sources;
+  event.locals.artifacts = artifacts;
+
+  try {
+    if (!building) {
+      const session = await auth.api.getSession({
+        headers: event.request.headers,
+      });
+      if (session) {
+        event.locals.session = session.session;
+        event.locals.user = session.user;
+      }
+    }
+
+    const response = await svelteKitHandler({ event, resolve, auth, building });
+    response.headers.set("X-Content-Type-Options", "nosniff");
+    response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    response.headers.set("X-Frame-Options", "SAMEORIGIN");
+    return response;
+  } finally {
+    await db.$client.end();
+  }
+};

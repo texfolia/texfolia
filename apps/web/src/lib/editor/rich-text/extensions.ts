@@ -20,12 +20,12 @@ import {
   LatexInline,
   LatexMathBlock,
   LatexRawBlock,
-} from "~/lib/editor/rich-text/latex/schema";
+} from "#lib/editor/rich-text/latex/schema.ts";
 import {
   markdownExtensions,
   MarkdownInline,
   MarkdownRawBlock,
-} from "~/lib/editor/rich-text/markdown/schema";
+} from "#lib/editor/rich-text/markdown/schema.ts";
 
 import {
   HeadingView,

@@ -1,7 +1,5 @@
 import type { FmtConfig } from "@texfolia/latex";
 
-import type { CollaborativeFile } from "~/lib/collaboration/file";
-
 import type { LatexFormatter } from "./formatter";
 
 export type FormatSettings = {
@@ -47,7 +45,7 @@ export type FormatResponse = { id: number } & (
 type SaveDocument = {
   getStatus: () => { ready: boolean; canWrite: boolean };
   text: { toString(): string };
-  applyEdits: CollaborativeFile["applyEdits"];
+  applyEdits: (edits: FormatChange[]) => void;
 };
 
 export async function formatOnSave(

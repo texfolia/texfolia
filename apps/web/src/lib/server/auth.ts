@@ -1,0 +1,176 @@
+import {
+  BETTER_AUTH_SECRET,
+  GITHUB_CLIENT_ID,
+  GITHUB_CLIENT_SECRET,
+  GITLAB_CLIENT_ID,
+  GITLAB_CLIENT_SECRET,
+  GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET,
+  MICROSOFT_CLIENT_ID,
+  MICROSOFT_CLIENT_SECRET,
+  ORIGIN,
+  STRIPE_PRO_PRICE_ID,
+  STRIPE_SECRET_KEY,
+  STRIPE_TEAM_PRICE_ID,
+  STRIPE_WEBHOOK_SECRET,
+} from "$app/env/private";
+import { getRequestEvent } from "$app/server";
+import { apiKey } from "@better-auth/api-key";
+import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
+import {
+  betterAuth,
+  type BetterAuthOptions,
+  type BetterAuthPlugin,
+} from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
+import { emailOTP } from "better-auth/plugins/email-otp";
+import { jwt } from "better-auth/plugins/jwt";
+import { organization } from "better-auth/plugins/organization";
+import { sveltekitCookies } from "better-auth/svelte-kit";
+
+import {
+  assertBillingScope,
+  createBillingPlugin,
+  handleStripeEvent,
+} from "#lib/server/billing.ts";
+import type { Db } from "#lib/server/db/index.ts";
+import * as schema from "#lib/server/db/schema.ts";
+
+async function sendEmailFallback(
+  platformEnv: App.Platform["env"] | undefined,
+  to: string,
+  subject: string,
+  text: string,
+) {
+  if (platformEnv?.EMAIL) {
+    await platformEnv.EMAIL.send({
+      from: "Texfolia <noreply@texfolia.com>",
+      to,
+      subject,
+      text,
+    });
+    return;
+  }
+  console.info(
+    `[texfolia-mail] to=${to} subject=${JSON.stringify(subject)}\n${text}`,
+  );
+}
+
+export function createAuth(db: Db, platformEnv?: App.Platform["env"]) {
+  const baseURL = ORIGIN;
+  const parsed = new URL(baseURL);
+  const alternate = new URL(baseURL);
+  if (parsed.hostname === "localhost") alternate.hostname = "127.0.0.1";
+  else if (parsed.hostname === "127.0.0.1") alternate.hostname = "localhost";
+
+  const socialProviders: NonNullable<BetterAuthOptions["socialProviders"]> = {};
+  for (const [name, clientId, clientSecret] of [
+    ["github", GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET],
+    ["google", GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET],
+    ["gitlab", GITLAB_CLIENT_ID, GITLAB_CLIENT_SECRET],
+    ["microsoft", MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET],
+  ] as const) {
+    if (clientId && clientSecret)
+      socialProviders[name] = { clientId, clientSecret };
+  }
+
+  return betterAuth({
+    appName: "Texfolia",
+    baseURL,
+    secret: BETTER_AUTH_SECRET,
+    trustedOrigins:
+      alternate.origin !== parsed.origin ? [alternate.origin] : undefined,
+    database: drizzleAdapter(db, {
+      provider: "pg",
+      schema,
+    }) as BetterAuthOptions["database"],
+    session: {
+      cookieCache: { enabled: true, maxAge: 5 * 60 },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        assertBillingScope(ctx);
+      }),
+    },
+    emailAndPassword: { enabled: false },
+    user: {
+      additionalFields: {
+        settings: {
+          type: "string",
+          required: false,
+          input: false,
+        },
+      },
+      changeEmail: {
+        enabled: true,
+        async sendChangeEmailConfirmation({ user, newEmail, url }) {
+          await sendEmailFallback(
+            platformEnv,
+            user.email,
+            "Confirm your new Texfolia email",
+            `Confirm changing your email to ${newEmail}: ${url}`,
+          );
+        },
+      },
+      deleteUser: {
+        enabled: true,
+        async sendDeleteAccountVerification({ user, url }) {
+          await sendEmailFallback(
+            platformEnv,
+            user.email,
+            "Confirm deleting your Texfolia account",
+            `Confirm account deletion: ${url}`,
+          );
+        },
+      },
+    },
+    socialProviders,
+    plugins: [
+      apiKey({
+        defaultPrefix: "tf_",
+        requireName: true,
+        rateLimit: { enabled: false },
+        enableSessionForAPIKeys: false,
+      }) as unknown as BetterAuthPlugin,
+      organization({
+        teams: { enabled: true },
+        async sendInvitationEmail(data) {
+          const inviteUrl = `${baseURL}/accept-invitation/${data.id}`;
+          await sendEmailFallback(
+            platformEnv,
+            data.email,
+            `You've been invited to ${data.organization.name} on Texfolia`,
+            `Accept your invitation: ${inviteUrl}`,
+          );
+        },
+      }),
+      emailOTP({
+        storeOTP: "hashed",
+        async sendVerificationOTP({ email, otp, type }) {
+          if (type !== "sign-in") return;
+          await sendEmailFallback(
+            platformEnv,
+            email,
+            `Your Texfolia sign-in code: ${otp}`,
+            `Enter this 6-digit code to sign in to Texfolia: ${otp}`,
+          );
+        },
+      }),
+      jwt({ disableSettingJwtHeader: true }),
+      createBillingPlugin({
+        stripeKey: STRIPE_SECRET_KEY,
+        webhookSecret: STRIPE_WEBHOOK_SECRET,
+        proPriceId: STRIPE_PRO_PRICE_ID,
+        teamPriceId: STRIPE_TEAM_PRICE_ID,
+        onEvent: (event) => handleStripeEvent(db, event),
+      }) as unknown as BetterAuthPlugin,
+      sveltekitCookies(getRequestEvent),
+    ],
+    advanced: {
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+      database: { joins: true },
+    },
+  });
+}
+
+export type Auth = ReturnType<typeof createAuth>;

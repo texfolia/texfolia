@@ -34,7 +34,7 @@ import {
 import {
   type FileDiagnostic,
   unknownCitationKey,
-} from "~/lib/editor/latex/analysis/analysis";
+} from "#lib/editor/latex/analysis/analysis.ts";
 
 export const projectProblemsChanged = StateEffect.define<void>();
 

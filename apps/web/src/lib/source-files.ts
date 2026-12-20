@@ -1,14 +1,14 @@
 import * as v from "valibot";
 
-import { mebibyte, plans } from "~/lib/billing/plans";
-import { sourcePathSchema } from "~/lib/projects/path-policy";
+const mebibyte = 1024 * 1024;
+const sourcePathSchema = v.pipe(
+  v.string(),
+  v.minLength(1, "Path is required."),
+  v.check((p) => !p.startsWith("/") && !p.includes(".."), "Invalid path."),
+);
 
-export const maxSourceFileBytes = Math.max(
-  ...Object.values(plans).map((plan) => plan.limits.sourceFileBytes),
-);
-export const maxSourceProjectBytes = Math.max(
-  ...Object.values(plans).map((plan) => plan.limits.sourceProjectBytes),
-);
+export const maxSourceFileBytes = 50 * mebibyte;
+export const maxSourceProjectBytes = 500 * mebibyte;
 export const sourceContentSchema = v.pipe(
   v.string(),
   v.maxLength(

@@ -1,9 +1,9 @@
+import type { DockLayout } from "../primitives/dock";
 import {
   restoreDockLayout,
   type RestoreDockLayoutContext,
   serializeDockLayout,
-} from "~/lib/projects/dock-layout";
-import type { DockLayout } from "~/primitives/dock";
+} from "./dock-layout";
 
 export function projectDockLayoutPrefix(userId: string) {
   return `texfolia:dock:${userId}:`;

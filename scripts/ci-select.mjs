@@ -30,77 +30,20 @@ const isWebUi = (path) =>
 // Postgres (`db`), build the production app (`build`) or install Chromium
 // (`browser`) when one of their suites needs it.
 export const suites = {
-  settings: {
-    inputs: ["settings.ts"],
+  web: {
+    inputs: ["web.ts"],
     db: true,
-    run: ["bun run --cwd apps/web test:settings"],
+    run: ["bun run --cwd apps/web test"],
   },
   "compile-engine": {
     job: "engine",
     inputs: ["compile-engine.ts"],
-    run: ["bun run --cwd apps/web test:compile-engine"],
-  },
-  database: {
-    inputs: ["postgres.ts", "postgres/"],
-    db: true,
-    run: ["bun run apps/web/test/postgres.ts"],
-  },
-  "compile-route": {
-    inputs: ["compile-route.ts", "compile-route/"],
-    db: true,
-    run: ["bun run --cwd apps/web test:compile-route"],
-  },
-  mcp: {
-    inputs: ["mcp.ts", "mcp/"],
-    db: true,
-    run: ["bun run --cwd apps/web test:mcp"],
-  },
-  "ai-billing": {
-    inputs: ["ai-billing.ts", "prepaid-billing.ts"],
-    db: true,
-    run: [
-      "bun run --cwd apps/web test:ai-billing",
-      "bun run --cwd apps/web test:prepaid-billing",
-    ],
-  },
-  collaboration: {
-    inputs: [
-      "collaboration.ts",
-      "collaboration/",
-      "collaboration-cache.ts",
-      "collaboration-cache/",
-    ],
-    db: true,
-    browser: true,
-    run: [
-      "bun run --cwd apps/web test:collaboration",
-      "bun run --cwd apps/web test:collaboration-cache",
-    ],
+    run: ["bun run --cwd apps/web test"],
   },
   git: {
     inputs: ["git-integration.ts", "git/"],
     db: true,
-    run: ["bun run --cwd apps/web test:git"],
-  },
-  "source-storage": {
-    inputs: [
-      "source-storage.ts",
-      "source-storage/",
-      "save-source.ts",
-      "worker-integration.ts",
-    ],
-    db: true,
-    run: ["bun run apps/web/test/source-storage.ts"],
-  },
-  projects: {
-    inputs: [
-      "projects.ts",
-      "projects/",
-      "save-source.ts",
-      "worker-integration.ts",
-    ],
-    db: true,
-    run: ["bun run --cwd apps/web test:projects"],
+    run: ["bun run --cwd apps/web test"],
   },
 };
 
@@ -140,7 +83,7 @@ function requiresFullRun(path) {
     path.startsWith(".github/") ||
     path.startsWith("scripts/") ||
     path.startsWith("packages/tsconfig/") ||
-    /(^|\/)(\.env[^/]*|\.dev\.vars[^/]*|[^/]*schema[^/]*|(?:[^/]*[-.])?env(?:[-.][^/]*)?|environment(?:\.[^/]*)?|wrangler\.[^/]+|worker-configuration\.d\.ts)(\/|$)/.test(
+    /(^|\/)(\.env[^/]*|\.dev\.vars[^/]*|[^/]*schema[^/]*|(?:[^/]*[-.])?env(?:[-.][^/]*)?|environment(?:\.[^/]*)?|cloudflare\.config\.[^/]+|wrangler\.[^/]+|worker-configuration\.d\.ts)(\/|$)/.test(
       path,
     )
   )

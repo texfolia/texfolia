@@ -1,4 +1,4 @@
-import { createWorkerClient } from "~/lib/editor/worker-client";
+import { createWorkerClient } from "#lib/editor/worker-client.ts";
 
 import type {
   FormatChange,

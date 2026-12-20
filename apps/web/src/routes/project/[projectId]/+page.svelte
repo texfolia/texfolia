@@ -1,0 +1,748 @@
+<script lang="ts">
+  import { invalidateAll } from "$app/navigation";
+  import { readSyncTex } from "@texfolia/synctex";
+  import {
+    Resizable,
+    ResizableHandle,
+    ResizablePanel,
+  } from "@ui-sdk/svelte/resizable";
+  import { onMount } from "svelte";
+
+  import type {
+    AgentMessage,
+    AgentProposal,
+  } from "#lib/components/project/agent-panel.svelte";
+  import GuestProjectView from "#lib/components/project/guest-project-view.svelte";
+  import ProjectBottomPanel from "#lib/components/project/project-bottom-panel.svelte";
+  import ProjectDock from "#lib/components/project/project-dock.svelte";
+  import ProjectFooter from "#lib/components/project/project-footer.svelte";
+  import ProjectHeader from "#lib/components/project/project-header.svelte";
+  import ProjectPresenceScope from "#lib/components/project/project-presence-scope.svelte";
+  import ProjectSidebar from "#lib/components/project/project-sidebar.svelte";
+  import type { AgentThreadSummary } from "#lib/components/project/project-threads-panel.svelte";
+  import type { ReviewItem } from "#lib/components/project/review-panel.svelte";
+  import ShareDialog from "#lib/components/project/share-dialog.svelte";
+  import {
+    ProjectWorkspaceState,
+    type WorkspaceNode,
+  } from "#lib/projects/workspace-state.svelte.ts";
+
+  import workspaceStyles from "#lib/components/project/workspace.module.css";
+  import dockStyles from "#lib/components/ui/dock.module.css";
+  import sidebarStyles from "#lib/components/ui/sidebar.module.css";
+
+  let { data, form } = $props();
+
+  const initialContents = $derived.by(() => {
+    const map: Record<string, string> = {};
+    if (data.initialNodeId) {
+      map[data.initialNodeId] = data.initialContent ?? "";
+    }
+    return map;
+  });
+
+  // svelte-ignore state_referenced_locally
+  const workspace = new ProjectWorkspaceState({
+    projectId: data.project.id,
+    userId: data.userId,
+    projectName: data.project.name,
+    mainFile: data.project.configMainFile,
+    engine: data.project.configEngine,
+    canWrite: data.canEdit,
+    canReview: data.canComment,
+    canManage: data.canManage,
+    nodes: data.nodes.map((n) => ({
+      id: n.id,
+      parentId: n.parentId,
+      name: n.name,
+      path: n.path,
+      kind: n.kind as "folder" | "text" | "binary",
+      sizeBytes: n.sizeBytes ?? 0,
+    })),
+    contents: initialContents,
+    builds: data.jobs.map((j) => ({
+      id: j.id,
+      status: j.status,
+      engine: data.project.configEngine,
+      durationMs: j.durationMs,
+      log: j.log,
+      pdfPath: j.status === "succeeded" ? "output.pdf" : null,
+      artifacts: j.status === "succeeded" ? [{ path: "output.pdf" }] : [],
+      createdAt: j.createdAt,
+    })),
+    gitBranch: data.project.gitBranch,
+  });
+
+  let vimMode = $state(false);
+  let wrapLines = $state(true);
+  let fontSize = $state(13.5);
+
+  let agentThreads = $state<AgentThreadSummary[]>([]);
+  let agentMessages = $state<AgentMessage[]>([]);
+  let agentThreadTitle = $state("New chat");
+  let agentStreaming = $state(false);
+  let agentError = $state("");
+  let agentAbort: AbortController | null = null;
+
+  const reviewThreads = $derived<ReviewItem[]>(
+    data.threads.map((t) => {
+      const node = workspace.filesById.get(t.nodeId);
+      return {
+        id: t.id,
+        nodeId: t.nodeId,
+        path: node?.path ?? data.project.configMainFile,
+        kind: t.kind === "suggestion" ? "suggestion" : "comment",
+        status:
+          t.status === "resolved" ||
+          t.status === "accepted" ||
+          t.status === "rejected"
+            ? t.status
+            : "open",
+        startLine: t.startLine ?? 1,
+        quote: t.quote,
+        body: t.comments[0]?.body ?? "",
+        authorName: t.authorName,
+        createdAt: t.createdAt,
+        replies: t.comments.slice(1),
+      };
+    }),
+  );
+
+  // Keep nodes/builds synced when SvelteKit invalidates
+  $effect(() => {
+    workspace.projectName = data.project.name;
+    workspace.mainFile = data.project.configMainFile;
+    workspace.engine = data.project.configEngine;
+    workspace.gitBranch = data.project.gitBranch;
+    workspace.nodes = data.nodes.map((n) => ({
+      id: n.id,
+      parentId: n.parentId,
+      name: n.name,
+      path: n.path,
+      kind: n.kind as "folder" | "text" | "binary",
+      sizeBytes: n.sizeBytes ?? 0,
+    }));
+  });
+
+  // Load text content lazily whenever a text file panel is opened
+  $effect(() => {
+    const active = workspace.activeFileNode;
+    if (!active || active.kind !== "text") return;
+    if (workspace.contents[active.id] !== undefined) return;
+    fetch(`/api/sources/${workspace.projectId}/${active.id}`)
+      .then((res) => (res.ok ? res.text() : ""))
+      .then((text) => {
+        workspace.contents = { ...workspace.contents, [active.id]: text };
+      })
+      .catch(() => {});
+  });
+
+  async function saveAllDirty() {
+    if (!workspace.canWrite || workspace.saving) return;
+    const dirtyIds = Object.entries(workspace.dirtyIds)
+      .filter(([, dirty]) => dirty)
+      .map(([id]) => id);
+    if (dirtyIds.length === 0) return;
+
+    workspace.saving = true;
+    workspace.statusText = "Saving…";
+    try {
+      for (const nodeId of dirtyIds) {
+        const text = workspace.contents[nodeId] ?? "";
+        const res = await fetch(
+          `/api/sources/${workspace.projectId}/${nodeId}`,
+          {
+            method: "PUT",
+            headers: { "content-type": "text/plain; charset=utf-8" },
+            body: text,
+          },
+        );
+        if (res.ok) {
+          workspace.dirtyIds = { ...workspace.dirtyIds, [nodeId]: false };
+        }
+      }
+      workspace.statusText = "Saved";
+    } catch {
+      workspace.statusText = "Save failed";
+    } finally {
+      workspace.saving = false;
+    }
+  }
+
+  async function compileProject() {
+    if (workspace.compiling) return;
+    await saveAllDirty();
+    workspace.compiling = true;
+    workspace.statusText = "Compiling…";
+    try {
+      const res = await fetch(`/api/compile/${workspace.projectId}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          engine: workspace.engine,
+          mainFile: workspace.mainFile,
+        }),
+      });
+      const result = (await res.json()) as {
+        error?: string;
+        job?: {
+          id: string;
+          status: string;
+          engine?: string;
+          exitCode?: number | null;
+          durationMs?: number | null;
+          log?: string | null;
+          createdAt?: string;
+        };
+      };
+      if (res.ok && result.job) {
+        const job = result.job;
+        const build = {
+          id: job.id,
+          status: job.status,
+          engine: job.engine ?? workspace.engine,
+          exitCode: job.exitCode,
+          durationMs: job.durationMs,
+          log: job.log,
+          pdfPath: job.status === "succeeded" ? "output.pdf" : null,
+          artifacts: job.status === "succeeded" ? [{ path: "output.pdf" }] : [],
+          createdAt: job.createdAt ?? new Date().toISOString(),
+        };
+        workspace.builds = [build, ...workspace.builds];
+        workspace.activeBuildId = build.id;
+        if (job.status === "succeeded") {
+          workspace.statusText = `Compiled in ${job.durationMs ?? 0}ms`;
+          workspace.openOutput("output.pdf", false);
+        } else {
+          workspace.statusText = "Compile failed";
+          workspace.toggleBottomPanel("output");
+        }
+      } else {
+        workspace.statusText = result.error || "Compile failed";
+        workspace.toggleBottomPanel("output");
+      }
+    } catch {
+      workspace.statusText = "Compile failed";
+    } finally {
+      workspace.compiling = false;
+    }
+  }
+
+  function handleEditorContentChange(nodeId: string, content: string) {
+    workspace.contents = { ...workspace.contents, [nodeId]: content };
+    workspace.dirtyIds = { ...workspace.dirtyIds, [nodeId]: true };
+  }
+
+  async function handleCreateNode(
+    kind: "text" | "folder",
+    name: string,
+    parentId: string | null,
+    groupId?: string,
+  ) {
+    const res = await fetch(`/api/projects/${workspace.projectId}/nodes`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind, name, parentId }),
+    });
+    if (res.ok) {
+      const created = (await res.json()) as { node?: { id?: string } };
+      await invalidateAll();
+      if (kind === "text" && created?.node?.id) {
+        workspace.contents = { ...workspace.contents, [created.node.id]: "" };
+        workspace.openFile(created.node.id, true, groupId);
+      }
+    }
+  }
+
+  async function handleRenameNode(nodeId: string, name: string) {
+    const res = await fetch(
+      `/api/projects/${workspace.projectId}/nodes/${nodeId}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name }),
+      },
+    );
+    if (res.ok) {
+      await invalidateAll();
+      const updated = workspace.filesById.get(nodeId);
+      if (updated) workspace.renamePanelTitle(nodeId, updated.path);
+    }
+  }
+
+  async function handleDeleteNode(nodeId: string) {
+    const res = await fetch(
+      `/api/projects/${workspace.projectId}/nodes/${nodeId}`,
+      { method: "DELETE" },
+    );
+    if (res.ok) {
+      await invalidateAll();
+    }
+  }
+
+  async function handleUploadFiles(files: FileList, parentId: string | null) {
+    for (const file of Array.from(files)) {
+      const formData = new FormData();
+      formData.append("file", file);
+      if (parentId) formData.append("parentId", parentId);
+      await fetch(`/api/projects/${workspace.projectId}/nodes`, {
+        method: "POST",
+        body: formData,
+      });
+    }
+    await invalidateAll();
+  }
+
+  async function handleDuplicateNode(node: WorkspaceNode) {
+    if (node.kind === "folder") return;
+    const extIdx = node.name.lastIndexOf(".");
+    const copyName =
+      extIdx > 0
+        ? `${node.name.slice(0, extIdx)}-copy${node.name.slice(extIdx)}`
+        : `${node.name}-copy`;
+    await handleCreateNode("text", copyName, node.parentId);
+  }
+
+  function handleInsertSymbol(command: string, pkg?: string) {
+    const active = workspace.activeFileNode;
+    if (!active || active.kind !== "text") return;
+    let text = workspace.contents[active.id] ?? "";
+    if (pkg && !text.includes(`\\usepackage{${pkg}}`)) {
+      const idx = text.indexOf("\\begin{document}");
+      if (idx >= 0) {
+        text = `${text.slice(0, idx)}\\usepackage{${pkg}}\n${text.slice(idx)}`;
+      }
+    }
+    text = `${text}${command}`;
+    handleEditorContentChange(active.id, text);
+  }
+
+  async function handleForwardSync(path: string, line: number) {
+    const build = workspace.activeBuild;
+    if (!build) return;
+    try {
+      const res = await fetch(
+        `/api/synctex/${workspace.projectId}/${build.id}`,
+      );
+      if (!res.ok) return;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const st = await readSyncTex(bytes);
+      const boxes = st.forward(path, line);
+      const box = boxes[0];
+      if (box) {
+        workspace.synctexTarget = {
+          page: box.page,
+          x: box.x,
+          y: box.y,
+          width: box.width,
+          height: box.height,
+        };
+        workspace.openOutput("output.pdf", false);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleInverseSync(page: number, x: number, y: number) {
+    const build = workspace.activeBuild;
+    if (!build) return;
+    try {
+      const res = await fetch(
+        `/api/synctex/${workspace.projectId}/${build.id}`,
+      );
+      if (!res.ok) return;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const st = await readSyncTex(bytes);
+      const hit = st.inverse(page, x, y);
+      if (hit?.path && hit.line) {
+        const match = workspace.nodes.find(
+          (n) => n.path === hit.path || hit.path.endsWith(`/${n.path}`),
+        );
+        if (match) workspace.revealSource(match.path, hit.line);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function postFormAction(
+    action: string,
+    fields: Record<string, string>,
+  ) {
+    const body = new FormData();
+    for (const [k, v] of Object.entries(fields)) body.append(k, v);
+    await fetch(`?/${action}`, { method: "POST", body });
+    await invalidateAll();
+  }
+
+  async function handleCreateReview(payload: {
+    nodeId: string;
+    kind: "comment" | "suggestion";
+    startLine: number;
+    endLine: number;
+    quote: string;
+    replacement?: string;
+    body: string;
+  }) {
+    await postFormAction("addComment", {
+      nodeId: payload.nodeId,
+      kind: payload.kind,
+      startLine: String(payload.startLine),
+      quote: payload.quote,
+      body: payload.replacement
+        ? `${payload.body}\n\nSuggested replacement:\n${payload.replacement}`
+        : payload.body,
+    });
+  }
+
+  async function handleAcceptSuggestion(item: ReviewItem) {
+    const node = workspace.filesById.get(item.nodeId);
+    if (
+      node &&
+      item.quote &&
+      item.replacement !== undefined &&
+      item.replacement !== null
+    ) {
+      const cur = workspace.contents[node.id] ?? "";
+      if (cur.includes(item.quote)) {
+        handleEditorContentChange(
+          node.id,
+          cur.replace(item.quote, item.replacement),
+        );
+      }
+    }
+    await postFormAction("resolveComment", { threadId: item.id });
+  }
+
+  async function loadAgentThreads() {
+    try {
+      const res = await fetch(`/api/ai/${workspace.projectId}`);
+      if (res.ok) {
+        const payload = (await res.json()) as {
+          threads?: AgentThreadSummary[];
+        };
+        if (Array.isArray(payload.threads)) {
+          agentThreads = payload.threads;
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleSendAgentMessage(message: string, model: string) {
+    agentError = "";
+    agentStreaming = true;
+    const userMsg: AgentMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: message,
+    };
+    const assistantId = crypto.randomUUID();
+    agentMessages = [
+      ...agentMessages,
+      userMsg,
+      { id: assistantId, role: "assistant", content: "", proposals: [] },
+    ];
+
+    agentAbort = new AbortController();
+    try {
+      const res = await fetch(`/api/ai/${workspace.projectId}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        signal: agentAbort.signal,
+        body: JSON.stringify({
+          threadId: workspace.activeAgentThreadId,
+          message,
+          model,
+          activePath: workspace.activeFileNode?.path,
+        }),
+      });
+      if (!res.ok || !res.body) {
+        agentError = "Agent request failed.";
+        return;
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data:")) continue;
+          const raw = line.slice(5).trim();
+          if (!raw || raw === "[DONE]") continue;
+          try {
+            const evt = JSON.parse(raw);
+            if (evt.threadId) workspace.activeAgentThreadId = evt.threadId;
+            if (evt.type === "delta" && typeof evt.text === "string") {
+              agentMessages = agentMessages.map((m) =>
+                m.id === assistantId
+                  ? { ...m, content: m.content + evt.text }
+                  : m,
+              );
+            } else if (evt.type === "proposal" && evt.proposal) {
+              agentMessages = agentMessages.map((m) =>
+                m.id === assistantId
+                  ? {
+                      ...m,
+                      proposals: [
+                        ...(m.proposals ?? []),
+                        {
+                          id: crypto.randomUUID(),
+                          path: evt.proposal.path,
+                          summary: evt.proposal.summary,
+                          content: evt.proposal.content,
+                          status: "pending",
+                        },
+                      ],
+                    }
+                  : m,
+              );
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+      await loadAgentThreads();
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        agentError = "Streaming interrupted.";
+      }
+    } finally {
+      agentStreaming = false;
+      agentAbort = null;
+    }
+  }
+
+  function handleApproveProposal(proposal: AgentProposal) {
+    const node = workspace.nodes.find((n) => n.path === proposal.path);
+    if (node) {
+      handleEditorContentChange(node.id, proposal.content);
+      workspace.openFile(node.id, true);
+    }
+    agentMessages = agentMessages.map((m) => ({
+      ...m,
+      proposals: m.proposals?.map((p) =>
+        p.id === proposal.id ? { ...p, status: "accepted" } : p,
+      ),
+    }));
+  }
+
+  function handleRejectProposal(proposal: AgentProposal) {
+    agentMessages = agentMessages.map((m) => ({
+      ...m,
+      proposals: m.proposals?.map((p) =>
+        p.id === proposal.id ? { ...p, status: "rejected" } : p,
+      ),
+    }));
+  }
+
+  onMount(() => {
+    const cleanupDock = workspace.hydrateBrowser();
+    loadAgentThreads();
+
+    function onKeyDown(e: KeyboardEvent) {
+      const mod = e.metaKey || e.ctrlKey;
+      const key = e.key.toLowerCase();
+
+      if (e.key === "Escape" && workspace.followingName) {
+        workspace.stopFollowing();
+        return;
+      }
+
+      if (mod && !e.shiftKey && !e.altKey && key === "k") {
+        e.preventDefault();
+        workspace.commandPaletteOpen = !workspace.commandPaletteOpen;
+        return;
+      }
+
+      if (workspace.commandPaletteOpen) return;
+
+      if (mod && !e.shiftKey && !e.altKey && key === "s") {
+        e.preventDefault();
+        saveAllDirty();
+      } else if (mod && e.shiftKey && !e.altKey && key === "b") {
+        e.preventDefault();
+        compileProject();
+      } else if (mod && !e.shiftKey && !e.altKey && key === "j") {
+        e.preventDefault();
+        workspace.toggleBottomPanel();
+      } else if (mod && e.shiftKey && !e.altKey && key === "m") {
+        e.preventDefault();
+        workspace.toggleBottomPanel("problems");
+      } else if (mod && !e.shiftKey && !e.altKey && key === ",") {
+        e.preventDefault();
+        workspace.toggleToolPanel("settings");
+      } else if (mod && e.shiftKey && !e.altKey) {
+        const panelMap: Record<
+          string,
+          Parameters<typeof workspace.toggleToolPanel>[0]
+        > = {
+          h: "chats",
+          a: "agent",
+          f: "search",
+          o: "outline",
+          y: "symbols",
+          g: "git",
+          r: "review",
+          e: "project",
+        };
+        const panel = panelMap[key];
+        if (panel) {
+          e.preventDefault();
+          workspace.toggleToolPanel(panel);
+        }
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      cleanupDock();
+    };
+  });
+</script>
+
+<svelte:head>
+  <title>{workspace.projectName} | Texfolia</title>
+</svelte:head>
+
+{#if data.isGuest}
+  <GuestProjectView
+    projectId={workspace.projectId}
+    projectName={workspace.projectName}
+    nodes={workspace.nodes}
+    contents={workspace.contents}
+  />
+{:else}
+  <div class={sidebarStyles.provider} data-variant="inset">
+    <ProjectSidebar {workspace} userName={data.userName} />
+
+    <main class="{sidebarStyles.inset} {workspaceStyles.workspace}">
+      <ProjectHeader
+        {workspace}
+        recentProjects={data.recentProjects}
+        onSave={saveAllDirty}
+        onCompile={compileProject}
+      />
+
+      <Resizable
+        aria-label="Workspace and bottom panel"
+        orientation="vertical"
+        class="min-h-0 flex-1 rounded-none border-0"
+      >
+        <ResizablePanel
+          minSize={20}
+          class="flex min-h-0 min-w-0 flex-col overflow-hidden p-0"
+        >
+          <ProjectPresenceScope {workspace}>
+            <ProjectDock
+              {workspace}
+              userName={data.userName}
+              bind:vimMode
+              bind:wrapLines
+              bind:fontSize
+              {reviewThreads}
+              {agentThreads}
+              {agentThreadTitle}
+              {agentMessages}
+              {agentStreaming}
+              {agentError}
+              onEditorContentChange={handleEditorContentChange}
+              onCreateNode={handleCreateNode}
+              onRenameNode={handleRenameNode}
+              onDeleteNode={handleDeleteNode}
+              onUploadFiles={handleUploadFiles}
+              onDuplicateNode={handleDuplicateNode}
+              onInsertSymbol={handleInsertSymbol}
+              onForwardSync={handleForwardSync}
+              onInverseSync={handleInverseSync}
+              onCreateReview={handleCreateReview}
+              onResolveThread={(id) =>
+                postFormAction("resolveComment", { threadId: id })}
+              onReopenThread={(id) =>
+                postFormAction("reopenComment", { threadId: id })}
+              onAcceptSuggestion={handleAcceptSuggestion}
+              onRejectSuggestion={(id) =>
+                postFormAction("rejectComment", { threadId: id })}
+              onDeleteThread={(id) =>
+                postFormAction("deleteComment", { threadId: id })}
+              onReplyThread={(id, body) =>
+                postFormAction("replyComment", { threadId: id, body })}
+              onNewChat={() => {
+                workspace.activeAgentThreadId = null;
+                agentThreadTitle = "New chat";
+                agentMessages = [];
+                workspace.openToolPanel("agent");
+              }}
+              onSelectThread={(threadId) => {
+                workspace.activeAgentThreadId = threadId;
+                const found = agentThreads.find((t) => t.id === threadId);
+                agentThreadTitle = found?.title ?? "Chat";
+              }}
+              onSendMessage={handleSendAgentMessage}
+              onStopReply={() => {
+                agentAbort?.abort();
+              }}
+              onDeleteAgentThread={async () => {
+                if (!workspace.activeAgentThreadId) return;
+                await fetch(
+                  `/api/ai/${workspace.projectId}?threadId=${workspace.activeAgentThreadId}`,
+                  { method: "DELETE" },
+                );
+                workspace.activeAgentThreadId = null;
+                agentMessages = [];
+                await loadAgentThreads();
+              }}
+              onApproveProposal={handleApproveProposal}
+              onRejectProposal={handleRejectProposal}
+            />
+          </ProjectPresenceScope>
+        </ResizablePanel>
+
+        {#if workspace.bottomOpen}
+          <ResizableHandle
+            aria-label="Resize bottom panel"
+            class={dockStyles.splitHandle}
+          />
+          <ResizablePanel
+            defaultSize={30}
+            minSize={12}
+            class="flex min-h-0 flex-col overflow-hidden p-0"
+          >
+            <ProjectBottomPanel {workspace} />
+          </ResizablePanel>
+        {/if}
+      </Resizable>
+
+      <ProjectFooter {workspace} />
+    </main>
+  </div>
+
+  <ShareDialog
+    {workspace}
+    ownerName={data.userName}
+    collaborators={data.collaborators.map((c) => ({
+      id: c.userId,
+      userId: c.userId,
+      name: c.name,
+      email: c.email,
+      role: c.role,
+    }))}
+    shareLinks={data.shareLinks.map((l) => ({
+      id: l.id,
+      token: l.id,
+      role: l.role,
+      createdAt: l.createdAt,
+    }))}
+    createdShareUrl={form && "shareUrl" in form && form.shareUrl
+      ? String(form.shareUrl)
+      : null}
+  />
+{/if}
