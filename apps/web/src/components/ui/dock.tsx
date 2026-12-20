@@ -1,12 +1,12 @@
 import { Columns2, FileText, Plus, Rows2, X } from "@lucide/solid";
-import { Portal, type JSX } from "@solidjs/web";
+import { type JSX, Portal } from "@solidjs/web";
 import type { ChangeDetails, StateOf, TypesOf } from "@ui-sdk/core";
 import { Button as UiButton } from "@ui-sdk/solid/button";
 import {
   createParts,
+  type PartProps,
   usePart,
   usePrimitive,
-  type PartProps,
 } from "@ui-sdk/solid/primitive";
 import {
   Resizable,
@@ -19,23 +19,23 @@ import {
   createMemo,
   For,
   omit,
+  type ParentProps,
   Show,
   untrack,
   useContext,
-  type ParentProps,
 } from "solid-js";
 
 import {
   dock,
   type DockChangeReason,
   type DockEmptyNode,
-  emptyDockTarget,
-  normalizeDockLayout,
   type DockGroupNode,
   type DockLayout,
   type DockNode,
   type DockPanel,
   type DockSplitNode,
+  emptyDockTarget,
+  normalizeDockLayout,
 } from "~/primitives/dock";
 
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "./dropdown-menu";

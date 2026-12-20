@@ -22,9 +22,9 @@ import {
   ToolbarButton,
   ToolbarSeparator,
 } from "@ui-sdk/solid/toolbar";
-import { For, Show, type ParentProps } from "solid-js";
+import { For, type ParentProps, Show } from "solid-js";
 
-import { editorShortcuts, type EditorActionId } from "~/lib/projects/shortcuts";
+import { type EditorActionId, editorShortcuts } from "~/lib/projects/shortcuts";
 
 import type { EditorAction } from "./editor-actions";
 

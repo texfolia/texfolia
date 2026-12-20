@@ -2,15 +2,15 @@
 // theme packages. Run with `bun run themes:generate`; reruns are no-ops.
 import { HighlightStyle, type TagStyle } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
-import { tagHighlighter, tags, type Tag } from "@lezer/highlight";
+import { type Tag, tagHighlighter, tags } from "@lezer/highlight";
 import { latexTags } from "@texfolia/codemirror-lang-latex";
 import { bundledThemes } from "shiki/themes";
 
-import { contrast, hex, type Hex } from "../src/lib/editor/themes/color";
+import { contrast, type Hex, hex } from "../src/lib/editor/themes/color";
 import {
-  roleList,
   type Mode,
   type RoleKey,
+  roleList,
   type TagName,
 } from "../src/lib/editor/themes/roles";
 

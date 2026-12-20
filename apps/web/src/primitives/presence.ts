@@ -1,17 +1,13 @@
 import {
   announce,
+  type ChangeDetails,
   createChange,
   createRovingFocus,
   definePrimitive,
-  type ChangeDetails,
 } from "@ui-sdk/core";
 
 export type PresenceFollowReason =
-  | "item-press"
-  | "escape-key"
-  | "local-input"
-  | "left"
-  | "imperative";
+  "item-press" | "escape-key" | "local-input" | "left" | "imperative";
 
 export type PresencePerson = { value: string; label: string };
 

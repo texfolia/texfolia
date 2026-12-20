@@ -5,9 +5,9 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/solid/tabs";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import {
+  type AppearanceControls,
   AppearancePreviews,
   useAppearanceControls,
-  type AppearanceControls,
 } from "~/components/settings/appearance-page";
 import {
   searchSettings,
@@ -17,7 +17,7 @@ import type { Settings } from "~/lib/settings/settings.schema";
 import type { ProjectContextValue } from "~/providers/project-provider";
 import { useTheme } from "~/providers/theme-provider";
 
-import { SettingRow, type Account } from "./setting-row";
+import { type Account, SettingRow } from "./setting-row";
 
 export function SettingsWorkspace(props: {
   project?: ProjectContextValue;

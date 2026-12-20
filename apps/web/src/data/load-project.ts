@@ -36,8 +36,8 @@ import {
   createProjectSchema,
   importProjectFilesSchema,
   projectIdSchema,
-  projectTagsSchema,
   projectsPageSchema,
+  projectTagsSchema,
   renameProjectSchema,
 } from "~/lib/projects/project.schema";
 import {

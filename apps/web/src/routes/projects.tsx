@@ -1,9 +1,9 @@
 import { ArrowDownUp, LayoutGrid, List, Search, Tag, X } from "@lucide/solid";
 import {
   revalidate,
+  type RouteDefinition,
   useLocation,
   useNavigate,
-  type RouteDefinition,
 } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
@@ -30,8 +30,8 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import {
-  SidebarProvider,
   SidebarInset,
+  SidebarProvider,
   SidebarTrigger,
 } from "~/components/ui/sidebar";
 import { loadAccountId } from "~/data/flows";
@@ -45,17 +45,17 @@ import {
   filterProjects,
   isFiltered,
   noFilters,
-  projectTags,
   type OwnerFilter,
   type ProjectFilters,
   type ProjectSort,
+  projectTags,
 } from "~/lib/projects/project-filters";
 import { trashRetentionDays } from "~/lib/projects/project.schema";
 import { tagChipStyle } from "~/lib/projects/tag-colors";
 import {
+  type ProjectsView,
   savedProjectsView,
   saveProjectsView,
-  type ProjectsView,
 } from "~/lib/projects/view";
 
 import styles from "~/components/projects/projects.module.css";

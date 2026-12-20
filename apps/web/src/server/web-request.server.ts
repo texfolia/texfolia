@@ -1,7 +1,7 @@
 import type { LiveProjects } from "~/data/project-live";
 import type { Db } from "~/db";
 
-import { createAuth, type Auth } from "../lib/auth/auth";
+import { type Auth, createAuth } from "../lib/auth/auth";
 
 export type WebRequestContext = { auth: Auth; db: Db };
 

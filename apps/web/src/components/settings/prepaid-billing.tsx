@@ -1,7 +1,7 @@
 import {
   Collapsible,
-  CollapsibleTrigger,
   CollapsiblePanel,
+  CollapsibleTrigger,
 } from "@ui-sdk/solid/collapsible";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
@@ -11,8 +11,8 @@ import { Button } from "~/components/ui/button";
 import { NumberField } from "~/components/ui/number-field";
 import {
   createPrepaidCheckout,
-  setPrepaidAutoRefill,
   type PrepaidOverview,
+  setPrepaidAutoRefill,
 } from "~/data/billing-settings";
 
 import styles from "./settings.module.css";

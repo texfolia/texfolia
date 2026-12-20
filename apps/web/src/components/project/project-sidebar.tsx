@@ -20,7 +20,7 @@ import {
   SidebarSeparator,
 } from "~/components/ui/sidebar";
 import { UserMenu } from "~/components/workspace/user-menu";
-import { toolPanels, type ToolPanelId } from "~/lib/projects/dock-layout";
+import { type ToolPanelId, toolPanels } from "~/lib/projects/dock-layout";
 import { toolShortcuts } from "~/lib/projects/shortcuts";
 import { useProject } from "~/providers/project-provider";
 

@@ -11,9 +11,9 @@ import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import {
+  type AppearanceControls,
   ColorSchemeControl,
   ThemeControl,
-  type AppearanceControls,
 } from "~/components/settings/appearance-page";
 import { Button } from "~/components/ui/button";
 import { NumberField } from "~/components/ui/number-field";

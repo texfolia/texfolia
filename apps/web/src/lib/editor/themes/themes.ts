@@ -1,5 +1,5 @@
 import type { SlotId, VariantColors } from "./catalog";
-import { roleList, type Mode, type Palette } from "./roles";
+import { type Mode, type Palette, roleList } from "./roles";
 
 /** A preset, or a custom variant: a preset's colors with overrides. */
 export type ThemeSource = {

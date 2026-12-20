@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
 import { requestPrincipal } from "~/lib/auth/request-principal.server";
-import { maxNameLength, documentIdSchema } from "~/lib/collaboration/protocol";
+import { documentIdSchema, maxNameLength } from "~/lib/collaboration/protocol";
 import type { WebHttpHandler } from "~/server/web-request.server";
 
 export const handlers: Record<"GET", WebHttpHandler<"projectId">> = {

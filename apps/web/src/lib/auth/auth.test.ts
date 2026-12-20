@@ -9,7 +9,7 @@ import { createOrganizationPlugin } from "~/lib/auth/organization-auth";
 import type { EmailMessage } from "~/lib/email/delivery";
 import { createBillingPlugin } from "~/server/billing/stripe";
 
-import { beforeAuth, afterAuth, sessionOptions } from "./auth";
+import { afterAuth, beforeAuth, sessionOptions } from "./auth";
 import { requestPrincipal } from "./request-principal.server";
 import { authSearch, loginPath } from "./sign-in-search";
 
@@ -336,7 +336,6 @@ test("login returns to invitation paths and rejects external redirect targets", 
     "//example.com",
     "/\\example.com",
     "/\n/example.com",
-    // oxlint-disable-next-line no-script-url -- The redirect check must reject it.
     "javascript:alert(1)",
   ]) {
     expect(loginPath(target)).toBe("/login?redirectTo=%2Fprojects");

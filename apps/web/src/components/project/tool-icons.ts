@@ -1,14 +1,14 @@
 import {
-  MessagesSquare,
   Bot,
-  Search,
-  ListTree,
-  Omega,
-  GitBranch,
-  MessageSquareText,
   Files,
-  Settings,
   type FileText,
+  GitBranch,
+  ListTree,
+  MessageSquareText,
+  MessagesSquare,
+  Omega,
+  Search,
+  Settings,
 } from "@lucide/solid";
 
 import type { ToolPanelId } from "~/lib/projects/dock-layout";

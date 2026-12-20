@@ -23,11 +23,11 @@ import {
 import {
   presetVariant,
   themeFamilies,
-  variantName,
   type VariantId,
+  variantName,
 } from "~/lib/editor/themes/catalog";
 import type { Mode } from "~/lib/editor/themes/roles";
-import { resolveVariant, type ResolvedTheme } from "~/lib/editor/themes/themes";
+import { type ResolvedTheme, resolveVariant } from "~/lib/editor/themes/themes";
 
 import styles from "./theme-select.module.css";
 

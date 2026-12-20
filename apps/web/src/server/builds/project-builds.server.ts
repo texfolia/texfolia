@@ -16,7 +16,7 @@ import {
 import { lockProject } from "~/data/project-access";
 import { savedProjectSettings } from "~/data/project-config.server";
 import { ProjectBuildStore } from "~/data/project-store.server";
-import { readSourceTree, cacheProjectSettings } from "~/data/source-tree";
+import { cacheProjectSettings, readSourceTree } from "~/data/source-tree";
 import { CompileUsageStore } from "~/data/usage-store.server";
 import { createDb, type Db } from "~/db";
 import type { ProductPlan } from "~/lib/billing/plans";

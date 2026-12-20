@@ -4,37 +4,37 @@ import {
   bindDragPreview,
   createChange,
   definePrimitive,
-  dragThreshold,
   type DragPreview,
+  dragThreshold,
 } from "@ui-sdk/core";
 
 import {
-  findDockGroupByPanel,
   createEmptyDockLayout,
+  findDockGroupByPanel,
   listDockDropTargets,
   normalizeDockLayout,
 } from "./layout";
 import {
-  keepDockPanel,
-  setDockPanelTitle,
-  activateDockPanel,
   activateDockGroup,
+  activateDockPanel,
   addDockPanel,
   closeDockEmptyPane,
+  keepDockPanel,
   moveDockPanel,
   removeDockPanel,
   resizeDockSplit,
+  setDockPanelTitle,
   setGroupActiveTab,
   splitDockPanel,
   toggleDockPanel,
 } from "./operations";
 import type {
-  DockDropZone,
+  DockChangeReason,
   DockDropTarget,
+  DockDropZone,
+  DockLayout,
   DockOptions,
   DockPanel,
-  DockLayout,
-  DockChangeReason,
   DockSplitDirection,
   OpenDockPanelOptions,
 } from "./types";

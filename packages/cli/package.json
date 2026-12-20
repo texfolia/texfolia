@@ -35,8 +35,8 @@
   },
   "scripts": {
     "build": "true",
-    "lint": "oxlint",
-    "lint:fix": "oxlint --fix",
+    "lint": "bun lint --no-script",
+    "lint:fix": "bun lint --no-script --fix",
     "test": "bun test",
     "typecheck": "true"
   },

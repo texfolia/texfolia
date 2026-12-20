@@ -38,9 +38,7 @@ export type RejectedBuild = {
 
 /** What admission returns: a rejection, or the compile time it reserved. */
 export type Admission =
-  | RejectedBuild
-  | { ok: true; reservation?: CompileReservation }
-  | null;
+  RejectedBuild | { ok: true; reservation?: CompileReservation } | null;
 
 export async function submitBuild(
   core: ProjectCoordinatorCore,

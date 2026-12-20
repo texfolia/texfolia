@@ -5,8 +5,8 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 import type { MemberProject } from "~/data/load-project";
 import type { CollaborativeDocuments } from "~/lib/collaboration/documents";
 import {
-  emptyAnalysis,
   type AnalyzeResponse,
+  emptyAnalysis,
   type FileDiagnostic,
 } from "~/lib/editor/latex/analysis/analysis";
 import { LatexAnalyzer } from "~/lib/editor/latex/analysis/analyzer";

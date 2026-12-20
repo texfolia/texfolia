@@ -1,7 +1,7 @@
 import {
+  type AgentAction,
   createAgent,
   registerTools,
-  type AgentAction,
 } from "@ui-sdk/solid/agent";
 
 export type ApprovalRequest = {

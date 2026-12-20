@@ -10,7 +10,7 @@ import {
   storeSource,
 } from "~/data/source-storage.server";
 import type { Db } from "~/db";
-import { project, collaborationRoom, projectNode } from "~/db/schema";
+import { collaborationRoom, project, projectNode } from "~/db/schema";
 
 async function withCollaborationAccess<T>(
   db: Db,

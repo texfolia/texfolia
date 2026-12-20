@@ -6,7 +6,7 @@ import {
   createHotkey,
   type RegisterableHotkey,
 } from "@tanstack/solid-hotkeys";
-import { createMemo, For, Loading, Show, type ParentProps } from "solid-js";
+import { createMemo, For, Loading, type ParentProps, Show } from "solid-js";
 
 import { LogoMark } from "~/components/ui/logo";
 import {
@@ -20,9 +20,9 @@ import {
   SidebarLabel,
   SidebarMenu,
   SidebarMenuBadge,
-  SidebarMenuSkeleton,
   SidebarMenuItem,
   SidebarMenuLink,
+  SidebarMenuSkeleton,
   SidebarSeparator,
 } from "~/components/ui/sidebar";
 import { UserMenu } from "~/components/workspace/user-menu";

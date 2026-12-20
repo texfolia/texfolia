@@ -1,8 +1,8 @@
 import {
+  type ChangeDetails,
   createChange,
   definePrimitive,
   idPart,
-  type ChangeDetails,
 } from "@ui-sdk/core";
 
 export type SidebarExpandedChangeReason =

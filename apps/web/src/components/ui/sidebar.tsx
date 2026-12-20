@@ -1,32 +1,32 @@
 import { Menu, X } from "@lucide/solid";
 import {
-  type DrawerController,
   createDrawerController,
   Drawer,
   DrawerBackdrop,
   DrawerClose,
   DrawerContent,
+  type DrawerController,
   DrawerTitle,
   DrawerTrigger,
 } from "@ui-sdk/solid/drawer";
 import { Input } from "@ui-sdk/solid/input";
 import {
   createParts,
+  type PartProps,
   usePart,
   usePrimitive,
-  type PartProps,
 } from "@ui-sdk/solid/primitive";
 import { Separator } from "@ui-sdk/solid/separator";
 import { Toggle } from "@ui-sdk/solid/toggle";
 import {
+  type ComponentProps,
   createContext,
   createSignal,
   omit,
   onSettled,
+  type ParentProps,
   Show,
   useContext,
-  type ComponentProps,
-  type ParentProps,
 } from "solid-js";
 
 import { sidebar, type SidebarOptions } from "~/primitives/sidebar";

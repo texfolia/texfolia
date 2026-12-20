@@ -106,8 +106,7 @@ export const SourceAnnotations = Extension.create<{
           init: () => DecorationSet.empty,
           apply(tr, prev) {
             const meta = tr.getMeta(annotationsMetaKey) as
-              | { resolve: SourceAnnotationResolver | null }
-              | undefined;
+              { resolve: SourceAnnotationResolver | null } | undefined;
             if (meta) {
               latestResolver = meta.resolve;
               return compute(tr.doc);

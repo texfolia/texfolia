@@ -7,21 +7,9 @@ import styles from "./button.module.css";
 
 export type ButtonProps = ComponentProps<typeof Root> & {
   variant?:
-    | "default"
-    | "outline"
-    | "secondary"
-    | "ghost"
-    | "destructive"
-    | "link";
+    "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
   size?:
-    | "default"
-    | "xs"
-    | "sm"
-    | "lg"
-    | "icon"
-    | "icon-xs"
-    | "icon-sm"
-    | "icon-lg";
+    "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
 };
 
 export function Button(props: ButtonProps) {

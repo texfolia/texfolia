@@ -1,9 +1,9 @@
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/solid/field";
-import { Show, type ParentProps } from "solid-js";
+import { type ParentProps, Show } from "solid-js";
 
 import {
-  SidebarProvider,
   SidebarInset,
+  SidebarProvider,
   SidebarTrigger,
 } from "~/components/ui/sidebar";
 

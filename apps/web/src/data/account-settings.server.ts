@@ -30,8 +30,7 @@ export async function saveAccountAiSettings(
   db: Db,
   userId: string,
   data:
-    | { kind: "model"; model: string | null }
-    | { kind: "cap"; dollars: number },
+    { kind: "model"; model: string | null } | { kind: "cap"; dollars: number },
 ) {
   if (
     data.kind === "model" &&

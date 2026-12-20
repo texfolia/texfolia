@@ -6,8 +6,8 @@ import * as v from "valibot";
 import { projectPlan } from "~/data/entitlements";
 import {
   lockManagedProject as lockManaged,
-  readProjectAccess,
   type ProjectTransaction,
+  readProjectAccess,
   sharePrincipal,
 } from "~/data/project-access";
 import {

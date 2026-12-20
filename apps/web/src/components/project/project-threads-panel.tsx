@@ -12,8 +12,8 @@ import {
   createSignal,
   For,
   onSettled,
-  Show,
   type ParentProps,
+  Show,
 } from "solid-js";
 
 import { SkeletonRows } from "~/components/ui/skeleton";

@@ -3,9 +3,9 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
 import {
-  workspaceFiles,
   maxEditBytes,
   readWorkspaceSource,
+  workspaceFiles,
 } from "~/data/agent-workspace.server";
 import { acceptSuggestion } from "~/data/apply-suggestion.server";
 import {

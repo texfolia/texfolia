@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, isNotNull, or, sql } from "drizzle-orm";
 
 import type { Db } from "~/db";
-import { project, collaborationRoom } from "~/db/schema";
+import { collaborationRoom, project } from "~/db/schema";
 import type { ProjectCollaboration } from "~/server/collaboration/room";
 
 const projectGone = sql`NOT EXISTS (SELECT 1 FROM ${project} WHERE ${project.id} = ${collaborationRoom.projectId})`;

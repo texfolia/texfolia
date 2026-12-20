@@ -13,7 +13,7 @@ import {
   FileInput,
   FileInputDropzone,
 } from "@ui-sdk/solid/file-input";
-import { createMemo, createSignal, createEffect, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import {
   createMenuController,
@@ -26,7 +26,7 @@ import {
   folderFor,
 } from "~/lib/projects/file-actions";
 import type { ProjectNode } from "~/lib/projects/paths";
-import { fileShortcuts, alternateFileDelete } from "~/lib/projects/shortcuts";
+import { alternateFileDelete, fileShortcuts } from "~/lib/projects/shortcuts";
 import { isWithin } from "~/lib/projects/tree-actions";
 import { hasSourcePreview } from "~/lib/source-files";
 import type { ProjectFilesDrag } from "~/primitives/project-files-selection";
@@ -37,7 +37,7 @@ import {
   type ProjectContextAction,
   ProjectContextMenu,
 } from "./project-context-menu";
-import { ProjectFileRows, outputPrefix } from "./project-file-rows";
+import { outputPrefix, ProjectFileRows } from "./project-file-rows";
 import {
   ProjectFilesSelection,
   ProjectFilesSelectionLasso,

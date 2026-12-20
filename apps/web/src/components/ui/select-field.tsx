@@ -1,4 +1,4 @@
-import { Field, FieldLabel, FieldDescription } from "@ui-sdk/solid/field";
+import { Field, FieldDescription, FieldLabel } from "@ui-sdk/solid/field";
 import { For, Show } from "solid-js";
 
 import {

@@ -6,7 +6,7 @@ import {
   editConfig as editConfigText,
 } from "@texfolia/latex";
 import { initLint, parseConfig } from "@texfolia/lint";
-import { createMemo, createSignal, createEffect } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 
 import { changeFile } from "~/data/files";
 import type { MemberProject } from "~/data/load-project";

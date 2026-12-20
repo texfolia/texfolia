@@ -153,8 +153,7 @@ test("subsequent edits send incremental deltas and worker omits unchanged packag
   const analyzer = new LatexAnalyzer(() => {
     const worker = {
       onmessage: null as
-        | ((event: { data: AnalyzeWorkerResponse }) => void)
-        | null,
+        ((event: { data: AnalyzeWorkerResponse }) => void) | null,
       onerror: null as (() => void) | null,
       postMessage(data: AnalyzeRequest) {
         requests.push(data);

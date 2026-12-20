@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 
 import type { Db } from "~/db";
-import { projectCommentThread, projectComment, projectNode } from "~/db/schema";
+import { projectComment, projectCommentThread, projectNode } from "~/db/schema";
 import { encodeReviewEvent } from "~/lib/collaboration/protocol";
 import { projectNodePaths } from "~/lib/projects/paths";
 import { anchorFromQuote } from "~/lib/review/anchor";

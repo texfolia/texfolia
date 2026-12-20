@@ -1,8 +1,8 @@
 import type { ComponentProps } from "@solidjs/web";
 import {
-  MenuTrigger as SdkMenuTrigger,
   MenuContent as SdkMenuContent,
   MenuItem as SdkMenuItem,
+  MenuTrigger as SdkMenuTrigger,
 } from "@ui-sdk/solid/menu";
 
 import styles from "./dropdown-menu.module.css";

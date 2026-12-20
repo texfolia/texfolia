@@ -39,14 +39,14 @@
       "cache": false
     },
     "format:check": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxfmtrc.jsonc"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/bunfig.toml"],
       "outputLogs": "new-only"
     },
     "lint": {
       "dependsOn": ["transit"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/tsconfig.json"
       ],
       "outputLogs": "new-only"
@@ -70,19 +70,34 @@
     },
     // The parity script imports the latex and lint sources.
     "//#lint:root": {
-      "command": ["oxlint", "scripts", "apps/compiler", "e2e"],
+      "command": [
+        "bun",
+        "lint",
+        "--no-script",
+        "scripts",
+        "apps/compiler",
+        "e2e"
+      ],
       "dependsOn": ["@texfolia/latex#transit", "@texfolia/lint#transit"],
       "inputs": [
         "scripts/**",
         "apps/compiler/**/*.ts",
-        ".oxlintrc.json",
+        "e2e/**",
+        "bunfig.toml",
         "tsconfig.json",
         "packages/tsconfig/*.json"
       ],
       "outputLogs": "new-only"
     },
     "//#lint:fix:root": {
-      "command": ["oxlint", "--fix", "scripts", "apps/compiler"],
+      "command": [
+        "bun",
+        "lint",
+        "--no-script",
+        "--fix",
+        "scripts",
+        "apps/compiler"
+      ],
       "cache": false
     },
     // The repository link check reads every workspace. It runs uncached and

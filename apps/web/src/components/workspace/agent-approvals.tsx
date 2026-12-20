@@ -10,9 +10,9 @@ import {
 import { createSignal, onSettled, Show } from "solid-js";
 
 import {
+  type ApprovalRequest,
   connectAgent,
   setApprovalHost,
-  type ApprovalRequest,
 } from "~/lib/agent/bridge";
 
 function actionName(request: ApprovalRequest) {

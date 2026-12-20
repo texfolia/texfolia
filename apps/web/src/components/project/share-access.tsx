@@ -16,19 +16,19 @@ import {
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import {
+  type AccessAction,
   changeAccess,
   loadProjectAccess,
-  type AccessAction,
 } from "~/data/sharing";
-import { projectRoleLabels, type ProjectRole } from "~/lib/projects/roles";
+import { type ProjectRole, projectRoleLabels } from "~/lib/projects/roles";
 
 import {
-  ShareSelect,
-  InviteField,
   Identity,
-  roles,
-  roleOrNone,
+  InviteField,
   isRole,
+  roleOrNone,
+  roles,
+  ShareSelect,
 } from "./share-fields";
 
 import styles from "./share-dialog.module.css";

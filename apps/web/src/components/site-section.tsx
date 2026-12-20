@@ -1,5 +1,5 @@
 import { ArrowRight, ArrowUpRight } from "@lucide/solid";
-import { Show, type ParentProps } from "solid-js";
+import { type ParentProps, Show } from "solid-js";
 
 import { LogoMark } from "~/components/ui/logo";
 

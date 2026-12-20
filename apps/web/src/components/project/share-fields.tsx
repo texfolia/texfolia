@@ -27,9 +27,9 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import {
+  type ProjectRole,
   projectRoleLabels,
   projectRoles,
-  type ProjectRole,
 } from "~/lib/projects/roles";
 
 import styles from "./share-dialog.module.css";

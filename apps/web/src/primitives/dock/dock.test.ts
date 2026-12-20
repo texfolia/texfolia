@@ -13,19 +13,19 @@ import {
   closeDockEmptyPane,
   createEmptyDockLayout,
   dock,
+  type DockChangeReason,
+  type DockLayout,
   findDockGroupByPanel,
-  listDockGroups,
   keepDockPanel,
-  previewDockPanel,
+  listDockGroups,
   moveDockPanel,
   normalizeDockLayout,
+  previewDockPanel,
   removeDockPanel,
   resizeDockSplit,
   setDockPanelTitle,
   splitDockPanel,
   toggleDockPanel,
-  type DockChangeReason,
-  type DockLayout,
 } from "./index";
 
 declare global {

@@ -6,8 +6,8 @@ import * as Y from "yjs";
 
 import {
   awarenessFrame,
-  readAwareness,
   type FileMessage,
+  readAwareness,
 } from "../../lib/collaboration/protocol";
 import {
   checkUpdate,

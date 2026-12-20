@@ -1,16 +1,16 @@
 import * as v from "valibot";
 
 import {
+  type CustomId,
   defaultVariants,
   isCustomId,
   isVariantId,
   presetVariant,
-  type CustomId,
   type SlotId,
   type VariantId,
 } from "./catalog";
-import { contrast, hex, isHex, type Hex } from "./color";
-import { roleKeys, type Mode, type Palette } from "./roles";
+import { contrast, type Hex, hex, isHex } from "./color";
+import { type Mode, type Palette, roleKeys } from "./roles";
 import type { ThemeSource } from "./themes";
 
 export type Scheme = "system" | Mode;

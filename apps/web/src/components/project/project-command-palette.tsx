@@ -23,10 +23,10 @@ import {
   toolPanels,
 } from "~/lib/projects/dock-layout";
 import {
+  type EditorActionId,
   editorShortcuts,
   projectShortcuts,
   toolShortcuts,
-  type EditorActionId,
 } from "~/lib/projects/shortcuts";
 import { useProject } from "~/providers/project-provider";
 

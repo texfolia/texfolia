@@ -5,7 +5,7 @@ import {
 } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { tags, type Tag } from "@lezer/highlight";
+import { type Tag, tags } from "@lezer/highlight";
 import { latexTags } from "@texfolia/codemirror-lang-latex";
 
 import { mix, withAlpha } from "./color";

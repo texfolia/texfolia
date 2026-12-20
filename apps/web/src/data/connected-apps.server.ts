@@ -2,11 +2,11 @@ import { and, desc, eq } from "drizzle-orm";
 
 import type { Db } from "~/db";
 import {
-  user as userTable,
   oauthAccessToken,
   oauthClient,
   oauthConsent,
   oauthRefreshToken,
+  user as userTable,
 } from "~/db/schema";
 import { writeScope } from "~/lib/mcp/oauth";
 

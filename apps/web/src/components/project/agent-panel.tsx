@@ -1,7 +1,7 @@
 import {
   Collapsible,
-  CollapsibleTrigger,
   CollapsiblePanel,
+  CollapsibleTrigger,
 } from "@ui-sdk/solid/collapsible";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { lazy, Loading, onSettled, Show } from "solid-js";

@@ -5,19 +5,19 @@ import {
   createMemo,
   createSignal,
   onSettled,
-  useContext,
   type ParentProps,
+  useContext,
 } from "solid-js";
 
 import { loadAccountId } from "~/data/flows";
 import {
   activeMode,
-  slotSource,
   type Appearance,
+  slotSource,
 } from "~/lib/editor/themes/appearance";
 import { pageThemeStyle } from "~/lib/editor/themes/page-theme";
 import { initialAppearance } from "~/lib/editor/themes/theme-cookie";
-import { resolveVariant, type ResolvedTheme } from "~/lib/editor/themes/themes";
+import { type ResolvedTheme, resolveVariant } from "~/lib/editor/themes/themes";
 import { holdAccountSettings } from "~/lib/settings/account-settings.browser";
 import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 

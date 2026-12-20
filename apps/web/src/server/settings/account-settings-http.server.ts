@@ -12,8 +12,8 @@ import type {
 } from "~/server/web-request.server";
 
 import {
-  settingsSchema,
   type Settings,
+  settingsSchema,
 } from "../../lib/settings/settings.schema";
 
 function settingsResponse(settings: Settings) {
