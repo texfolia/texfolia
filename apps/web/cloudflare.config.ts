@@ -15,6 +15,11 @@ export default defineConfig(({ mode }) => {
         DATABASE_URL: bindings.secret(),
         COMPILER_URL: bindings.secret(),
         COMPILER_TOKEN: bindings.secret(),
+        R2_ACCOUNT_ID: bindings.secret(),
+        R2_ACCESS_KEY_ID: bindings.secret(),
+        R2_SECRET_ACCESS_KEY: bindings.secret(),
+        SOURCES_BUCKET: bindings.secret(),
+        ARTIFACTS_BUCKET: bindings.secret(),
         SOURCES: bindings.r2({
           name: isLocal ? "texfolia-sources-local" : "texfolia-sources",
         }),

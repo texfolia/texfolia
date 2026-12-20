@@ -5,6 +5,7 @@ import {
   member,
   project,
   projectCollaborator,
+  projectJob,
   projectNode,
   projectShareLink,
   projectTag,
@@ -284,6 +285,7 @@ export async function listUserProjects(
         role: "owner" as ProjectRole,
         canManage: true,
         updatedAt: (p.deletedAt ?? p.updatedAt).toISOString(),
+        latestBuildId: null as string | null,
         tags: [] as { name: string; color: string }[],
         collaborators: [] as { id: string; name: string; role: string }[],
       }));
@@ -320,7 +322,7 @@ export async function listUserProjects(
   if (rows.length === 0) return [];
 
   const projectIds = rows.map((r) => r.id);
-  const [tags, allCollabs] = await Promise.all([
+  const [tags, allCollabs, succeededJobs] = await Promise.all([
     db
       .select({
         projectId: projectTag.projectId,
@@ -342,13 +344,36 @@ export async function listUserProjects(
       .from(projectCollaborator)
       .innerJoin(user, eq(user.id, projectCollaborator.userId))
       .where(inArray(projectCollaborator.projectId, projectIds)),
+    db
+      .select({
+        id: projectJob.id,
+        projectId: projectJob.projectId,
+      })
+      .from(projectJob)
+      .where(
+        and(
+          inArray(projectJob.projectId, projectIds),
+          eq(projectJob.status, "succeeded"),
+        ),
+      )
+      .orderBy(desc(projectJob.createdAt)),
   ]);
+
+  const latestBuildByProject = new Map<string, string>();
+  for (const j of succeededJobs) {
+    if (!latestBuildByProject.has(j.projectId)) {
+      latestBuildByProject.set(j.projectId, j.id);
+    }
+  }
 
   const tagsByProject = new Map<string, { name: string; color: string }[]>();
   for (const t of tags) {
     const list = tagsByProject.get(t.projectId) ?? [];
     list.push({ name: t.name, color: t.color });
     tagsByProject.set(t.projectId, list);
+  }
+  for (const list of tagsByProject.values()) {
+    list.sort((a, b) => a.name.localeCompare(b.name));
   }
 
   const collabsByProject = new Map<
@@ -386,6 +411,7 @@ export async function listUserProjects(
       role,
       canManage: canManage(role),
       updatedAt: p.updatedAt.toISOString(),
+      latestBuildId: latestBuildByProject.get(p.id) ?? null,
       tags: tagsByProject.get(p.id) ?? [],
       collaborators: collabsByProject.get(p.id) ?? [],
     };

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidateAll } from "$app/navigation";
   import { Check, Link2, Trash2, X } from "@lucide/svelte";
   import {
     Dialog,
@@ -46,6 +47,62 @@
   let linkRole = $state<"viewer" | "reviewer" | "editor">("viewer");
   let copiedUrl = $state(false);
   let statusMessage = $state("");
+  let localShareUrl = $state<string | null>(null);
+  let inviteInput: HTMLInputElement | undefined = $state();
+
+  async function handleCreateShareLink(e: SubmitEvent) {
+    e.preventDefault();
+    const formEl = e.currentTarget as HTMLFormElement;
+    const res = await fetch(formEl.action, {
+      method: "POST",
+      body: new FormData(formEl),
+      headers: { accept: "application/json" },
+    });
+    if (res.ok) {
+      const payload = (await res.json().catch(() => null)) as {
+        data?: string;
+      } | null;
+      if (payload?.data) {
+        try {
+          const parsed = JSON.parse(payload.data) as unknown[];
+          const urlVal = parsed.find(
+            (v): v is string => typeof v === "string" && v.includes("/share/"),
+          );
+          if (urlVal) {
+            localShareUrl = urlVal;
+            void copyUrl(urlVal);
+          }
+        } catch {
+          // fall through to invalidateAll
+        }
+      }
+      await invalidateAll();
+    }
+  }
+
+  async function handleRevokeShareLink(e: SubmitEvent) {
+    e.preventDefault();
+    const formEl = e.currentTarget as HTMLFormElement;
+    const res = await fetch(formEl.action, {
+      method: "POST",
+      body: new FormData(formEl),
+      headers: { accept: "application/json" },
+    });
+    if (res.ok) {
+      localShareUrl = null;
+      await invalidateAll();
+    }
+  }
+
+  const shownShareUrl = $derived(localShareUrl ?? createdShareUrl);
+
+  $effect(() => {
+    if (workspace.shareDialogOpen && workspace.canManage) {
+      queueMicrotask(() => {
+        inviteInput?.focus();
+      });
+    }
+  });
 
   async function copyUrl(url: string) {
     try {
@@ -69,7 +126,7 @@
 >
   <DialogBackdrop class="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px]" />
   <DialogContent
-    class="border-border bg-popover text-popover-foreground fixed top-1/2 left-1/2 z-50 w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl border p-5 shadow-2xl"
+    class="border-border bg-popover text-popover-foreground fixed inset-0 z-50 m-auto h-fit w-[min(32rem,calc(100vw-2rem))] rounded-xl border p-5 shadow-2xl"
   >
     <div class="flex items-start justify-between gap-4">
       <div>
@@ -81,7 +138,7 @@
         </DialogDescription>
       </div>
       <DialogClose
-        aria-label="Close share dialog"
+        aria-label="Close"
         class="text-muted-foreground hover:bg-hover hover:text-foreground grid size-7 place-items-center rounded-md"
       >
         <X class="size-4" aria-hidden="true" />
@@ -96,9 +153,11 @@
           class="flex items-center gap-2"
         >
           <input
+            bind:this={inviteInput}
             type="email"
             name="email"
             required
+            data-slot="combobox-input"
             bind:value={inviteEmail}
             placeholder="Add people by email"
             class="border-border bg-background focus:ring-ring h-8 min-w-0 flex-1 rounded-md border px-2.5 text-xs outline-none focus:ring-2"
@@ -171,6 +230,7 @@
           <form
             method="POST"
             action="?/createShareLink"
+            onsubmit={handleCreateShareLink}
             class="border-border flex items-center gap-2 rounded-lg border p-2.5"
           >
             <Link2
@@ -194,17 +254,18 @@
               <option value="reviewer">Reviewer</option>
               <option value="editor">Editor</option>
             </select>
-            <Button type="submit" size="sm" variant="outline">Create</Button>
+            <Button type="submit" size="sm" variant="outline">Copy link</Button>
           </form>
 
-          {#if createdShareUrl}
+          {#if shownShareUrl}
             <div
               class="border-success/40 bg-success/10 flex items-center gap-2 rounded-md border p-2 text-xs"
             >
               <input
                 type="text"
                 readonly
-                value={createdShareUrl}
+                aria-label="New share link"
+                value={shownShareUrl}
                 class="min-w-0 flex-1 bg-transparent font-mono text-[11px] outline-none"
                 onfocus={(e) => e.currentTarget.select()}
               />
@@ -212,14 +273,14 @@
                 type="button"
                 size="xs"
                 variant="outline"
-                onclick={() => copyUrl(createdShareUrl)}
+                onclick={() => shownShareUrl && copyUrl(shownShareUrl)}
               >
                 {#if copiedUrl}
                   <Check class="size-3.5" aria-hidden="true" />
                   <span>Copied</span>
                 {:else}
                   <Link2 class="size-3.5" aria-hidden="true" />
-                  <span>Copy link</span>
+                  <span>Copy</span>
                 {/if}
               </Button>
             </div>
@@ -228,15 +289,31 @@
           {#if shareLinks.length > 0}
             <div class="space-y-1.5">
               {#each shareLinks as link, idx (link.id)}
+                {const label = $derived(
+                  link.role === "viewer"
+                    ? "View"
+                    : link.role === "reviewer"
+                      ? "Review"
+                      : "Edit",
+                )}
                 <div
                   class="border-border flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs"
                 >
-                  <span class="truncate capitalize">
-                    {link.role} link {idx + 1}
+                  <span class="truncate">
+                    {label} link {idx + 1}
                   </span>
-                  <form method="POST" action="?/revokeShareLink">
+                  <form
+                    method="POST"
+                    action="?/revokeShareLink"
+                    onsubmit={handleRevokeShareLink}
+                  >
                     <input type="hidden" name="linkId" value={link.id} />
-                    <Button type="submit" size="sm" variant="ghost">
+                    <Button
+                      type="submit"
+                      size="sm"
+                      variant="ghost"
+                      aria-label="Revoke {label} link {idx + 1}"
+                    >
                       Revoke
                     </Button>
                   </form>

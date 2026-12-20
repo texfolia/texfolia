@@ -20,6 +20,7 @@
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
+  let profileName = $derived(data.profileName);
   let newEmail = $state("");
   let emailMsg = $state("");
   let deleteMsg = $state("");
@@ -80,7 +81,7 @@
     >
       <Field>
         <FieldLabel>Display name</FieldLabel>
-        <Input name="name" defaultValue={data.user.name} required />
+        <Input name="name" bind:value={profileName} required />
       </Field>
       <Field>
         <FieldLabel>Current email</FieldLabel>
@@ -90,9 +91,9 @@
         <p role="alert" class="text-destructive text-xs">{form.error}</p>
       {/if}
       {#if form && "saved" in form && form.saved}
-        <p role="status" class="text-success text-xs">Profile updated.</p>
+        <p role="status" class="text-success text-xs">Profile saved.</p>
       {/if}
-      <Button type="submit">Save changes</Button>
+      <Button type="submit">Save profile</Button>
     </form>
 
     <form

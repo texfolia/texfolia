@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import {
     ArrowRight,
@@ -27,6 +28,7 @@
   } from "@ui-sdk/svelte/navigation-menu";
   import { Separator } from "@ui-sdk/svelte/separator";
 
+  import Button from "./ui/button.svelte";
   import LogoMark from "./ui/logo-mark.svelte";
 
   import marketing from "./site.module.css";
@@ -369,13 +371,12 @@
     </div>
 
     <div class="flex items-center gap-2 justify-self-end">
-      <a
-        href={signedIn ? "/projects" : "/login"}
-        data-variant="default"
-        class={buttonStyles.button}
+      <Button
+        variant="default"
+        onclick={() => goto(signedIn ? "/projects" : "/login")}
       >
         {signedIn ? "Projects" : "Log in"}
-      </a>
+      </Button>
 
       <Dialog bind:open={mobileOpen}>
         <DialogTrigger

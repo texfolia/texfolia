@@ -11,7 +11,10 @@
   const matches = $derived(searchLatexSymbols(query).slice(0, 120));
 </script>
 
-<div class="bg-background flex h-full min-h-0 flex-col p-2.5">
+<section
+  aria-label="Symbols"
+  class="bg-background flex h-full min-h-0 flex-col p-2.5"
+>
   <input
     type="search"
     bind:value={query}
@@ -43,4 +46,4 @@
       </div>
     {/if}
   </div>
-</div>
+</section>

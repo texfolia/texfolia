@@ -1,6 +1,12 @@
 <script lang="ts">
-  import type { PageData } from "./$types";
-  let { data }: { data: PageData } = $props();
+  import { Field, FieldLabel } from "@ui-sdk/svelte/field";
+  import { Input } from "@ui-sdk/svelte/input";
+
+  import Button from "#lib/components/ui/button.svelte";
+
+  import type { ActionData, PageData } from "./$types";
+  let { data, form }: { data: PageData; form: ActionData } = $props();
+  let monthlyCap = $derived(data.monthlyCapDisplay);
 </script>
 
 <svelte:head><title>Usage | Texfolia</title></svelte:head>
@@ -28,6 +34,26 @@
       </a>
     </div>
   </div>
+
+  <form
+    method="POST"
+    action="?/saveCap"
+    class="border-border bg-muted/50 space-y-3 rounded-lg border p-4 text-xs"
+  >
+    <div class="flex items-end gap-2">
+      <Field class="flex-1">
+        <FieldLabel>Monthly cap (USD)</FieldLabel>
+        <Input name="monthlyCap" bind:value={monthlyCap} placeholder="$25.00" />
+      </Field>
+      <Button type="submit" size="sm">Save cap</Button>
+    </div>
+    {#if form && "error" in form && form.error}
+      <p role="alert" class="text-destructive text-xs">{form.error}</p>
+    {/if}
+    {#if form && "saved" in form && form.saved}
+      <p role="status" class="text-success text-xs">Usage settings saved.</p>
+    {/if}
+  </form>
 
   <div class="border-border overflow-hidden rounded-lg border">
     <table class="w-full text-left text-xs">

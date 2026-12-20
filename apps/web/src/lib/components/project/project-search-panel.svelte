@@ -87,7 +87,10 @@
   }
 </script>
 
-<div class="bg-background flex h-full min-h-0 flex-col p-3">
+<section
+  aria-label="Search project files"
+  class="bg-background flex h-full min-h-0 flex-col p-3"
+>
   <form class="space-y-2" onsubmit={runSearch}>
     <input
       type="search"
@@ -151,4 +154,4 @@
       </ul>
     {/if}
   </div>
-</div>
+</section>

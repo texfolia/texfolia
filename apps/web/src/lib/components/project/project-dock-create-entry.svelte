@@ -51,7 +51,7 @@
 >
   <DialogBackdrop class="fixed inset-0 z-50 bg-black/50" />
   <DialogContent
-    class="border-border bg-popover fixed top-1/2 left-1/2 z-50 w-96 max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border p-5 shadow-xl"
+    class="border-border bg-popover fixed inset-0 z-50 m-auto h-fit w-96 max-w-[calc(100vw-2rem)] rounded-xl border p-5 shadow-xl"
   >
     <DialogTitle class="text-sm font-semibold">
       {req?.kind === "folder" ? "New folder" : "New file"}
@@ -59,8 +59,9 @@
 
     <form class="mt-3 space-y-3" onsubmit={handleSubmit}>
       <div class="grid gap-1.5">
-        <label class="text-xs font-medium" for="dock-new-entry-name">Name</label
-        >
+        <label class="text-xs font-medium" for="dock-new-entry-name">
+          {req?.kind === "folder" ? "New folder name" : "New file name"}
+        </label>
         <input
           id="dock-new-entry-name"
           name="name"

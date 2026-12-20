@@ -7,7 +7,9 @@ export type EditorAction = {
   pressed?: () => boolean;
 };
 
-export type EditorActions = Partial<Record<EditorActionId, EditorAction>>;
+export type EditorActions = Partial<Record<EditorActionId, EditorAction>> & {
+  insertText?: (text: string) => void;
+};
 export type RegisterEditorActions = (actions: EditorActions) => () => void;
 
 export type EditorActionProps = {

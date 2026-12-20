@@ -87,7 +87,8 @@
   });
 </script>
 
-<div
+<section
+  aria-label="Git repository"
   class="bg-background flex h-full min-h-0 flex-col gap-3 overflow-auto p-3 text-xs"
 >
   {#if error}
@@ -171,9 +172,21 @@
         placeholder="https://github.com/org/repo.git"
         class="border-border bg-background h-7 w-full rounded border px-2 text-xs"
       />
-      <Button type="submit" size="sm" variant="outline" disabled={loading}>
-        Link repository
-      </Button>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <Button type="submit" size="sm" variant="outline" disabled={loading}>
+          Link repository
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onclick={() => {
+            window.location.href = "/settings/connections";
+          }}
+        >
+          Connect GitHub
+        </Button>
+      </div>
     </form>
   {/if}
 
@@ -333,4 +346,4 @@
       {/if}
     </div>
   {/if}
-</div>
+</section>

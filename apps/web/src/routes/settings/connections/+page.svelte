@@ -118,6 +118,7 @@
                 type="button"
                 variant="outline"
                 size="sm"
+                aria-label="Connect {p.label}"
                 disabled={busyProvider === p.id}
                 onclick={() => connectProvider(p.id)}
               >
@@ -134,7 +135,7 @@
       <div class={settingsStyles.items}>
         {#if data.mcpClients.length === 0}
           <p class="text-muted-foreground px-4 py-6 text-center text-xs">
-            No MCP or OAuth clients authorized yet.
+            No apps connected.
           </p>
         {:else}
           {#each data.mcpClients as client (client.id)}

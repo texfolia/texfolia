@@ -1,4 +1,4 @@
-import { error, redirect } from "@sveltejs/kit";
+import { redirect } from "@sveltejs/kit";
 import { eq } from "drizzle-orm";
 
 import {
@@ -27,7 +27,7 @@ export const load: PageServerLoad = async ({
     .where(eq(projectShareLink.tokenHash, tokenHash))
     .limit(1);
 
-  if (!link) throw error(404, "Share link is invalid or has been revoked.");
+  if (!link) return { invalid: true };
 
   if (locals.user) {
     await locals.db

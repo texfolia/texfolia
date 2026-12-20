@@ -1,7 +1,7 @@
 import { error, json } from "@sveltejs/kit";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 
-import { project, projectNode } from "#lib/server/db/schema.ts";
+import { project, projectJob, projectNode } from "#lib/server/db/schema.ts";
 import {
   buildNodePaths,
   canWrite,
@@ -19,15 +19,29 @@ export const GET: RequestHandler = async ({ params, locals, cookies }) => {
   );
   if (!access) throw error(404, "Project not found");
 
-  const nodes = await locals.db
-    .select()
-    .from(projectNode)
-    .where(
-      and(
-        eq(projectNode.projectId, params.projectId),
-        isNull(projectNode.deletedAt),
+  const [nodes, jobs] = await Promise.all([
+    locals.db
+      .select()
+      .from(projectNode)
+      .where(
+        and(
+          eq(projectNode.projectId, params.projectId),
+          isNull(projectNode.deletedAt),
+        ),
       ),
-    );
+    locals.db
+      .select({
+        id: projectJob.id,
+        status: projectJob.status,
+        durationMs: projectJob.durationMs,
+        log: projectJob.log,
+        createdAt: projectJob.createdAt,
+      })
+      .from(projectJob)
+      .where(eq(projectJob.projectId, params.projectId))
+      .orderBy(desc(projectJob.createdAt))
+      .limit(10),
+  ]);
 
   return json({
     id: access.project.id,
@@ -35,7 +49,21 @@ export const GET: RequestHandler = async ({ params, locals, cookies }) => {
     role: access.role,
     configEngine: access.project.configEngine ?? "pdflatex",
     configMainFile: access.project.configMainFile ?? "main.tex",
-    files: buildNodePaths(nodes),
+    files: buildNodePaths(nodes).map((n) => ({
+      id: n.id,
+      parentId: n.parentId,
+      name: n.name,
+      path: n.path,
+      kind: n.kind,
+      sizeBytes: n.sizeBytes,
+    })),
+    builds: jobs.map((j) => ({
+      id: j.id,
+      status: j.status,
+      durationMs: j.durationMs,
+      log: j.log,
+      createdAt: j.createdAt.toISOString(),
+    })),
   });
 };
 

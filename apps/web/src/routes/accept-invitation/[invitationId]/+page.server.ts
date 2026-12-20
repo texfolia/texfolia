@@ -5,7 +5,7 @@ import type { PageServerLoad } from "./$types";
 export const load: PageServerLoad = async ({ params, locals, url }) => {
   if (!locals.user) {
     throw redirect(
-      303,
+      302,
       `/login?redirectTo=${encodeURIComponent(url.pathname)}`,
     );
   }

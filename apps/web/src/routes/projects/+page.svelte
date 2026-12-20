@@ -9,7 +9,6 @@
     MoreHorizontal,
     Plus,
     Search,
-    Trash2,
     X,
   } from "@lucide/svelte";
   import {
@@ -37,6 +36,8 @@
   import { Toggle, ToggleGroup, ToggleIcon } from "@ui-sdk/svelte/toggle";
   import { onMount } from "svelte";
 
+  import { authClient } from "#lib/auth-client.ts";
+  import ProjectPdfThumbnail from "#lib/components/projects/project-pdf-thumbnail.svelte";
   import ProjectsSidebar from "#lib/components/projects/projects-sidebar.svelte";
   import Button from "#lib/components/ui/button.svelte";
 
@@ -48,12 +49,14 @@
   let search = $state("");
   let ownerFilter = $state<"all" | "mine" | "shared">("all");
   let sort = $state<"modified" | "name">("modified");
-  let layoutView = $state<"list" | "grid">("list");
+  let layoutView = $state<"list" | "grid">("grid");
   let mobileSidebarOpen = $state(false);
   let newDialogOpen = $state(false);
-  let newMode = $state<"template" | "git">("template");
-  let renamingId = $state<string | null>(null);
+  let newMode = $state<"template" | "upload" | "git">("template");
+  let renamingProject = $state<{ id: string; name: string } | null>(null);
   let renameDraft = $state("");
+  let taggingProject = $state<{ id: string; name: string } | null>(null);
+  let tagsDraft = $state("");
 
   onMount(() => {
     const saved = localStorage.getItem("texfolia:projects-view");
@@ -65,12 +68,26 @@
     localStorage.setItem("texfolia:projects-view", next);
   }
 
+  let pendingAction = $state<Promise<void> | null>(null);
+
   async function postProjectAction(action: string, projectId: string) {
     const body = new FormData();
     body.append("projectId", projectId);
-    await fetch(`?/${action}`, { method: "POST", body });
-    await invalidateAll();
+    const task = fetch(`?/${action}`, { method: "POST", body })
+      .then(() => invalidateAll())
+      .finally(() => {
+        if (pendingAction === task) pendingAction = null;
+      });
+    pendingAction = task;
+    await task;
   }
+
+  $effect(() => {
+    void data.view;
+    if (pendingAction) {
+      pendingAction.then(() => invalidateAll());
+    }
+  });
 
   const trashed = $derived(data.view === "trash");
 
@@ -87,6 +104,11 @@
       return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
     });
   });
+
+  async function signOut() {
+    const result = await authClient.signOut();
+    if (!result.error) window.location.assign("/login");
+  }
 
   function formatDate(d: string | Date) {
     return new Date(d).toLocaleDateString(undefined, {
@@ -127,6 +149,21 @@
           <h1 class="text-xl font-semibold tracking-tight">
             {trashed ? "Trash" : "Projects"}
           </h1>
+
+          <div class="ms-auto flex items-center gap-2">
+            <Menu>
+              <MenuTrigger
+                aria-label={data.userEmail}
+                class="border-border hover:bg-hover rounded-md border px-2 py-1 text-sm"
+              >
+                {data.userName}
+              </MenuTrigger>
+              <MenuContent align="end">
+                <MenuItem value="sign-out" onSelect={signOut}>Sign out</MenuItem
+                >
+              </MenuContent>
+            </Menu>
+          </div>
 
           <div class="ms-auto flex flex-wrap items-center gap-2">
             <Field class={styles.search}>
@@ -252,7 +289,7 @@
               <Toggle value="list" aria-label="List view">
                 <ToggleIcon><List aria-hidden="true" /></ToggleIcon>
               </Toggle>
-              <Toggle value="grid" aria-label="Grid view">
+              <Toggle value="grid" aria-label="Card view">
                 <ToggleIcon><LayoutGrid aria-hidden="true" /></ToggleIcon>
               </Toggle>
             </ToggleGroup>
@@ -271,63 +308,126 @@
                 ? "Deleted projects appear here before permanent removal."
                 : "Create your first LaTeX project or import one from Git."}
             </p>
-            {#if !trashed}
-              <Button
-                class="mt-4"
-                onclick={() => {
-                  newDialogOpen = true;
-                }}
-              >
-                <Plus class="size-4" aria-hidden="true" />
-                <span>New project</span>
-              </Button>
-            {/if}
           </div>
         {:else if layoutView === "grid"}
-          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul
+            aria-label="Project cards"
+            class="grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3"
+          >
             {#each filteredProjects as item (item.id)}
-              <div
-                class="border-border bg-card hover:border-ring flex flex-col justify-between rounded-xl border p-4 transition-colors"
+              <li
+                class="border-border bg-card hover:border-ring flex min-w-0 flex-col justify-between rounded-xl border p-4 transition-colors"
               >
-                <div>
+                {#if item.latestBuildId}
                   <a
                     href="/project/{item.id}"
-                    class="block truncate text-sm font-semibold hover:underline"
+                    class="border-border bg-muted/40 mb-3 block aspect-[4/3] overflow-hidden rounded-lg border"
                   >
-                    {item.name}
+                    <ProjectPdfThumbnail
+                      url={`/api/pdf/${item.id}/${item.latestBuildId}`}
+                    />
                   </a>
-                  <p class="text-muted-foreground mt-1 text-xs">
-                    Updated {formatDate(item.updatedAt)} · {item.role}
-                  </p>
-                </div>
-                <div class="mt-4 flex items-center justify-between gap-2">
-                  <Button href="/project/{item.id}" size="xs" variant="outline">
-                    Open
-                  </Button>
-                  {#if trashed}
-                    <form method="POST" action="?/restore">
-                      <input type="hidden" name="projectId" value={item.id} />
-                      <Button type="submit" size="xs" variant="ghost">
-                        Restore
-                      </Button>
-                    </form>
-                  {:else}
-                    <form method="POST" action="?/trash">
-                      <input type="hidden" name="projectId" value={item.id} />
-                      <Button
-                        type="submit"
-                        size="icon-xs"
-                        variant="ghost"
-                        aria-label="Move to trash"
+                {/if}
+                <div class="flex min-w-0 items-start justify-between gap-2">
+                  <div class="min-w-0 flex-1">
+                    <a
+                      href="/project/{item.id}"
+                      class="block truncate text-sm font-semibold hover:underline"
+                    >
+                      {item.name}
+                    </a>
+                    <p class="text-muted-foreground mt-1 text-xs">
+                      Updated {formatDate(item.updatedAt)} · {item.role}
+                    </p>
+                  </div>
+                  {#if !trashed}
+                    <Menu>
+                      <MenuTrigger
+                        aria-label="Actions for {item.name}"
+                        class="text-muted-foreground hover:bg-hover hover:text-foreground grid size-7 shrink-0 place-items-center rounded"
                       >
-                        <Trash2 class="size-3.5" aria-hidden="true" />
-                      </Button>
-                    </form>
+                        <MoreHorizontal class="size-4" aria-hidden="true" />
+                      </MenuTrigger>
+                      <MenuContent align="end" class="w-44">
+                        <MenuItem
+                          value="open"
+                          onSelect={() => {
+                            window.location.href = `/project/${item.id}`;
+                          }}
+                        >
+                          Open
+                        </MenuItem>
+                        <MenuItem
+                          value="rename"
+                          onSelect={() => {
+                            renamingProject = { id: item.id, name: item.name };
+                            renameDraft = item.name;
+                          }}
+                        >
+                          Rename…
+                        </MenuItem>
+                        <MenuItem
+                          value="tags"
+                          onSelect={() => {
+                            taggingProject = { id: item.id, name: item.name };
+                            tagsDraft = item.tags.map((t) => t.name).join(", ");
+                          }}
+                        >
+                          Edit tags…
+                        </MenuItem>
+                        <MenuItem
+                          value="duplicate"
+                          onSelect={() =>
+                            postProjectAction("duplicate", item.id)}
+                        >
+                          Duplicate
+                        </MenuItem>
+                        <MenuSeparator />
+                        <MenuItem
+                          value="trash"
+                          class="text-destructive"
+                          onSelect={() => postProjectAction("trash", item.id)}
+                        >
+                          Move to trash
+                        </MenuItem>
+                      </MenuContent>
+                    </Menu>
                   {/if}
                 </div>
-              </div>
+                {#if item.tags.length > 0}
+                  <ul
+                    aria-label="Tags"
+                    class="mt-2.5 flex list-none flex-wrap gap-1 p-0"
+                  >
+                    {#each item.tags as t (t.name)}
+                      <li
+                        class="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]"
+                      >
+                        {t.name}
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+                {#if trashed}
+                  <div class="mt-4 flex items-center justify-between gap-2">
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onclick={() => postProjectAction("restore", item.id)}
+                    >
+                      Restore
+                    </Button>
+                    <form method="POST" action="?/delete">
+                      <input type="hidden" name="projectId" value={item.id} />
+                      <Button type="submit" size="xs" variant="ghost">
+                        Delete forever
+                      </Button>
+                    </form>
+                  </div>
+                {/if}
+              </li>
             {/each}
-          </div>
+          </ul>
         {:else}
           <div class="border-border overflow-hidden rounded-lg border">
             <table class="w-full border-collapse text-left text-[13px]">
@@ -349,44 +449,12 @@
                 {#each filteredProjects as item (item.id)}
                   <tr class="hover:bg-hover transition-colors">
                     <td class="px-3 py-2.5 font-medium">
-                      {#if renamingId === item.id}
-                        <form
-                          method="POST"
-                          action="?/rename"
-                          class="flex items-center gap-2"
-                        >
-                          <input
-                            type="hidden"
-                            name="projectId"
-                            value={item.id}
-                          />
-                          <input
-                            type="text"
-                            name="name"
-                            bind:value={renameDraft}
-                            required
-                            class="border-border bg-background h-7 rounded border px-2 text-xs"
-                          />
-                          <Button type="submit" size="xs">Save</Button>
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="ghost"
-                            onclick={() => {
-                              renamingId = null;
-                            }}
-                          >
-                            Cancel
-                          </Button>
-                        </form>
-                      {:else}
-                        <a
-                          href="/project/{item.id}"
-                          class="block truncate hover:underline"
-                        >
-                          {item.name}
-                        </a>
-                      {/if}
+                      <a
+                        href="/project/{item.id}"
+                        class="block truncate hover:underline"
+                      >
+                        {item.name}
+                      </a>
                     </td>
                     <td
                       class="text-muted-foreground hidden px-3 py-2.5 capitalize sm:table-cell"
@@ -397,9 +465,17 @@
                       {formatDate(item.updatedAt)}
                     </td>
                     <td class="px-3 py-2.5 text-right">
+                      {#if trashed}
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          onclick={() => postProjectAction("restore", item.id)}
+                          >Restore</Button
+                        >
+                      {/if}
                       <Menu>
                         <MenuTrigger
-                          aria-label="Project actions for {item.name}"
+                          aria-label="Actions for {item.name}"
                           class="text-muted-foreground hover:bg-hover hover:text-foreground grid size-7 place-items-center rounded"
                         >
                           <MoreHorizontal class="size-4" aria-hidden="true" />
@@ -417,11 +493,28 @@
                             <MenuItem
                               value="rename"
                               onSelect={() => {
-                                renamingId = item.id;
+                                renamingProject = {
+                                  id: item.id,
+                                  name: item.name,
+                                };
                                 renameDraft = item.name;
                               }}
                             >
-                              Rename
+                              Rename…
+                            </MenuItem>
+                            <MenuItem
+                              value="tags"
+                              onSelect={() => {
+                                taggingProject = {
+                                  id: item.id,
+                                  name: item.name,
+                                };
+                                tagsDraft = item.tags
+                                  .map((t) => t.name)
+                                  .join(", ");
+                              }}
+                            >
+                              Edit tags…
                             </MenuItem>
                             <MenuItem
                               value="duplicate"
@@ -440,13 +533,6 @@
                               Move to trash
                             </MenuItem>
                           {:else}
-                            <MenuItem
-                              value="restore"
-                              onSelect={() =>
-                                postProjectAction("restore", item.id)}
-                            >
-                              Restore
-                            </MenuItem>
                             <MenuItem
                               value="delete"
                               class="text-destructive"
@@ -478,7 +564,7 @@
 >
   <DialogBackdrop class="fixed inset-0 z-50 bg-black/50" />
   <DialogContent
-    class="border-border bg-popover text-popover-foreground fixed top-1/2 left-1/2 z-50 w-[min(30rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl border p-5 shadow-2xl"
+    class="border-border bg-popover text-popover-foreground fixed inset-0 z-50 m-auto h-fit w-[min(30rem,calc(100vw-2rem))] rounded-xl border p-5 shadow-2xl"
   >
     <div class="flex items-start justify-between gap-4">
       <div>
@@ -500,11 +586,12 @@
         aria-label="Creation mode"
         value={newMode}
         onValueChange={(v) => {
-          if (v === "template" || v === "git") newMode = v;
+          if (v === "template" || v === "upload" || v === "git") newMode = v;
         }}
       >
         <SegmentedControlIndicator />
         <SegmentedControlItem value="template">Template</SegmentedControlItem>
+        <SegmentedControlItem value="upload">Upload</SegmentedControlItem>
         <SegmentedControlItem value="git">
           <GitBranch class="size-3.5" aria-hidden="true" />
           Import Git
@@ -541,6 +628,54 @@
               <option value={tpl.id}>{tpl.label} — {tpl.description}</option>
             {/each}
           </select>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            onclick={() => {
+              newDialogOpen = false;
+            }}
+          >
+            Cancel
+          </Button>
+          <Button type="submit">Create project</Button>
+        </div>
+      </form>
+    {:else if newMode === "upload"}
+      <form
+        method="POST"
+        action="?/importFiles"
+        enctype="multipart/form-data"
+        class="mt-4 space-y-3"
+      >
+        <div class="grid gap-1">
+          <label class="text-xs font-medium" for="upload-project-files">
+            Files
+          </label>
+          <input
+            id="upload-project-files"
+            name="files"
+            type="file"
+            multiple
+            required
+            class="border-border bg-background rounded-md border px-2.5 py-1.5 text-xs"
+          />
+        </div>
+
+        <div class="grid gap-1">
+          <label class="text-xs font-medium" for="upload-project-name">
+            Project name
+          </label>
+          <input
+            id="upload-project-name"
+            name="name"
+            type="text"
+            required
+            placeholder="Imported Project"
+            class="border-border bg-background h-8 rounded-md border px-2.5 text-xs"
+          />
         </div>
 
         <div class="flex justify-end gap-2 pt-2">
@@ -600,5 +735,86 @@
         </div>
       </form>
     {/if}
+  </DialogContent>
+</Dialog>
+
+<Dialog
+  open={Boolean(renamingProject)}
+  onOpenChange={(open) => {
+    if (!open) renamingProject = null;
+  }}
+>
+  <DialogBackdrop class="fixed inset-0 z-50 bg-black/50" />
+  <DialogContent
+    class="border-border bg-popover text-popover-foreground fixed inset-0 z-50 m-auto h-fit w-[min(24rem,calc(100vw-2rem))] rounded-xl border p-5 shadow-2xl"
+  >
+    <DialogTitle class="text-base font-semibold">Rename project</DialogTitle>
+    <form method="POST" action="?/rename" class="mt-4 space-y-3">
+      <input type="hidden" name="projectId" value={renamingProject?.id ?? ""} />
+      <div class="grid gap-1">
+        <label class="text-xs font-medium" for="rename-project-name">Name</label
+        >
+        <input
+          id="rename-project-name"
+          name="name"
+          type="text"
+          required
+          bind:value={renameDraft}
+          class="border-border bg-background h-8 rounded-md border px-2.5 text-xs"
+        />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <Button
+          type="button"
+          variant="outline"
+          onclick={() => {
+            renamingProject = null;
+          }}
+        >
+          Cancel
+        </Button>
+        <Button type="submit">Save</Button>
+      </div>
+    </form>
+  </DialogContent>
+</Dialog>
+
+<Dialog
+  open={Boolean(taggingProject)}
+  onOpenChange={(open) => {
+    if (!open) taggingProject = null;
+  }}
+>
+  <DialogBackdrop class="fixed inset-0 z-50 bg-black/50" />
+  <DialogContent
+    class="border-border bg-popover text-popover-foreground fixed inset-0 z-50 m-auto h-fit w-[min(24rem,calc(100vw-2rem))] rounded-xl border p-5 shadow-2xl"
+  >
+    <DialogTitle class="text-base font-semibold">Edit tags</DialogTitle>
+    <form method="POST" action="?/setTags" class="mt-4 space-y-3">
+      <input type="hidden" name="projectId" value={taggingProject?.id ?? ""} />
+      <div class="grid gap-1">
+        <label class="text-xs font-medium" for="edit-project-tags">Tags</label>
+        <input
+          id="edit-project-tags"
+          name="tags"
+          type="text"
+          bind:value={tagsDraft}
+          placeholder="research, latex"
+          class="border-border bg-background h-8 rounded-md border px-2.5 text-xs"
+        />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <Button
+          type="button"
+          variant="outline"
+          onclick={() => {
+            taggingProject = null;
+          }}
+        >
+          Cancel
+        </Button>
+        <Button type="submit">Save</Button>
+      </div>
+    </form>
   </DialogContent>
 </Dialog>

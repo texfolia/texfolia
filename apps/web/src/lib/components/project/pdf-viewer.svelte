@@ -187,11 +187,13 @@
       {/if}
       <canvas
         bind:this={canvas}
+        aria-label="PDF page {pageNum}"
         class="block cursor-crosshair"
         onclick={handleCanvasClick}
       ></canvas>
       {#if target && target.page === pageNum}
         <div
+          aria-label="Source location in PDF"
           class="border-highlight bg-highlight/30 pointer-events-none absolute border"
           style="left: {target.x * viewportScale}px; top: {target.y *
             viewportScale}px; width: {Math.max(

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { invalidateAll } from "$app/navigation";
-  import { readSyncTex } from "@texfolia/synctex";
   import {
     Resizable,
     ResizableHandle,
@@ -23,6 +22,11 @@
   import type { AgentThreadSummary } from "#lib/components/project/project-threads-panel.svelte";
   import type { ReviewItem } from "#lib/components/project/review-panel.svelte";
   import ShareDialog from "#lib/components/project/share-dialog.svelte";
+  import {
+    loadSyncTex,
+    pdfToSource,
+    sourceToPdf,
+  } from "#lib/editor/latex/synctex.ts";
   import {
     ProjectWorkspaceState,
     type WorkspaceNode,
@@ -69,8 +73,21 @@
           engine: data.project.configEngine,
           durationMs: j.durationMs,
           log: j.log,
-          pdfPath: j.status === "succeeded" ? "output.pdf" : null,
-          artifacts: j.status === "succeeded" ? [{ path: "output.pdf" }] : [],
+          pdfPath:
+            j.status === "succeeded"
+              ? data.project.configMainFile.replace(/\.tex$/i, ".pdf")
+              : null,
+          artifacts:
+            j.status === "succeeded"
+              ? [
+                  {
+                    path: data.project.configMainFile.replace(
+                      /\.tex$/i,
+                      ".pdf",
+                    ),
+                  },
+                ]
+              : [],
           createdAt: j.createdAt,
         })),
         gitBranch: data.project.gitBranch,
@@ -138,6 +155,75 @@
       kind: n.kind as "folder" | "text" | "binary",
       sizeBytes: n.sizeBytes ?? 0,
     }));
+  });
+
+  $effect(() => {
+    const projectId = workspace.projectId;
+    if (!projectId || typeof window === "undefined") return;
+    let active = true;
+    async function syncMetadata() {
+      if (!active || document.visibilityState === "hidden") return;
+      try {
+        const res = await fetch(`/api/projects/${projectId}/metadata`);
+        if (!res.ok || !active) return;
+        const payload = (await res.json()) as {
+          files?: {
+            id: string;
+            parentId: string | null;
+            name: string;
+            path: string;
+            kind: "folder" | "text" | "binary";
+            sizeBytes: number;
+          }[];
+          builds?: {
+            id: string;
+            status: string;
+            durationMs: number | null;
+            log: string | null;
+            createdAt: string;
+          }[];
+        };
+        if (payload.files) {
+          const prevSig = workspace.nodes
+            .map((n) => `${n.id}:${n.parentId ?? ""}:${n.path}`)
+            .sort()
+            .join("|");
+          const nextSig = payload.files
+            .map((n) => `${n.id}:${n.parentId ?? ""}:${n.path}`)
+            .sort()
+            .join("|");
+          if (prevSig !== nextSig) {
+            workspace.nodes = payload.files;
+          }
+        }
+        if (payload.builds && payload.builds.length > 0) {
+          const latestId = payload.builds[0]!.id;
+          if (workspace.builds[0]?.id !== latestId) {
+            const pdfName = workspace.mainFile.replace(/\.tex$/i, ".pdf");
+            workspace.builds = payload.builds.map((j) => ({
+              id: j.id,
+              status: j.status,
+              engine: workspace.engine,
+              durationMs: j.durationMs,
+              log: j.log,
+              pdfPath: j.status === "succeeded" ? pdfName : null,
+              artifacts: j.status === "succeeded" ? [{ path: pdfName }] : [],
+              createdAt: j.createdAt,
+            }));
+            if (!workspace.activeBuildId) {
+              workspace.activeBuildId = latestId;
+            }
+          }
+        }
+      } catch {
+        return;
+      }
+    }
+    const timer = window.setInterval(syncMetadata, 1500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   });
 
   $effect(() => {
@@ -232,6 +318,7 @@
             }
           : null);
       if (res.ok && job) {
+        const pdfName = workspace.mainFile.replace(/\.tex$/i, ".pdf");
         const build = {
           id: job.id,
           status: job.status,
@@ -239,15 +326,15 @@
           exitCode: job.exitCode,
           durationMs: job.durationMs,
           log: job.log,
-          pdfPath: job.status === "succeeded" ? "output.pdf" : null,
-          artifacts: job.status === "succeeded" ? [{ path: "output.pdf" }] : [],
+          pdfPath: job.status === "succeeded" ? pdfName : null,
+          artifacts: job.status === "succeeded" ? [{ path: pdfName }] : [],
           createdAt: job.createdAt ?? new Date().toISOString(),
         };
         workspace.builds = [build, ...workspace.builds];
         workspace.activeBuildId = build.id;
         if (job.status === "succeeded") {
-          workspace.statusText = `Compiled in ${job.durationMs ?? 0}ms`;
-          workspace.openOutput("output.pdf", false);
+          workspace.statusText = "Compilation complete.";
+          workspace.openOutput(pdfName, false);
         } else {
           workspace.statusText = result.error || "Compile failed";
           workspace.toggleBottomPanel("output");
@@ -343,6 +430,10 @@
   }
 
   function handleInsertSymbol(command: string, pkg?: string) {
+    if (workspace.editorActions?.insertText) {
+      workspace.editorActions.insertText(command);
+      return;
+    }
     const active = workspace.activeFileNode;
     if (!active || active.kind !== "text") return;
     let text = workspace.contents[active.id] ?? "";
@@ -364,10 +455,11 @@
         `/api/synctex/${workspace.projectId}/${build.id}`,
       );
       if (!res.ok) return;
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      const st = await readSyncTex(bytes);
-      const boxes = st.forward(path, line);
-      const box = boxes[0];
+      const projectPaths = workspace.nodes
+        .filter((n) => n.kind !== "folder")
+        .map((n) => n.path);
+      const st = await loadSyncTex(res, projectPaths);
+      const box = sourceToPdf(st, path, line);
       if (box) {
         workspace.synctexTarget = {
           page: box.page,
@@ -376,9 +468,14 @@
           width: box.width,
           height: box.height,
         };
-        workspace.openOutput("output.pdf", false);
+        workspace.openOutput(
+          workspace.mainFile.replace(/\.tex$/i, ".pdf"),
+          false,
+        );
       }
-    } catch {}
+    } catch {
+      return;
+    }
   }
 
   async function handleInverseSync(page: number, x: number, y: number) {
@@ -389,16 +486,20 @@
         `/api/synctex/${workspace.projectId}/${build.id}`,
       );
       if (!res.ok) return;
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      const st = await readSyncTex(bytes);
-      const hit = st.inverse(page, x, y);
+      const projectPaths = workspace.nodes
+        .filter((n) => n.kind !== "folder")
+        .map((n) => n.path);
+      const st = await loadSyncTex(res, projectPaths);
+      const hit = pdfToSource(st, page, x, y);
       if (hit?.path && hit.line) {
         const match = workspace.nodes.find(
           (n) => n.path === hit.path || hit.path.endsWith(`/${n.path}`),
         );
         if (match) workspace.revealSource(match.path, hit.line);
       }
-    } catch {}
+    } catch {
+      return;
+    }
   }
 
   async function postFormAction(

@@ -38,6 +38,15 @@
   let query = $state("");
   let mobileOpen = $state(false);
 
+  $effect(() => {
+    const mq = window.matchMedia("(min-width: 48rem)");
+    const sync = () => {
+      if (mq.matches && mobileOpen) mobileOpen = false;
+    };
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  });
+
   const groups = [
     {
       label: "Personal",

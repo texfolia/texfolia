@@ -13,8 +13,9 @@ const origin = new URL(process.env.TEXFOLIA_E2E_URL ?? "http://localhost:3000");
 // suite reads the newest one sent after it asked for a code.
 const emailDir =
   process.env.TEXFOLIA_E2E_EMAIL_DIR ?? "apps/web/.wrangler/tmp/email";
+const previewLogFile = process.env.TEXFOLIA_E2E_LOG_FILE;
 
-async function newestEmailSince(since: number) {
+async function newestEmailSince(since: number, recipient?: string) {
   const files = await readdir(emailDir, { recursive: true }).catch(
     () => [] as string[],
   );
@@ -26,7 +27,17 @@ async function newestEmailSince(since: number) {
     if (time >= since && (!newest || time > newest.time))
       newest = { path, time };
   }
-  return newest && readFile(newest.path, "utf8");
+  if (newest) return readFile(newest.path, "utf8");
+  if (previewLogFile && recipient) {
+    const log = await readFile(previewLogFile, "utf8").catch(() => "");
+    const lines = log.split("\n");
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (lines[i]?.includes(`[texfolia-mail] to=${recipient}`)) {
+        return `${lines[i]}\n${lines[i + 1] ?? ""}`;
+      }
+    }
+  }
+  return undefined;
 }
 
 assert.ok(
@@ -208,7 +219,7 @@ async function signIn(page: Page) {
   await page.getByLabel("Verification code").waitFor({ timeout: 15000 });
   let code: string | undefined;
   for (let attempt = 0; attempt < 30 && !code; attempt++) {
-    const content = await newestEmailSince(requestedAt);
+    const content = await newestEmailSince(requestedAt, email);
     code = content && /\b\d{6}\b/.exec(content)?.[0];
     if (!code) await Bun.sleep(250);
   }
@@ -334,16 +345,13 @@ async function verifyEditorTheme(page: Page) {
     .getByRole("toolbar", { name: "Project actions" })
     .getByRole("button", { name: "Settings", exact: true })
     .click();
-  const settings = page.getByRole("region", { name: "Settings", exact: true });
-  await settings.getByRole("tab", { name: "User", exact: true }).click();
-  await settings.getByRole("tab", { name: "Appearance" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await settings.getByRole("tab", { name: "Appearance", exact: true }).click();
   await settings
     .getByRole("radiogroup", { name: "Color scheme", exact: true })
     .waitFor();
   await settings.getByLabel("Dark theme", { exact: true }).waitFor();
-  await page
-    .getByRole("button", { name: "Close Settings", exact: true })
-    .click();
+  await page.keyboard.press("Escape");
   await settings.waitFor({ state: "hidden" });
   console.log("Theme persistence and editor settings passed.");
 }
@@ -613,7 +621,6 @@ async function verifyFiles(page: Page, peer: Page) {
   const target = tree.locator("[data-drop-target]");
   await file.click();
   await page.keyboard.press("Home");
-  await page.keyboard.press("ArrowDown");
   assert.ok(
     await folder.evaluate((label) =>
       label.closest('[role="treeitem"]')?.matches(":focus"),
@@ -791,10 +798,13 @@ async function verifyProjectActions(page: Page) {
   await rename.getByLabel("Name").fill("Renamed Solid project");
   await rename.getByRole("button", { name: "Save", exact: true }).click();
   await projectAction(page, "Renamed Solid project", "Move to trash");
+  await projectRow(page, "Renamed Solid project").waitFor({ state: "hidden" });
   await page.getByRole("link", { name: "Trash", exact: true }).click();
-  await projectRow(page, "Renamed Solid project")
-    .getByRole("button", { name: "Restore" })
+  const trashedProject = projectRow(page, "Renamed Solid project");
+  await trashedProject
+    .getByRole("button", { name: "Restore", exact: true })
     .click();
+  await trashedProject.waitFor({ state: "hidden" });
   await page.getByRole("link", { name: "All projects" }).click();
   await projectRow(page, "Renamed Solid project")
     .getByRole("link", { name: "Renamed Solid project", exact: true })
@@ -934,6 +944,9 @@ async function verifyOrganization(page: Page) {
   await page
     .getByLabel("Organization name", { exact: true })
     .fill("Browser organization");
+  await page
+    .getByLabel("Slug", { exact: true })
+    .fill(`browser-${randomUUID()}`);
   await page
     .getByRole("button", { name: "Create organization", exact: true })
     .click();

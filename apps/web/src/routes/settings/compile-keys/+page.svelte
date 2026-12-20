@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { enhance } from "$app/forms";
   import { Check, Copy } from "@lucide/svelte";
   import {
     AlertDialog,
@@ -56,10 +57,19 @@
     {#if form && "error" in form && form.error}
       <p role="alert" class="text-destructive text-sm">{form.error}</p>
     {/if}
+    {#if form && "revoked" in form && form.revoked}
+      <p role="status" class="text-success text-xs">Compile key revoked.</p>
+    {/if}
 
     <form
       method="POST"
       action="?/create"
+      {@attach (element) => {
+        const { destroy } = enhance(element, () => {
+          dismissedKey = false;
+        });
+        return destroy;
+      }}
       class="border-border bg-muted/50 flex items-end gap-2 rounded-lg border p-4"
     >
       <Field class="flex-1">
@@ -74,9 +84,15 @@
         class="border-success/40 bg-success/10 space-y-2 rounded-lg border p-3 text-xs"
       >
         <p class="text-foreground font-medium">
-          Copy your new API key now (shown once):
+          Copy this key now. Texfolia shows it only once.
         </p>
-        <p class="font-mono break-all">{createdKey}</p>
+        <input
+          type="text"
+          readonly
+          aria-label="Copy this key now. Texfolia shows it only once."
+          value={createdKey}
+          class="border-border bg-background w-full rounded border px-2 py-1 font-mono text-xs"
+        />
         <div class="flex items-center gap-2">
           <Button
             type="button"
@@ -111,7 +127,7 @@
       <div class={settingsStyles.items}>
         {#if data.keys.length === 0}
           <p class="text-muted-foreground px-4 py-6 text-center text-xs">
-            No compile keys created yet.
+            No compile keys.
           </p>
         {:else}
           {#each data.keys as key (key.id)}
@@ -126,6 +142,7 @@
                 type="button"
                 variant="destructive"
                 size="sm"
+                aria-label="Revoke {key.name}"
                 onclick={() => {
                   pendingRevoke = { id: key.id, name: key.name };
                 }}
@@ -148,7 +165,7 @@
 >
   <AlertDialogBackdrop class="fixed inset-0 z-50 bg-black/50" />
   <AlertDialogContent
-    class="border-border bg-popover fixed top-1/2 left-1/2 z-50 w-[min(24rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl border p-5 shadow-xl"
+    class="border-border bg-popover fixed inset-0 z-50 m-auto w-[min(24rem,calc(100vw-2rem))] rounded-xl border p-5 shadow-xl"
   >
     <AlertDialogTitle class="text-sm font-semibold">
       Revoke {pendingRevoke?.name}?

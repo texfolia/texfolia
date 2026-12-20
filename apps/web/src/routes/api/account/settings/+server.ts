@@ -58,7 +58,7 @@ export const PATCH: RequestHandler = async ({ request, locals }) => {
 
   await locals.db
     .update(user)
-    .set({ settings: merged as unknown as typeof user.$inferInsert.settings })
+    .set({ settings: { ...asRecord(row?.settings), ...merged } })
     .where(eq(user.id, locals.user.id));
 
   const headers = new Headers();
@@ -68,3 +68,5 @@ export const PATCH: RequestHandler = async ({ request, locals }) => {
 
   return json({ settings: merged }, { headers });
 };
+
+export const PUT = PATCH;

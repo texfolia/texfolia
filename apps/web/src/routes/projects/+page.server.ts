@@ -1,5 +1,5 @@
 import { fail, redirect } from "@sveltejs/kit";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import {
   project,
@@ -22,7 +22,7 @@ import type { Actions, PageServerLoad } from "./$types";
 export const load: PageServerLoad = async ({ locals, url }) => {
   if (!locals.user) {
     throw redirect(
-      303,
+      302,
       `/login?redirectTo=${encodeURIComponent(url.pathname + url.search)}`,
     );
   }
@@ -32,6 +32,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   return {
     userId: locals.user.id,
     userName: locals.user.name,
+    userEmail: locals.user.email,
     view,
     projects,
     templates: Object.entries(STARTER_TEMPLATES).map(([id, t]) => ({
@@ -145,6 +146,65 @@ export const actions: Actions = {
       .where(
         and(eq(project.id, projectId), eq(project.ownerId, locals.user.id)),
       );
+    return { ok: true };
+  },
+
+  setTags: async ({ request, locals }) => {
+    if (!locals.user) return fail(401, { error: "Unauthorized" });
+    const form = await request.formData();
+    const projectId = String(form.get("projectId") || "");
+    const raw = String(form.get("tags") || "");
+    if (!projectId) return fail(400, { error: "Project required" });
+
+    const access = await resolveProjectAccess(
+      locals.db,
+      projectId,
+      locals.user.id,
+    );
+    if (!access) return fail(404, { error: "Project not found" });
+
+    const names = [
+      ...new Set(
+        raw
+          .split(",")
+          .map((t) => t.trim().toLowerCase())
+          .filter(Boolean),
+      ),
+    ];
+
+    const userTags = await locals.db
+      .select({ id: tag.id })
+      .from(tag)
+      .where(eq(tag.userId, locals.user.id));
+    if (userTags.length > 0) {
+      await locals.db.delete(projectTag).where(
+        and(
+          eq(projectTag.projectId, projectId),
+          inArray(
+            projectTag.tagId,
+            userTags.map((t) => t.id),
+          ),
+        ),
+      );
+    }
+
+    for (const name of names) {
+      let [existing] = await locals.db
+        .select()
+        .from(tag)
+        .where(and(eq(tag.userId, locals.user.id), eq(tag.name, name)))
+        .limit(1);
+      if (!existing) {
+        [existing] = await locals.db
+          .insert(tag)
+          .values({ userId: locals.user.id, name, color: "#2563eb" })
+          .returning();
+      }
+      await locals.db
+        .insert(projectTag)
+        .values({ projectId, tagId: existing.id })
+        .onConflictDoNothing();
+    }
     return { ok: true };
   },
 

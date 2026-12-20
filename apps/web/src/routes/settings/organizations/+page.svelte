@@ -57,6 +57,13 @@
       message = res.error.message || "Could not create organization.";
       return;
     }
+    const createdId = res.data?.id;
+    if (createdId) {
+      window.location.assign(
+        `/settings/billing?organizationId=${encodeURIComponent(createdId)}`,
+      );
+      return;
+    }
     window.location.reload();
   }
 </script>
@@ -64,11 +71,19 @@
 <svelte:head><title>Organizations | Texfolia</title></svelte:head>
 
 <div class="max-w-2xl space-y-6">
-  <div>
-    <h1 class="text-lg font-semibold">Organizations</h1>
-    <p class="text-muted-foreground text-xs">
-      Share LaTeX projects, teams, and seats with your lab or group.
-    </p>
+  <div class="flex items-center justify-between gap-3">
+    <div>
+      <h1 class="text-lg font-semibold">Organizations</h1>
+      <p class="text-muted-foreground text-xs">
+        Share LaTeX projects, teams, and seats with your lab or group.
+      </p>
+    </div>
+    <a
+      href="#create-organization"
+      class="border-border hover:bg-hover rounded border px-3 py-1.5 text-xs font-medium"
+    >
+      New organization
+    </a>
   </div>
 
   {#if form?.error}
@@ -76,13 +91,14 @@
   {/if}
 
   <form
+    id="create-organization"
     onsubmit={createOrg}
     class="border-border space-y-3 rounded-lg border p-4"
   >
     <h2 class="text-sm font-medium">Create organization</h2>
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <Field>
-        <FieldLabel>Name</FieldLabel>
+        <FieldLabel>Organization name</FieldLabel>
         <Input bind:value={name} placeholder="Applied Math Lab" required />
       </Field>
       <Field>
@@ -279,6 +295,7 @@
                 <input type="hidden" name="organizationId" value={org.id} />
                 <Input
                   name="name"
+                  aria-label="Team name"
                   placeholder="New team name"
                   required
                   class="flex-1"
@@ -295,9 +312,7 @@
                 {#each org.teams as t (t.id)}
                   <li class="space-y-2 px-3 py-2">
                     <div class="flex items-center justify-between gap-2">
-                      <span class="font-medium"
-                        >{t.name} ({t.members.length})</span
-                      >
+                      <h5 class="font-medium">{t.name}</h5>
                       {#if org.role === "owner" || org.role === "admin"}
                         <form method="POST" action="?/deleteTeam">
                           <input

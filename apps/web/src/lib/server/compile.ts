@@ -146,9 +146,12 @@ export async function compileProject(opts: {
     const durationMs = Math.round(performance.now() - startedMs);
 
     if (!res.ok) {
-      const errText = await res
+      const rawErr = await res
         .text()
         .catch(() => `Compiler returned HTTP ${res.status}`);
+      const errText =
+        rawErr.replaceAll("\0", "").trim() ||
+        `Compiler returned HTTP ${res.status}`;
       await opts.db
         .update(projectJob)
         .set({
@@ -178,14 +181,26 @@ export async function compileProject(opts: {
           log?: string;
           diagnostics?: CompileDiagnostic[];
           error?: string;
+          files?: { path?: string; key?: string }[];
         })
       : {};
 
     const pdfBytes = entries.get("output.pdf") ?? entries.get("document.pdf");
-    const synctexBytes =
+    let synctexBytes =
       entries.get("output.synctex.gz") ??
       entries.get("output.synctex") ??
       entries.get("document.synctex.gz");
+    if (!synctexBytes && Array.isArray(parsedResult.files)) {
+      const synctexEntry = parsedResult.files.find(
+        (f) =>
+          f.key &&
+          (f.path?.endsWith(".synctex.gz") || f.path?.endsWith(".synctex")),
+      );
+      if (synctexEntry?.key) {
+        const obj = await opts.artifacts.get(synctexEntry.key);
+        if (obj) synctexBytes = new Uint8Array(await obj.arrayBuffer());
+      }
+    }
 
     const succeeded = Boolean(pdfBytes && pdfBytes.byteLength > 0);
     let objectKey: string | null = null;

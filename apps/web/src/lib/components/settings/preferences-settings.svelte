@@ -87,7 +87,7 @@
     error = "";
     try {
       const res = await fetch("/api/account/settings", {
-        method: "PATCH",
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
       });

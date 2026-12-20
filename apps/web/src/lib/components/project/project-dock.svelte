@@ -282,45 +282,49 @@
       {const node = $derived(workspace.filesById.get(panel.id))}
       {#if node}
         {#if node.kind === "text"}
-          <Editor
-            projectId={workspace.projectId}
-            nodeId={node.id}
-            filename={node.path}
-            content={workspace.contents[node.id] ?? node.content ?? ""}
-            readOnly={!workspace.canWrite}
-            {vimMode}
-            {fontSize}
-            {wrapLines}
-            {userName}
-            projectAnalysis={workspace.analysis}
-            projectDiagnostics={workspace.analysis.problems.filter(
-              (d) => d.path === node.path,
-            )}
-            reveal={workspace.reveal?.nodeId === node.id
-              ? workspace.reveal
-              : null}
-            onChange={(next) => onEditorContentChange(node.id, next)}
-            onDiagnostics={(diags) =>
-              workspace.setDiagnostics(node.path, diags)}
-            onCollaboratorsChange={(cols) => {
-              workspace.collaborators = cols;
-            }}
-            onSelectAnnotation={(id) => {
-              workspace.selectedAnnotationId = id;
-              workspace.openToolPanel("review");
-            }}
-            onLocate={(line) => onForwardSync(node.path, line)}
-            onReview={(kind, range) =>
-              workspace.startReviewDraft(kind, node, range)}
-            onRegisterActions={(actions) => {
-              if (
-                workspace.layout.activePanelId === panel.id ||
-                actions === null
-              ) {
-                workspace.editorActions = actions;
-              }
-            }}
-          />
+          {#key node.id}
+            <section aria-label="File {node.path}" class="h-full min-h-0">
+              <Editor
+                projectId={workspace.projectId}
+                nodeId={node.id}
+                filename={node.path}
+                content={workspace.contents[node.id] ?? node.content ?? ""}
+                readOnly={!workspace.canWrite}
+                {vimMode}
+                {fontSize}
+                {wrapLines}
+                {userName}
+                projectAnalysis={workspace.analysis}
+                projectDiagnostics={workspace.analysis.problems.filter(
+                  (d) => d.path === node.path,
+                )}
+                reveal={workspace.reveal?.nodeId === node.id
+                  ? workspace.reveal
+                  : null}
+                onChange={(next) => onEditorContentChange(node.id, next)}
+                onDiagnostics={(diags) =>
+                  workspace.setDiagnostics(node.path, diags)}
+                onCollaboratorsChange={(cols) => {
+                  workspace.collaborators = cols;
+                }}
+                onSelectAnnotation={(id) => {
+                  workspace.selectedAnnotationId = id;
+                  workspace.openToolPanel("review");
+                }}
+                onLocate={(line) => onForwardSync(node.path, line)}
+                onReview={(kind, range) =>
+                  workspace.startReviewDraft(kind, node, range)}
+                onRegisterActions={(actions) => {
+                  if (
+                    workspace.layout.activePanelId === panel.id ||
+                    actions === null
+                  ) {
+                    workspace.editorActions = actions;
+                  }
+                }}
+              />
+            </section>
+          {/key}
         {:else}
           <FilePreview
             path={node.path}

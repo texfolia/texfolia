@@ -42,7 +42,7 @@ export const load: PageServerLoad = async ({
   if (!access) {
     if (!locals.user) {
       throw redirect(
-        303,
+        302,
         `/login?redirectTo=${encodeURIComponent(url.pathname)}`,
       );
     }

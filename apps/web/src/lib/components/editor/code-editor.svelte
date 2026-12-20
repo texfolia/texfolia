@@ -24,8 +24,8 @@
     lineNumbers,
   } from "@codemirror/view";
   import { latex } from "@texfolia/codemirror-lang-latex";
-  import { formatLatex } from "@texfolia/fmt";
-  import { isLintReady, lint as lintLatex } from "@texfolia/lint";
+  import { formatLatex, initTexFmt } from "@texfolia/fmt";
+  import { initLint, isLintReady, lint as lintLatex } from "@texfolia/lint";
   import { onMount } from "svelte";
   import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
   import { Awareness } from "y-protocols/awareness";
@@ -128,6 +128,7 @@
   const vimComp = new Compartment();
   const prefsComp = new Compartment();
   const themeComp = new Compartment();
+  const labelComp = new Compartment();
 
   function prefsExtension(size: number, wrap: boolean): Extension {
     return [
@@ -175,6 +176,7 @@
     if (profile.language !== "latex") return false;
     const src = view.state.doc.toString();
     try {
+      await initTexFmt();
       const result = await formatLatex(src);
       const formatted = result.output;
       if (formatted && formatted !== src) {
@@ -193,7 +195,7 @@
     const clamped = Math.max(1, Math.min(line, view.state.doc.lines));
     const info = view.state.doc.line(clamped);
     view.dispatch({
-      selection: { anchor: info.from },
+      selection: { anchor: info.from, head: info.to },
       effects: EditorView.scrollIntoView(info.from, { y: "center" }),
     });
     view.focus();
@@ -208,7 +210,7 @@
 
     const doc = new Y.Doc();
     ydoc = doc;
-    const text = doc.getText("codemirror");
+    const text = doc.getText("content");
     ytext = text;
     const um = new Y.UndoManager(text);
 
@@ -363,44 +365,49 @@
     const profile = fileProfile(filename);
 
     const texLinter = linter(
-      (editorView) => {
+      async (editorView) => {
         const diags: Diagnostic[] = [];
         const reported: EditorDiagnostic[] = [];
         const src = editorView.state.doc.toString();
-        if (profile.language === "latex" && isLintReady()) {
-          const issues = lintLatex(src);
-          for (const issue of issues) {
-            const lineNum = Math.max(
-              1,
-              Math.min(issue.line, editorView.state.doc.lines),
-            );
-            const lineObj = editorView.state.doc.line(lineNum);
-            const from = Math.min(
-              lineObj.from + Math.max(0, (issue.column ?? 1) - 1),
-              lineObj.to,
-            );
-            const to = Math.min(lineObj.to, Math.max(from + 1, from));
-            const sev: "error" | "warning" | "info" =
-              issue.severity === "error"
-                ? "error"
-                : issue.severity === "warning"
-                  ? "warning"
-                  : "info";
-            diags.push({
-              from,
-              to,
-              severity: sev,
-              message: issue.message,
-              source: issue.code,
-            });
-            reported.push({
-              from,
-              to,
-              line: lineNum,
-              severity: sev,
-              message: issue.message,
-              source: issue.code,
-            });
+        if (profile.language === "latex") {
+          if (!isLintReady()) {
+            await initLint().catch(() => {});
+          }
+          if (isLintReady()) {
+            const issues = lintLatex(src);
+            for (const issue of issues) {
+              const lineNum = Math.max(
+                1,
+                Math.min(issue.line, editorView.state.doc.lines),
+              );
+              const lineObj = editorView.state.doc.line(lineNum);
+              const from = Math.min(
+                lineObj.from + Math.max(0, (issue.column ?? 1) - 1),
+                lineObj.to,
+              );
+              const to = Math.min(lineObj.to, Math.max(from + 1, from));
+              const sev: "error" | "warning" | "info" =
+                issue.severity === "error"
+                  ? "error"
+                  : issue.severity === "warning"
+                    ? "warning"
+                    : "info";
+              diags.push({
+                from,
+                to,
+                severity: sev,
+                message: issue.message,
+                source: issue.code,
+              });
+              reported.push({
+                from,
+                to,
+                line: lineNum,
+                severity: sev,
+                message: issue.message,
+                source: issue.code,
+              });
+            }
           }
         }
         for (const pd of projectDiagnostics) {
@@ -456,7 +463,7 @@
       );
     } else {
       const resolved = sourceExtensions(filename, profile);
-      langExt.push(resolved.language, ...resolved.extensions);
+      langExt.push(resolved.language);
       langExt.push(autocompletion());
     }
 
@@ -495,6 +502,11 @@
           indentWithTab,
         ]),
         yCollab(text, awareness, { undoManager: um }),
+        labelComp.of(
+          EditorView.contentAttributes.of({
+            "aria-label": `Source for ${filename}`,
+          }),
+        ),
         readOnlyComp.of([
           EditorState.readOnly.of(readOnly),
           EditorView.editable.of(!readOnly),
@@ -527,6 +539,15 @@
         run: () => {
           if (view) openSearchPanel(view);
         },
+      },
+      insertText: (snippet: string) => {
+        if (!view || readOnly) return;
+        const sel = view.state.selection.main;
+        view.dispatch({
+          changes: { from: sel.from, to: sel.to, insert: snippet },
+          selection: { anchor: sel.from + snippet.length },
+        });
+        view.focus();
       },
       ...(profile.language === "latex" && !readOnly
         ? {
@@ -634,6 +655,16 @@
     if (!view) return;
     view.dispatch({
       effects: setSourceAnnotationsEffect.of(resolver),
+    });
+  });
+
+  $effect(() => {
+    const label = `Source for ${filename}`;
+    if (!view) return;
+    view.dispatch({
+      effects: labelComp.reconfigure(
+        EditorView.contentAttributes.of({ "aria-label": label }),
+      ),
     });
   });
 

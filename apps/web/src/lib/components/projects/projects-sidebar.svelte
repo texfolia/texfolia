@@ -37,6 +37,15 @@
       .toUpperCase() || "U",
   );
 
+  $effect(() => {
+    const query = window.matchMedia("(min-width: 48rem)");
+    const sync = () => {
+      if (query.matches && mobileOpen) mobileOpen = false;
+    };
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  });
+
   onMount(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;

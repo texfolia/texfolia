@@ -41,7 +41,7 @@ export const actions: Actions = {
         }): Promise<{ key: string }>;
       }
     ).createApiKey({
-      body: { name, userId: locals.user.id, prefix: "tf_" },
+      body: { name, userId: locals.user.id, prefix: "tf_compile_" },
     });
     return { createdKey: created.key };
   },
@@ -54,6 +54,6 @@ export const actions: Actions = {
     await locals.db
       .delete(apikey)
       .where(and(eq(apikey.id, id), eq(apikey.referenceId, locals.user.id)));
-    return { ok: true };
+    return { revoked: true };
   },
 };

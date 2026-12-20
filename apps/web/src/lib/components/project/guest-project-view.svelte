@@ -30,7 +30,11 @@
     )
       return;
     fetch(`/api/sources/${projectId}/${file.id}`)
-      .then((res) => (res.ok ? res.text() : ""))
+      .then(async (res) => {
+        if (!res.ok) return "";
+        const data = (await res.json()) as { content?: string };
+        return typeof data.content === "string" ? data.content : "";
+      })
       .then((text) => {
         loadedContents = { ...loadedContents, [file.id]: text };
       })

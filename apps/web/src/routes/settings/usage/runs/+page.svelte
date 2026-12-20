@@ -59,7 +59,7 @@
         {#if data.runs.length === 0}
           <tr>
             <td colspan="5" class="text-muted-foreground px-3 py-6 text-center">
-              No AI runs recorded yet.
+              No AI runs in this period.
             </td>
           </tr>
         {:else}

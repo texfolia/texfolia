@@ -3,7 +3,15 @@ import { eq } from "drizzle-orm";
 
 import { user } from "#lib/server/db/schema.ts";
 
-import type { Actions } from "./$types";
+import type { Actions, PageServerLoad } from "./$types";
+
+export const load: PageServerLoad = async ({ locals }) => {
+  const [profile] = await locals.db
+    .select({ name: user.name })
+    .from(user)
+    .where(eq(user.id, locals.user!.id));
+  return { profileName: profile?.name ?? "" };
+};
 
 export const actions: Actions = {
   updateProfile: async ({ request, locals }) => {
@@ -11,10 +19,10 @@ export const actions: Actions = {
     const form = await request.formData();
     const name = String(form.get("name") || "").trim();
     if (!name) return fail(400, { error: "Name is required" });
-    await locals.db
-      .update(user)
-      .set({ name })
-      .where(eq(user.id, locals.user.id));
+    await locals.auth.api.updateUser({
+      headers: request.headers,
+      body: { name },
+    });
     return { saved: true };
   },
 };

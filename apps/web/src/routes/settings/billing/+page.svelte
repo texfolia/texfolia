@@ -21,10 +21,10 @@
 <div class="max-w-2xl space-y-6">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      <h1 class="text-lg font-semibold">
-        Billing{#if data.activeOrgName}
-          · {data.activeOrgName}{/if}
-      </h1>
+      <h1 class="text-lg font-semibold">Billing</h1>
+      {#if data.activeOrgName}
+        <h2 class="text-sm font-medium">{data.activeOrgName}</h2>
+      {/if}
       <p class="text-muted-foreground text-xs">
         Manage {data.isOrg
           ? "organization Team seats"
@@ -113,11 +113,15 @@
           <input type="hidden" name="organizationId" value={data.scopeId} />
         {/if}
         <Button type="submit" variant="default">
-          {data.isOrg
-            ? "Upgrade to Team ($20/user/mo)"
-            : "Upgrade to Pro ($15/mo)"}
+          {data.isOrg ? "Choose Team" : "Choose Pro"}
         </Button>
       </form>
+      <a
+        href="/pricing"
+        class="border-border hover:bg-hover rounded border px-3 py-1.5 text-xs font-medium"
+      >
+        Compare plans
+      </a>
 
       {#if data.stripeCustomerId}
         <form method="POST" action="?/portal">
