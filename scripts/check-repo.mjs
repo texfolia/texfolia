@@ -92,9 +92,9 @@ for (const file of files.filter(
     existsSync(resolve(root, file)),
 )) {
   if (file.endsWith(".module.css")) continue;
-  if (file !== "apps/web/src/App.css") {
+  if (file !== "apps/web/src/routes/layout.css") {
     errors.push(
-      `${file}: use a CSS module for component styles or App.css for global theme tokens`,
+      `${file}: use a CSS module for component styles or routes/layout.css for global theme tokens`,
     );
     continue;
   }

@@ -1,0 +1,30 @@
+<script>
+  import SiteHeader from "#lib/components/site-header.svelte";
+  import SiteFooter from "#lib/components/site-footer.svelte";
+</script>
+
+<svelte:head>
+	<title>Privacy Policy | Texfolia</title>
+</svelte:head>
+
+<SiteHeader />
+
+<div id="main" class="mx-auto max-w-3xl space-y-4 px-4 py-14 text-sm leading-relaxed">
+
+# Privacy Policy
+
+Texfolia stores your account profile, LaTeX source files, and build artifacts solely to provide collaborative editing and PDF compilation.
+
+## Data we store
+
+- **Account data:** email address, display name, and connected OAuth providers.
+- **Project files:** LaTeX sources, figures, comments, and compiled PDF artifacts.
+- **Usage records:** compilation and AI usage metrics for billing and rate limiting.
+
+## Your controls
+
+You may export your projects, revoke share links, or delete your account at any time from [Settings](/settings/account).
+
+</div>
+
+<SiteFooter />

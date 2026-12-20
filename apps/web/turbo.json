@@ -3,19 +3,19 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "inputs": [
-        "$TURBO_EXTENDS$",
-        ".dev.vars*",
-        "$TURBO_ROOT$/scripts/local-environment.mts"
-      ],
-      "outputs": ["$TURBO_EXTENDS$", ".wrangler/deploy/**"],
-      "env": ["CLOUDFLARE_*", "WRANGLER_*", "PUBLIC_*", "VITE_*"]
+      "outputs": [".svelte-kit/cloudflare/**"]
     },
     "test": {
       "inputs": [
-        "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/apps/compiler/testdata/path-policy.json",
-        "$TURBO_ROOT$/scripts/local-environment.mts"
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/compiler/testdata/path-policy.json"
+      ]
+    },
+    "typecheck": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/tsconfig/base.json",
+        "!src/**/*.test.ts"
       ]
     }
   }

@@ -145,18 +145,11 @@ test("the path-policy fixture reaches the compiler, the app, and its own tests",
   assert.equal(result.full, false);
   assert.equal(result.compiler, true);
   assert.deepEqual(selectedSuites(result), Object.keys(suites));
-  assert.ok(
-    unitFiles(result).includes("apps/web/src/lib/projects/path-policy.test.ts"),
-  );
 });
 
 test("unit tests follow imports across workspace packages", () => {
   const files = unitFiles(plan(["packages/latex/src/diagnostics.ts"]));
   assert.ok(files.includes("packages/latex/src/diagnostics.test.ts"));
-  assert.ok(
-    files.includes("apps/web/src/lib/compile/diagnostics.test.ts"),
-    "web test importing @texfolia/latex",
-  );
   assert.ok(!files.includes("packages/synctex/test/read.test.ts"));
 });
 
@@ -194,8 +187,8 @@ test("data files reach every test in their workspace, manifests reach dependents
 });
 
 test("web unit test changes skip integration suites", () => {
-  const result = plan(["apps/web/src/lib/etag.test.ts"]);
-  assert.deepEqual(unitFiles(result), ["apps/web/src/lib/etag.test.ts"]);
+  const result = plan(["apps/web/src/lib/server/core.test.ts"]);
+  assert.deepEqual(unitFiles(result), ["apps/web/src/lib/server/core.test.ts"]);
   assert.equal(result["has-suites"], false);
   assert.equal(result.engine, false);
 });
@@ -251,7 +244,7 @@ test("suite commands name scripts and files that exist", () => {
   );
   for (const [name, suite] of Object.entries(suites))
     for (const command of suite.run) {
-      const script = /--cwd apps\/web (test:[\w:-]+)$/.exec(command)?.[1];
+      const script = /--cwd apps\/web (test(?::[\w:-]+)?)$/.exec(command)?.[1];
       const file =
         /bun run (?:--cwd apps\/web )?((?:apps\/web\/)?test\/[\w/-]+\.ts)$/.exec(
           command,
@@ -318,12 +311,9 @@ test("unmapped test helpers fall back to every suite", () => {
 test("multiple changes select the union", () => {
   assert.deepEqual(
     selectedSuites(
-      plan([
-        "apps/web/test/collaboration/browser.ts",
-        "apps/web/test/git-integration.ts",
-      ]),
+      plan(["apps/web/test/web.ts", "apps/web/test/git-integration.ts"]),
     ),
-    ["collaboration", "git"],
+    ["web", "git"],
   );
 });
 

@@ -79,7 +79,6 @@ function createEditorTheme({ mode, colors }: ResolvedTheme): Extension {
 
 const editorThemes = new WeakMap<ResolvedTheme, Extension>();
 
-/** The editor's look for a theme. The same theme gives the same value. */
 export function editorTheme(theme: ResolvedTheme): Extension {
   let extension = editorThemes.get(theme);
   if (!extension) {

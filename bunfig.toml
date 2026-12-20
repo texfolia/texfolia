@@ -7,6 +7,7 @@ printWidth = 80
 sortImports = true
 sortTailwindcss = true
 sortPackageJson = { sortScripts = true }
+svelte = true
 ignorePatterns = [
   ".agents/skills/*",
   "apps/web/file-routes.d.ts",

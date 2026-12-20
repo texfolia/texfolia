@@ -2,11 +2,11 @@ import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
-import type { SourceAnnotationResolver } from "~/lib/editor/source-annotations";
+import type { SourceAnnotationResolver } from "#lib/editor/source-annotations.ts";
 
 import type { SourceBinding } from "./binding";
 
-import reviewStyles from "~/components/editor/review-annotations.module.css";
+import reviewStyles from "#lib/components/editor/review-annotations.module.css";
 
 export const sourceAnnotationsPluginKey = new PluginKey<DecorationSet>(
   "texfoliaSourceAnnotations",

@@ -4,7 +4,7 @@ import {
   commonPrefixLength,
   commonSuffixLength,
   type StoredAnchor,
-} from "~/lib/review/anchor";
+} from "#lib/review/anchor.ts";
 
 export type ApplySuggestionResult =
   | {

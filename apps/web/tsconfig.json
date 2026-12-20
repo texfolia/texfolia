@@ -1,14 +1,9 @@
 {
-  "extends": "@texfolia/tsconfig/base.json",
-  "include": ["**/*.ts", "**/*.tsx"],
+  "extends": "$app/tsconfig",
   "compilerOptions": {
-    "jsx": "preserve",
-    "jsxImportSource": "@solidjs/web",
-    "allowImportingTsExtensions": true,
-    "types": ["vite/client", "node", "bun"],
-    "paths": {
-      "~/*": ["./src/*"]
-    }
+    "strict": true,
+    "customConditions": ["@texfolia/source"],
+    "types": ["$app/types", "node", "bun"]
   },
-  "exclude": ["dist", "node_modules"]
+  "include": ["src", "vite.config.ts", ".cloudflare/types", "drizzle.config.ts"]
 }

@@ -1,12 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  createDockLayoutPersistence,
-  type DockLayoutStorage,
-  projectDockLayoutKey,
-  projectDockLayoutPrefix,
-} from "~/lib/projects/dock-layout-storage";
-import {
   activateDockPanel,
   addDockPanel,
   createEmptyDockLayout,
@@ -14,8 +8,7 @@ import {
   listDockGroups,
   resizeDockSplit,
   splitDockPanel,
-} from "~/primitives/dock";
-
+} from "../primitives/dock";
 import {
   defaultProjectDockLayout,
   type DockProjectFile,
@@ -26,6 +19,12 @@ import {
   serializeDockLayout,
   toolPanel,
 } from "./dock-layout";
+import {
+  createDockLayoutPersistence,
+  type DockLayoutStorage,
+  projectDockLayoutKey,
+  projectDockLayoutPrefix,
+} from "./dock-layout-storage";
 
 function memoryStorage() {
   const data = new Map<string, string>();

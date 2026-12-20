@@ -1,4 +1,3 @@
-import { hasSourcePreview } from "~/lib/source-files";
 import {
   addDockPanel,
   createEmptyDockLayout,
@@ -10,7 +9,8 @@ import {
   type DockSplitNode,
   normalizeDockLayout,
   previewDockPanel,
-} from "~/primitives/dock";
+} from "../primitives/dock";
+import { hasSourcePreview } from "../source-files";
 
 export const toolPanels = {
   chats: {

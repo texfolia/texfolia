@@ -15,7 +15,7 @@ import { diffChars } from "diff";
 import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 
-import { SourceMap } from "~/lib/editor/rich-text/source-map";
+import { SourceMap } from "#lib/editor/rich-text/source-map.ts";
 
 /** How a visual editor reads and writes its source text. */
 export type SourceFormat = {

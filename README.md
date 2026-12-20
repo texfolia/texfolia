@@ -64,14 +64,14 @@ save and compile.
 
 | App                                 | Run on its own        | URL                                     |
 | ----------------------------------- | --------------------- | --------------------------------------- |
-| [Web app](apps/web/README.md)       | `bun run dev:web`     | [localhost:3000](http://localhost:3000) |
+| [Web app](apps/web/README.md)       | `bun run dev:web`     | [localhost:5173](http://localhost:5173) |
 | [Docs site](apps/docs/README.md)    | `bun run dev:docs`    | [localhost:4322](http://localhost:4322) |
 | [Compiler](apps/compiler/README.md) | `bun run infra:start` | `http://localhost:8080`                 |
 
 Turbo runs workspace builds, tests, and type checks. Use `bun run test:unit` for
 the parallel Bun unit suite, `bun run lint` for repository checks, and `bun fmt`
 for JavaScript and configuration formatting. For optional integrations, see the
-[web app configuration](apps/web/README.md#develop).
+[web app configuration](apps/web/README.md#run-locally-for-free).
 
 With the web app running locally, run `bun run playwright install chromium`
 once, then `bun run test:e2e`. The [browser suite](e2e/web.ts) creates a fresh

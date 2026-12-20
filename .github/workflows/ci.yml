@@ -195,6 +195,9 @@ jobs:
           workspace-cache: "true"
       - name: Build web workspace dependencies
         run: bun run build --filter=web^...
+      - name: Apply database schema
+        if: matrix.db
+        run: bun run db:push
       - name: Run suites
         timeout-minutes: 3
         env:
@@ -290,19 +293,19 @@ jobs:
         run: |
           read -r -a suites <<< "$SUITES"
           bun scripts/ci-suites.mjs "$RUNNER_TEMP/timings/engine.json" "${suites[@]}"
-      - name: Run Solid web browser workflows
+      - name: Run SvelteKit web browser workflows
         if: fromJSON(needs.select.outputs.plan)['web-e2e']
         run: |
           cp apps/web/.env.example apps/web/.env
           cp apps/web/.env.example apps/web/.dev.vars
-          printf '\nCOMPILER_URL=%s\n' "$COMPILER_URL" >> apps/web/.dev.vars
+          printf '\nORIGIN=http://localhost:3000\nCOMPILER_URL=%s\n' "$COMPILER_URL" >> apps/web/.dev.vars
           bun check e2e/web.ts
           bun run --cwd apps/web vite build
           bun run --cwd apps/web preview --host localhost --port 3000 --strictPort > "$RUNNER_TEMP/web-preview.log" 2>&1 &
           preview=$!
           trap 'kill "$preview" 2>/dev/null || true' EXIT
           if ! timeout 30 sh -c 'until curl -fsS http://localhost:3000/api/health >/dev/null 2>&1; do sleep 1; done' ||
-             ! timeout 180 bun run test:e2e; then
+             ! TEXFOLIA_E2E_LOG_FILE="$RUNNER_TEMP/web-preview.log" timeout 180 bun run test:e2e; then
             cat "$RUNNER_TEMP/web-preview.log"
             exit 1
           fi
