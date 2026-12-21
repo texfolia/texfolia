@@ -28,9 +28,12 @@
   let {
     data,
     children,
-  }: { data: { user: { name: string } }; children: Snippet } = $props();
+  }: {
+    data: { user: { name?: string | null; email?: string | null } | null };
+    children: Snippet;
+  } = $props();
 
-  const userName = $derived(data.user?.name || "Account");
+  const userName = $derived(data.user?.name || data.user?.email || "Profile");
   const initials = $derived(
     userName
       .split(/\s+/)
