@@ -12,7 +12,6 @@ export const GET: RequestHandler = async ({
   params,
   request,
   locals,
-  platform,
   cookies,
 }) => {
   const access = await resolveProjectAccess(
@@ -24,7 +23,7 @@ export const GET: RequestHandler = async ({
   if (!access) throw error(401, "Unauthorized");
 
   const [node] = await locals.db
-    .select({ id: projectNode.id, kind: projectNode.kind })
+    .select({ kind: projectNode.kind, objectKey: projectNode.objectKey })
     .from(projectNode)
     .where(
       and(
@@ -38,7 +37,7 @@ export const GET: RequestHandler = async ({
     throw error(404, "File not found");
   }
 
-  const ns = platform?.env?.COLLABORATION;
+  const ns = locals.bindings?.COLLABORATION;
   if (!ns) {
     throw error(503, "Collaboration service unavailable");
   }
@@ -57,6 +56,7 @@ export const GET: RequestHandler = async ({
   const stub = await getServerByName(
     ns as unknown as Parameters<typeof getServerByName>[0],
     room,
+    { props: { objectKey: node.objectKey } },
   );
 
   const headers = new Headers(request.headers);

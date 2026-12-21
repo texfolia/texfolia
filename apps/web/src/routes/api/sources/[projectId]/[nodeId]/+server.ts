@@ -68,7 +68,6 @@ export const PUT: RequestHandler = async ({
   params,
   request,
   locals,
-  platform,
   cookies,
 }) => {
   const access = await resolveProjectAccess(
@@ -101,7 +100,7 @@ export const PUT: RequestHandler = async ({
     if (!saved.ok) throw error(saved.status, saved.error);
 
     await notifyCollaborationExternalWrite(
-      platform?.env,
+      locals.bindings,
       params.projectId,
       params.nodeId,
       parsed.output.content,

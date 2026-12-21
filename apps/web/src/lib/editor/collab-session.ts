@@ -67,8 +67,8 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
   if (opts.enabled && typeof window !== "undefined") {
     const protocol = window.location.protocol === "https:" ? "wss" : "ws";
     provider = new YProvider(window.location.host, opts.nodeId, doc, {
-      prefix: "api/collaboration",
-      party: opts.projectId,
+      prefix: `/api/collaboration/${opts.projectId}/${opts.nodeId}`,
+      disableBc: true,
       protocol,
       connect: true,
       maxBackoffTime: 10_000,

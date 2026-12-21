@@ -1,12 +1,21 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, exports as workerExports } from "cf/config";
 
 export default defineConfig(({ mode }) => {
   const isStaging = mode === "staging";
   const isLocal = !isStaging && mode !== "production";
 
+  const name = isStaging ? "texfolia-web-staging" : "texfolia-web";
+  const hasWorkerBundle = mode === "production" || isStaging;
   return {
     worker: {
-      name: isStaging ? "texfolia-web-staging" : "texfolia-web",
+      name,
+      ...(hasWorkerBundle && {
+        exports: {
+          ProjectCollaboration: workerExports.durableObject({
+            storage: "sqlite",
+          }),
+        },
+      }),
       compatibilityDate: "2026-10-31",
       compatibilityFlags: ["nodejs_compat"],
       env: {
@@ -27,6 +36,12 @@ export default defineConfig(({ mode }) => {
           name: isLocal
             ? "texfolia-compilations-local"
             : "texfolia-compilations",
+        }),
+        ...(hasWorkerBundle && {
+          COLLABORATION: bindings.durableObject({
+            exportName: "ProjectCollaboration",
+            worker: name,
+          }),
         }),
         HYPERDRIVE: bindings.hyperdrive({
           id: isStaging

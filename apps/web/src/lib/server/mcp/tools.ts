@@ -206,7 +206,6 @@ export async function executeMcpToolCall({
   userId,
   canWriteScope,
   locals,
-  platform,
   url,
 }: {
   id: string | number | null;
@@ -215,7 +214,6 @@ export async function executeMcpToolCall({
   userId: string;
   canWriteScope: boolean;
   locals: App.Locals;
-  platform?: App.Platform;
   url: URL;
 }) {
   if (WRITE_TOOLS.has(toolName) && !canWriteScope) {
@@ -237,7 +235,8 @@ export async function executeMcpToolCall({
     );
   }
 
-  const reqLimiter = platform?.env?.MCP_REQUESTS;
+  const { bindings } = locals;
+  const reqLimiter = bindings?.MCP_REQUESTS;
   if (reqLimiter) {
     const allowed = await reqLimiter.limit({ key: userId });
     if (!allowed.success)
@@ -258,7 +257,7 @@ export async function executeMcpToolCall({
     }
 
     if (toolName === "create_project") {
-      const createLimiter = platform?.env?.MCP_PROJECT_CREATES;
+      const createLimiter = bindings?.MCP_PROJECT_CREATES;
       if (createLimiter) {
         const allowed = await createLimiter.limit({ key: userId });
         if (!allowed.success) {
@@ -347,7 +346,7 @@ export async function executeMcpToolCall({
         );
         if (!res.ok) return toolError(id, res.error);
         await notifyCollaborationExternalWrite(
-          platform?.env,
+          bindings,
           projectId,
           res.nodeId,
           file.content,
@@ -374,7 +373,7 @@ export async function executeMcpToolCall({
     if (toolName === "compile") {
       if (!canWrite(access.role))
         return toolError(id, "Write access required.");
-      const compileLimiter = platform?.env?.MCP_COMPILES;
+      const compileLimiter = bindings?.MCP_COMPILES;
       if (compileLimiter) {
         const allowed = await compileLimiter.limit({ key: userId });
         if (!allowed.success) {

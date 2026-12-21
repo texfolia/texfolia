@@ -46,7 +46,6 @@ export const load: PageServerLoad = async ({
   locals,
   cookies,
   url,
-  platform,
 }) => {
   const shareCookie = cookies.get("texfolia_share");
   const access = await resolveProjectAccess(
@@ -147,7 +146,7 @@ export const load: PageServerLoad = async ({
     canEdit: canWrite(access.role),
     canComment: canComment(access.role),
     canManage: canManage(access.role),
-    collabEnabled: Boolean(platform?.env?.COLLABORATION),
+    collabEnabled: Boolean(locals.bindings?.COLLABORATION),
     nodes,
     initialNodeId: mainNode?.id ?? null,
     initialContent,
@@ -179,7 +178,7 @@ export const load: PageServerLoad = async ({
 };
 
 export const actions: Actions = {
-  updateConfig: async ({ params, request, locals, platform, cookies }) => {
+  updateConfig: async ({ params, request, locals, cookies }) => {
     const access = await resolveProjectAccess(
       locals.db,
       params.projectId,
@@ -215,7 +214,7 @@ export const actions: Actions = {
         canRename: canManage(access.role),
         onExternalWrite: (nodeId, text) => {
           void notifyCollaborationExternalWrite(
-            platform?.env,
+            locals.bindings,
             params.projectId,
             nodeId,
             text,
@@ -419,7 +418,7 @@ export const actions: Actions = {
     return { ok: true, threadId: res.threadId };
   },
 
-  acceptSuggestion: async ({ params, request, locals, platform, cookies }) => {
+  acceptSuggestion: async ({ params, request, locals, cookies }) => {
     const access = await resolveProjectAccess(
       locals.db,
       params.projectId,
@@ -444,7 +443,7 @@ export const actions: Actions = {
       {
         onExternalWrite: (nodeId, text) => {
           void notifyCollaborationExternalWrite(
-            platform?.env,
+            locals.bindings,
             params.projectId,
             nodeId,
             text,

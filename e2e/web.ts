@@ -12,7 +12,7 @@ const origin = new URL(process.env.TEXFOLIA_E2E_URL ?? "http://localhost:3000");
 // miniflare-<id>/email-text/. The body doesn't name the recipient, so the
 // suite reads the newest one sent after it asked for a code.
 const emailDir =
-  process.env.TEXFOLIA_E2E_EMAIL_DIR ?? "apps/web/.wrangler/tmp/email";
+  process.env.TEXFOLIA_E2E_EMAIL_DIR ?? "apps/web/.cloudflare/tmp/email";
 const previewLogFile = process.env.TEXFOLIA_E2E_LOG_FILE;
 
 async function newestEmailSince(since: number, recipient?: string) {
@@ -290,7 +290,10 @@ async function chooseAppTheme(page: Page) {
   await chooseDarkTheme("Midnight");
   await page.reload();
   assert.equal((await darkTheme.textContent())?.trim(), "Midnight");
-  await page.getByRole("link", { name: "Back to projects" }).click();
+  await page
+    .getByRole("navigation", { name: "Projects", exact: true })
+    .getByRole("link", { name: "All projects", exact: true })
+    .click();
   await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   assert.equal(
     await page.evaluate(() => document.documentElement.dataset.theme),
@@ -944,16 +947,20 @@ async function verifyOrganization(page: Page) {
     .getByRole("link", { name: "Compare plans", exact: true })
     .waitFor();
   await page.getByRole("link", { name: "Organizations", exact: true }).click();
-  await page
-    .getByRole("heading", {
+  const organization = page.locator("section").filter({
+    has: page.getByRole("heading", {
       level: 2,
       name: "Browser organization",
       exact: true,
-    })
-    .waitFor();
-  await page.getByLabel("Team name", { exact: true }).fill("Proofreading");
-  await page.getByRole("button", { name: "Create team", exact: true }).click();
-  await page
+    }),
+  });
+  await organization
+    .getByLabel("Team name", { exact: true })
+    .fill("Proofreading");
+  await organization
+    .getByRole("button", { name: "Create team", exact: true })
+    .click();
+  await organization
     .getByRole("heading", { name: "Proofreading", exact: true })
     .waitFor();
   console.log("Organization creation and team management passed.");

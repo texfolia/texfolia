@@ -1,7 +1,15 @@
 import { building } from "$app/env";
-import { DATABASE_URL } from "$app/env/private";
+import {
+  ARTIFACTS_BUCKET,
+  DATABASE_URL,
+  R2_ACCESS_KEY_ID,
+  R2_ACCOUNT_ID,
+  R2_SECRET_ACCESS_KEY,
+  SOURCES_BUCKET,
+} from "$app/env/private";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { svelteKitHandler } from "better-auth/svelte-kit";
+import { env } from "cloudflare:workers";
 
 import { createAuth } from "#lib/server/auth.ts";
 import { createDb } from "#lib/server/db/index.ts";
@@ -15,11 +23,19 @@ const OAUTH_WELL_KNOWN_PATHS = new Set([
 ]);
 
 export const handle: Handle = async ({ event, resolve }) => {
+  const bindings = building ? undefined : env;
+  event.locals.bindings = bindings;
   const connectionString =
-    event.platform?.env?.HYPERDRIVE?.connectionString ?? DATABASE_URL;
+    bindings?.HYPERDRIVE?.connectionString ?? DATABASE_URL;
   const db = createDb(connectionString);
-  const auth = createAuth(db, event.platform?.env);
-  const { sources, artifacts } = resolveBuckets(event.platform?.env);
+  const auth = createAuth(db, bindings);
+  const { sources, artifacts } = resolveBuckets(bindings, {
+    ARTIFACTS_BUCKET,
+    R2_ACCESS_KEY_ID,
+    R2_ACCOUNT_ID,
+    R2_SECRET_ACCESS_KEY,
+    SOURCES_BUCKET,
+  });
 
   event.locals.db = db;
   event.locals.auth = auth;
@@ -42,6 +58,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     }
 
     const response = await svelteKitHandler({ event, resolve, auth, building });
+    if (response.status === 101) return response;
     response.headers.set("X-Content-Type-Options", "nosniff");
     response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     response.headers.set("X-Frame-Options", "SAMEORIGIN");

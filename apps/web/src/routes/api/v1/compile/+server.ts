@@ -53,7 +53,7 @@ function isRelativeSafePath(p: string): boolean {
   return !p.split("/").some((seg) => !seg || seg === "." || seg === "..");
 }
 
-export const POST: RequestHandler = async ({ request, locals, platform }) => {
+export const POST: RequestHandler = async ({ request, locals }) => {
   const authHeader = request.headers.get("authorization");
   const key = authHeader?.startsWith("Bearer ")
     ? authHeader.slice(7).trim()
@@ -189,7 +189,7 @@ export const POST: RequestHandler = async ({ request, locals, platform }) => {
   // Admission & plan-aware rate limit scoped to the organization payer.
   const plan = await getOrganizationPlanTier(locals.db, org.id);
   const isPaid = plan !== "free";
-  const cfLimit = platform?.env?.COMPILE_LIMIT;
+  const cfLimit = locals.bindings?.COMPILE_LIMIT;
   if (cfLimit && !isPaid) {
     const allowed = await cfLimit.limit({ key: org.id });
     if (!allowed.success) {

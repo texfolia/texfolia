@@ -14,7 +14,7 @@ export interface CloudflareBindings {
   SOURCES?: R2Bucket;
   BUILD_ARTIFACTS?: R2Bucket;
   COLLABORATION?: DurableObjectNamespace;
-  EMAIL?: { send(message: unknown): Promise<void> };
+  EMAIL?: { send(message: unknown): Promise<unknown> };
   COMPILE_LIMIT?: RateLimitBinding;
   MCP_REQUESTS?: RateLimitBinding;
   MCP_PROJECT_CREATES?: RateLimitBinding;
@@ -24,6 +24,7 @@ export interface CloudflareBindings {
 declare global {
   namespace App {
     interface Locals {
+      bindings?: CloudflareBindings;
       db: Db;
       auth: Auth;
       user?: User;

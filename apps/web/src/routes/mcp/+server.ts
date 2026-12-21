@@ -12,12 +12,7 @@ const methodNotAllowed: RequestHandler = () =>
 export const GET: RequestHandler = methodNotAllowed;
 export const DELETE: RequestHandler = methodNotAllowed;
 
-export const POST: RequestHandler = async ({
-  request,
-  locals,
-  platform,
-  url,
-}) => {
+export const POST: RequestHandler = async ({ request, locals, url }) => {
   const payload = (await request.json().catch(() => null)) as {
     jsonrpc?: string;
     id?: string | number | null;
@@ -65,7 +60,6 @@ export const POST: RequestHandler = async ({
       userId: locals.user.id,
       canWriteScope: true,
       locals,
-      platform,
       url,
     });
   }
@@ -99,7 +93,6 @@ export const POST: RequestHandler = async ({
         userId,
         canWriteScope,
         locals,
-        platform,
         url,
       });
     },
