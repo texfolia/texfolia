@@ -10,10 +10,8 @@
 
   const pathname = $derived(page.url.pathname);
   const isProjectRoute = $derived(pathname.startsWith("/project/"));
-  const isProjectsRoute = $derived(pathname === "/projects");
-  const usesAppShell = $derived(
-    Boolean(data.user) && (isProjectsRoute || isProjectRoute),
-  );
+  const isConsentRoute = $derived(pathname === "/consent");
+  const usesAppShell = $derived(Boolean(data.user) && !isConsentRoute);
   const userName = $derived(data.user?.name || data.user?.email || "User");
 </script>
 

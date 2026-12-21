@@ -5,11 +5,11 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Tabs from "#lib/components/ui/tabs/index.ts";
   import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
-  import { projectShortcuts } from "#lib/projects/shortcuts.ts";
   import {
-    formatDisplayShortcut,
-    type ProjectWorkspaceState,
-  } from "#lib/projects/workspace-state.svelte.ts";
+    COMMAND_HOTKEYS,
+    formatCommandShortcut,
+  } from "#lib/projects/commands.ts";
+  import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
   import styles from "./project-panels.module.css";
 
@@ -45,6 +45,9 @@
   });
 
   const compileLog = $derived(workspace.activeBuild?.log ?? "");
+  const closeShortcut = $derived(
+    formatCommandShortcut(COMMAND_HOTKEYS["view.toggleBottom"]),
+  );
 </script>
 
 <section id="panel-bottom" aria-label="Bottom panel" class={styles.panel}>
@@ -85,7 +88,7 @@
         {/snippet}
       </Tooltip.Trigger>
       <Tooltip.Content side="top">
-        Close panel ({formatDisplayShortcut(projectShortcuts.bottom)})
+        Close panel ({closeShortcut})
       </Tooltip.Content>
     </Tooltip.Root>
   </div>

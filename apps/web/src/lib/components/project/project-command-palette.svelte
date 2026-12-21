@@ -4,55 +4,55 @@
   import * as Command from "#lib/components/ui/command/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import * as Popover from "#lib/components/ui/popover/index.ts";
-  import { toolPanelIds, toolPanels } from "#lib/projects/dock-layout.ts";
   import {
-    type EditorActionId,
-    editorShortcuts,
-    projectShortcuts,
-    toolShortcuts,
-  } from "#lib/projects/shortcuts.ts";
-  import {
-    formatDisplayShortcut,
-    type ProjectWorkspaceState,
-  } from "#lib/projects/workspace-state.svelte.ts";
+    formatCommandShortcut,
+    type WorkspaceCommand,
+    type WorkspaceCommandRegistry,
+  } from "#lib/projects/commands.ts";
+  import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
   import styles from "./project-panels.module.css";
 
   interface Props {
     workspace: ProjectWorkspaceState;
-    onSave: () => void;
-    onCompile: () => void;
+    commands: WorkspaceCommandRegistry;
   }
 
-  let { workspace, onSave, onCompile }: Props = $props();
+  let { workspace, commands }: Props = $props();
 
-  const editorActionLabels: Record<EditorActionId, string> = {
-    find: "Find in file",
-    format: "Format document",
-    locate: "Show in PDF",
-    comment: "Add review comment",
-    suggest: "Propose text suggestion",
-    bold: "Bold",
-    italic: "Italic",
-    code: "Code",
-    paragraph: "Paragraph",
-    section: "Section",
-    subsection: "Subsection",
-    bullets: "Bulleted list",
-    numbering: "Numbered list",
-  };
+  const paletteShortcut = $derived(commands.shortcut("palette.open"));
+  const paletteAria = $derived(commands.hotkey("palette.open"));
 
-  const activeEditorActions = $derived(
-    (Object.keys(editorActionLabels) as EditorActionId[]).filter((id) =>
-      Boolean(workspace.editorActions?.[id]),
+  const fileCommands = $derived(
+    commands.list.filter(
+      (c) =>
+        c.inPalette !== false &&
+        c.group === "file" &&
+        (!c.enabled || c.enabled()),
+    ),
+  );
+  const editorCommands = $derived(
+    commands.list.filter(
+      (c) =>
+        c.inPalette !== false &&
+        c.group === "editor" &&
+        (!c.enabled || c.enabled()),
+    ),
+  );
+  const viewCommands = $derived(
+    commands.list.filter(
+      (c) =>
+        c.inPalette !== false &&
+        c.group === "view" &&
+        (!c.enabled || c.enabled()),
     ),
   );
 
   const files = $derived(workspace.nodes.filter((n) => n.kind !== "folder"));
 
-  function closeAnd(fn: () => void) {
+  function runCommand(cmd: WorkspaceCommand) {
     workspace.commandPaletteOpen = false;
-    fn();
+    cmd.run();
   }
 </script>
 
@@ -64,13 +64,15 @@
 >
   <Popover.Trigger
     aria-label="Command palette"
-    aria-keyshortcuts={projectShortcuts.palette}
-    title="Command palette ({formatDisplayShortcut(projectShortcuts.palette)})"
+    aria-keyshortcuts={typeof paletteAria === "string"
+      ? paletteAria
+      : undefined}
+    title="Command palette ({paletteShortcut})"
     class={styles.paletteTrigger}
   >
     <Search aria-hidden="true" />
     <span class={styles.truncate}>Search commands and files</span>
-    <Kbd>{formatDisplayShortcut(projectShortcuts.palette)}</Kbd>
+    <Kbd>{paletteShortcut}</Kbd>
   </Popover.Trigger>
 
   <Popover.Content
@@ -89,112 +91,53 @@
       <Command.List>
         <Command.Empty>No matching commands or files.</Command.Empty>
 
-        <Command.Group>
-          <Command.GroupLabel>Actions</Command.GroupLabel>
-          <Command.Item value="action:save" onSelect={() => closeAnd(onSave)}>
-            <span>Save</span>
-            <Command.Shortcut>
-              {formatDisplayShortcut(projectShortcuts.save)}
-            </Command.Shortcut>
-          </Command.Item>
-          <Command.Item
-            value="action:compile"
-            onSelect={() => closeAnd(onCompile)}
-          >
-            <span>Compile</span>
-            <Command.Shortcut>
-              {formatDisplayShortcut(projectShortcuts.compile)}
-            </Command.Shortcut>
-          </Command.Item>
-          <Command.Item
-            value="action:search-project"
-            onSelect={() => closeAnd(() => workspace.openToolPanel("search"))}
-          >
-            <span>Search in project</span>
-            <Command.Shortcut>
-              {formatDisplayShortcut(toolShortcuts.search)}
-            </Command.Shortcut>
-          </Command.Item>
-        </Command.Group>
-
-        {#if activeEditorActions.length > 0}
+        {#if fileCommands.length > 0}
           <Command.Group>
-            <Command.GroupLabel>Editor</Command.GroupLabel>
-            {#each activeEditorActions as actionId (actionId)}
-              <Command.Item
-                value="editor:{actionId}"
-                onSelect={() =>
-                  closeAnd(() => workspace.editorActions?.[actionId]?.run())}
-              >
-                <span>{editorActionLabels[actionId]}</span>
-                <Command.Shortcut>
-                  {formatDisplayShortcut(editorShortcuts[actionId])}
-                </Command.Shortcut>
+            <Command.GroupLabel>Actions</Command.GroupLabel>
+            {#each fileCommands as cmd (cmd.id)}
+              <Command.Item value={cmd.id} onSelect={() => runCommand(cmd)}>
+                <span>{cmd.label}</span>
+                {#if cmd.hotkey}
+                  <Command.Shortcut>
+                    {formatCommandShortcut(cmd.hotkey)}
+                  </Command.Shortcut>
+                {/if}
               </Command.Item>
             {/each}
           </Command.Group>
         {/if}
 
-        <Command.Group>
-          <Command.GroupLabel>Panels</Command.GroupLabel>
-          {#each toolPanelIds.filter((id) => id !== "search" && id !== "settings") as panelId (panelId)}
-            {const verb = $derived(
-              panelId === "chats" || panelId === "agent" ? "Toggle" : "Show",
-            )}
-            <Command.Item
-              value="panel:{panelId}"
-              onSelect={() =>
-                closeAnd(() =>
-                  verb === "Toggle"
-                    ? workspace.toggleToolPanel(panelId)
-                    : workspace.openToolPanel(panelId),
-                )}
-            >
-              <span>{verb} {toolPanels[panelId].title} panel</span>
-              <Command.Shortcut>
-                {formatDisplayShortcut(toolShortcuts[panelId])}
-              </Command.Shortcut>
-            </Command.Item>
-          {/each}
-          <Command.Item
-            value="dialog:settings"
-            onSelect={() =>
-              closeAnd(() => {
-                workspace.settingsDialogOpen = true;
-              })}
-          >
-            <span>Open Settings</span>
-            <Command.Shortcut>
-              {formatDisplayShortcut(toolShortcuts.settings)}
-            </Command.Shortcut>
-          </Command.Item>
-          <Command.Item
-            value="panel:bottom"
-            onSelect={() => closeAnd(() => workspace.toggleBottomPanel())}
-          >
-            <span>Toggle bottom panel</span>
-            <Command.Shortcut>
-              {formatDisplayShortcut(projectShortcuts.bottom)}
-            </Command.Shortcut>
-          </Command.Item>
-          <Command.Item
-            value="panel:problems"
-            onSelect={() =>
-              closeAnd(() => workspace.toggleBottomPanel("problems"))}
-          >
-            <span>Toggle Problems</span>
-            <Command.Shortcut>
-              {formatDisplayShortcut(projectShortcuts.problems)}
-            </Command.Shortcut>
-          </Command.Item>
-          <Command.Item
-            value="panel:output"
-            onSelect={() =>
-              closeAnd(() => workspace.toggleBottomPanel("output"))}
-          >
-            <span>Show Output</span>
-          </Command.Item>
-        </Command.Group>
+        {#if editorCommands.length > 0}
+          <Command.Group>
+            <Command.GroupLabel>Editor</Command.GroupLabel>
+            {#each editorCommands as cmd (cmd.id)}
+              <Command.Item value={cmd.id} onSelect={() => runCommand(cmd)}>
+                <span>{cmd.label}</span>
+                {#if cmd.hotkey}
+                  <Command.Shortcut>
+                    {formatCommandShortcut(cmd.hotkey)}
+                  </Command.Shortcut>
+                {/if}
+              </Command.Item>
+            {/each}
+          </Command.Group>
+        {/if}
+
+        {#if viewCommands.length > 0}
+          <Command.Group>
+            <Command.GroupLabel>Panels</Command.GroupLabel>
+            {#each viewCommands as cmd (cmd.id)}
+              <Command.Item value={cmd.id} onSelect={() => runCommand(cmd)}>
+                <span>{cmd.label}</span>
+                {#if cmd.hotkey}
+                  <Command.Shortcut>
+                    {formatCommandShortcut(cmd.hotkey)}
+                  </Command.Shortcut>
+                {/if}
+              </Command.Item>
+            {/each}
+          </Command.Group>
+        {/if}
 
         {#if files.length > 0}
           <Command.Group>
@@ -202,8 +145,10 @@
             {#each files as file (file.id)}
               <Command.Item
                 value="file:{file.id}:{file.path}"
-                onSelect={() =>
-                  closeAnd(() => workspace.openFile(file.id, true))}
+                onSelect={() => {
+                  workspace.commandPaletteOpen = false;
+                  workspace.openFile(file.id, true);
+                }}
               >
                 <span class={styles.truncate}>{file.path}</span>
               </Command.Item>

@@ -10,6 +10,7 @@
   import { Separator } from "#lib/components/ui/separator/index.ts";
   import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import UsageMeters from "#lib/components/usage-meters.svelte";
+  import { getInitials } from "#lib/format.ts";
   import type { UsageMeterSummary } from "#lib/usage-summary.ts";
 
   import styles from "./app-shell.module.css";
@@ -33,16 +34,10 @@
     },
   });
 
-  const initials = $derived(
-    (userName || "U")
-      .split(/\s+/)
-      .map((s) => s[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() || "U",
-  );
+  const initials = $derived(getInitials(userName));
 
   const isProjectsIndex = $derived(page.url.pathname === "/projects");
+  const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
   const isTrashView = $derived(
     isProjectsIndex && page.url.searchParams.get("view") === "trash",
   );
@@ -205,6 +200,7 @@
           {@render navLink({
             href: "/settings/account",
             label: "Settings",
+            current: isSettingsRoute,
             railTooltip: !inDrawer,
             icon: settingsIcon,
           })}

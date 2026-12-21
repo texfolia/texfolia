@@ -1,10 +1,10 @@
 import { error, json } from "@sveltejs/kit";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 
-import { project, projectJob, projectNode } from "#lib/server/db/schema.ts";
+import { projectJob } from "#lib/server/db/schema.ts";
 import {
-  buildNodePaths,
-  canWrite,
+  listProjectNodes,
+  loadProjectConfig,
   resolveProjectAccess,
 } from "#lib/server/projects.ts";
 
@@ -20,15 +20,7 @@ export const GET: RequestHandler = async ({ params, locals, cookies }) => {
   if (!access) throw error(404, "Project not found");
 
   const [nodes, jobs] = await Promise.all([
-    locals.db
-      .select()
-      .from(projectNode)
-      .where(
-        and(
-          eq(projectNode.projectId, params.projectId),
-          isNull(projectNode.deletedAt),
-        ),
-      ),
+    listProjectNodes(locals.db, params.projectId),
     locals.db
       .select({
         id: projectJob.id,
@@ -43,13 +35,20 @@ export const GET: RequestHandler = async ({ params, locals, cookies }) => {
       .limit(10),
   ]);
 
+  const config = await loadProjectConfig(
+    locals.db,
+    locals.sources,
+    params.projectId,
+    nodes,
+  );
+
   return json({
     id: access.project.id,
     name: access.project.name,
     role: access.role,
-    configEngine: access.project.configEngine ?? "pdflatex",
-    configMainFile: access.project.configMainFile ?? "main.tex",
-    files: buildNodePaths(nodes).map((n) => ({
+    configEngine: config.engine,
+    configMainFile: config.mainFile,
+    files: nodes.map((n) => ({
       id: n.id,
       parentId: n.parentId,
       name: n.name,
@@ -65,44 +64,4 @@ export const GET: RequestHandler = async ({ params, locals, cookies }) => {
       createdAt: j.createdAt.toISOString(),
     })),
   });
-};
-
-export const PATCH: RequestHandler = async ({
-  params,
-  request,
-  locals,
-  cookies,
-}) => {
-  const access = await resolveProjectAccess(
-    locals.db,
-    params.projectId,
-    locals.user?.id ?? null,
-    cookies.get("texfolia_share"),
-  );
-  if (!access || !canWrite(access.role))
-    throw error(403, "Write access required");
-
-  const body = (await request.json().catch(() => null)) as {
-    name?: string;
-    configEngine?: string;
-    configMainFile?: string;
-  } | null;
-  if (!body) throw error(400, "Invalid body");
-
-  const updates: Record<string, unknown> = { updatedAt: new Date() };
-  if (body.name?.trim()) updates.name = body.name.trim();
-  if (
-    body.configEngine &&
-    ["pdflatex", "xelatex", "lualatex"].includes(body.configEngine)
-  ) {
-    updates.configEngine = body.configEngine;
-  }
-  if (body.configMainFile?.trim())
-    updates.configMainFile = body.configMainFile.trim();
-
-  await locals.db
-    .update(project)
-    .set(updates)
-    .where(eq(project.id, params.projectId));
-  return json({ ok: true });
 };

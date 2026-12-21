@@ -1,0 +1,360 @@
+import { type CompileEngineName, CONFIG_FILENAME } from "@texfolia/latex";
+import { and, eq } from "drizzle-orm";
+
+import type { Db } from "#lib/server/db/index.ts";
+import { project, projectTag, tag } from "#lib/server/db/schema.ts";
+import {
+  canManage,
+  resolveProjectAccess,
+} from "#lib/server/projects/access.ts";
+import {
+  listProjectNodes,
+  readNodeBytes,
+  readNodeText,
+  writeProjectFileByPath,
+} from "#lib/server/projects/tree.ts";
+import type { ObjectBucket } from "#lib/server/storage.ts";
+
+export interface StarterFile {
+  path: string;
+  content: string | Uint8Array;
+  kind?: "text" | "binary";
+  contentType?: string;
+}
+
+export const STARTER_TEMPLATES: Record<
+  string,
+  { label: string; description: string; files: StarterFile[] }
+> = {
+  blank: {
+    label: "Blank article",
+    description: "Clean LaTeX article ready to write.",
+    files: [
+      {
+        path: "main.tex",
+        content: `\\documentclass[11pt]{article}
+\\usepackage[utf8]{inputenc}
+\\usepackage{amsmath,amssymb}
+\\usepackage[margin=1in]{geometry}
+
+\\title{Untitled Document}
+\\author{}
+\\date{\\today}
+
+\\begin{document}
+\\maketitle
+
+\\section{Introduction}
+Start writing your document here.
+
+\\end{document}
+`,
+      },
+    ],
+  },
+  paper: {
+    label: "Research paper",
+    description: "Structured academic paper with bibliography and sections.",
+    files: [
+      {
+        path: "main.tex",
+        content: `\\documentclass[11pt]{article}
+\\usepackage[utf8]{inputenc}
+\\usepackage{amsmath,amssymb,graphicx}
+\\usepackage[margin=1in]{geometry}
+\\usepackage{hyperref}
+
+\\title{A Study on Structured Typesetting}
+\\author{Author Name}
+\\date{\\today}
+
+\\begin{document}
+\\maketitle
+
+\\begin{abstract}
+A concise summary of the paper's motivation, methods, and key results.
+\\end{abstract}
+
+\\input{sections/intro}
+
+\\bibliographystyle{plain}
+\\bibliography{references}
+\\end{document}
+`,
+      },
+      {
+        path: "sections/intro.tex",
+        content: `\\section{Introduction}
+LaTeX excels at mathematical notation such as Euler's identity:
+\\begin{equation}
+  e^{i\\pi} + 1 = 0
+\\end{equation}
+See~\\cite{knuth1984} for the foundations of \\TeX.
+`,
+      },
+      {
+        path: "references.bib",
+        content: `@book{knuth1984,
+  author    = {Donald E. Knuth},
+  title     = {The {\\TeX}book},
+  publisher = {Addison-Wesley},
+  year      = {1984}
+}
+`,
+      },
+    ],
+  },
+  beamer: {
+    label: "Beamer presentation",
+    description: "Clean slide deck using Beamer.",
+    files: [
+      {
+        path: "main.tex",
+        content: `\\documentclass{beamer}
+\\usetheme{default}
+
+\\title{Presentation Title}
+\\author{Speaker Name}
+\\date{\\today}
+
+\\begin{document}
+\\frame{\\titlepage}
+
+\\begin{frame}{Agenda}
+  \\begin{itemize}
+    \\item Motivation
+    \\item Architecture
+    \\item Results
+  \\end{itemize}
+\\end{frame}
+\\end{document}
+`,
+      },
+    ],
+  },
+};
+
+export async function createProjectWithFiles(
+  db: Db,
+  sources: ObjectBucket,
+  opts: {
+    organizationId: string;
+    name: string;
+    files: StarterFile[];
+    engine?: CompileEngineName;
+    mainFile?: string;
+    gitUrl?: string;
+    gitObjectKey?: string;
+    gitBranch?: string;
+  },
+) {
+  const [created] = await db
+    .insert(project)
+    .values({
+      organizationId: opts.organizationId,
+      name: opts.name.trim() || "Untitled Project",
+      gitUrl: opts.gitUrl ?? null,
+      gitObjectKey: opts.gitObjectKey ?? null,
+      gitBranch: opts.gitBranch ?? null,
+    })
+    .returning();
+
+  const hasToml = opts.files.some(
+    (f) => f.path.replace(/^\/+/, "") === CONFIG_FILENAME,
+  );
+
+  for (const file of opts.files) {
+    await writeProjectFileByPath(
+      db,
+      sources,
+      created.id,
+      file.path,
+      file.content,
+      {
+        kind: file.kind,
+        contentType: file.contentType,
+      },
+    );
+  }
+
+  if (!hasToml && (opts.engine || opts.mainFile)) {
+    const lines = ["[compile]"];
+    if (opts.mainFile) lines.push(`main = ${JSON.stringify(opts.mainFile)}`);
+    if (opts.engine) lines.push(`engine = ${JSON.stringify(opts.engine)}`);
+    await writeProjectFileByPath(
+      db,
+      sources,
+      created.id,
+      CONFIG_FILENAME,
+      `${lines.join("\n")}\n`,
+    );
+  }
+
+  return created;
+}
+
+export async function duplicateProject(
+  db: Db,
+  sources: ObjectBucket,
+  sourceProjectId: string,
+  userId: string,
+  targetOrganizationId: string,
+): Promise<
+  | { ok: true; project: typeof project.$inferSelect }
+  | { ok: false; status: number; error: string }
+> {
+  const access = await resolveProjectAccess(db, sourceProjectId, userId);
+  if (!access) {
+    return { ok: false, status: 404, error: "Project not found" };
+  }
+
+  const nodes = await listProjectNodes(db, sourceProjectId);
+  const files: StarterFile[] = [];
+
+  for (const node of nodes) {
+    if (node.kind === "folder") continue;
+    if (node.kind === "text") {
+      files.push({
+        path: node.path,
+        kind: "text",
+        content: await readNodeText(sources, node.objectKey),
+      });
+    } else {
+      files.push({
+        path: node.path,
+        kind: "binary",
+        content: await readNodeBytes(sources, node.objectKey),
+      });
+    }
+  }
+
+  const created = await createProjectWithFiles(db, sources, {
+    organizationId: targetOrganizationId,
+    name: `${access.project.name} (Copy)`,
+    files,
+  });
+  return { ok: true, project: created };
+}
+
+export async function renameProject(
+  db: Db,
+  projectId: string,
+  userId: string,
+  name: string,
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 160) {
+    return { ok: false, status: 400, error: "Invalid project name" };
+  }
+  const access = await resolveProjectAccess(db, projectId, userId);
+  if (!access || !canManage(access.role)) {
+    return { ok: false, status: 403, error: "Forbidden" };
+  }
+  await db
+    .update(project)
+    .set({ name: trimmed, updatedAt: new Date() })
+    .where(eq(project.id, projectId));
+  return { ok: true };
+}
+
+export async function trashProject(
+  db: Db,
+  projectId: string,
+  userId: string,
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const access = await resolveProjectAccess(db, projectId, userId);
+  if (!access || !canManage(access.role)) {
+    return { ok: false, status: 403, error: "Forbidden" };
+  }
+  await db
+    .update(project)
+    .set({ deletedAt: new Date() })
+    .where(eq(project.id, projectId));
+  return { ok: true };
+}
+
+export async function restoreProject(
+  db: Db,
+  projectId: string,
+  userId: string,
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const access = await resolveProjectAccess(db, projectId, userId, null, {
+    includeDeleted: true,
+  });
+  if (!access || !canManage(access.role)) {
+    return { ok: false, status: 403, error: "Forbidden" };
+  }
+  await db
+    .update(project)
+    .set({ deletedAt: null, updatedAt: new Date() })
+    .where(eq(project.id, projectId));
+  return { ok: true };
+}
+
+export async function permanentlyDeleteProject(
+  db: Db,
+  projectId: string,
+  userId: string,
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const access = await resolveProjectAccess(db, projectId, userId, null, {
+    includeDeleted: true,
+  });
+  if (!access || !canManage(access.role)) {
+    return { ok: false, status: 403, error: "Forbidden" };
+  }
+  await db.delete(project).where(eq(project.id, projectId));
+  return { ok: true };
+}
+
+export async function setProjectTags(
+  db: Db,
+  projectId: string,
+  userId: string,
+  rawNames: string[],
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const access = await resolveProjectAccess(db, projectId, userId);
+  if (!access) {
+    return { ok: false, status: 403, error: "Forbidden" };
+  }
+  const names = Array.from(
+    new Set(rawNames.map((n) => n.trim()).filter(Boolean)),
+  ).slice(0, 20);
+
+  const userTags = await db.select().from(tag).where(eq(tag.userId, userId));
+  const byName = new Map(userTags.map((t) => [t.name, t.id]));
+
+  const desiredTagIds = new Set<string>();
+  for (const name of names) {
+    let tagId = byName.get(name);
+    if (!tagId) {
+      const [created] = await db
+        .insert(tag)
+        .values({ userId, name })
+        .returning();
+      tagId = created.id;
+      byName.set(name, tagId);
+    }
+    desiredTagIds.add(tagId);
+  }
+
+  for (const existing of userTags) {
+    if (!desiredTagIds.has(existing.id)) {
+      await db
+        .delete(projectTag)
+        .where(
+          and(
+            eq(projectTag.projectId, projectId),
+            eq(projectTag.tagId, existing.id),
+          ),
+        );
+    }
+  }
+  for (const tagId of desiredTagIds) {
+    await db
+      .insert(projectTag)
+      .values({ projectId, tagId })
+      .onConflictDoNothing();
+  }
+
+  return { ok: true };
+}

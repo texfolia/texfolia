@@ -2,16 +2,24 @@ import { error } from "@sveltejs/kit";
 import { desc, eq } from "drizzle-orm";
 
 import { creditEntry } from "#lib/server/db/schema.ts";
+import { resolveUserOrganization } from "#lib/server/organizations.ts";
 
 import type { RequestHandler } from "./$types";
 
-export const GET: RequestHandler = async ({ locals }) => {
+export const GET: RequestHandler = async ({ locals, url }) => {
   if (!locals.user) throw error(401, "Unauthorized");
+
+  const org = await resolveUserOrganization(
+    locals.db,
+    locals.user.id,
+    url.searchParams.get("organizationId"),
+  );
+  if (!org) throw error(403, "Forbidden");
 
   const rows = await locals.db
     .select()
     .from(creditEntry)
-    .where(eq(creditEntry.accountId, locals.user.id))
+    .where(eq(creditEntry.accountId, org.id))
     .orderBy(desc(creditEntry.createdAt))
     .limit(500);
 

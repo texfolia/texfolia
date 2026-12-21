@@ -1,106 +1,44 @@
-import * as Y from "yjs";
+import { getServerByName } from "partyserver";
 
-interface RoomDoc {
-  doc: Y.Doc;
-  listeners: Set<(update: Uint8Array) => void>;
-  peers: Map<
-    string,
-    {
-      userId: string;
-      name: string;
-      color: string;
-      nodeId: string;
-      seenAt: number;
-    }
-  >;
-  updatedAt: number;
-}
+import {
+  applyExternalTextToYDoc,
+  collaborationRoomName,
+  parseCollaborationRoomName,
+} from "#lib/server/collaboration/doc.ts";
 
-const globalStore = globalThis as unknown as {
-  __texfoliaCollabRooms?: Map<string, RoomDoc>;
+export {
+  applyExternalTextToYDoc,
+  collaborationRoomName,
+  parseCollaborationRoomName,
 };
-const rooms = (globalStore.__texfoliaCollabRooms ??= new Map<
-  string,
-  RoomDoc
->());
 
-function roomKey(projectId: string, nodeId: string) {
-  return `${projectId}:${nodeId}`;
-}
-
-export function getOrCreateLocalRoom(
+/**
+ * Pushes a committed external write (REST, Git, MCP, suggestion accept, or
+ * `texfolia.toml` update) into the active PartyServer Yjs room so open editor
+ * sessions converge immediately.
+ */
+export async function notifyCollaborationExternalWrite(
+  platformEnv: App.Platform["env"] | undefined,
   projectId: string,
   nodeId: string,
-  initialText?: string,
-): RoomDoc {
-  const key = roomKey(projectId, nodeId);
-  let room = rooms.get(key);
-  if (!room) {
-    const doc = new Y.Doc();
-    if (initialText) {
-      doc.getText("content").insert(0, initialText);
-    }
-    room = {
-      doc,
-      listeners: new Set(),
-      peers: new Map(),
-      updatedAt: Date.now(),
-    };
-    rooms.set(key, room);
+  text: string,
+): Promise<void> {
+  const ns = platformEnv?.COLLABORATION;
+  if (!ns) return;
+  try {
+    const room = collaborationRoomName(projectId, nodeId);
+    const stub = await getServerByName(
+      ns as unknown as Parameters<typeof getServerByName>[0],
+      room,
+    );
+    await stub.fetch(
+      new Request("https://internal/external-write", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      }),
+    );
+  } catch (err) {
+    console.warn("[collaboration] external write sync failed:", err);
   }
-  return room;
-}
-
-export function applyLocalUpdate(
-  projectId: string,
-  nodeId: string,
-  update: Uint8Array,
-): Uint8Array {
-  const room = getOrCreateLocalRoom(projectId, nodeId);
-  Y.applyUpdate(room.doc, update);
-  room.updatedAt = Date.now();
-  for (const listener of room.listeners) listener(update);
-  return Y.encodeStateAsUpdate(room.doc);
-}
-
-export function encodeLocalState(
-  projectId: string,
-  nodeId: string,
-  initialText?: string,
-): Uint8Array {
-  const room = getOrCreateLocalRoom(projectId, nodeId, initialText);
-  return Y.encodeStateAsUpdate(room.doc);
-}
-
-export function syncLocalRoomText(
-  projectId: string,
-  nodeId: string,
-  nextText: string,
-) {
-  const room = rooms.get(roomKey(projectId, nodeId));
-  if (!room) return;
-  const ytext = room.doc.getText("content");
-  if (ytext.toString() === nextText) return;
-  room.doc.transact(() => {
-    ytext.delete(0, ytext.length);
-    ytext.insert(0, nextText);
-  });
-}
-
-export function touchPeer(
-  projectId: string,
-  nodeId: string,
-  clientId: string,
-  peer: { userId: string; name: string; color: string },
-) {
-  const room = getOrCreateLocalRoom(projectId, nodeId);
-  room.peers.set(clientId, { ...peer, nodeId, seenAt: Date.now() });
-  const cutoff = Date.now() - 20_000;
-  for (const [id, info] of room.peers) {
-    if (info.seenAt < cutoff) room.peers.delete(id);
-  }
-  return Array.from(room.peers.entries()).map(([id, info]) => ({
-    clientId: id,
-    ...info,
-  }));
 }

@@ -12,7 +12,7 @@ const origin = new URL(process.env.TEXFOLIA_E2E_URL ?? "http://localhost:3000");
 // miniflare-<id>/email-text/. The body doesn't name the recipient, so the
 // suite reads the newest one sent after it asked for a code.
 const emailDir =
-  process.env.TEXFOLIA_E2E_EMAIL_DIR ?? "apps/web/.wrangler/tmp/email";
+  process.env.TEXFOLIA_E2E_EMAIL_DIR ?? "apps/web/.cloudflare/tmp/email";
 const previewLogFile = process.env.TEXFOLIA_E2E_LOG_FILE;
 
 async function newestEmailSince(since: number, recipient?: string) {
@@ -290,7 +290,10 @@ async function chooseAppTheme(page: Page) {
   await chooseDarkTheme("Midnight");
   await page.reload();
   assert.equal((await darkTheme.textContent())?.trim(), "Midnight");
-  await page.getByRole("link", { name: "Back to projects" }).click();
+  await page
+    .getByRole("navigation", { name: "Projects", exact: true })
+    .getByRole("link", { name: "All projects", exact: true })
+    .click();
   await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   assert.equal(
     await page.evaluate(() => document.documentElement.dataset.theme),
@@ -384,6 +387,23 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   await page.setViewportSize(desktop);
   await verifyEditorTheme(page);
   const peer = await page.context().newPage();
+  let sawRunningBuild = false;
+  await peer.route("**/api/projects/*/metadata", async (route) => {
+    if (sawRunningBuild) return route.continue();
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+
+    const metadata = (await response.json()) as {
+      builds: { status: string }[];
+    };
+    const [latest] = metadata.builds;
+    if (!latest) return route.fulfill({ response });
+
+    // Make the peer observe both states of the same build even on a fast runner.
+    sawRunningBuild = true;
+    latest.status = "running";
+    return route.fulfill({ response, json: metadata });
+  });
   await peer.goto(page.url());
   const peerEditor = peer.getByLabel("Source for main.tex");
   await peerEditor.waitFor({ timeout: 15000 });
@@ -436,6 +456,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
       .getByRole("button", { name: "Close Search", exact: true })
       .click();
     await verifyPdfNavigation(page, peer);
+    assert.ok(sawRunningBuild, "The peer observed a running build");
     await editor.click();
     await editor.press("ControlOrMeta+f");
     const mainRegion = page.getByRole("region", { name: "File main.tex" });
@@ -944,16 +965,20 @@ async function verifyOrganization(page: Page) {
     .getByRole("link", { name: "Compare plans", exact: true })
     .waitFor();
   await page.getByRole("link", { name: "Organizations", exact: true }).click();
-  await page
-    .getByRole("heading", {
+  const organization = page.locator("section").filter({
+    has: page.getByRole("heading", {
       level: 2,
       name: "Browser organization",
       exact: true,
-    })
-    .waitFor();
-  await page.getByLabel("Team name", { exact: true }).fill("Proofreading");
-  await page.getByRole("button", { name: "Create team", exact: true }).click();
-  await page
+    }),
+  });
+  await organization
+    .getByLabel("Team name", { exact: true })
+    .fill("Proofreading");
+  await organization
+    .getByRole("button", { name: "Create team", exact: true })
+    .click();
+  await organization
     .getByRole("heading", { name: "Proofreading", exact: true })
     .waitFor();
   console.log("Organization creation and team management passed.");

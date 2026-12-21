@@ -1,35 +1,51 @@
 import { error, fail, redirect } from "@sveltejs/kit";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
+import * as v from "valibot";
 
+import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
 import { listCompileJobs } from "#lib/server/compile.ts";
 import {
-  project,
   projectCollaborator,
   projectComment,
   projectCommentThread,
-  projectNode,
   projectShareLink,
   user,
 } from "#lib/server/db/schema.ts";
 import {
-  buildNodePaths,
+  acceptTypedSuggestion,
   canComment,
   canManage,
   canWrite,
+  createReviewDiscussion,
+  createTypedSuggestion,
+  deleteReviewThread,
+  listProjectNodes,
+  listRecentProjects,
+  loadProjectConfig,
   pickMainFile,
   readNodeText,
+  replyToReviewThread,
   resolveProjectAccess,
   sha256Hex,
+  updateProjectConfig,
+  updateReviewThreadStatus,
 } from "#lib/server/projects.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+
+const shareRoleSchema = v.picklist(["editor", "reviewer", "viewer"]);
+
+function optionalInt(raw: FormDataEntryValue | null): number | null {
+  if (raw === null || raw === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.trunc(n) : null;
+}
 
 export const load: PageServerLoad = async ({
   params,
   locals,
   cookies,
   url,
-  platform,
 }) => {
   const shareCookie = cookies.get("texfolia_share");
   const access = await resolveProjectAccess(
@@ -49,17 +65,9 @@ export const load: PageServerLoad = async ({
     throw error(404, "Project not found");
   }
 
-  const [rawNodes, jobs, collaborators, shareLinks, threads, comments] =
+  const [nodes, jobs, collaborators, shareLinks, threads, comments] =
     await Promise.all([
-      locals.db
-        .select()
-        .from(projectNode)
-        .where(
-          and(
-            eq(projectNode.projectId, params.projectId),
-            isNull(projectNode.deletedAt),
-          ),
-        ),
+      listProjectNodes(locals.db, params.projectId),
       listCompileJobs(locals.db, params.projectId, 10),
       locals.db
         .select({
@@ -88,8 +96,13 @@ export const load: PageServerLoad = async ({
         .where(eq(projectComment.projectId, params.projectId)),
     ]);
 
-  const nodes = buildNodePaths(rawNodes);
-  const mainNode = pickMainFile(nodes, access.project.configMainFile);
+  const resolvedConfig = await loadProjectConfig(
+    locals.db,
+    locals.sources,
+    params.projectId,
+    nodes,
+  );
+  const mainNode = pickMainFile(nodes, resolvedConfig.mainFile);
   const initialContent = mainNode
     ? await readNodeText(locals.sources, mainNode.objectKey)
     : "";
@@ -110,14 +123,10 @@ export const load: PageServerLoad = async ({
   }
 
   const recentProjects = locals.user
-    ? await locals.db
-        .select({ id: project.id, title: project.name })
-        .from(project)
-        .where(
-          and(eq(project.ownerId, locals.user.id), isNull(project.deletedAt)),
-        )
-        .orderBy(desc(project.updatedAt))
-        .limit(10)
+    ? (await listRecentProjects(locals.db, locals.user.id, 10)).map((p) => ({
+        id: p.id,
+        title: p.name,
+      }))
     : [];
 
   return {
@@ -128,9 +137,8 @@ export const load: PageServerLoad = async ({
     project: {
       id: access.project.id,
       name: access.project.name,
-      configEngine: access.project.configEngine ?? "pdflatex",
-      configMainFile:
-        access.project.configMainFile ?? mainNode?.path ?? "main.tex",
+      configEngine: resolvedConfig.engine,
+      configMainFile: resolvedConfig.mainFile,
       gitUrl: access.project.gitUrl,
       gitBranch: access.project.gitBranch,
     },
@@ -138,8 +146,7 @@ export const load: PageServerLoad = async ({
     canEdit: canWrite(access.role),
     canComment: canComment(access.role),
     canManage: canManage(access.role),
-    collabTransport: (platform?.env?.COLLABORATION ? "websocket" : "sse") as
-      "websocket" | "sse",
+    collabEnabled: Boolean(locals.bindings?.COLLABORATION),
     nodes,
     initialNodeId: mainNode?.id ?? null,
     initialContent,
@@ -156,7 +163,13 @@ export const load: PageServerLoad = async ({
       kind: t.kind,
       status: t.status,
       quote: t.quote,
+      suggestedText: t.suggestedText,
+      contextBefore: t.contextBefore,
+      contextAfter: t.contextAfter,
+      fromOffset: t.fromOffset,
+      toOffset: t.toOffset,
       startLine: t.startLine,
+      endLine: t.endLine,
       authorName: t.authorName,
       createdAt: t.createdAt.toISOString(),
       comments: commentsByThread.get(t.id) ?? [],
@@ -172,31 +185,49 @@ export const actions: Actions = {
       locals.user?.id ?? null,
       cookies.get("texfolia_share"),
     );
-    if (!access || !canWrite(access.role))
+    if (!access || !canWrite(access.role)) {
       return fail(403, { error: "Forbidden" });
+    }
 
     const form = await request.formData();
-    const rawEngine = String(form.get("engine") || "pdflatex");
-    const engine =
-      rawEngine === "xelatex" || rawEngine === "lualatex"
-        ? rawEngine
-        : "pdflatex";
-    const mainFile = String(form.get("mainFile") || "main.tex").trim();
     const rawName = form.get("name");
-    const name =
-      typeof rawName === "string" && rawName.trim().length > 0
-        ? rawName.trim()
-        : undefined;
-    await locals.db
-      .update(project)
-      .set({
-        configEngine: engine,
-        configMainFile: mainFile || "main.tex",
-        ...(name ? { name } : {}),
-        updatedAt: new Date(),
-      })
-      .where(eq(project.id, params.projectId));
-    return { ok: true };
+    const rawEngine = form.get("engine");
+    const rawMain = form.get("mainFile");
+
+    const patch: Record<string, unknown> = {};
+    if (typeof rawName === "string" && rawName.trim().length > 0) {
+      patch.name = rawName.trim();
+    }
+    if (typeof rawEngine === "string" && rawEngine.trim().length > 0) {
+      patch.engine = rawEngine.trim();
+    }
+    if (typeof rawMain === "string" && rawMain.trim().length > 0) {
+      patch.mainFile = rawMain.trim();
+    }
+
+    const res = await updateProjectConfig(
+      locals.db,
+      locals.sources,
+      params.projectId,
+      patch,
+      {
+        canRename: canManage(access.role),
+        onExternalWrite: (nodeId, text) => {
+          void notifyCollaborationExternalWrite(
+            locals.bindings,
+            params.projectId,
+            nodeId,
+            text,
+          );
+        },
+      },
+    );
+    if (!res.ok) return fail(res.status, { error: res.error });
+    return {
+      ok: true,
+      engine: res.config.engine,
+      mainFile: res.config.mainFile,
+    };
   },
 
   createShareLink: async ({ params, request, locals, url }) => {
@@ -206,12 +237,17 @@ export const actions: Actions = {
       params.projectId,
       locals.user.id,
     );
-    if (!access || !canManage(access.role))
+    if (!access || !canManage(access.role)) {
       return fail(403, { error: "Forbidden" });
+    }
 
     const form = await request.formData();
-    const role = String(form.get("role") || "viewer") as
-      "editor" | "reviewer" | "viewer";
+    const parsedRole = v.safeParse(
+      shareRoleSchema,
+      String(form.get("role") || "viewer"),
+    );
+    if (!parsedRole.success) return fail(400, { error: "Invalid share role" });
+
     const rawBytes = crypto.getRandomValues(new Uint8Array(24));
     const token = Array.from(rawBytes, (b) =>
       b.toString(16).padStart(2, "0"),
@@ -220,7 +256,7 @@ export const actions: Actions = {
 
     await locals.db.insert(projectShareLink).values({
       projectId: params.projectId,
-      role,
+      role: parsedRole.output,
       tokenHash,
       createdBy: locals.user.id,
     });
@@ -235,8 +271,9 @@ export const actions: Actions = {
       params.projectId,
       locals.user.id,
     );
-    if (!access || !canManage(access.role))
+    if (!access || !canManage(access.role)) {
       return fail(403, { error: "Forbidden" });
+    }
 
     const form = await request.formData();
     const linkId = String(form.get("linkId") || "");
@@ -260,15 +297,22 @@ export const actions: Actions = {
       params.projectId,
       locals.user.id,
     );
-    if (!access || !canManage(access.role))
+    if (!access || !canManage(access.role)) {
       return fail(403, { error: "Forbidden" });
+    }
 
     const form = await request.formData();
     const email = String(form.get("email") || "")
       .trim()
       .toLowerCase();
-    const role = String(form.get("role") || "editor") as
-      "editor" | "reviewer" | "viewer";
+    const parsedRole = v.safeParse(
+      shareRoleSchema,
+      String(form.get("role") || "editor"),
+    );
+    if (!parsedRole.success) {
+      return fail(400, { error: "Invalid collaborator role" });
+    }
+
     const [target] = await locals.db
       .select()
       .from(user)
@@ -281,7 +325,7 @@ export const actions: Actions = {
       .values({
         projectId: params.projectId,
         userId: target.id,
-        role,
+        role: parsedRole.output,
       })
       .onConflictDoNothing();
     return { ok: true };
@@ -294,8 +338,9 @@ export const actions: Actions = {
       params.projectId,
       locals.user.id,
     );
-    if (!access || !canManage(access.role))
+    if (!access || !canManage(access.role)) {
       return fail(403, { error: "Forbidden" });
+    }
 
     const form = await request.formData();
     const userId = String(form.get("userId") || "");
@@ -317,44 +362,103 @@ export const actions: Actions = {
       locals.user?.id ?? null,
       cookies.get("texfolia_share"),
     );
-    if (!access || !canComment(access.role))
-      return fail(403, { error: "Comment access required" });
+    if (!access) return fail(404, { error: "Project not found" });
 
     const form = await request.formData();
-    const nodeId = String(form.get("nodeId") || "");
-    const body = String(form.get("body") || "").trim();
-    const kind =
-      String(form.get("kind") || "comment") === "suggestion"
-        ? "suggestion"
-        : "comment";
-    const quote = String(form.get("quote") || "").trim() || null;
-    const lineRaw = Number(form.get("startLine") || form.get("line") || 0);
-    if (!nodeId || !body) return fail(400, { error: "Comment body required" });
-
-    const authorName = locals.user?.name ?? "Guest";
-    const [thread] = await locals.db
-      .insert(projectCommentThread)
-      .values({
-        projectId: params.projectId,
-        nodeId,
-        kind,
-        status: "open",
-        quote,
-        startLine: lineRaw > 0 ? lineRaw : null,
-        endLine: lineRaw > 0 ? lineRaw : null,
-        authorId: locals.user?.id ?? null,
-        authorName,
-      })
-      .returning();
-
-    await locals.db.insert(projectComment).values({
-      threadId: thread.id,
-      projectId: params.projectId,
-      authorId: locals.user?.id ?? null,
-      authorName,
-      body,
+    const actor = {
+      id: locals.user?.id ?? null,
+      name: locals.user?.name ?? "Guest",
+    };
+    const res = await createReviewDiscussion(locals.db, access, actor, {
+      nodeId: String(form.get("nodeId") || ""),
+      body: String(form.get("body") || ""),
+      quote: String(form.get("quote") || "").trim() || null,
+      contextBefore: (form.get("contextBefore") as string | null) ?? null,
+      contextAfter: (form.get("contextAfter") as string | null) ?? null,
+      fromOffset: optionalInt(form.get("fromOffset")),
+      toOffset: optionalInt(form.get("toOffset")),
+      startLine: optionalInt(form.get("startLine") ?? form.get("line")),
+      endLine: optionalInt(
+        form.get("endLine") ?? form.get("startLine") ?? form.get("line"),
+      ),
     });
-    return { ok: true };
+    if (!res.ok) return fail(res.status, { error: res.error });
+    return { ok: true, threadId: res.threadId };
+  },
+
+  addSuggestion: async ({ params, request, locals, cookies }) => {
+    const access = await resolveProjectAccess(
+      locals.db,
+      params.projectId,
+      locals.user?.id ?? null,
+      cookies.get("texfolia_share"),
+    );
+    if (!access) return fail(404, { error: "Project not found" });
+
+    const form = await request.formData();
+    const actor = {
+      id: locals.user?.id ?? null,
+      name: locals.user?.name ?? "Guest",
+    };
+    const res = await createTypedSuggestion(locals.db, access, actor, {
+      nodeId: String(form.get("nodeId") || ""),
+      quote: String(form.get("quote") || ""),
+      suggestedText: String(form.get("suggestedText") ?? ""),
+      body: String(form.get("body") || ""),
+      contextBefore: (form.get("contextBefore") as string | null) ?? null,
+      contextAfter: (form.get("contextAfter") as string | null) ?? null,
+      fromOffset: optionalInt(form.get("fromOffset")),
+      toOffset: optionalInt(form.get("toOffset")),
+      startLine: optionalInt(form.get("startLine") ?? form.get("line")),
+      endLine: optionalInt(
+        form.get("endLine") ?? form.get("startLine") ?? form.get("line"),
+      ),
+    });
+    if (!res.ok) return fail(res.status, { error: res.error });
+    return { ok: true, threadId: res.threadId };
+  },
+
+  acceptSuggestion: async ({ params, request, locals, cookies }) => {
+    const access = await resolveProjectAccess(
+      locals.db,
+      params.projectId,
+      locals.user?.id ?? null,
+      cookies.get("texfolia_share"),
+    );
+    if (!access) return fail(404, { error: "Project not found" });
+
+    const form = await request.formData();
+    const threadId = String(form.get("threadId") || "");
+    const actor = {
+      id: locals.user?.id ?? null,
+      name: locals.user?.name ?? "Guest",
+    };
+
+    const res = await acceptTypedSuggestion(
+      locals.db,
+      locals.sources,
+      access,
+      actor,
+      threadId,
+      {
+        onExternalWrite: (nodeId, text) => {
+          void notifyCollaborationExternalWrite(
+            locals.bindings,
+            params.projectId,
+            nodeId,
+            text,
+          );
+        },
+      },
+    );
+    if (!res.ok)
+      return fail(res.status, { error: res.error, reason: res.reason });
+    return {
+      ok: true,
+      nodeId: res.nodeId,
+      updatedText: res.updatedText,
+      objectKey: res.objectKey,
+    };
   },
 
   resolveComment: async ({ params, request, locals, cookies }) => {
@@ -364,25 +468,16 @@ export const actions: Actions = {
       locals.user?.id ?? null,
       cookies.get("texfolia_share"),
     );
-    if (!access || !canComment(access.role))
-      return fail(403, { error: "Forbidden" });
-
+    if (!access) return fail(404, { error: "Project not found" });
     const form = await request.formData();
-    const threadId = String(form.get("threadId") || "");
-    await locals.db
-      .update(projectCommentThread)
-      .set({
-        status: "resolved",
-        resolvedById: locals.user?.id ?? null,
-        resolvedByName: locals.user?.name ?? "Guest",
-        resolvedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(projectCommentThread.id, threadId),
-          eq(projectCommentThread.projectId, params.projectId),
-        ),
-      );
+    const res = await updateReviewThreadStatus(
+      locals.db,
+      access,
+      { id: locals.user?.id ?? null, name: locals.user?.name ?? "Guest" },
+      String(form.get("threadId") || ""),
+      "resolved",
+    );
+    if (!res.ok) return fail(res.status, { error: res.error });
     return { ok: true };
   },
 
@@ -393,25 +488,16 @@ export const actions: Actions = {
       locals.user?.id ?? null,
       cookies.get("texfolia_share"),
     );
-    if (!access || !canComment(access.role))
-      return fail(403, { error: "Forbidden" });
-
+    if (!access) return fail(404, { error: "Project not found" });
     const form = await request.formData();
-    const threadId = String(form.get("threadId") || "");
-    await locals.db
-      .update(projectCommentThread)
-      .set({
-        status: "rejected",
-        resolvedById: locals.user?.id ?? null,
-        resolvedByName: locals.user?.name ?? "Guest",
-        resolvedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(projectCommentThread.id, threadId),
-          eq(projectCommentThread.projectId, params.projectId),
-        ),
-      );
+    const res = await updateReviewThreadStatus(
+      locals.db,
+      access,
+      { id: locals.user?.id ?? null, name: locals.user?.name ?? "Guest" },
+      String(form.get("threadId") || ""),
+      "rejected",
+    );
+    if (!res.ok) return fail(res.status, { error: res.error });
     return { ok: true };
   },
 
@@ -422,19 +508,15 @@ export const actions: Actions = {
       locals.user?.id ?? null,
       cookies.get("texfolia_share"),
     );
-    if (!access || !canComment(access.role))
-      return fail(403, { error: "Forbidden" });
-
+    if (!access) return fail(404, { error: "Project not found" });
     const form = await request.formData();
-    const threadId = String(form.get("threadId") || "");
-    await locals.db
-      .delete(projectCommentThread)
-      .where(
-        and(
-          eq(projectCommentThread.id, threadId),
-          eq(projectCommentThread.projectId, params.projectId),
-        ),
-      );
+    const res = await deleteReviewThread(
+      locals.db,
+      access,
+      { id: locals.user?.id ?? null, name: locals.user?.name ?? "Guest" },
+      String(form.get("threadId") || ""),
+    );
+    if (!res.ok) return fail(res.status, { error: res.error });
     return { ok: true };
   },
 
@@ -445,25 +527,16 @@ export const actions: Actions = {
       locals.user?.id ?? null,
       cookies.get("texfolia_share"),
     );
-    if (!access || !canComment(access.role))
-      return fail(403, { error: "Forbidden" });
-
+    if (!access) return fail(404, { error: "Project not found" });
     const form = await request.formData();
-    const threadId = String(form.get("threadId") || "");
-    await locals.db
-      .update(projectCommentThread)
-      .set({
-        status: "open",
-        resolvedById: null,
-        resolvedByName: null,
-        resolvedAt: null,
-      })
-      .where(
-        and(
-          eq(projectCommentThread.id, threadId),
-          eq(projectCommentThread.projectId, params.projectId),
-        ),
-      );
+    const res = await updateReviewThreadStatus(
+      locals.db,
+      access,
+      { id: locals.user?.id ?? null, name: locals.user?.name ?? "Guest" },
+      String(form.get("threadId") || ""),
+      "open",
+    );
+    if (!res.ok) return fail(res.status, { error: res.error });
     return { ok: true };
   },
 
@@ -474,54 +547,18 @@ export const actions: Actions = {
       locals.user?.id ?? null,
       cookies.get("texfolia_share"),
     );
-    if (!access || !canComment(access.role))
-      return fail(403, { error: "Forbidden" });
-
+    if (!access) return fail(404, { error: "Project not found" });
     const form = await request.formData();
-    const threadId = String(form.get("threadId") || "");
-    const body = String(form.get("body") || "").trim();
-    if (!threadId || !body) return fail(400, { error: "Reply required" });
-
-    await locals.db.insert(projectComment).values({
-      threadId,
-      projectId: params.projectId,
-      authorId: locals.user?.id ?? null,
-      authorName: locals.user?.name ?? "Guest",
-      body,
-    });
-    return { ok: true };
-  },
-
-  updateGit: async ({ params, request, locals }) => {
-    if (!locals.user) return fail(401, { error: "Unauthorized" });
-    const access = await resolveProjectAccess(
+    const res = await replyToReviewThread(
       locals.db,
-      params.projectId,
-      locals.user.id,
+      access,
+      { id: locals.user?.id ?? null, name: locals.user?.name ?? "Guest" },
+      {
+        threadId: String(form.get("threadId") || ""),
+        body: String(form.get("body") || ""),
+      },
     );
-    if (!access || !canManage(access.role))
-      return fail(403, { error: "Forbidden" });
-
-    const form = await request.formData();
-    const gitUrl = String(form.get("gitUrl") || "").trim();
-    const gitBranch = String(form.get("gitBranch") || "main").trim();
-
-    if (!gitUrl) {
-      await locals.db
-        .update(project)
-        .set({ gitUrl: null, gitObjectKey: null, gitBranch: null })
-        .where(eq(project.id, params.projectId));
-      return { ok: true };
-    }
-
-    await locals.db
-      .update(project)
-      .set({
-        gitUrl,
-        gitObjectKey: `projects/${params.projectId}/git/state.json`,
-        gitBranch: gitBranch || "main",
-      })
-      .where(eq(project.id, params.projectId));
+    if (!res.ok) return fail(res.status, { error: res.error });
     return { ok: true };
   },
 };

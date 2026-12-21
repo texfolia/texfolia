@@ -80,16 +80,6 @@ export type DraftReview = {
   quote: string;
 };
 
-export function formatDisplayShortcut(shortcut: string): string {
-  const isMac =
-    typeof navigator !== "undefined" &&
-    /Mac|iPod|iPhone|iPad/.test(navigator.platform);
-  return shortcut
-    .replaceAll("Mod+", isMac ? "⌘" : "Ctrl+")
-    .replaceAll("Alt+", isMac ? "⌥" : "Alt+")
-    .replaceAll("Shift+", isMac ? "⇧" : "Shift+");
-}
-
 function documentTarget(layout: DockLayout): OpenDockPanelOptions {
   const groups = listDockGroups(layout.root);
   const active = groups.find((g) => g.id === layout.activeGroupId);
@@ -288,8 +278,27 @@ export class ProjectWorkspaceState {
     );
   }
 
+  get lastSucceededBuild(): WorkspaceBuild | null {
+    return (
+      this.builds.find((b) => b.status === "succeeded" && Boolean(b.pdfPath)) ??
+      null
+    );
+  }
+
+  /**
+   * Keeps the last good PDF visible when the latest save or compile fails,
+   * while `activeBuild` still surfaces the latest build's logs & diagnostics.
+   */
+  get previewBuild(): WorkspaceBuild | null {
+    const active = this.activeBuild;
+    if (active && active.status === "succeeded" && active.pdfPath) {
+      return active;
+    }
+    return this.lastSucceededBuild;
+  }
+
   get outputPaths(): string[] {
-    const b = this.activeBuild;
+    const b = this.previewBuild ?? this.activeBuild;
     if (!b) return [];
     const set = new Set<string>();
     if (b.pdfPath) set.add(b.pdfPath);

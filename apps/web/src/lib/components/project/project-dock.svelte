@@ -125,7 +125,7 @@
   );
 
   function pdfUrlForOutput(path: string): string | null {
-    const build = workspace.activeBuild;
+    const build = workspace.previewBuild;
     if (!build) return null;
     return `/api/pdf/${workspace.projectId}/${build.id}?path=${encodeURIComponent(path)}`;
   }

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { loadPdfJs } from "#lib/pdfjs.ts";
+
   let { url }: { url: string } = $props();
   let canvas: HTMLCanvasElement | undefined = $state();
   let ready = $state(false);
@@ -14,12 +16,8 @@
 
     void (async () => {
       try {
-        const pdfjs = await import("pdfjs-dist");
+        const pdfjs = await loadPdfJs();
         if (disposed) return;
-        pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-          "pdfjs-dist/build/pdf.worker.min.mjs",
-          import.meta.url,
-        ).toString();
         task = pdfjs.getDocument({ url: source });
         const pdf = await task.promise;
         const page = await pdf.getPage(1);

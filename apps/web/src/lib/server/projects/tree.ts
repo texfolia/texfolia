@@ -1,0 +1,623 @@
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import * as v from "valibot";
+
+import type { Db } from "#lib/server/db/index.ts";
+import { project, projectNode } from "#lib/server/db/schema.ts";
+import { sha256Hex } from "#lib/server/projects/access.ts";
+import type { ObjectBucket } from "#lib/server/storage.ts";
+
+export interface ProjectNodeRow {
+  id: string;
+  projectId: string;
+  parentId: string | null;
+  name: string;
+  kind: "folder" | "text" | "binary";
+  objectKey: string | null;
+  sizeBytes: bigint;
+  updatedAt: Date;
+}
+
+export interface ProjectNodeWithPath extends Omit<
+  ProjectNodeRow,
+  "sizeBytes" | "updatedAt"
+> {
+  path: string;
+  sizeBytes: number;
+  updatedAt: string;
+}
+
+export const MAX_TEXT_FILE_BYTES = 10 * 1024 * 1024; // 10 MiB
+export const MAX_BINARY_FILE_BYTES = 25 * 1024 * 1024; // 25 MiB
+
+export function sanitizeNodeName(raw: string): string | null {
+  const name = raw.trim();
+  if (!name || name === "." || name === "..") return null;
+  if (name.includes("/") || name.includes("\\") || name.includes("\0")) {
+    return null;
+  }
+  if (name.length > 255) return null;
+  return name;
+}
+
+export function normalizeRelativePath(raw: string): string | null {
+  const cleaned = raw.replace(/\\/g, "/").replace(/^\/+/, "").trim();
+  if (!cleaned) return null;
+  const parts = cleaned.split("/");
+  const safeParts: string[] = [];
+  for (const part of parts) {
+    const safe = sanitizeNodeName(part);
+    if (!safe) return null;
+    safeParts.push(safe);
+  }
+  return safeParts.join("/");
+}
+
+export function buildNodePaths(nodes: ProjectNodeRow[]): ProjectNodeWithPath[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const pathCache = new Map<string, string>();
+
+  function pathOf(node: ProjectNodeRow, seen = new Set<string>()): string {
+    const cached = pathCache.get(node.id);
+    if (cached) return cached;
+    if (seen.has(node.id)) return node.name;
+    seen.add(node.id);
+    const parent = node.parentId ? byId.get(node.parentId) : undefined;
+    const full = parent ? `${pathOf(parent, seen)}/${node.name}` : node.name;
+    pathCache.set(node.id, full);
+    return full;
+  }
+
+  return nodes
+    .map((node) => ({
+      id: node.id,
+      projectId: node.projectId,
+      parentId: node.parentId,
+      name: node.name,
+      kind: node.kind,
+      objectKey: node.objectKey,
+      sizeBytes: Number(node.sizeBytes),
+      updatedAt: node.updatedAt.toISOString(),
+      path: pathOf(node),
+    }))
+    .sort((a, b) => {
+      if (a.kind === "folder" && b.kind !== "folder") return -1;
+      if (a.kind !== "folder" && b.kind === "folder") return 1;
+      return a.path.localeCompare(b.path);
+    });
+}
+
+export function pickMainFile(
+  nodes: ProjectNodeWithPath[],
+  configured?: string | null,
+): ProjectNodeWithPath | undefined {
+  const textFiles = nodes.filter((n) => n.kind === "text");
+  if (configured) {
+    const exact = textFiles.find((n) => n.path === configured);
+    if (exact) return exact;
+  }
+  return (
+    textFiles.find((n) => n.path === "main.tex") ??
+    textFiles.find((n) => n.path.endsWith(".tex")) ??
+    textFiles[0]
+  );
+}
+
+export async function listProjectNodes(
+  db: Db,
+  projectId: string,
+): Promise<ProjectNodeWithPath[]> {
+  const rows = await db
+    .select()
+    .from(projectNode)
+    .where(
+      and(eq(projectNode.projectId, projectId), isNull(projectNode.deletedAt)),
+    );
+  return buildNodePaths(rows);
+}
+
+export async function readNodeText(
+  sources: ObjectBucket,
+  objectKey: string | null,
+): Promise<string> {
+  if (!objectKey) return "";
+  const obj = await sources.get(objectKey);
+  return obj ? obj.text() : "";
+}
+
+export async function readNodeBytes(
+  sources: ObjectBucket,
+  objectKey: string | null,
+): Promise<Uint8Array> {
+  if (!objectKey) return new Uint8Array();
+  const obj = await sources.get(objectKey);
+  return obj ? new Uint8Array(await obj.arrayBuffer()) : new Uint8Array();
+}
+
+export async function saveNodeContent(
+  db: Db,
+  sources: ObjectBucket,
+  projectId: string,
+  nodeId: string,
+  content: string | Uint8Array,
+  contentType = "text/plain; charset=utf-8",
+  opts: {
+    expectedObjectKey?: string | null;
+    onExternalWrite?: (nodeId: string, text: string) => void;
+  } = {},
+): Promise<
+  | { ok: true; objectKey: string; sizeBytes: number; updatedAt: Date }
+  | { ok: false; status: number; error: string }
+> {
+  const bytes =
+    typeof content === "string" ? new TextEncoder().encode(content) : content;
+  const maxBytes =
+    typeof content === "string" ? MAX_TEXT_FILE_BYTES : MAX_BINARY_FILE_BYTES;
+  if (bytes.byteLength > maxBytes) {
+    return { ok: false, status: 413, error: "File exceeds maximum size limit" };
+  }
+
+  const [existing] = await db
+    .select()
+    .from(projectNode)
+    .where(
+      and(
+        eq(projectNode.id, nodeId),
+        eq(projectNode.projectId, projectId),
+        isNull(projectNode.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  if (!existing) {
+    return { ok: false, status: 404, error: "File not found" };
+  }
+  if (existing.kind === "folder") {
+    return {
+      ok: false,
+      status: 400,
+      error: "Cannot write content to a folder",
+    };
+  }
+  if (
+    opts.expectedObjectKey !== undefined &&
+    existing.objectKey !== opts.expectedObjectKey
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      error: "File changed on server; reload and retry",
+    };
+  }
+
+  const hash = await sha256Hex(bytes);
+  const objectKey = `projects/${projectId}/sources/${hash}`;
+  await sources.put(objectKey, bytes, { contentType });
+
+  const now = new Date();
+  await db
+    .update(projectNode)
+    .set({
+      objectKey,
+      sizeBytes: BigInt(bytes.byteLength),
+      updatedAt: now,
+    })
+    .where(
+      and(eq(projectNode.id, nodeId), eq(projectNode.projectId, projectId)),
+    );
+
+  await db
+    .update(project)
+    .set({ updatedAt: now })
+    .where(eq(project.id, projectId));
+
+  if (typeof content === "string" && existing.kind === "text") {
+    opts.onExternalWrite?.(nodeId, content);
+  }
+
+  return { ok: true, objectKey, sizeBytes: bytes.byteLength, updatedAt: now };
+}
+
+async function assertValidParentFolder(
+  db: Db,
+  projectId: string,
+  parentId: string | null,
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  if (!parentId) return { ok: true };
+  const [parent] = await db
+    .select({ id: projectNode.id, kind: projectNode.kind })
+    .from(projectNode)
+    .where(
+      and(
+        eq(projectNode.id, parentId),
+        eq(projectNode.projectId, projectId),
+        isNull(projectNode.deletedAt),
+      ),
+    )
+    .limit(1);
+  if (!parent) {
+    return { ok: false, status: 404, error: "Parent folder not found" };
+  }
+  if (parent.kind !== "folder") {
+    return { ok: false, status: 400, error: "Parent must be a folder" };
+  }
+  return { ok: true };
+}
+
+export async function ensureFolderPath(
+  db: Db,
+  projectId: string,
+  dirPath: string,
+): Promise<string | null> {
+  if (!dirPath) return null;
+  const normalized = normalizeRelativePath(dirPath);
+  if (!normalized) return null;
+
+  const existing = await listProjectNodes(db, projectId);
+  const folderIdByPath = new Map<string, string>();
+  for (const node of existing) {
+    if (node.kind === "folder") folderIdByPath.set(node.path, node.id);
+  }
+
+  const parts = normalized.split("/");
+  let parentId: string | null = null;
+  let currentPath = "";
+
+  for (const part of parts) {
+    currentPath = currentPath ? `${currentPath}/${part}` : part;
+    const found = folderIdByPath.get(currentPath);
+    if (found) {
+      parentId = found;
+      continue;
+    }
+    const [created]: (typeof projectNode.$inferSelect)[] = await db
+      .insert(projectNode)
+      .values({
+        projectId,
+        parentId,
+        name: part,
+        kind: "folder",
+        objectKey: null,
+        sizeBytes: 0n,
+      })
+      .returning();
+    folderIdByPath.set(currentPath, created.id);
+    parentId = created.id;
+  }
+
+  return parentId;
+}
+
+export const createNodeSchema = v.object({
+  name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(255)),
+  kind: v.optional(v.picklist(["folder", "text", "binary"]), "text"),
+  parentId: v.optional(v.nullable(v.string()), null),
+  content: v.optional(v.string(), ""),
+});
+
+export async function createProjectNode(
+  db: Db,
+  sources: ObjectBucket,
+  projectId: string,
+  input: {
+    name: string;
+    kind?: "folder" | "text" | "binary";
+    parentId?: string | null;
+    content?: string | Uint8Array;
+    contentType?: string;
+    onExternalWrite?: (nodeId: string, text: string) => void;
+  },
+): Promise<
+  | {
+      ok: true;
+      node: typeof projectNode.$inferSelect;
+      nodes: ProjectNodeWithPath[];
+    }
+  | { ok: false; status: number; error: string }
+> {
+  const name = sanitizeNodeName(input.name);
+  if (!name) {
+    return { ok: false, status: 400, error: "Invalid file or folder name" };
+  }
+  const kind = input.kind ?? "text";
+  const parentId = input.parentId ?? null;
+
+  const parentCheck = await assertValidParentFolder(db, projectId, parentId);
+  if (!parentCheck.ok) return parentCheck;
+
+  let objectKey: string | null = null;
+  let sizeBytes = 0n;
+  if (kind !== "folder") {
+    const rawContent = input.content ?? "";
+    const bytes =
+      typeof rawContent === "string"
+        ? new TextEncoder().encode(rawContent)
+        : rawContent;
+    const maxBytes =
+      kind === "text" ? MAX_TEXT_FILE_BYTES : MAX_BINARY_FILE_BYTES;
+    if (bytes.byteLength > maxBytes) {
+      return {
+        ok: false,
+        status: 413,
+        error: "File exceeds maximum size limit",
+      };
+    }
+    const hash = await sha256Hex(bytes);
+    objectKey = `projects/${projectId}/sources/${hash}`;
+    await sources.put(objectKey, bytes, {
+      contentType:
+        input.contentType ??
+        (kind === "text"
+          ? "text/plain; charset=utf-8"
+          : "application/octet-stream"),
+    });
+    sizeBytes = BigInt(bytes.byteLength);
+  }
+
+  const [node] = await db
+    .insert(projectNode)
+    .values({
+      projectId,
+      parentId,
+      name,
+      kind,
+      objectKey,
+      sizeBytes,
+    })
+    .returning();
+
+  await db
+    .update(project)
+    .set({ updatedAt: new Date() })
+    .where(eq(project.id, projectId));
+
+  if (kind === "text" && typeof input.content === "string") {
+    input.onExternalWrite?.(node.id, input.content);
+  }
+
+  const nodes = await listProjectNodes(db, projectId);
+  return { ok: true, node, nodes };
+}
+
+export async function writeProjectFileByPath(
+  db: Db,
+  sources: ObjectBucket,
+  projectId: string,
+  rawPath: string,
+  content: string | Uint8Array,
+  opts: {
+    kind?: "text" | "binary";
+    contentType?: string;
+    onExternalWrite?: (nodeId: string, text: string) => void;
+  } = {},
+): Promise<
+  | {
+      ok: true;
+      nodeId: string;
+      path: string;
+      objectKey: string;
+      sizeBytes: number;
+    }
+  | { ok: false; status: number; error: string }
+> {
+  const normalized = normalizeRelativePath(rawPath);
+  if (!normalized) {
+    return { ok: false, status: 400, error: "Invalid file path" };
+  }
+
+  const kind = opts.kind ?? (typeof content === "string" ? "text" : "binary");
+  const nodes = await listProjectNodes(db, projectId);
+  const existing = nodes.find((n) => n.path === normalized);
+
+  if (existing) {
+    if (existing.kind === "folder") {
+      return {
+        ok: false,
+        status: 400,
+        error: `Cannot overwrite folder at ${normalized}`,
+      };
+    }
+    const saved = await saveNodeContent(
+      db,
+      sources,
+      projectId,
+      existing.id,
+      content,
+      opts.contentType ??
+        (kind === "text"
+          ? "text/plain; charset=utf-8"
+          : "application/octet-stream"),
+      { onExternalWrite: opts.onExternalWrite },
+    );
+    if (!saved.ok) return saved;
+    return {
+      ok: true,
+      nodeId: existing.id,
+      path: normalized,
+      objectKey: saved.objectKey,
+      sizeBytes: saved.sizeBytes,
+    };
+  }
+
+  const parts = normalized.split("/");
+  const name = parts.pop()!;
+  const dirPath = parts.join("/");
+  const parentId = await ensureFolderPath(db, projectId, dirPath);
+
+  const created = await createProjectNode(db, sources, projectId, {
+    name,
+    kind,
+    parentId,
+    content,
+    contentType: opts.contentType,
+    onExternalWrite: opts.onExternalWrite,
+  });
+  if (!created.ok) return created;
+
+  return {
+    ok: true,
+    nodeId: created.node.id,
+    path: normalized,
+    objectKey: created.node.objectKey ?? "",
+    sizeBytes: Number(created.node.sizeBytes),
+  };
+}
+
+export const renameMoveNodeSchema = v.object({
+  nodeId: v.pipe(v.string(), v.minLength(1)),
+  name: v.optional(
+    v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(255)),
+  ),
+  parentId: v.optional(v.nullable(v.string())),
+});
+
+export async function renameOrMoveProjectNode(
+  db: Db,
+  projectId: string,
+  rawInput: unknown,
+): Promise<
+  | { ok: true; nodes: ProjectNodeWithPath[] }
+  | { ok: false; status: number; error: string }
+> {
+  const parsed = v.safeParse(renameMoveNodeSchema, rawInput);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      status: 400,
+      error: parsed.issues[0]?.message ?? "Invalid rename/move request",
+    };
+  }
+  const { nodeId, name, parentId } = parsed.output;
+
+  const nodes = await listProjectNodes(db, projectId);
+  const target = nodes.find((n) => n.id === nodeId);
+  if (!target) {
+    return { ok: false, status: 404, error: "File or folder not found" };
+  }
+
+  const updates: Partial<typeof projectNode.$inferInsert> = {
+    updatedAt: new Date(),
+  };
+
+  if (name !== undefined) {
+    const safeName = sanitizeNodeName(name);
+    if (!safeName) {
+      return { ok: false, status: 400, error: "Invalid file or folder name" };
+    }
+    updates.name = safeName;
+  }
+
+  if (parentId !== undefined) {
+    const parentCheck = await assertValidParentFolder(db, projectId, parentId);
+    if (!parentCheck.ok) return parentCheck;
+
+    // Prevent moving a folder into itself or any of its descendants.
+    if (parentId !== null) {
+      const byId = new Map(nodes.map((n) => [n.id, n]));
+      let cursor: string | null = parentId;
+      while (cursor) {
+        if (cursor === nodeId) {
+          return {
+            ok: false,
+            status: 400,
+            error: "Cannot move a folder into itself or its descendant",
+          };
+        }
+        cursor = byId.get(cursor)?.parentId ?? null;
+      }
+    }
+
+    updates.parentId = parentId;
+  }
+
+  await db
+    .update(projectNode)
+    .set(updates)
+    .where(
+      and(eq(projectNode.id, nodeId), eq(projectNode.projectId, projectId)),
+    );
+
+  await db
+    .update(project)
+    .set({ updatedAt: new Date() })
+    .where(eq(project.id, projectId));
+
+  return { ok: true, nodes: await listProjectNodes(db, projectId) };
+}
+
+/**
+ * Recursively soft-deletes a node and, if it is a folder, all of its active
+ * descendants so children are never orphaned at the project root.
+ */
+export async function deleteProjectNode(
+  db: Db,
+  projectId: string,
+  nodeId: string,
+): Promise<
+  | { ok: true; deletedIds: string[]; nodes: ProjectNodeWithPath[] }
+  | { ok: false; status: number; error: string }
+> {
+  const nodes = await listProjectNodes(db, projectId);
+  const target = nodes.find((n) => n.id === nodeId);
+  if (!target) {
+    return { ok: false, status: 404, error: "File or folder not found" };
+  }
+
+  const childrenByParent = new Map<string, string[]>();
+  for (const node of nodes) {
+    if (!node.parentId) continue;
+    const list = childrenByParent.get(node.parentId) ?? [];
+    list.push(node.id);
+    childrenByParent.set(node.parentId, list);
+  }
+
+  const toDelete: string[] = [];
+  const queue = [nodeId];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    toDelete.push(id);
+    const kids = childrenByParent.get(id);
+    if (kids) queue.push(...kids);
+  }
+
+  const now = new Date();
+  await db
+    .update(projectNode)
+    .set({ deletedAt: now, updatedAt: now })
+    .where(
+      and(
+        eq(projectNode.projectId, projectId),
+        inArray(projectNode.id, toDelete),
+      ),
+    );
+
+  await db
+    .update(project)
+    .set({ updatedAt: now })
+    .where(eq(project.id, projectId));
+
+  return {
+    ok: true,
+    deletedIds: toDelete,
+    nodes: await listProjectNodes(db, projectId),
+  };
+}
+
+export async function deleteProjectFileByPath(
+  db: Db,
+  projectId: string,
+  rawPath: string,
+): Promise<
+  | { ok: true; deletedIds: string[]; nodes: ProjectNodeWithPath[] }
+  | { ok: false; status: number; error: string }
+> {
+  const normalized = normalizeRelativePath(rawPath);
+  if (!normalized) {
+    return { ok: false, status: 400, error: "Invalid file path" };
+  }
+  const nodes = await listProjectNodes(db, projectId);
+  const target = nodes.find((n) => n.path === normalized);
+  if (!target) {
+    return { ok: false, status: 404, error: `File not found: ${normalized}` };
+  }
+  return deleteProjectNode(db, projectId, target.id);
+}

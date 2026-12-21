@@ -1,7 +1,6 @@
 import { redirect } from "@sveltejs/kit";
-import { and, desc, eq, isNull } from "drizzle-orm";
 
-import { project } from "#lib/server/db/schema.ts";
+import { listRecentProjects } from "#lib/server/projects.ts";
 import { loadUserUsageMeters } from "#lib/server/usage.ts";
 
 import type { LayoutServerLoad } from "./$types";
@@ -26,14 +25,7 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies }) => {
   }
 
   const [shellRecentProjects, usageMeters] = await Promise.all([
-    locals.db
-      .select({ id: project.id, name: project.name })
-      .from(project)
-      .where(
-        and(eq(project.ownerId, locals.user.id), isNull(project.deletedAt)),
-      )
-      .orderBy(desc(project.updatedAt))
-      .limit(8),
+    listRecentProjects(locals.db, locals.user.id, 8),
     loadUserUsageMeters(locals.db, locals.user.id),
   ]);
 

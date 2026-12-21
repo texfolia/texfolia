@@ -13,11 +13,8 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Menu from "#lib/components/ui/menu/index.ts";
-  import { projectShortcuts } from "#lib/projects/shortcuts.ts";
-  import {
-    formatDisplayShortcut,
-    type ProjectWorkspaceState,
-  } from "#lib/projects/workspace-state.svelte.ts";
+  import type { WorkspaceCommandRegistry } from "#lib/projects/commands.ts";
+  import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
   import ProjectCommandPalette from "./project-command-palette.svelte";
   import ProjectPresenceFacepile from "./project-presence-facepile.svelte";
@@ -26,12 +23,11 @@
 
   interface Props {
     workspace: ProjectWorkspaceState;
+    commands: WorkspaceCommandRegistry;
     recentProjects?: { id: string; title: string }[];
-    onSave: () => void;
-    onCompile: () => void;
   }
 
-  let { workspace, recentProjects = [], onSave, onCompile }: Props = $props();
+  let { workspace, commands, recentProjects = [] }: Props = $props();
 
   const otherRecent = $derived(
     recentProjects.filter((p) => p.id !== workspace.projectId),
@@ -104,7 +100,7 @@
             variant="ghost"
             size="xs"
             title={workspace.gitBranch ?? "Open Git panel"}
-            onclick={() => workspace.openToolPanel("git")}
+            onclick={() => commands.run("panel.git")}
           >
             <GitBranch aria-hidden="true" />
             <span>{workspace.gitBranch ?? "Worktree"}</span>
@@ -119,9 +115,9 @@
           variant="ghost"
           size="icon-xs"
           aria-label="Save"
-          title="Save ({formatDisplayShortcut(projectShortcuts.save)})"
+          title="Save ({commands.shortcut('file.save')})"
           disabled={!canSave}
-          onclick={onSave}
+          onclick={() => commands.run("file.save")}
         >
           <Save aria-hidden="true" />
         </Button>
@@ -130,9 +126,9 @@
           variant="default"
           size="xs"
           aria-label="Compile"
-          title="Compile ({formatDisplayShortcut(projectShortcuts.compile)})"
+          title="Compile ({commands.shortcut('file.compile')})"
           loading={workspace.compiling}
-          onclick={onCompile}
+          onclick={() => commands.run("file.compile")}
         >
           <Play aria-hidden="true" fill="currentColor" />
           <span>Compile</span>
@@ -141,7 +137,7 @@
     </div>
 
     <div class={styles.headerCenter}>
-      <ProjectCommandPalette {workspace} {onSave} {onCompile} />
+      <ProjectCommandPalette {workspace} {commands} />
     </div>
 
     <div class={styles.headerRight}>
@@ -164,10 +160,8 @@
           variant="ghost"
           size="icon-xs"
           aria-label="Settings"
-          title="Settings"
-          onclick={() => {
-            workspace.settingsDialogOpen = !workspace.settingsDialogOpen;
-          }}
+          title="Settings ({commands.shortcut('panel.settings')})"
+          onclick={() => commands.run("panel.settings")}
         >
           <SettingsIcon aria-hidden="true" />
         </Button>

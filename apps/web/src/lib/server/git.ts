@@ -1,10 +1,17 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import git from "isomorphic-git";
 import http from "isomorphic-git/http/web";
 
-import { syncLocalRoomText } from "#lib/server/collaboration.ts";
-import { project, projectNode } from "#lib/server/db/schema.ts";
-import { buildNodePaths, sha256Hex } from "#lib/server/projects.ts";
+import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
+import { project } from "#lib/server/db/schema.ts";
+import { MemoryFs } from "#lib/server/git/memory-fs.ts";
+import {
+  deleteProjectNode,
+  listProjectNodes,
+  writeProjectFileByPath,
+} from "#lib/server/projects.ts";
+
+export { MemoryFs };
 
 function detectKind(filename: string): "text" | "binary" {
   return /\.(png|jpe?g|gif|webp|pdf|eps|ttf|otf|woff2?|zip|tar|gz)$/i.test(
@@ -14,193 +21,26 @@ function detectKind(filename: string): "text" | "binary" {
     : "text";
 }
 
-/** Minimal POSIX-compatible in-memory FS for isomorphic-git (supports binary & nested paths). */
-export class MemoryFs {
-  private files = new Map<string, Uint8Array>();
-  private dirs = new Set<string>(["/"]);
-
-  private norm(p: string): string {
-    const parts: string[] = [];
-    for (const seg of p.split("/")) {
-      if (!seg || seg === ".") continue;
-      if (seg === "..") parts.pop();
-      else parts.push(seg);
-    }
-    return "/" + parts.join("/");
-  }
-
-  private ensureParent(p: string) {
-    const parts = this.norm(p).split("/").filter(Boolean);
-    let cur = "";
-    for (let i = 0; i < parts.length - 1; i++) {
-      cur += "/" + parts[i];
-      this.dirs.add(cur);
-    }
-  }
-
-  private enoent(p: string) {
-    const err = new Error(
-      `ENOENT: no such file or directory, '${p}'`,
-    ) as Error & {
-      code: string;
-    };
-    err.code = "ENOENT";
-    return err;
-  }
-
-  private eexist(p: string) {
-    const err = new Error(`EEXIST: file already exists, '${p}'`) as Error & {
-      code: string;
-    };
-    err.code = "EEXIST";
-    return err;
-  }
-
-  serialize(): Record<string, string> {
-    const out: Record<string, string> = {};
-    for (const [k, v] of this.files) {
-      out[k] = Buffer.from(v).toString("base64");
-    }
-    return out;
-  }
-
-  static deserialize(data: Record<string, string>): MemoryFs {
-    const fs = new MemoryFs();
-    for (const [k, b64] of Object.entries(data)) {
-      const p = fs.norm(k);
-      fs.ensureParent(p);
-      fs.files.set(p, new Uint8Array(Buffer.from(b64, "base64")));
-    }
-    return fs;
-  }
-
-  listWorktreeFiles(prefix = "/repo"): Map<string, Uint8Array> {
-    const base = this.norm(prefix);
-    const out = new Map<string, Uint8Array>();
-    for (const [k, v] of this.files) {
-      if (!k.startsWith(base + "/")) continue;
-      const rel = k.slice(base.length + 1);
-      if (rel === ".git" || rel.startsWith(".git/")) continue;
-      out.set(rel, v);
-    }
-    return out;
-  }
-
-  promises = {
-    readFile: async (
-      p: string,
-      opts?: string | { encoding?: string },
-    ): Promise<Uint8Array | string> => {
-      const k = this.norm(p);
-      const data = this.files.get(k);
-      if (!data) throw this.enoent(k);
-      const enc = typeof opts === "string" ? opts : opts?.encoding;
-      if (enc === "utf8" || enc === "utf-8") {
-        return new TextDecoder().decode(data);
-      }
-      return data.slice();
-    },
-    writeFile: async (p: string, data: Uint8Array | string): Promise<void> => {
-      const k = this.norm(p);
-      this.ensureParent(k);
-      const bytes =
-        typeof data === "string"
-          ? new TextEncoder().encode(data)
-          : new Uint8Array(data);
-      this.files.set(k, bytes);
-    },
-    unlink: async (p: string): Promise<void> => {
-      const k = this.norm(p);
-      if (!this.files.delete(k)) throw this.enoent(k);
-    },
-    readdir: async (p: string): Promise<string[]> => {
-      const k = this.norm(p);
-      if (!this.dirs.has(k)) throw this.enoent(k);
-      const prefix = k === "/" ? "/" : k + "/";
-      const children = new Set<string>();
-      for (const d of this.dirs) {
-        if (d.startsWith(prefix)) {
-          const rest = d.slice(prefix.length).split("/")[0];
-          if (rest) children.add(rest);
-        }
-      }
-      for (const f of this.files.keys()) {
-        if (f.startsWith(prefix)) {
-          const rest = f.slice(prefix.length).split("/")[0];
-          if (rest) children.add(rest);
-        }
-      }
-      return Array.from(children);
-    },
-    mkdir: async (p: string): Promise<void> => {
-      const k = this.norm(p);
-      if (this.dirs.has(k) || this.files.has(k)) throw this.eexist(k);
-      this.ensureParent(k);
-      this.dirs.add(k);
-    },
-    rmdir: async (p: string): Promise<void> => {
-      const k = this.norm(p);
-      if (!this.dirs.has(k)) throw this.enoent(k);
-      this.dirs.delete(k);
-    },
-    stat: async (p: string) => {
-      const k = this.norm(p);
-      if (this.dirs.has(k)) {
-        return {
-          type: "dir" as const,
-          mode: 0o040755,
-          size: 0,
-          ino: 0,
-          mtimeMs: Date.now(),
-          ctimeMs: Date.now(),
-          uid: 1,
-          gid: 1,
-          dev: 1,
-          isFile: () => false,
-          isDirectory: () => true,
-          isSymbolicLink: () => false,
-        };
-      }
-      const data = this.files.get(k);
-      if (!data) throw this.enoent(k);
-      return {
-        type: "file" as const,
-        mode: 0o100644,
-        size: data.byteLength,
-        ino: 0,
-        mtimeMs: Date.now(),
-        ctimeMs: Date.now(),
-        uid: 1,
-        gid: 1,
-        dev: 1,
-        isFile: () => true,
-        isDirectory: () => false,
-        isSymbolicLink: () => false,
-      };
-    },
-    lstat: async (p: string) => this.promises.stat(p),
-    readlink: async (p: string) => {
-      throw this.enoent(p);
-    },
-    symlink: async () => {},
-    chmod: async () => {},
-  };
-}
-
 const REPO_DIR = "/repo";
+
+export function gitBundleObjectKey(projectId: string): string {
+  return `projects/${projectId}/git/bundle.json`;
+}
 
 async function loadGitFs(
   sources: App.Locals["sources"],
   projectId: string,
   defaultBranch: string,
 ): Promise<MemoryFs> {
-  const obj = await sources.get(`projects/${projectId}/git/bundle.json`);
+  const obj = await sources.get(gitBundleObjectKey(projectId));
   if (obj) {
     try {
       return MemoryFs.deserialize(
         JSON.parse(await obj.text()) as Record<string, string>,
       );
-    } catch {}
+    } catch {
+      // Fall back to initializing a fresh repository when stored bundle is unreadable
+    }
   }
   const fs = new MemoryFs();
   await fs.promises.mkdir(REPO_DIR);
@@ -214,7 +54,7 @@ async function saveGitFs(
   fs: MemoryFs,
 ) {
   await sources.put(
-    `projects/${projectId}/git/bundle.json`,
+    gitBundleObjectKey(projectId),
     JSON.stringify(fs.serialize()),
     { contentType: "application/json" },
   );
@@ -226,17 +66,11 @@ async function writeProjectWorktreeToFs(
   projectId: string,
   fs: MemoryFs,
 ) {
-  // Clear existing non-.git files in /repo
   for (const rel of fs.listWorktreeFiles(REPO_DIR).keys()) {
     await fs.promises.unlink(`${REPO_DIR}/${rel}`).catch(() => {});
   }
-  const raw = await db
-    .select()
-    .from(projectNode)
-    .where(
-      and(eq(projectNode.projectId, projectId), isNull(projectNode.deletedAt)),
-    );
-  const files = buildNodePaths(raw).filter((n) => n.kind !== "folder");
+  const nodes = await listProjectNodes(db, projectId);
+  const files = nodes.filter((n) => n.kind !== "folder");
   for (const f of files) {
     let bytes = new Uint8Array(0);
     if (f.objectKey) {
@@ -252,94 +86,41 @@ export async function syncWorktreeToProject(
   sources: App.Locals["sources"],
   projectId: string,
   files: Map<string, Uint8Array>,
+  platformEnv?: App.Platform["env"],
 ) {
-  const existing = await db
-    .select()
-    .from(projectNode)
-    .where(
-      and(eq(projectNode.projectId, projectId), isNull(projectNode.deletedAt)),
-    );
-  const byPath = new Map(buildNodePaths(existing).map((n) => [n.path, n]));
-  const folderIds = new Map<string, string>(
-    buildNodePaths(existing)
-      .filter((n) => n.kind === "folder")
-      .map((n) => [n.path, n.id]),
-  );
-
-  const ensureFolder = async (folderPath: string): Promise<string | null> => {
-    if (!folderPath) return null;
-    if (folderIds.has(folderPath)) return folderIds.get(folderPath)!;
-    const parts = folderPath.split("/");
-    let cur = "";
-    let parentId: string | null = null;
-    for (const seg of parts) {
-      cur = cur ? `${cur}/${seg}` : seg;
-      if (folderIds.has(cur)) {
-        parentId = folderIds.get(cur)!;
-      } else {
-        const id = crypto.randomUUID();
-        await db.insert(projectNode).values({
-          id,
-          projectId,
-          parentId,
-          name: seg,
-          kind: "folder",
-          sizeBytes: 0n,
-        });
-        folderIds.set(cur, id);
-        parentId = id;
-      }
-    }
-    return parentId;
-  };
+  const existing = await listProjectNodes(db, projectId);
+  const byPath = new Map(existing.map((n) => [n.path, n]));
 
   for (const [relPath, bytes] of files) {
-    const slash = relPath.lastIndexOf("/");
-    const dirPath = slash === -1 ? "" : relPath.slice(0, slash);
-    const name = slash === -1 ? relPath : relPath.slice(slash + 1);
-    const hash = await sha256Hex(bytes);
-    const objectKey = `projects/${projectId}/sources/${hash}`;
-    const kind = detectKind(name);
-    await sources.put(objectKey, bytes, {
-      contentType:
-        kind === "binary" ? "application/octet-stream" : "text/plain",
-    });
-
-    const cur = byPath.get(relPath);
-    if (cur && cur.kind !== "folder") {
-      await db
-        .update(projectNode)
-        .set({
-          objectKey,
-          sizeBytes: BigInt(bytes.byteLength),
-          updatedAt: new Date(),
-        })
-        .where(eq(projectNode.id, cur.id));
-      if (kind !== "binary") {
-        syncLocalRoomText(projectId, cur.id, new TextDecoder().decode(bytes));
-      }
-    } else {
-      const parentId = await ensureFolder(dirPath);
-      const id = crypto.randomUUID();
-      await db.insert(projectNode).values({
-        id,
-        projectId,
-        parentId,
-        name,
+    const kind = detectKind(relPath);
+    const payload = kind === "text" ? new TextDecoder().decode(bytes) : bytes;
+    const written = await writeProjectFileByPath(
+      db,
+      sources,
+      projectId,
+      relPath,
+      payload,
+      {
         kind,
-        objectKey,
-        sizeBytes: BigInt(bytes.byteLength),
-      });
+        contentType:
+          kind === "binary"
+            ? "application/octet-stream"
+            : "text/plain; charset=utf-8",
+      },
+    );
+    if (written.ok && kind === "text" && typeof payload === "string") {
+      await notifyCollaborationExternalWrite(
+        platformEnv,
+        projectId,
+        written.nodeId,
+        payload,
+      );
     }
   }
 
-  // Soft-delete files removed by checkout/pull
   for (const [relPath, node] of byPath) {
     if (node.kind !== "folder" && !files.has(relPath)) {
-      await db
-        .update(projectNode)
-        .set({ deletedAt: new Date() })
-        .where(eq(projectNode.id, node.id));
+      await deleteProjectNode(db, projectId, node.id);
     }
   }
 }

@@ -1,10 +1,3 @@
-import {
-  ARTIFACTS_BUCKET,
-  R2_ACCESS_KEY_ID,
-  R2_ACCOUNT_ID,
-  R2_SECRET_ACCESS_KEY,
-  SOURCES_BUCKET,
-} from "$app/env/private";
 import { AwsClient } from "aws4fetch";
 
 export interface ObjectBucket {
@@ -142,10 +135,31 @@ function createMemoryBucket(name: string): ObjectBucket {
   };
 }
 
-export function resolveBuckets(platformEnv?: App.Platform["env"]): {
+interface StorageSettings {
+  R2_ACCOUNT_ID?: string;
+  R2_ACCESS_KEY_ID?: string;
+  R2_SECRET_ACCESS_KEY?: string;
+  SOURCES_BUCKET?: string;
+  ARTIFACTS_BUCKET?: string;
+}
+
+export function resolveBuckets(
+  platformEnv?: Pick<
+    NonNullable<App.Platform["env"]>,
+    "SOURCES" | "BUILD_ARTIFACTS"
+  >,
+  settings: StorageSettings = {},
+): {
   sources: ObjectBucket;
   artifacts: ObjectBucket;
 } {
+  const {
+    R2_ACCOUNT_ID,
+    R2_ACCESS_KEY_ID,
+    R2_SECRET_ACCESS_KEY,
+    SOURCES_BUCKET,
+    ARTIFACTS_BUCKET,
+  } = settings;
   if (R2_ACCOUNT_ID && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY) {
     const client = new AwsClient({
       accessKeyId: R2_ACCESS_KEY_ID,

@@ -1,15 +1,19 @@
 import { error, json } from "@sveltejs/kit";
-import { and, eq, isNull } from "drizzle-orm";
+import * as v from "valibot";
 
-import { projectNode } from "#lib/server/db/schema.ts";
 import {
-  buildNodePaths,
   canWrite,
+  createNodeSchema,
+  createProjectNode,
+  deleteProjectNode,
+  listProjectNodes,
+  renameOrMoveProjectNode,
   resolveProjectAccess,
-  sha256Hex,
 } from "#lib/server/projects.ts";
 
 import type { RequestHandler } from "./$types";
+
+const textExt = /\.(tex|bib|sty|cls|bst|txt|md|json|toml|yaml|yml|csv)$/i;
 
 export const POST: RequestHandler = async ({
   params,
@@ -23,8 +27,9 @@ export const POST: RequestHandler = async ({
     locals.user?.id ?? null,
     cookies.get("texfolia_share"),
   );
-  if (!access || !canWrite(access.role))
+  if (!access || !canWrite(access.role)) {
     throw error(403, "Write access required");
+  }
 
   const contentType = request.headers.get("content-type") ?? "";
   if (contentType.includes("multipart/form-data")) {
@@ -33,71 +38,45 @@ export const POST: RequestHandler = async ({
       .getAll("files")
       .filter((f): f is File => f instanceof File);
     const parentId = (form.get("parentId") as string | null) || null;
-    const textExt = /\.(tex|bib|sty|cls|bst|txt|md|json|toml|yaml|yml|csv)$/i;
 
     for (const file of uploaded) {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const hash = await sha256Hex(bytes);
-      const objectKey = `projects/${params.projectId}/sources/${hash}`;
       const isText = textExt.test(file.name) || file.type.startsWith("text/");
-      await locals.sources.put(objectKey, bytes, {
-        contentType:
-          file.type ||
-          (isText ? "text/plain; charset=utf-8" : "application/octet-stream"),
-      });
-      await locals.db.insert(projectNode).values({
-        projectId: params.projectId,
-        parentId,
-        name: file.name,
-        kind: isText ? "text" : "binary",
-        objectKey,
-        sizeBytes: BigInt(bytes.byteLength),
-      });
-    }
-  } else {
-    const body = (await request.json()) as {
-      name?: string;
-      kind?: "folder" | "text";
-      parentId?: string | null;
-      content?: string;
-    };
-    const name = body.name?.trim();
-    if (!name || name.includes("/") || name.includes(".."))
-      throw error(400, "Invalid name");
-    const kind = body.kind === "folder" ? "folder" : "text";
-    let objectKey: string | null = null;
-    let sizeBytes = 0n;
-
-    if (kind === "text") {
-      const bytes = new TextEncoder().encode(body.content ?? "");
-      const hash = await sha256Hex(bytes);
-      objectKey = `projects/${params.projectId}/sources/${hash}`;
-      sizeBytes = BigInt(bytes.byteLength);
-      await locals.sources.put(objectKey, bytes, {
-        contentType: "text/plain; charset=utf-8",
-      });
+      const res = await createProjectNode(
+        locals.db,
+        locals.sources,
+        params.projectId,
+        {
+          name: file.name,
+          kind: isText ? "text" : "binary",
+          parentId,
+          content: isText ? new TextDecoder().decode(bytes) : bytes,
+          contentType:
+            file.type ||
+            (isText ? "text/plain; charset=utf-8" : "application/octet-stream"),
+        },
+      );
+      if (!res.ok) throw error(res.status, res.error);
     }
 
-    await locals.db.insert(projectNode).values({
-      projectId: params.projectId,
-      parentId: body.parentId ?? null,
-      name,
-      kind,
-      objectKey,
-      sizeBytes,
-    });
+    return json({ nodes: await listProjectNodes(locals.db, params.projectId) });
   }
 
-  const all = await locals.db
-    .select()
-    .from(projectNode)
-    .where(
-      and(
-        eq(projectNode.projectId, params.projectId),
-        isNull(projectNode.deletedAt),
-      ),
-    );
-  return json({ nodes: buildNodePaths(all) });
+  const rawBody = await request.json().catch(() => null);
+  const parsed = v.safeParse(createNodeSchema, rawBody);
+  if (!parsed.success) {
+    throw error(400, parsed.issues[0]?.message ?? "Invalid node payload");
+  }
+
+  const created = await createProjectNode(
+    locals.db,
+    locals.sources,
+    params.projectId,
+    parsed.output,
+  );
+  if (!created.ok) throw error(created.status, created.error);
+
+  return json({ nodes: created.nodes });
 };
 
 export const PATCH: RequestHandler = async ({
@@ -112,48 +91,19 @@ export const PATCH: RequestHandler = async ({
     locals.user?.id ?? null,
     cookies.get("texfolia_share"),
   );
-  if (!access || !canWrite(access.role))
+  if (!access || !canWrite(access.role)) {
     throw error(403, "Write access required");
-
-  const body = (await request.json()) as {
-    nodeId?: string;
-    name?: string;
-    parentId?: string | null;
-  };
-  if (!body.nodeId) throw error(400, "Missing nodeId");
-
-  const updates: { name?: string; parentId?: string | null; updatedAt: Date } =
-    {
-      updatedAt: new Date(),
-    };
-  if (body.name !== undefined) {
-    const trimmed = body.name.trim();
-    if (!trimmed || trimmed.includes("/") || trimmed.includes(".."))
-      throw error(400, "Invalid name");
-    updates.name = trimmed;
   }
-  if (body.parentId !== undefined) updates.parentId = body.parentId;
 
-  await locals.db
-    .update(projectNode)
-    .set(updates)
-    .where(
-      and(
-        eq(projectNode.id, body.nodeId),
-        eq(projectNode.projectId, params.projectId),
-      ),
-    );
+  const rawBody = await request.json().catch(() => null);
+  const result = await renameOrMoveProjectNode(
+    locals.db,
+    params.projectId,
+    rawBody,
+  );
+  if (!result.ok) throw error(result.status, result.error);
 
-  const all = await locals.db
-    .select()
-    .from(projectNode)
-    .where(
-      and(
-        eq(projectNode.projectId, params.projectId),
-        isNull(projectNode.deletedAt),
-      ),
-    );
-  return json({ nodes: buildNodePaths(all) });
+  return json({ nodes: result.nodes });
 };
 
 export const DELETE: RequestHandler = async ({
@@ -168,30 +118,15 @@ export const DELETE: RequestHandler = async ({
     locals.user?.id ?? null,
     cookies.get("texfolia_share"),
   );
-  if (!access || !canWrite(access.role))
+  if (!access || !canWrite(access.role)) {
     throw error(403, "Write access required");
+  }
 
   const nodeId = url.searchParams.get("nodeId");
   if (!nodeId) throw error(400, "Missing nodeId");
 
-  await locals.db
-    .update(projectNode)
-    .set({ deletedAt: new Date() })
-    .where(
-      and(
-        eq(projectNode.id, nodeId),
-        eq(projectNode.projectId, params.projectId),
-      ),
-    );
+  const result = await deleteProjectNode(locals.db, params.projectId, nodeId);
+  if (!result.ok) throw error(result.status, result.error);
 
-  const all = await locals.db
-    .select()
-    .from(projectNode)
-    .where(
-      and(
-        eq(projectNode.projectId, params.projectId),
-        isNull(projectNode.deletedAt),
-      ),
-    );
-  return json({ nodes: buildNodePaths(all) });
+  return json({ nodes: result.nodes });
 };

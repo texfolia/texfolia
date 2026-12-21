@@ -1,26 +1,18 @@
 import { error, json } from "@sveltejs/kit";
+import { compileEngines } from "@texfolia/latex";
+import * as v from "valibot";
 
-import {
-  type CompileEngine,
-  compileProject,
-  listCompileJobs,
-} from "#lib/server/compile.ts";
+import { compileProject } from "#lib/server/compile.ts";
 import { canWrite, resolveProjectAccess } from "#lib/server/projects.ts";
 
 import type { RequestHandler } from "./$types";
 
-export const GET: RequestHandler = async ({ params, locals, cookies }) => {
-  const access = await resolveProjectAccess(
-    locals.db,
-    params.projectId,
-    locals.user?.id ?? null,
-    cookies.get("texfolia_share"),
-  );
-  if (!access) throw error(404, "Project not found");
-
-  const jobs = await listCompileJobs(locals.db, params.projectId);
-  return json({ jobs });
-};
+const compileBodySchema = v.object({
+  engine: v.optional(v.picklist(compileEngines)),
+  mainFile: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1))),
+  clean: v.optional(v.boolean()),
+  fast: v.optional(v.boolean()),
+});
 
 export const POST: RequestHandler = async ({
   params,
@@ -34,29 +26,26 @@ export const POST: RequestHandler = async ({
     locals.user?.id ?? null,
     cookies.get("texfolia_share"),
   );
-  if (!access || !canWrite(access.role))
+  if (!access || !canWrite(access.role)) {
     throw error(403, "Write access required");
+  }
 
-  const body = (await request.json().catch(() => ({}))) as {
-    engine?: CompileEngine;
-    mainFile?: string;
-    clean?: boolean;
-    fast?: boolean;
-  };
-
-  const engine = (body.engine ??
-    access.project.configEngine ??
-    "pdflatex") as CompileEngine;
-  const mainFile = body.mainFile ?? access.project.configMainFile ?? undefined;
+  const rawBody = await request.json().catch(() => ({}));
+  const parsed = v.safeParse(compileBodySchema, rawBody);
+  if (!parsed.success) {
+    throw error(400, parsed.issues[0]?.message ?? "Invalid compile options");
+  }
 
   const result = await compileProject({
     db: locals.db,
+    sources: locals.sources,
     artifacts: locals.artifacts,
     projectId: params.projectId,
-    engine,
-    mainFile,
-    clean: body.clean,
-    fast: body.fast,
+    userId: locals.user?.id,
+    engine: parsed.output.engine,
+    mainFile: parsed.output.mainFile,
+    clean: parsed.output.clean,
+    fast: parsed.output.fast,
   });
 
   return json(result, { headers: { "Cache-Control": "no-store" } });

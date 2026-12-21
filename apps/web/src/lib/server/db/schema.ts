@@ -152,26 +152,13 @@ export const aiTurn = pgTable(
   ],
 );
 
-export const collaborationRoom = pgTable(
-  "collaboration_room",
-  {
-    projectId: uuid("project_id").primaryKey(),
-    pendingCleanupAt: timestamp("pending_cleanup_at", {
-      withTimezone: true,
-    }),
-  },
-  (t) => [
-    index("collaboration_room_pending_cleanup_idx")
-      .on(t.pendingCleanupAt)
-      .where(sql`${t.pendingCleanupAt} IS NOT NULL`),
-  ],
-);
-
 export const creditEntry = pgTable(
   "credit_entry",
   {
     id: text("id").primaryKey(),
-    accountId: text("account_id").notNull(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
     kind: creditEntryKind("kind").notNull(),
     state: creditEntryState("state").notNull().default("settled"),
     amountNanos: bigint("amount_nanos", { mode: "bigint" })
@@ -227,21 +214,25 @@ export const creditEntry = pgTable(
   ],
 );
 
+export const stripeWebhookEvent = pgTable("stripe_webhook_event", {
+  eventId: text("event_id").primaryKey(),
+  type: text("type").notNull(),
+  processedAt: timestamp("processed_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
 export const project = pgTable(
   "project",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    ownerId: text("owner_id").references(() => user.id, {
-      onDelete: "cascade",
-    }),
-    organizationId: text("organization_id").references(() => organization.id, {
-      onDelete: "cascade",
-    }),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, {
+        onDelete: "cascade",
+      }),
     name: text("name").notNull(),
     memberRole: projectRole("member_role").default("editor"),
-    configEngine: text("config_engine"),
-    configMainFile: text("config_main_file"),
-    configObjectKey: text("config_object_key"),
     gitUrl: text("git_url"),
     gitObjectKey: text("git_object_key"),
     gitBranch: text("git_branch"),
@@ -255,13 +246,9 @@ export const project = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
-    uniqueIndex("project_owner_id_name_idx")
-      .on(t.ownerId, t.name)
-      .where(sql`${t.deletedAt} IS NULL`),
     uniqueIndex("project_organization_id_name_idx")
       .on(t.organizationId, t.name)
       .where(sql`${t.deletedAt} IS NULL`),
-    index("project_owner_id_idx").on(t.ownerId),
     index("project_organization_id_idx").on(t.organizationId),
     index("project_deleted_at_idx")
       .on(t.deletedAt)
@@ -272,10 +259,6 @@ export const project = pgTable(
     check(
       "project_git_check",
       sql`(${t.gitUrl} IS NULL) = (${t.gitObjectKey} IS NULL)`,
-    ),
-    check(
-      "project_owner_check",
-      sql`(${t.ownerId} IS NOT NULL AND ${t.organizationId} IS NULL) OR (${t.ownerId} IS NULL AND ${t.organizationId} IS NOT NULL)`,
     ),
   ],
 );
@@ -574,24 +557,6 @@ export const projectTeam = pgTable(
   ],
 );
 
-export const sourceCleanupQueue = pgTable(
-  "source_cleanup_queue",
-  {
-    id: bigint("id", { mode: "bigint" })
-      .primaryKey()
-      .generatedAlwaysAsIdentity(),
-    projectId: uuid("project_id").notNull(),
-    objectKey: text("object_key").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (t) => [
-    index("source_cleanup_queue_project_id_idx").on(t.projectId, t.objectKey),
-    index("source_cleanup_queue_created_at_idx").on(t.createdAt),
-  ],
-);
-
 export const tag = pgTable(
   "tag",
   {
@@ -608,35 +573,11 @@ export const tag = pgTable(
   ],
 );
 
-export const userSettings = pgTable(
-  "user_settings",
-  {
-    userId: text("user_id")
-      .primaryKey()
-      .references(() => user.id, { onDelete: "cascade" }),
-    settings: jsonb("settings")
-      .$type<Record<string, unknown>>()
-      .notNull()
-      .default({}),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (t) => [
-    check(
-      "user_settings_settings_object",
-      sql`jsonb_typeof(${t.settings}) = 'object'`,
-    ),
-    check("user_settings_size", sql`pg_column_size(${t.settings}) <= 1048576`),
-  ],
-);
-
 export const relations = defineRelations(
   {
     ...authSchema,
     aiThread,
     aiTurn,
-    collaborationRoom,
     creditEntry,
     project,
     projectCollaborator,
@@ -647,9 +588,8 @@ export const relations = defineRelations(
     projectShareLink,
     projectTag,
     projectTeam,
-    sourceCleanupQueue,
+    stripeWebhookEvent,
     tag,
-    userSettings,
   },
   (r) => ({
     project: {
@@ -658,10 +598,6 @@ export const relations = defineRelations(
       teams: r.many.projectTeam(),
       jobs: r.many.projectJob(),
       nodes: r.many.projectNode(),
-      owner: r.one.user({
-        from: r.project.ownerId,
-        to: r.user.id,
-      }),
       organization: r.one.organization({
         from: r.project.organizationId,
         to: r.organization.id,
@@ -755,10 +691,6 @@ export const relations = defineRelations(
       }),
     },
     user: {
-      ownedProjects: r.many.project({
-        from: r.user.id,
-        to: r.project.ownerId,
-      }),
       projectCollaborations: r.many.projectCollaborator({
         from: r.user.id,
         to: r.projectCollaborator.userId,
