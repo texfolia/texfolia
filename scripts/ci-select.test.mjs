@@ -99,25 +99,25 @@ test("VS Code changes select workspace checks and the extension tests", () => {
   assert.equal(result.zed, false);
 });
 
-test("Web UI and root browser changes select the compiler-backed browser job", () => {
+test("Web UI and root browser changes select the compiler-backed browser job without compiler integration or DB suites", () => {
   for (const path of [
     "e2e/web.ts",
-    "apps/web/src/App.tsx",
-    "apps/web/src/components/project/workspace.module.css",
-    "apps/web/src/components/project/project-dock.tsx",
-    "apps/web/src/layouts/project-layout.tsx",
-    "apps/web/src/components/workspace-showcase.tsx",
-    "apps/web/src/components/ui/site-navigation.tsx",
-    "apps/web/src/components/ui/select-field.tsx",
+    "apps/web/src/routes/layout.css",
+    "apps/web/src/routes/+page.svelte",
+    "apps/web/src/lib/components/ui/button/button.svelte",
+    "apps/web/src/lib/components/ui/button/button.module.css",
+    "apps/web/src/lib/components/SiteHeader.svelte",
   ]) {
     const result = plan([path]);
-    assert.equal(result["web-e2e"], true);
-    assert.equal(result.engine, true);
-    assert.equal(result["engine-browser"], true);
-    assert.deepEqual(selectedSuites(result), []);
+    assert.equal(result["web-e2e"], true, path);
+    assert.equal(result.engine, true, path);
+    assert.equal(result["engine-browser"], true, path);
+    assert.equal(result.compiler, false, path);
+    assert.deepEqual(selectedSuites(result), [], path);
   }
-  assert.equal(plan(["apps/web/src/App.tsx"]).typecheck, true);
-  assert.equal(plan(["apps/web/src/lib/auth/auth.ts"])["web-e2e"], true);
+  assert.equal(plan(["apps/web/src/routes/+page.svelte"]).typecheck, true);
+  assert.equal(plan(["apps/web/src/lib/server/auth.ts"])["web-e2e"], true);
+  assert.equal(plan(["apps/web/src/lib/server/auth.ts"]).compiler, false);
 });
 
 test("Zed changes select the Zed build", () => {
@@ -127,12 +127,12 @@ test("Zed changes select the Zed build", () => {
   assert.equal(result.typecheck, false);
 });
 
-test("Go changes run Go tests and the engine without other suites", () => {
+test("Go changes run Go tests and compiler-backed checks without DB suites", () => {
   const result = plan(["apps/compiler/compile.go"]);
-  assert.deepEqual(selectedSuites(result), ["compile-engine"]);
+  assert.deepEqual(selectedSuites(result), []);
   assert.equal(result.compiler, true);
   assert.equal(result.engine, true);
-  assert.equal(result["engine-suites"], "compile-engine");
+  assert.equal(result["web-e2e"], true);
   assert.equal(result["has-suites"], false);
   assert.deepEqual(
     result.unit.map(({ name }) => name),
@@ -196,7 +196,7 @@ test("web unit test changes skip integration suites", () => {
 test("every mapped test input selects its owners and their setup", () => {
   for (const suite of Object.values(suites))
     for (const input of suite.inputs) {
-      const path = `apps/web/test/${input}${input.endsWith("/") ? "worker.ts" : ""}`;
+      const path = `apps/web/${input}`;
       const result = plan([path]);
       const owners = Object.entries(suites).filter(([, candidate]) =>
         candidate.inputs.includes(input),
@@ -222,7 +222,7 @@ test("every mapped test input selects its owners and their setup", () => {
 });
 
 test("shards cover every suite outside the engine once", () => {
-  const result = plan(["apps/web/src/lib/auth/auth.ts"]);
+  const result = plan(["apps/web/src/lib/server/auth.ts"]);
   assert.deepEqual(
     sharded(result).sort(),
     Object.keys(suites)
@@ -231,11 +231,12 @@ test("shards cover every suite outside the engine once", () => {
   );
   assert.ok(result["suite-shards"].length >= 1);
   assert.deepEqual(
-    plan(["apps/web/test/git-integration.ts"])["suite-shards"].map(
+    plan(["apps/web/src/lib/server/billing.test.ts"])["suite-shards"].map(
       ({ suites: names }) => names,
     ),
-    ["git"],
+    ["web-db"],
   );
+  assert.equal(plan(["apps/web/src/lib/server/billing.test.ts"]).engine, false);
 });
 
 test("suite commands name scripts and files that exist", () => {
@@ -246,7 +247,7 @@ test("suite commands name scripts and files that exist", () => {
     for (const command of suite.run) {
       const script = /--cwd apps\/web (test(?::[\w:-]+)?)$/.exec(command)?.[1];
       const file =
-        /bun run (?:--cwd apps\/web )?((?:apps\/web\/)?test\/[\w/-]+\.ts)$/.exec(
+        /(?:bun (?:run|test)\b[^\n]*?\s)((?:apps\/web\/)?(?:src|test)\/[\w/.-]+\.ts)$/.exec(
           command,
         )?.[1];
       assert.ok(script || file, `${name}: ${command}`);
@@ -260,12 +261,18 @@ test("suite commands name scripts and files that exist", () => {
         );
     }
   assert.ok(workflow.includes("bun scripts/ci-suites.mjs"));
+  assert.ok(
+    workflow.includes("if: fromJSON(needs.select.outputs.plan).compiler"),
+  );
+  assert.ok(
+    workflow.includes("if: fromJSON(needs.select.outputs.plan).engine"),
+  );
 });
 
 test("runtime web changes keep every integration suite", () => {
   for (const path of [
-    "apps/web/src/lib/auth/auth.ts",
-    "apps/web/public/logo.svg",
+    "apps/web/src/lib/server/auth.ts",
+    "apps/web/src/routes/api/projects/+server.ts",
     "apps/web/vite.config.ts",
   ])
     assert.deepEqual(selectedSuites(plan([path])), Object.keys(suites), path);
@@ -300,20 +307,11 @@ test("lockfile, CI, environment, schema, and unknown root changes select everyth
   }
 });
 
-test("unmapped test helpers fall back to every suite", () => {
-  assert.deepEqual(
-    selectedSuites(plan(["apps/web/test/new-helper.ts"])),
-    Object.keys(suites),
-  );
+test("fallback selects every suite", () => {
   assert.equal(plan([], { fallback: true }).full, true);
-});
-
-test("multiple changes select the union", () => {
   assert.deepEqual(
-    selectedSuites(
-      plan(["apps/web/test/web.ts", "apps/web/test/git-integration.ts"]),
-    ),
-    ["web", "git"],
+    selectedSuites(plan([], { fallback: true })),
+    Object.keys(suites),
   );
 });
 
@@ -578,7 +576,7 @@ test("ci-timings creates missing output directories and merges shard files", () 
       JSON.stringify({
         version: 1,
         files: { "scripts/ci-select.test.mjs": 1234 },
-        suites: { git: 4567 },
+        suites: { "web-db": 4567 },
       }),
     );
     execFileSync(
@@ -588,7 +586,7 @@ test("ci-timings creates missing output directories and merges shard files", () 
     );
     const merged = JSON.parse(readFileSync(output, "utf8"));
     assert.equal(merged.files["scripts/ci-select.test.mjs"], 1234);
-    assert.equal(merged.suites.git, 4567);
+    assert.equal(merged.suites["web-db"], 4567);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
