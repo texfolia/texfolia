@@ -23,7 +23,7 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Separator } from "#lib/components/ui/separator/index.ts";
 
-  import sidebarStyles from "#lib/components/ui/sidebar.module.css";
+  import sidebarStyles from "#lib/components/app-shell.module.css";
 
   let {
     data,

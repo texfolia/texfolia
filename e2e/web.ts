@@ -416,7 +416,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
       .waitFor();
     await page.getByRole("button", { name: "Close Git", exact: true }).click();
     await page
-      .getByRole("navigation", { name: "Project", exact: true })
+      .getByRole("toolbar", { name: "Workspace panels", exact: true })
       .getByRole("button", { name: "Search", exact: true })
       .click();
     const search = page.getByRole("region", { name: "Search project files" });
@@ -443,7 +443,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
     await mainRegion.locator('.cm-search button[name="close"]').click();
     await editor.click();
     await page
-      .getByRole("navigation", { name: "Project", exact: true })
+      .getByRole("toolbar", { name: "Workspace panels", exact: true })
       .getByRole("button", { name: "Symbols", exact: true })
       .click();
     const symbols = page.getByRole("region", { name: "Symbols" });
@@ -466,7 +466,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   } finally {
     await peer.close();
   }
-  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await page.getByRole("link", { name: "All projects", exact: true }).click();
   await page.waitForURL(new URL("/projects", origin).href);
   const cards = page.getByRole("list", { name: "Project cards" });
   await cards
@@ -768,7 +768,7 @@ async function verifyImportAndTags(page: Page) {
     .getByLabel("Source for imported.tex")
     .getByText("% Imported project contents", { exact: true })
     .waitFor();
-  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await page.getByRole("link", { name: "All projects", exact: true }).click();
   await projectAction(page, "Imported Solid project", "Edit tags…");
   const tagsDialog = page.getByRole("dialog", { name: "Edit tags" });
   await tagsDialog.getByLabel("Tags").fill("Research, latex, research");

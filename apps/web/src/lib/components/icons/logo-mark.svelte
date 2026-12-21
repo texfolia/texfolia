@@ -1,6 +1,4 @@
 <script lang="ts">
-  import styles from "./logo.module.css";
-
   let { class: className = "" }: { class?: string } = $props();
 </script>
 
@@ -8,7 +6,7 @@
   viewBox="0 0 24 24"
   fill="none"
   aria-hidden="true"
-  class="{styles.mark} {className}"
+  class="shrink-0 {className}"
 >
   <path
     d="M5.5 3.5H15.25L20 8.25V18.5C20 19.6046 19.1046 20.5 18 20.5H8.5C7.39543 20.5 6.5 19.6046 6.5 18.5V16.5H15.5C16.6046 16.5 17.5 15.6046 17.5 14.5V9.5H13.5V5.5H5.5V3.5Z"

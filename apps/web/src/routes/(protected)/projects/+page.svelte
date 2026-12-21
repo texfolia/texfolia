@@ -14,8 +14,8 @@
   import { onMount } from "svelte";
 
   import { authClient } from "#lib/auth-client.ts";
+  import { getAppShellContext } from "#lib/components/app-shell-context.ts";
   import ProjectPdfThumbnail from "#lib/components/projects/project-pdf-thumbnail.svelte";
-  import ProjectsSidebar from "#lib/components/projects/projects-sidebar.svelte";
   import * as Alert from "#lib/components/ui/alert/index.ts";
   import * as Avatar from "#lib/components/ui/avatar/index.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
@@ -33,15 +33,16 @@
 
   import type { ActionData, PageData } from "./$types";
 
-  import sidebarStyles from "#lib/components/ui/sidebar.module.css";
+  import appShellStyles from "#lib/components/app-shell.module.css";
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
+
+  const appShell = getAppShellContext();
 
   let search = $state("");
   let ownerFilter = $state("all");
   let sort = $state<string | null>("modified");
   let layoutView = $state<"list" | "grid">("grid");
-  let mobileSidebarOpen = $state(false);
   let newDialogOpen = $state(false);
   let newMode = $state("template");
   let templateId = $state<string | null>(null);
@@ -200,336 +201,327 @@
   </Menu.Root>
 {/snippet}
 
-<div class={sidebarStyles.provider} data-variant="inset">
-  <ProjectsSidebar
-    view={trashed ? "trash" : "all"}
-    recentProjects={data.projects.map((p) => ({ id: p.id, name: p.name }))}
-    userName={data.userName}
-    bind:mobileOpen={mobileSidebarOpen}
-  />
+<main class="flex min-h-0 flex-1 flex-col">
+  <div class="min-h-0 flex-1 overflow-y-auto px-5 py-6 md:px-8 md:py-7">
+    <div class="mx-auto flex max-w-6xl flex-col gap-5">
+      <header class="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          aria-label="Open projects navigation"
+          class="{appShellStyles.trigger} {appShellStyles.mobileOnly}"
+          onclick={() => {
+            appShell?.openMobileNav();
+          }}
+        >
+          <MenuIcon aria-hidden="true" class={appShellStyles.triggerIcon} />
+        </button>
 
-  <main class={sidebarStyles.inset}>
-    <div class="min-h-0 flex-1 overflow-y-auto px-5 py-6 md:px-8 md:py-7">
-      <div class="mx-auto flex max-w-6xl flex-col gap-5">
-        <header class="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            aria-label="Open projects navigation"
-            class="{sidebarStyles.trigger} {sidebarStyles.mobileOnly}"
-            onclick={() => {
-              mobileSidebarOpen = true;
-            }}
-          >
-            <MenuIcon aria-hidden="true" class={sidebarStyles.triggerIcon} />
-          </button>
+        <h1 class="text-xl font-semibold tracking-tight">
+          {trashed ? "Trash" : "Projects"}
+        </h1>
 
-          <h1 class="text-xl font-semibold tracking-tight">
-            {trashed ? "Trash" : "Projects"}
-          </h1>
+        <div class="ms-auto flex flex-wrap items-center gap-2">
+          <div class="w-60">
+            <Input
+              size="sm"
+              type="search"
+              clearable
+              bind:value={search}
+              aria-label="Search projects"
+              placeholder="Search projects…"
+            >
+              {#snippet leading()}
+                <Search aria-hidden="true" />
+              {/snippet}
+            </Input>
+          </div>
 
-          <div class="ms-auto flex flex-wrap items-center gap-2">
-            <div class="w-60">
-              <Input
-                size="sm"
-                type="search"
-                clearable
-                bind:value={search}
-                aria-label="Search projects"
-                placeholder="Search projects…"
-              >
-                {#snippet leading()}
-                  <Search aria-hidden="true" />
+          {#if !trashed}
+            <Button
+              type="button"
+              size="sm"
+              onclick={() => {
+                newDialogOpen = true;
+              }}
+            >
+              <Plus aria-hidden="true" />
+              <span>New project</span>
+            </Button>
+          {/if}
+
+          <Menu.Root>
+            <Menu.Trigger>
+              {#snippet render({ props })}
+                <Button
+                  {...props}
+                  variant="outline"
+                  size="sm"
+                  aria-label={data.userEmail}
+                >
+                  <Avatar.Root size="xs">
+                    <Avatar.Fallback>{initials}</Avatar.Fallback>
+                  </Avatar.Root>
+                  <span>{data.userName}</span>
+                </Button>
+              {/snippet}
+            </Menu.Trigger>
+            <Menu.Content align="end">
+              <Menu.Item value="account">
+                {#snippet render({ props })}
+                  <a {...props} href="/settings/account">Account settings</a>
                 {/snippet}
-              </Input>
-            </div>
+              </Menu.Item>
+              <Menu.Separator />
+              <Menu.Item value="sign-out" onSelect={signOut}>
+                Sign out
+              </Menu.Item>
+            </Menu.Content>
+          </Menu.Root>
+        </div>
+      </header>
 
-            {#if !trashed}
+      {#if trashed}
+        <Alert.Root variant="info">
+          <Alert.Description>
+            Projects in the trash are permanently deleted after 30 days.
+          </Alert.Description>
+        </Alert.Root>
+      {/if}
+
+      {#if form && "error" in form && form.error}
+        <Alert.Root variant="error">
+          <Alert.Description>{String(form.error)}</Alert.Description>
+        </Alert.Root>
+      {/if}
+
+      {#if !trashed}
+        <div class="flex flex-wrap items-center gap-2.5">
+          <SegmentedControl.Root
+            aria-label="Filter by owner"
+            bind:value={ownerFilter}
+          >
+            <SegmentedControl.Item value="all">All</SegmentedControl.Item>
+            <SegmentedControl.Item value="mine">
+              Owned by me
+            </SegmentedControl.Item>
+            <SegmentedControl.Item value="shared">
+              Shared with me
+            </SegmentedControl.Item>
+          </SegmentedControl.Root>
+
+          {#if ownerFilter !== "all" || search}
+            <Button
+              variant="ghost"
+              size="sm"
+              onclick={() => {
+                ownerFilter = "all";
+                search = "";
+              }}
+            >
+              Clear filters
+            </Button>
+          {/if}
+
+          <div class="ms-auto flex items-center gap-2">
+            <span
+              class="text-muted-foreground text-xs tabular-nums"
+              aria-live="polite"
+            >
+              {filteredProjects.length}
+              {filteredProjects.length === 1 ? "project" : "projects"}
+            </span>
+
+            <Select.Root bind:value={sort}>
+              <Select.Trigger size="sm" aria-label="Sort projects">
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value="modified" label="Last modified">
+                  Last modified
+                </Select.Item>
+                <Select.Item value="name" label="Name">Name</Select.Item>
+              </Select.Content>
+            </Select.Root>
+
+            <Toggle.Group
+              aria-label="View layout"
+              value={[layoutView]}
+              onValueChange={(vals) => {
+                const next = vals[0];
+                if (next === "list" || next === "grid") setLayoutView(next);
+              }}
+            >
+              <Toggle.Root value="list" aria-label="List view">
+                <List aria-hidden="true" />
+              </Toggle.Root>
+              <Toggle.Root value="grid" aria-label="Card view">
+                <LayoutGrid aria-hidden="true" />
+              </Toggle.Root>
+            </Toggle.Group>
+          </div>
+        </div>
+      {/if}
+
+      {#if filteredProjects.length === 0}
+        <Empty.Root>
+          <Empty.Media>
+            {#if trashed}
+              <Trash2 aria-hidden="true" />
+            {:else}
+              <FolderOpen aria-hidden="true" />
+            {/if}
+          </Empty.Media>
+          <Empty.Header>
+            <Empty.Title>
+              {trashed ? "Trash is empty" : "No projects found"}
+            </Empty.Title>
+            <Empty.Description>
+              {trashed
+                ? "Deleted projects appear here before permanent removal."
+                : "Create your first LaTeX project or import an existing Git repository."}
+            </Empty.Description>
+          </Empty.Header>
+          {#if !trashed}
+            <Empty.Content>
               <Button
-                type="button"
                 size="sm"
                 onclick={() => {
                   newDialogOpen = true;
                 }}
               >
                 <Plus aria-hidden="true" />
-                <span>New project</span>
+                <span>Create your first project</span>
               </Button>
-            {/if}
-
-            <Menu.Root>
-              <Menu.Trigger>
-                {#snippet render({ props })}
-                  <Button
-                    {...props}
-                    variant="outline"
-                    size="sm"
-                    aria-label={data.userEmail}
-                  >
-                    <Avatar.Root size="xs">
-                      <Avatar.Fallback>{initials}</Avatar.Fallback>
-                    </Avatar.Root>
-                    <span>{data.userName}</span>
-                  </Button>
-                {/snippet}
-              </Menu.Trigger>
-              <Menu.Content align="end">
-                <Menu.Item value="account">
-                  {#snippet render({ props })}
-                    <a {...props} href="/settings/account">Account settings</a>
-                  {/snippet}
-                </Menu.Item>
-                <Menu.Separator />
-                <Menu.Item value="sign-out" onSelect={signOut}>
-                  Sign out
-                </Menu.Item>
-              </Menu.Content>
-            </Menu.Root>
-          </div>
-        </header>
-
-        {#if trashed}
-          <Alert.Root variant="info">
-            <Alert.Description>
-              Projects in the trash are permanently deleted after 30 days.
-            </Alert.Description>
-          </Alert.Root>
-        {/if}
-
-        {#if form && "error" in form && form.error}
-          <Alert.Root variant="error">
-            <Alert.Description>{String(form.error)}</Alert.Description>
-          </Alert.Root>
-        {/if}
-
-        {#if !trashed}
-          <div class="flex flex-wrap items-center gap-2.5">
-            <SegmentedControl.Root
-              aria-label="Filter by owner"
-              bind:value={ownerFilter}
+            </Empty.Content>
+          {/if}
+        </Empty.Root>
+      {:else if layoutView === "grid"}
+        <ul
+          aria-label="Project cards"
+          class="grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          {#each filteredProjects as item (item.id)}
+            <li
+              class="border-border bg-card hover:border-input flex min-w-0 flex-col justify-between rounded-2xl border p-4 shadow-xs transition-colors"
             >
-              <SegmentedControl.Item value="all">All</SegmentedControl.Item>
-              <SegmentedControl.Item value="mine">
-                Owned by me
-              </SegmentedControl.Item>
-              <SegmentedControl.Item value="shared">
-                Shared with me
-              </SegmentedControl.Item>
-            </SegmentedControl.Root>
-
-            {#if ownerFilter !== "all" || search}
-              <Button
-                variant="ghost"
-                size="sm"
-                onclick={() => {
-                  ownerFilter = "all";
-                  search = "";
-                }}
-              >
-                Clear filters
-              </Button>
-            {/if}
-
-            <div class="ms-auto flex items-center gap-2">
-              <span
-                class="text-muted-foreground text-xs tabular-nums"
-                aria-live="polite"
-              >
-                {filteredProjects.length}
-                {filteredProjects.length === 1 ? "project" : "projects"}
-              </span>
-
-              <Select.Root bind:value={sort}>
-                <Select.Trigger size="sm" aria-label="Sort projects">
-                  <Select.Value />
-                </Select.Trigger>
-                <Select.Content>
-                  <Select.Item value="modified" label="Last modified">
-                    Last modified
-                  </Select.Item>
-                  <Select.Item value="name" label="Name">Name</Select.Item>
-                </Select.Content>
-              </Select.Root>
-
-              <Toggle.Group
-                aria-label="View layout"
-                value={[layoutView]}
-                onValueChange={(vals) => {
-                  const next = vals[0];
-                  if (next === "list" || next === "grid") setLayoutView(next);
-                }}
-              >
-                <Toggle.Root value="list" aria-label="List view">
-                  <List aria-hidden="true" />
-                </Toggle.Root>
-                <Toggle.Root value="grid" aria-label="Card view">
-                  <LayoutGrid aria-hidden="true" />
-                </Toggle.Root>
-              </Toggle.Group>
-            </div>
-          </div>
-        {/if}
-
-        {#if filteredProjects.length === 0}
-          <Empty.Root>
-            <Empty.Media>
-              {#if trashed}
-                <Trash2 aria-hidden="true" />
-              {:else}
-                <FolderOpen aria-hidden="true" />
-              {/if}
-            </Empty.Media>
-            <Empty.Header>
-              <Empty.Title>
-                {trashed ? "Trash is empty" : "No projects found"}
-              </Empty.Title>
-              <Empty.Description>
-                {trashed
-                  ? "Deleted projects appear here before permanent removal."
-                  : "Create your first LaTeX project or import an existing Git repository."}
-              </Empty.Description>
-            </Empty.Header>
-            {#if !trashed}
-              <Empty.Content>
-                <Button
-                  size="sm"
-                  onclick={() => {
-                    newDialogOpen = true;
-                  }}
+              {#if item.latestBuildId}
+                <a
+                  href="/project/{item.id}"
+                  class="border-border bg-muted mb-3 block aspect-4/3 overflow-hidden rounded-lg border"
                 >
-                  <Plus aria-hidden="true" />
-                  <span>Create your first project</span>
-                </Button>
-              </Empty.Content>
-            {/if}
-          </Empty.Root>
-        {:else if layoutView === "grid"}
-          <ul
-            aria-label="Project cards"
-            class="grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3"
-          >
-            {#each filteredProjects as item (item.id)}
-              <li
-                class="border-border bg-card hover:border-input flex min-w-0 flex-col justify-between rounded-2xl border p-4 shadow-xs transition-colors"
-              >
-                {#if item.latestBuildId}
+                  <ProjectPdfThumbnail
+                    url={`/api/pdf/${item.id}/${item.latestBuildId}`}
+                  />
+                </a>
+              {/if}
+              <div class="flex min-w-0 items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
                   <a
                     href="/project/{item.id}"
-                    class="border-border bg-muted mb-3 block aspect-4/3 overflow-hidden rounded-lg border"
+                    class="block truncate text-sm font-semibold hover:underline hover:underline-offset-3"
                   >
-                    <ProjectPdfThumbnail
-                      url={`/api/pdf/${item.id}/${item.latestBuildId}`}
-                    />
+                    {item.name}
                   </a>
-                {/if}
-                <div class="flex min-w-0 items-start justify-between gap-2">
-                  <div class="min-w-0 flex-1">
-                    <a
-                      href="/project/{item.id}"
-                      class="block truncate text-sm font-semibold hover:underline hover:underline-offset-3"
-                    >
-                      {item.name}
-                    </a>
-                    <p class="text-muted-foreground mt-1 text-xs">
-                      Updated {formatDate(item.updatedAt)} · {item.role}
-                    </p>
-                  </div>
-                  {@render projectMenu(item)}
+                  <p class="text-muted-foreground mt-1 text-xs">
+                    Updated {formatDate(item.updatedAt)} · {item.role}
+                  </p>
                 </div>
+                {@render projectMenu(item)}
+              </div>
 
-                {#if item.tags.length > 0}
-                  <ul
-                    aria-label="Tags"
-                    class="mt-2.5 flex list-none flex-wrap gap-1 p-0"
-                  >
-                    {#each item.tags as t (t.name)}
-                      <li>
-                        <Badge variant="secondary" size="sm">{t.name}</Badge>
-                      </li>
-                    {/each}
-                  </ul>
-                {/if}
-
-                {#if trashed}
-                  <div class="mt-3.5 flex items-center justify-between gap-2">
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onclick={() => postProjectAction("restore", item.id)}
-                    >
-                      Restore
-                    </Button>
-                    <form method="POST" action="?/delete">
-                      <input type="hidden" name="projectId" value={item.id} />
-                      <Button
-                        type="submit"
-                        size="xs"
-                        variant="destructive-outline"
-                      >
-                        Delete forever
-                      </Button>
-                    </form>
-                  </div>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        {:else}
-          <Frame.Root>
-            <Frame.Panel flush>
-              <Table.Root flush>
-                <Table.Header>
-                  <Table.Row>
-                    <Table.Head>Name</Table.Head>
-                    <Table.Head>Role</Table.Head>
-                    <Table.Head>Last modified</Table.Head>
-                    <Table.Head class="text-right">
-                      <span class="sr-only">Actions</span>
-                    </Table.Head>
-                  </Table.Row>
-                </Table.Header>
-                <Table.Body>
-                  {#each filteredProjects as item (item.id)}
-                    <Table.Row>
-                      <Table.Cell>
-                        <a
-                          href="/project/{item.id}"
-                          class="block truncate text-sm font-semibold hover:underline"
-                        >
-                          {item.name}
-                        </a>
-                      </Table.Cell>
-                      <Table.Cell class="text-muted-foreground capitalize">
-                        {item.role}
-                      </Table.Cell>
-                      <Table.Cell class="text-muted-foreground tabular-nums">
-                        {formatDate(item.updatedAt)}
-                      </Table.Cell>
-                      <Table.Cell>
-                        <div class="flex items-center justify-end gap-1.5">
-                          {#if trashed}
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              onclick={() =>
-                                postProjectAction("restore", item.id)}
-                            >
-                              Restore
-                            </Button>
-                          {/if}
-                          {@render projectMenu(item)}
-                        </div>
-                      </Table.Cell>
-                    </Table.Row>
+              {#if item.tags.length > 0}
+                <ul
+                  aria-label="Tags"
+                  class="mt-2.5 flex list-none flex-wrap gap-1 p-0"
+                >
+                  {#each item.tags as t (t.name)}
+                    <li>
+                      <Badge variant="secondary" size="sm">{t.name}</Badge>
+                    </li>
                   {/each}
-                </Table.Body>
-              </Table.Root>
-            </Frame.Panel>
-          </Frame.Root>
-        {/if}
-      </div>
+                </ul>
+              {/if}
+
+              {#if trashed}
+                <div class="mt-3.5 flex items-center justify-between gap-2">
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onclick={() => postProjectAction("restore", item.id)}
+                  >
+                    Restore
+                  </Button>
+                  <form method="POST" action="?/delete">
+                    <input type="hidden" name="projectId" value={item.id} />
+                    <Button
+                      type="submit"
+                      size="xs"
+                      variant="destructive-outline"
+                    >
+                      Delete forever
+                    </Button>
+                  </form>
+                </div>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <Frame.Root>
+          <Frame.Panel flush>
+            <Table.Root flush>
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>Name</Table.Head>
+                  <Table.Head>Role</Table.Head>
+                  <Table.Head>Last modified</Table.Head>
+                  <Table.Head class="text-right">
+                    <span class="sr-only">Actions</span>
+                  </Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                {#each filteredProjects as item (item.id)}
+                  <Table.Row>
+                    <Table.Cell>
+                      <a
+                        href="/project/{item.id}"
+                        class="block truncate text-sm font-semibold hover:underline"
+                      >
+                        {item.name}
+                      </a>
+                    </Table.Cell>
+                    <Table.Cell class="text-muted-foreground capitalize">
+                      {item.role}
+                    </Table.Cell>
+                    <Table.Cell class="text-muted-foreground tabular-nums">
+                      {formatDate(item.updatedAt)}
+                    </Table.Cell>
+                    <Table.Cell>
+                      <div class="flex items-center justify-end gap-1.5">
+                        {#if trashed}
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            onclick={() =>
+                              postProjectAction("restore", item.id)}
+                          >
+                            Restore
+                          </Button>
+                        {/if}
+                        {@render projectMenu(item)}
+                      </div>
+                    </Table.Cell>
+                  </Table.Row>
+                {/each}
+              </Table.Body>
+            </Table.Root>
+          </Frame.Panel>
+        </Frame.Root>
+      {/if}
     </div>
-  </main>
-</div>
+  </div>
+</main>
 
 <Dialog.Root bind:open={newDialogOpen}>
   <Dialog.Backdrop />

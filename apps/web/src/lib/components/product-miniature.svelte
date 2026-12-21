@@ -20,7 +20,7 @@
     Terminal,
   } from "@lucide/svelte";
 
-  import LogoMark from "./ui/logo-mark.svelte";
+  import LogoMark from "./icons/logo-mark.svelte";
 
   import m from "./product-miniatures.module.css";
 

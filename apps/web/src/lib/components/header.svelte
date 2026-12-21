@@ -16,8 +16,8 @@
     DialogTrigger,
   } from "@ui-sdk/svelte/dialog";
 
+  import LogoMark from "./icons/logo-mark.svelte";
   import { Button } from "./ui/button/index.ts";
-  import LogoMark from "./ui/logo-mark.svelte";
   import * as NavigationMenu from "./ui/navigation-menu/index.ts";
   import { Separator } from "./ui/separator/index.ts";
 

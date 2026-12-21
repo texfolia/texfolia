@@ -6,12 +6,12 @@
   import { ArrowLeft } from "@lucide/svelte";
 
   import { authClient } from "#lib/auth-client.ts";
+  import LogoMark from "#lib/components/icons/logo-mark.svelte";
   import * as Alert from "#lib/components/ui/alert/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Card from "#lib/components/ui/card/index.ts";
   import * as Field from "#lib/components/ui/field/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
-  import LogoMark from "#lib/components/ui/logo-mark.svelte";
   import * as OtpInput from "#lib/components/ui/otp-input/index.ts";
   import { Separator } from "#lib/components/ui/separator/index.ts";
 

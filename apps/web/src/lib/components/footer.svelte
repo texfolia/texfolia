@@ -1,5 +1,5 @@
 <script lang="ts">
-  import LogoMark from "./ui/logo-mark.svelte";
+  import LogoMark from "./icons/logo-mark.svelte";
 
   const footerColumns = [
     {

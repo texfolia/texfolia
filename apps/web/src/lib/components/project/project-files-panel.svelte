@@ -74,6 +74,14 @@
     }
   }
 
+  function folderIdAtPoint(x: number, y: number): string | null {
+    for (const el of document.elementsFromPoint(x, y)) {
+      const match = el.closest<HTMLElement>("[data-folder-id]");
+      if (match?.dataset.folderId) return match.dataset.folderId;
+    }
+    return null;
+  }
+
   function handleTreePointerDown(e: PointerEvent) {
     if (e.button !== 0 || !workspace.canWrite) return;
     const targetEl = (e.target as HTMLElement | null)?.closest<HTMLElement>(
@@ -82,6 +90,8 @@
     const movingId = targetEl?.dataset.nodeId;
     if (!movingId) return;
 
+    const startX = e.clientX;
+    const startY = e.clientY;
     let cancelled = false;
     const cleanup = () => {
       window.removeEventListener("keydown", onKeyDown, true);
@@ -98,18 +108,14 @@
       if (ev.key === "Escape") onCancel();
     };
     const onPointerMove = (ev: PointerEvent) => {
-      let folderId: string | null = null;
-      for (const el of document.elementsFromPoint(ev.clientX, ev.clientY)) {
-        const match = el.closest<HTMLElement>("[data-folder-id]");
-        if (match?.dataset.folderId) {
-          folderId = match.dataset.folderId;
-          break;
-        }
-      }
+      const folderId = folderIdAtPoint(ev.clientX, ev.clientY);
       dropFolderId = folderId && folderId !== movingId ? folderId : null;
     };
-    const onPointerUp = () => {
-      const targetId = dropFolderId;
+    const onPointerUp = (ev: PointerEvent) => {
+      const moved = Math.hypot(ev.clientX - startX, ev.clientY - startY) >= 4;
+      const targetId =
+        dropFolderId ??
+        (moved ? folderIdAtPoint(ev.clientX, ev.clientY) : null);
       dropFolderId = null;
       cleanup();
       if (!cancelled && targetId && movingId !== targetId) {
@@ -231,6 +237,7 @@
       <Menu.ContextTrigger class={styles.contextTrigger}>
         <Tree.Item value={node.id} branch={isFolder}>
           <Tree.Label
+            data-node-id={node.id}
             data-folder-id={isFolder ? node.id : undefined}
             data-selected={selected ? "" : undefined}
             data-drop-target={isFolder && dropFolderId === node.id

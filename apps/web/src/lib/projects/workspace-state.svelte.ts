@@ -158,6 +158,7 @@ export class ProjectWorkspaceState {
   } | null>(null);
 
   editorActions = $state<EditorActions | null>(null);
+  cursor = $state<{ line: number; col: number } | null>(null);
   fileSelection = $state<string[]>([]);
   diagnosticsByPath = $state<Record<string, EditorDiagnostic[]>>({});
   collaborators = $state<WorkspaceCollaborator[]>([]);
@@ -361,6 +362,19 @@ export class ProjectWorkspaceState {
 
   isToolPanelOpen(id: ToolPanelId): boolean {
     return Boolean(findDockGroupByPanel(this.layout.root, id));
+  }
+
+  isToolPanelActive(id: ToolPanelId): boolean {
+    return this.layout.activePanelId === id;
+  }
+
+  setCursor(line: number, col: number) {
+    this.cursor = { line, col };
+  }
+
+  openBottomPanel(tab?: "problems" | "output") {
+    if (tab) this.bottomTab = tab;
+    this.bottomOpen = true;
   }
 
   openToolPanel(id: ToolPanelId, groupId?: string) {
