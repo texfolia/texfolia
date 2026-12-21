@@ -10,10 +10,7 @@
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
-  let monthlyCap = $state("");
-  $effect(() => {
-    monthlyCap = data.monthlyCapDisplay;
-  });
+  let monthlyCap = $derived(data.monthlyCapDisplay);
 </script>
 
 <svelte:head><title>Usage | Texfolia</title></svelte:head>

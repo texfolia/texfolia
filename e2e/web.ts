@@ -912,7 +912,7 @@ async function verifySettings(page: Page) {
   await page.getByText("Usage settings saved.", { exact: true }).waitFor();
   await page.reload();
   assert.equal(await cap.inputValue(), "$15.25");
-  await page.getByRole("link", { name: "AI runs", exact: true }).click();
+  await page.getByRole("button", { name: "AI runs", exact: true }).click();
   await page.getByText("No AI runs in this period.", { exact: true }).waitFor();
   await verifyOrganization(page);
   await page.goto(new URL("/projects", origin).href);
@@ -924,7 +924,7 @@ async function verifySettings(page: Page) {
 async function verifyOrganization(page: Page) {
   await page.getByRole("link", { name: "Organizations", exact: true }).click();
   await page
-    .getByRole("link", { name: "New organization", exact: true })
+    .getByRole("button", { name: "New organization", exact: true })
     .click();
   await page
     .getByLabel("Organization name", { exact: true })
@@ -941,7 +941,7 @@ async function verifyOrganization(page: Page) {
     .getByRole("button", { name: "Choose Team", exact: true })
     .waitFor();
   await page
-    .getByRole("link", { name: "Compare plans", exact: true })
+    .getByRole("button", { name: "Compare plans", exact: true })
     .waitFor();
   await page.getByRole("link", { name: "Organizations", exact: true }).click();
   await page

@@ -11,10 +11,7 @@
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
-  let profileName = $state("");
-  $effect(() => {
-    profileName = data.profileName;
-  });
+  let profileName = $derived(data.profileName);
 
   let newEmail = $state("");
   let emailMsg = $state("");
