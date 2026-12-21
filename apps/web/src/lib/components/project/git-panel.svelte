@@ -392,9 +392,7 @@
                     }}
                   >
                     <div class={styles.sectionTitle}>Link a Git remote</div>
-                    <p class={styles.muted}>
-                      Sync this project with GitHub or GitLab.
-                    </p>
+                    <p class={styles.muted}>No repository is linked.</p>
                     <Input
                       size="sm"
                       type="url"

@@ -409,9 +409,10 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   try {
     await breadcrumb.getByRole("button", { name: "Worktree" }).click();
     const git = page.getByRole("region", { name: "Git repository" });
+    await git.getByRole("tab", { name: "Remote", exact: true }).click();
     await git.getByText("No repository is linked.", { exact: true }).waitFor();
     await git
-      .getByRole("button", { name: "Connect GitHub", exact: true })
+      .getByRole("link", { name: "Connect GitHub", exact: true })
       .waitFor();
     await page.getByRole("button", { name: "Close Git", exact: true }).click();
     await page
