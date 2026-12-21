@@ -13,11 +13,12 @@ import { env } from "cloudflare:workers";
 
 import { createAuth } from "#lib/server/auth.ts";
 import { createDb } from "#lib/server/db/index.ts";
+import { OAUTH_CLIENT_POST_PATHS } from "#lib/server/mcp/oauth-paths.ts";
 import { resolveBuckets } from "#lib/server/storage.ts";
 
 const OAUTH_WELL_KNOWN_PATHS = new Set([
-  "/.well-known/oauth-authorization-server",
-  "/.well-known/openid-configuration",
+  "/.well-known/oauth-authorization-server/api/auth",
+  "/api/auth/.well-known/openid-configuration",
   "/.well-known/oauth-protected-resource",
   "/.well-known/oauth-protected-resource/mcp",
 ]);
@@ -43,7 +44,14 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.artifacts = artifacts;
 
   try {
-    if (!building && OAUTH_WELL_KNOWN_PATHS.has(event.url.pathname)) {
+    const clientPost =
+      event.request.method === "POST" &&
+      !event.request.headers.has("cookie") &&
+      OAUTH_CLIENT_POST_PATHS.includes(event.url.pathname);
+    if (
+      !building &&
+      (OAUTH_WELL_KNOWN_PATHS.has(event.url.pathname) || clientPost)
+    ) {
       return await auth.handler(event.request);
     }
 

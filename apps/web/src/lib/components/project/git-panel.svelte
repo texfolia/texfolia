@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidateAll } from "$app/navigation";
   import {
     ArrowDownToLine,
     ArrowUpFromLine,
@@ -20,6 +21,7 @@
   import * as Select from "#lib/components/ui/select/index.ts";
   import * as Tabs from "#lib/components/ui/tabs/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
+  import { readAgentEvents } from "#lib/projects/agent-stream.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
   import styles from "./git-panel.module.css";
@@ -35,7 +37,13 @@
     remoteUrl?: string | null;
     branch?: string;
     branches?: string[];
-    changes?: { path: string; status: string }[];
+    remoteBranches?: string[];
+    changes?: {
+      path: string;
+      status: string;
+      staged: boolean;
+      unstaged: boolean;
+    }[];
     commits?: { oid: string; message: string; author?: string }[];
   };
 
@@ -50,9 +58,19 @@
   let branchSelect = $state<string | null>("main");
   let newBranchName = $state("");
   let commitMessage = $state("");
+  let suggesting = $state(false);
   let unlinkOpen = $state(false);
 
   async function callGit(body: Record<string, unknown>) {
+    if (loading) return;
+    if (
+      ["switchBranch", "pull"].includes(String(body.action)) &&
+      Object.values(workspace.dirtyIds).some(Boolean)
+    ) {
+      error =
+        "Save and commit your edits before switching branches or pulling.";
+      return;
+    }
     loading = true;
     error = "";
     info = "";
@@ -63,22 +81,26 @@
         body: JSON.stringify(body),
       });
       const data = (await res.json()) as {
-        error?: string;
-        status?: GitStatus;
+        ok?: boolean;
         diff?: string;
-        branch?: string;
         message?: string;
+        note?: string;
       };
-      if (!res.ok) {
-        error = data.error || "Git request failed.";
+      if (!res.ok || data.ok === false) {
+        error = data.message ?? data.note ?? "Git request failed.";
+      } else if (typeof data.diff === "string") {
+        diffText = data.diff;
+        if (!data.diff) info = "No working tree diff.";
       } else {
-        if (data.status) status = data.status;
-        if (typeof data.diff === "string") diffText = data.diff;
-        if (data.branch) {
-          workspace.gitBranch = data.branch;
-          branchSelect = data.branch;
+        info = data.message ?? data.note ?? "";
+        diffText = "";
+        if (body.action === "commit") commitMessage = "";
+        if (body.action === "createBranch") newBranchName = "";
+        await loadStatus();
+        if (body.action === "switchBranch" || body.action === "pull") {
+          workspace.contents = {};
+          await invalidateAll();
         }
-        if (data.message) info = data.message;
       }
     } catch (err) {
       error = err instanceof Error ? err.message : "Network error.";
@@ -87,21 +109,63 @@
     }
   }
 
+  async function loadStatus() {
+    const res = await fetch(`/api/git/${workspace.projectId}`);
+    const data = (await res.json()) as GitStatus & { message?: string };
+    if (!res.ok) throw new Error(data.message ?? "Could not load Git status.");
+    status = data;
+    if (data.branch) {
+      workspace.gitBranch = data.branch;
+      branchSelect = data.branch;
+    }
+  }
+
+  async function suggestCommitMessage() {
+    suggesting = true;
+    error = "";
+    const originalMessage = commitMessage;
+    try {
+      const response = await fetch(`/api/ai/${workspace.projectId}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          clientRunId: crypto.randomUUID(),
+          title: "Commit message suggestion",
+          mode: "review",
+          editPolicy: "deny",
+          prompt:
+            "Use git_status and git_diff to inspect the staged changes. Return only a concise Git commit message.",
+        }),
+      });
+      if (!response.ok || !response.body)
+        throw new Error("The agent could not suggest a message.");
+      let suggestion = "";
+      for await (const event of readAgentEvents<{
+        type: string;
+        text?: string;
+        message?: string;
+      }>(response.body)) {
+        if (event.type === "error") throw new Error(event.message);
+        if (event.type === "delta") suggestion += event.text ?? "";
+      }
+      if (commitMessage === originalMessage) commitMessage = suggestion.trim();
+    } catch (err) {
+      error =
+        err instanceof Error
+          ? err.message
+          : "The agent could not suggest a message.";
+    } finally {
+      suggesting = false;
+    }
+  }
+
   async function refreshStatus() {
     loading = true;
     error = "";
     try {
-      const res = await fetch(`/api/git/${workspace.projectId}`);
-      if (res.ok) {
-        const data = (await res.json()) as GitStatus;
-        status = data;
-        if (data.branch) {
-          workspace.gitBranch = data.branch;
-          branchSelect = data.branch;
-        }
-      }
-    } catch {
-      error = "Could not load Git status.";
+      await loadStatus();
+    } catch (err) {
+      error = err instanceof Error ? err.message : "Could not load Git status.";
     } finally {
       loading = false;
     }
@@ -192,7 +256,6 @@
                       e.preventDefault();
                       if (!commitMessage.trim()) return;
                       const msg = commitMessage.trim();
-                      commitMessage = "";
                       callGit({ action: "commit", message: msg });
                     }}
                   >
@@ -209,6 +272,16 @@
                     <Button type="submit" size="sm" {loading}>
                       Commit changes
                     </Button>
+                    <Button
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                      loading={suggesting}
+                      disabled={loading}
+                      onclick={suggestCommitMessage}
+                    >
+                      Suggest message
+                    </Button>
                   </form>
                 {/if}
 
@@ -220,8 +293,33 @@
                         <li class={styles.changeRow}>
                           <span class={styles.mono}>{change.path}</span>
                           <Badge variant="secondary" size="sm">
-                            {change.status}
+                            {change.status}{change.staged ? " · staged" : ""}
                           </Badge>
+                          {#if workspace.canWrite && change.unstaged}
+                            <Button
+                              size="xs"
+                              variant="outline"
+                              disabled={loading}
+                              onclick={() =>
+                                callGit({ action: "stage", path: change.path })}
+                            >
+                              Stage
+                            </Button>
+                          {/if}
+                          {#if workspace.canWrite && change.staged}
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              disabled={loading}
+                              onclick={() =>
+                                callGit({
+                                  action: "unstage",
+                                  path: change.path,
+                                })}
+                            >
+                              Unstage
+                            </Button>
+                          {/if}
                         </li>
                       {/each}
                     </ul>
@@ -244,7 +342,7 @@
                           e.preventDefault();
                           if (branchSelect) {
                             callGit({
-                              action: "checkout",
+                              action: "switchBranch",
                               branch: branchSelect,
                             });
                           }
@@ -261,6 +359,13 @@
                           <Select.Content>
                             {#each status.branches as b (b)}
                               <Select.Item value={b} label={b}>{b}</Select.Item>
+                            {/each}
+                            {#each status.remoteBranches ?? [] as branch (branch)}
+                              <Select.Item
+                                value={branch}
+                                label={`origin/${branch}`}
+                                >origin/{branch}</Select.Item
+                              >
                             {/each}
                           </Select.Content>
                         </Select.Root>
@@ -282,7 +387,7 @@
                         if (!newBranchName.trim()) return;
                         const b = newBranchName.trim();
                         newBranchName = "";
-                        callGit({ action: "branch", branch: b });
+                        callGit({ action: "createBranch", branch: b });
                       }}
                     >
                       <Input
@@ -351,6 +456,14 @@
                           size="sm"
                           variant="outline"
                           disabled={loading}
+                          onclick={() => callGit({ action: "fetch" })}
+                        >
+                          Fetch
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={loading}
                           onclick={() => callGit({ action: "pull" })}
                         >
                           <ArrowDownToLine aria-hidden="true" />
@@ -365,21 +478,23 @@
                           <ArrowUpFromLine aria-hidden="true" />
                           <span>Push</span>
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive-outline"
-                          disabled={loading}
-                          onclick={() => {
-                            unlinkOpen = true;
-                          }}
-                        >
-                          <Unlink aria-hidden="true" />
-                          <span>Unlink</span>
-                        </Button>
+                        {#if workspace.canManage}
+                          <Button
+                            size="sm"
+                            variant="destructive-outline"
+                            disabled={loading}
+                            onclick={() => {
+                              unlinkOpen = true;
+                            }}
+                          >
+                            <Unlink aria-hidden="true" />
+                            <span>Unlink</span>
+                          </Button>
+                        {/if}
                       </div>
                     {/if}
                   </div>
-                {:else}
+                {:else if workspace.canManage}
                   <form
                     class={styles.section}
                     onsubmit={(e) => {
@@ -415,7 +530,7 @@
                         variant="ghost"
                         href="/settings/connections"
                       >
-                        Connect GitHub
+                        Connect a Git provider
                       </Button>
                     </div>
                   </form>
@@ -436,8 +551,8 @@
     <AlertDialog.Header>
       <AlertDialog.Title>Unlink repository?</AlertDialog.Title>
       <AlertDialog.Description>
-        This disconnects the remote Git repository and clears local Git metadata
-        for this project.
+        This disconnects the remote. Your local branches and commits stay in
+        this project.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>

@@ -4,7 +4,7 @@ import {
   STRIPE_SECRET_KEY,
 } from "$app/env/private";
 import type { CompileEngineName } from "@texfolia/latex";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 
 import {
   reserveCompileBudget,
@@ -33,6 +33,7 @@ import {
   listProjectNodes,
   loadProjectConfig,
   pickMainFile,
+  sha256Hex,
 } from "#lib/server/projects.ts";
 import type { ObjectBucket } from "#lib/server/storage.ts";
 
@@ -58,6 +59,8 @@ export interface CompileResult {
   error?: string;
   pdfUrl?: string;
   synctexUrl?: string;
+  needsConvergence?: boolean;
+  sourceRevision?: string;
 }
 
 /**
@@ -178,6 +181,8 @@ export async function compileProject(opts: {
   mainFile?: string;
   clean?: boolean;
   fast?: boolean;
+  expectedSourceRevision?: string;
+  signal?: AbortSignal;
 }): Promise<CompileResult> {
   const startedAt = new Date();
   const [projRow] = await opts.db
@@ -208,6 +213,18 @@ export async function compileProject(opts: {
       size: n.sizeBytes,
     }));
 
+  const sourceRevision = await sha256Hex(
+    JSON.stringify([engine, mainFile, sourceList]),
+  );
+  if (
+    opts.expectedSourceRevision &&
+    opts.expectedSourceRevision !== sourceRevision
+  ) {
+    throw new Error(
+      "Saved sources changed during the preview. Compile again for the latest PDF.",
+    );
+  }
+
   const [job] = await opts.db
     .insert(projectJob)
     .values({
@@ -227,6 +244,7 @@ export async function compileProject(opts: {
     timeoutMs: 60_000,
     priority: 5,
     affinity: opts.projectId,
+    signal: opts.signal,
     payload: {
       projectId: opts.projectId,
       engine,
@@ -285,7 +303,7 @@ export async function compileProject(opts: {
 
   if (synctexBytes && synctexBytes.byteLength > 0) {
     await opts.artifacts.put(
-      `builds/${opts.projectId}/${job.id}/output.synctex`,
+      syncTexObjectKey(opts.projectId, job.id),
       synctexBytes,
       { contentType: "application/octet-stream" },
     );
@@ -315,6 +333,8 @@ export async function compileProject(opts: {
     log: parsed.log,
     diagnostics: parsed.diagnostics,
     error: parsed.error,
+    needsConvergence: parsed.needsConvergence,
+    sourceRevision,
     pdfUrl: parsed.succeeded
       ? `/api/pdf/${opts.projectId}/${job.id}`
       : undefined,
@@ -322,6 +342,37 @@ export async function compileProject(opts: {
       ? `/api/synctex/${opts.projectId}/${job.id}`
       : undefined,
   };
+}
+
+function syncTexObjectKey(projectId: string, jobId: string) {
+  return `builds/${projectId}/${jobId}/output.synctex`;
+}
+
+export async function getCompileJob(db: Db, projectId: string, jobId: string) {
+  const [job] = await db
+    .select()
+    .from(projectJob)
+    .where(and(eq(projectJob.projectId, projectId), eq(projectJob.id, jobId)))
+    .limit(1);
+  return job ? serializeCompileJob(job) : null;
+}
+
+export async function getCompileArtifact(
+  db: Db,
+  artifacts: ObjectBucket,
+  projectId: string,
+  jobId: string,
+  kind: "pdf" | "synctex",
+) {
+  const [job] = await db
+    .select({ objectKey: projectJob.objectKey, status: projectJob.status })
+    .from(projectJob)
+    .where(and(eq(projectJob.projectId, projectId), eq(projectJob.id, jobId)))
+    .limit(1);
+  if (!job || job.status !== "succeeded") return null;
+  const key =
+    kind === "pdf" ? job.objectKey : syncTexObjectKey(projectId, jobId);
+  return key ? artifacts.get(key) : null;
 }
 
 export async function listCompileJobs(db: Db, projectId: string, limit = 15) {
@@ -332,7 +383,12 @@ export async function listCompileJobs(db: Db, projectId: string, limit = 15) {
     .orderBy(desc(projectJob.createdAt))
     .limit(limit);
 
-  return rows.map((row) => ({
+  return rows.map(serializeCompileJob);
+}
+
+function serializeCompileJob(row: typeof projectJob.$inferSelect) {
+  const projectId = row.projectId;
+  return {
     id: row.id,
     status: row.status,
     durationMs: row.durationMs,
@@ -347,5 +403,5 @@ export async function listCompileJobs(db: Db, projectId: string, limit = 15) {
       ? `/api/synctex/${projectId}/${row.id}`
       : undefined,
     createdAt: row.createdAt.toISOString(),
-  }));
+  };
 }

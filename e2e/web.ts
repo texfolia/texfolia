@@ -228,6 +228,7 @@ async function signIn(page: Page) {
   await page.waitForURL(new URL("/projects", origin).href, { timeout: 15000 });
   await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   console.log("Protected redirect and email sign-in passed.");
+  return email;
 }
 
 async function saveAppearance(page: Page, action: () => Promise<void>) {
@@ -362,6 +363,95 @@ async function verifyEditorTheme(page: Page) {
 const projectName =
   "Solid Worker smoke test with a long manuscript title for a narrow workspace";
 
+async function verifyLiveReview(page: Page, browser: Browser) {
+  const context = await browser.newContext();
+  try {
+    const peer = await context.newPage();
+    const email = await signIn(peer);
+    const invited = await page.request.post(`${page.url()}?/addCollaborator`, {
+      headers: { origin: origin.origin },
+      form: { email, role: "reviewer" },
+    });
+    assert.ok(invited.ok());
+    await peer.goto(page.url());
+    await observeLiveReview(page, peer);
+  } finally {
+    await context.close();
+  }
+}
+
+async function observeLiveReview(page: Page, peer: Page) {
+  const projectId = new URL(page.url()).pathname.split("/").at(-1);
+  const metadata = await page.request.get(
+    new URL(`/api/projects/${projectId}/metadata`, origin).href,
+  );
+  assert.ok(metadata.ok());
+  const snapshot = (await metadata.json()) as {
+    files: { id: string; path: string }[];
+    threads: { id: string; comments: { body: string }[] }[];
+  };
+  const main = snapshot.files.find((file) => file.path === "main.tex");
+  assert.ok(main);
+  await peer
+    .getByRole("toolbar", { name: "Workspace panels", exact: true })
+    .getByRole("button", { name: "Review", exact: true })
+    .click();
+  await peer.getByText("No review items", { exact: true }).waitFor();
+  const note = "Check this sentence before submitting.";
+  const posted = await page.request.post(`${page.url()}?/addComment`, {
+    headers: { origin: origin.origin },
+    form: {
+      nodeId: main.id,
+      body: note,
+      quote: "Solid Worker says hello.",
+      startLine: "3",
+    },
+  });
+  assert.ok(posted.ok());
+  await peer.getByText(note, { exact: true }).waitFor();
+  const updated = (await (
+    await page.request.get(
+      new URL(`/api/projects/${projectId}/metadata`, origin).href,
+    )
+  ).json()) as typeof snapshot;
+  const thread = updated.threads.find(
+    (entry) => entry.comments[0]?.body === note,
+  );
+  assert.ok(thread);
+  const reply = "I checked the wording.";
+  assert.ok(
+    (
+      await page.request.post(`${page.url()}?/replyComment`, {
+        headers: { origin: origin.origin },
+        form: { threadId: thread.id, body: reply },
+      })
+    ).ok(),
+  );
+  await peer.getByText(reply, { exact: false }).waitFor();
+  assert.ok(
+    (
+      await page.request.post(`${page.url()}?/resolveComment`, {
+        headers: { origin: origin.origin },
+        form: { threadId: thread.id },
+      })
+    ).ok(),
+  );
+  await peer.getByText(note, { exact: true }).waitFor({ state: "hidden" });
+  assert.ok(
+    (
+      await page.request.post(`${page.url()}?/reopenComment`, {
+        headers: { origin: origin.origin },
+        form: { threadId: thread.id },
+      })
+    ).ok(),
+  );
+  await peer.getByText(note, { exact: true }).waitFor();
+  await peer.getByRole("button", { name: "Close Review", exact: true }).click();
+  console.log(
+    "A second open workspace saw comments, replies, resolution, and reopening.",
+  );
+}
+
 async function verifyWorkspace(page: Page, browser: Browser) {
   await page.getByRole("button", { name: "New project" }).click();
   const dialog = page.getByRole("dialog", { name: "New project" });
@@ -431,9 +521,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
     const git = page.getByRole("region", { name: "Git repository" });
     await git.getByRole("tab", { name: "Remote", exact: true }).click();
     await git.getByText("No repository is linked.", { exact: true }).waitFor();
-    await git
-      .getByRole("link", { name: "Connect GitHub", exact: true })
-      .waitFor();
+    await git.getByText("Connect a Git provider", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Close Git", exact: true }).click();
     await page
       .getByRole("toolbar", { name: "Workspace panels", exact: true })
@@ -481,6 +569,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
     await editor
       .getByText("Solid Worker says hello.", { exact: true })
       .waitFor();
+    await verifyLiveReview(page, browser);
     await verifyFiles(page, peer);
     await verifyDock(page);
     await verifyGuestSharing(page, browser);
@@ -623,14 +712,19 @@ async function verifyFiles(page: Page, peer: Page) {
     .getByRole("treeitem", { name: "notes", exact: true })
     .getByRole("treeitem", { name: "chapter.tex", exact: true })
     .waitFor();
+  const localFiles = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(
+      new File(["% Uploaded bibliography"], "sources.bib", {
+        type: "text/plain",
+      }),
+    );
+    return transfer;
+  });
   await page
-    .locator('input[type="file"]')
-    .first()
-    .setInputFiles({
-      name: "sources.bib",
-      mimeType: "text/plain",
-      buffer: Buffer.from("% Uploaded bibliography"),
-    });
+    .getByRole("region", { name: "Project files", exact: true })
+    .dispatchEvent("drop", { dataTransfer: localFiles });
+  await localFiles.dispose();
   await treeMenu(page, "sources.bib", "Open");
   await page
     .getByLabel("Source for sources.bib")
@@ -763,7 +857,9 @@ async function projectAction(page: Page, name: string, action: string) {
 }
 
 async function verifyImportAndTags(page: Page) {
-  await page.goto(new URL("/projects", origin).href);
+  await page.goto(new URL("/projects", origin).href, {
+    waitUntil: "networkidle",
+  });
   await page.getByRole("button", { name: "New project" }).click();
   const dialog = page.getByRole("dialog", { name: "New project" });
   await dialog.getByRole("radio", { name: /Upload/ }).click();
@@ -808,9 +904,52 @@ async function verifyImportAndTags(page: Page) {
     tags.map((tag) => tag.trim()),
     ["latex", "research"],
   );
+  await page.getByLabel("Filter by tag", { exact: true }).click();
+  await page.getByRole("option", { name: "research", exact: true }).click();
+  await project.waitFor();
+  await projectRow(page, "Renamed Solid project").waitFor({ state: "hidden" });
+  await page
+    .getByRole("button", { name: "Clear filters", exact: true })
+    .click();
+  await projectRow(page, "Renamed Solid project").waitFor();
   console.log(
     "Project upload opened the uploaded file and private tags persisted after reload.",
   );
+}
+
+async function verifyIdleCompilation(page: Page) {
+  const settings = new URL("/api/account/settings", origin).href;
+  const response = await page.request.patch(settings, {
+    data: { compile: { afterIdle: 1 } },
+  });
+  assert.ok(response.ok());
+  try {
+    await projectRow(page, "Imported Solid project")
+      .getByRole("link", { name: "Imported Solid project" })
+      .click();
+    await page.reload({ waitUntil: "networkidle" });
+    const editor = page.getByLabel("Source for imported.tex");
+    await editor.waitFor();
+    const automatic = page.waitForResponse(
+      (res) =>
+        res.request().method() === "POST" &&
+        new URL(res.url()).pathname.startsWith("/api/compile/"),
+    );
+    await editor.fill(String.raw`\documentclass{article}
+\begin{document}
+This build started after the editor was idle.
+\end{document}`);
+    const result = await automatic;
+    assert.ok(result.ok());
+    assert.equal((await result.json()).status, "succeeded");
+    await page.getByLabel("PDF page 1").waitFor();
+    console.log(
+      "Idle compilation saved the edited source and displayed its PDF.",
+    );
+  } finally {
+    await page.request.patch(settings, { data: { compile: { afterIdle: 0 } } });
+    await page.goto(new URL("/projects", origin).href);
+  }
 }
 
 async function verifyProjectActions(page: Page) {
@@ -1004,6 +1143,7 @@ try {
   await verifyProjectActions(page);
   await verifyProjectsSidebar(page);
   await verifyImportAndTags(page);
+  await verifyIdleCompilation(page);
   await verifySettings(page);
   await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   await page.getByRole("button", { name: /@example\.com$/ }).click();

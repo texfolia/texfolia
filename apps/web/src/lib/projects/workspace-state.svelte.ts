@@ -46,6 +46,7 @@ export type WorkspaceNode = {
   kind: "folder" | "text" | "binary";
   content?: string | null;
   sizeBytes?: number;
+  objectKey?: string | null;
 };
 
 export type WorkspaceBuild = {
@@ -129,6 +130,7 @@ export class ProjectWorkspaceState {
   nodes = $state<WorkspaceNode[]>([]);
   contents = $state<Record<string, string>>({});
   dirtyIds = $state<Record<string, boolean>>({});
+  revisions = $state<Record<string, string | null>>({});
   builds = $state<WorkspaceBuild[]>([]);
   activeBuildId = $state<string | null>(null);
   gitBranch = $state<string | null>(null);
@@ -198,6 +200,13 @@ export class ProjectWorkspaceState {
     this.canManage = init.canManage;
     this.nodes = init.nodes;
     this.contents = { ...init.contents };
+    this.revisions = Object.fromEntries(
+      init.nodes
+        .filter(
+          (node) => node.id in init.contents && node.objectKey !== undefined,
+        )
+        .map((node) => [node.id, node.objectKey ?? null]),
+    );
     this.builds = init.builds;
     this.activeBuildId = init.builds[0]?.id ?? null;
     this.gitBranch = init.gitBranch ?? null;

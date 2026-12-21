@@ -41,6 +41,12 @@
       const res = await authClient.linkSocial({
         provider: provider as "github" | "gitlab" | "google" | "microsoft",
         callbackURL: "/settings/connections",
+        scopes:
+          provider === "github"
+            ? ["repo"]
+            : provider === "gitlab"
+              ? ["read_repository", "write_repository"]
+              : undefined,
       });
       if (res.error) {
         statusError = res.error.message || `Could not connect ${provider}.`;

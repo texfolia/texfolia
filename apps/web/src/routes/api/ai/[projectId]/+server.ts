@@ -1,292 +1,485 @@
-import {
-  CLOUDFLARE_ACCOUNT_ID,
-  CLOUDFLARE_AI_API_TOKEN,
-  CLOUDFLARE_AI_GATEWAY_ID,
-} from "$app/env/private";
+import { DATABASE_URL } from "$app/env/private";
 import { error, json } from "@sveltejs/kit";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { waitUntil } from "cloudflare:workers";
+import { and, asc, desc, eq, gt, or, sql } from "drizzle-orm";
+import * as v from "valibot";
 
+import { AGENT_MODEL } from "#lib/projects/agent-settings.ts";
+import {
+  agentAdapter,
+  type AgentReply,
+  MAX_RUN_NANOS,
+  RUN_TIMEOUT_MS,
+  runProjectAgent,
+} from "#lib/server/agent/run.ts";
+import { reserveAgentBudget } from "#lib/server/billing/ledger.ts";
+import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
+import { createDb } from "#lib/server/db/index.ts";
 import { aiThread, aiTurn } from "#lib/server/db/schema.ts";
-import { canWrite, resolveProjectAccess } from "#lib/server/projects.ts";
+import {
+  canWrite,
+  resolveProjectAccess,
+  writeProjectFileByPath,
+} from "#lib/server/projects.ts";
 
-import type { RequestHandler } from "./$types";
+import type { RequestEvent, RequestHandler } from "./$types";
 
-const ALLOWED_AI_MODELS = [
-  "workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-  "anthropic/claude-sonnet-4-5",
-  "openai/gpt-5-mini",
-  "google-ai-studio/gemini-2.5-flash",
-] as const;
+const uuid = v.pipe(v.string(), v.uuid());
+const settings = {
+  title: v.optional(
+    v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
+  ),
+  mode: v.optional(v.picklist(["edit", "research", "review"])),
+  visibility: v.optional(v.picklist(["private", "shared"])),
+};
+const startSchema = v.object({
+  ...settings,
+  threadId: v.optional(v.nullable(uuid)),
+  clientRunId: uuid,
+  prompt: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(12_000)),
+  activePath: v.optional(v.pipe(v.string(), v.maxLength(1024))),
+  model: v.optional(v.literal(AGENT_MODEL)),
+  editPolicy: v.optional(v.picklist(["deny", "ask", "allow"]), "ask"),
+  permissionMode: v.optional(
+    v.picklist(["read-only", "custom", "full"]),
+    "custom",
+  ),
+  allowBuild: v.optional(v.boolean(), false),
+  allowReview: v.optional(v.boolean(), false),
+  allowGit: v.optional(v.boolean(), false),
+});
+const updateSchema = v.variant("action", [
+  v.object({ action: v.literal("settings"), threadId: uuid, ...settings }),
+  v.object({ action: v.literal("cancel"), threadId: uuid, clientRunId: uuid }),
+  v.object({
+    action: v.literal("proposal"),
+    threadId: uuid,
+    proposalId: uuid,
+    accept: v.boolean(),
+  }),
+]);
 
-export const GET: RequestHandler = async ({ params, locals, cookies, url }) => {
+async function authorized(event: RequestEvent) {
+  const user = event.locals.user;
+  if (!user) throw error(404, "Project not found");
   const access = await resolveProjectAccess(
-    locals.db,
-    params.projectId,
-    locals.user?.id ?? null,
-    cookies.get("texfolia_share"),
+    event.locals.db,
+    event.params.projectId,
+    user.id,
   );
-  if (!access || !locals.user) throw error(404, "Project not found");
+  if (!access) throw error(404, "Project not found");
+  return { access, userId: user.id };
+}
 
-  const threads = await locals.db
+function checkedId(id: string | null) {
+  if (!id || !v.is(uuid, id)) throw error(400, "Valid thread ID required");
+  return id;
+}
+
+function chatText(value: unknown) {
+  const { text } = (value ?? {}) as { text?: unknown };
+  return typeof text === "string" ? text : "";
+}
+
+export const GET: RequestHandler = async (event) => {
+  const { userId } = await authorized(event);
+  const {
+    locals: { db },
+    params: { projectId },
+    url,
+  } = event;
+  const threads = await db
     .select()
     .from(aiThread)
     .where(
       and(
-        eq(aiThread.projectId, params.projectId),
-        eq(aiThread.userId, locals.user.id),
+        eq(aiThread.projectId, projectId),
+        or(eq(aiThread.userId, userId), eq(aiThread.visibility, "shared")),
       ),
     )
     .orderBy(desc(aiThread.updatedAt))
-    .limit(20);
-
-  const requestedId = url.searchParams.get("threadId");
-  const activeThread = requestedId
-    ? (threads.find((t) => t.id === requestedId) ?? threads[0])
+    .limit(50);
+  const requested = url.searchParams.get("threadId");
+  const active = requested
+    ? threads.find((thread) => thread.id === requested)
     : threads[0];
+  if (requested && !active) throw error(404, "Thread not found");
 
-  const turns = activeThread
-    ? await locals.db
+  const turns = active
+    ? await db
         .select()
         .from(aiTurn)
-        .where(eq(aiTurn.threadId, activeThread.id))
+        .where(eq(aiTurn.threadId, active.id))
         .orderBy(asc(aiTurn.position))
     : [];
-
-  return json({
-    models: ALLOWED_AI_MODELS,
-    threads: threads.map((t) => ({
-      id: t.id,
-      title: t.title,
-      model: t.model,
-      updatedAt: t.updatedAt.toISOString(),
-    })),
-    activeThreadId: activeThread?.id ?? null,
-    messages: turns.flatMap((turn) => [
-      {
-        role: "user" as const,
-        text: String((turn.prompt as { text?: string })?.text ?? ""),
-      },
-      ...(turn.reply
-        ? [
-            {
-              role: "assistant" as const,
-              text: String((turn.reply as { text?: string })?.text ?? ""),
-              proposal:
-                (turn.reply as { proposal?: unknown })?.proposal ?? null,
-            },
-          ]
-        : []),
-    ]),
-  });
+  return json(
+    {
+      threads: threads.map(
+        ({ id, title, model, mode, visibility, updatedAt, userId: owner }) => ({
+          id,
+          title,
+          model,
+          mode,
+          visibility,
+          updatedAt,
+          owned: userId === owner,
+        }),
+      ),
+      activeThreadId: active?.id ?? null,
+      turns: turns.map(
+        ({
+          id,
+          clientRunId,
+          userId: runner,
+          prompt,
+          reply,
+          status,
+          createdAt,
+        }) => ({
+          id,
+          clientRunId,
+          owned: userId === runner,
+          prompt: chatText(prompt),
+          reply,
+          status:
+            status === "running" &&
+            Date.now() - createdAt.getTime() > RUN_TIMEOUT_MS + 5000
+              ? "failed"
+              : status,
+        }),
+      ),
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 };
 
-export const DELETE: RequestHandler = async ({
-  params,
-  locals,
-  cookies,
-  url,
-}) => {
-  const access = await resolveProjectAccess(
-    locals.db,
-    params.projectId,
-    locals.user?.id ?? null,
-    cookies.get("texfolia_share"),
-  );
-  if (!access || !locals.user) throw error(404, "Project not found");
-  const threadId = url.searchParams.get("threadId");
-  if (!threadId) throw error(400, "threadId required");
-
-  await locals.db
+export const DELETE: RequestHandler = async (event) => {
+  const { userId } = await authorized(event);
+  const threadId = checkedId(event.url.searchParams.get("threadId"));
+  const {
+    locals: { db },
+    params: { projectId },
+  } = event;
+  const [running] = await db
+    .select({ id: aiTurn.id })
+    .from(aiTurn)
+    .where(
+      and(
+        eq(aiTurn.threadId, threadId),
+        eq(aiTurn.status, "running"),
+        gt(aiTurn.createdAt, new Date(Date.now() - RUN_TIMEOUT_MS - 5000)),
+      ),
+    )
+    .limit(1);
+  if (running) throw error(409, "Stop the run before deleting the chat");
+  await db
     .delete(aiThread)
     .where(
       and(
         eq(aiThread.id, threadId),
-        eq(aiThread.projectId, params.projectId),
-        eq(aiThread.userId, locals.user.id),
+        eq(aiThread.projectId, projectId),
+        eq(aiThread.userId, userId),
       ),
     );
   return json({ ok: true });
 };
 
-export const POST: RequestHandler = async ({
-  params,
-  request,
-  locals,
-  cookies,
-}) => {
-  const access = await resolveProjectAccess(
-    locals.db,
-    params.projectId,
-    locals.user?.id ?? null,
-    cookies.get("texfolia_share"),
+export const PATCH: RequestHandler = async (event) => {
+  const { access, userId } = await authorized(event);
+  const {
+    locals,
+    params: { projectId },
+  } = event;
+  const parsed = v.safeParse(
+    updateSchema,
+    await event.request.json().catch(() => null),
   );
-  if (!access || !locals.user || !canWrite(access.role)) {
-    throw error(403, "Write access required to run the project assistant.");
-  }
-
-  const body = (await request.json().catch(() => null)) as {
-    threadId?: string | null;
-    prompt?: string;
-    model?: string;
-    activeFile?: string;
-    content?: string;
-    stream?: boolean;
-  } | null;
-  const prompt = body?.prompt?.trim();
-  if (!prompt) throw error(400, "Prompt required");
-
-  const model = ALLOWED_AI_MODELS.includes(
-    body?.model as (typeof ALLOWED_AI_MODELS)[number],
-  )
-    ? body!.model!
-    : ALLOWED_AI_MODELS[0];
-
-  const activeFile = body?.activeFile ?? "main.tex";
-  let replyText = `Suggested update for ${activeFile} (${model}): review the proposed snippet below and approve to apply it to your manuscript.`;
-  let proposal: {
-    file: string;
-    snippet: string;
-    summary: string;
-  } | null = null;
-
-  const localAiBase =
-    typeof process !== "undefined" ? process.env.AI_BASE_URL?.trim() : "";
-  const gatewayUrl = localAiBase
-    ? `${localAiBase.replace(/\/$/, "")}/chat/completions`
-    : CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_AI_GATEWAY_ID
-      ? `https://gateway.ai.cloudflare.com/v1/${CLOUDFLARE_ACCOUNT_ID}/${CLOUDFLARE_AI_GATEWAY_ID}/compat/chat/completions`
-      : null;
-
-  if (gatewayUrl && (localAiBase || CLOUDFLARE_AI_API_TOKEN)) {
-    const res = await fetch(gatewayUrl, {
-      method: "POST",
-      headers: {
-        ...(CLOUDFLARE_AI_API_TOKEN
-          ? { Authorization: `Bearer ${CLOUDFLARE_AI_API_TOKEN}` }
-          : {}),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are Texfolia, a concise LaTeX writing and typesetting assistant. Provide clear, directly usable LaTeX snippets.",
-          },
-          {
-            role: "user",
-            content: `Project: ${access.project.name}\nFile: ${activeFile}\n\n${body?.content ? `Current excerpt:\n${body.content.slice(0, 4000)}\n\n` : ""}Request: ${prompt}`,
-          },
-        ],
-      }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as {
-        choices?: { message?: { content?: string } }[];
-      };
-      if (data.choices?.[0]?.message?.content) {
-        replyText = data.choices[0].message.content;
-      }
-    }
-  } else {
-    proposal = {
-      file: activeFile,
-      summary: `Insert LaTeX note for: ${prompt.slice(0, 48)}`,
-      snippet: `% Assistant suggestion (${model})\n% ${prompt.replace(/\n/g, " ")}\n`,
-    };
-  }
-
-  let threadId = body?.threadId ?? null;
-  if (threadId) {
-    // Enforce thread ownership
-    const [owned] = await locals.db
-      .select({ id: aiThread.id })
-      .from(aiThread)
+  if (!parsed.success) throw error(400, "Invalid agent action");
+  const body = parsed.output;
+  const [thread] = await locals.db
+    .select()
+    .from(aiThread)
+    .where(
+      and(
+        eq(aiThread.id, body.threadId),
+        eq(aiThread.projectId, projectId),
+        eq(aiThread.userId, userId),
+      ),
+    );
+  if (!thread) throw error(404, "Thread not found");
+  if (body.action === "settings") {
+    await locals.db
+      .update(aiThread)
+      .set({
+        title: body.title,
+        mode: body.mode,
+        visibility: body.visibility,
+        updatedAt: new Date(),
+      })
+      .where(eq(aiThread.id, thread.id));
+  } else if (body.action === "cancel") {
+    await locals.db
+      .update(aiTurn)
+      .set({ status: "aborted", finishedAt: new Date() })
       .where(
         and(
-          eq(aiThread.id, threadId),
-          eq(aiThread.projectId, params.projectId),
-          eq(aiThread.userId, locals.user.id),
+          eq(aiTurn.threadId, thread.id),
+          eq(aiTurn.clientRunId, body.clientRunId),
+          eq(aiTurn.userId, userId),
+          eq(aiTurn.status, "running"),
         ),
-      )
-      .limit(1);
-    if (!owned) throw error(403, "Thread access denied");
+      );
   } else {
-    const [created] = await locals.db
-      .insert(aiThread)
+    if (!canWrite(access.role)) throw error(403, "Write access required");
+    const written = await locals.db.transaction(async (tx) => {
+      const turns = await tx
+        .select()
+        .from(aiTurn)
+        .where(
+          and(
+            eq(aiTurn.threadId, thread.id),
+            sql`${aiTurn.reply} -> 'proposals' @> ${JSON.stringify([{ id: body.proposalId }])}::jsonb`,
+          ),
+        )
+        .for("update");
+      const turn = turns[0];
+      const reply = turn?.reply as AgentReply | undefined;
+      const proposal = reply?.proposals.find(
+        (item) => item.id === body.proposalId,
+      );
+      if (
+        !turn ||
+        !proposal ||
+        proposal.status !== "pending" ||
+        !reply ||
+        turn.status === "running"
+      ) {
+        throw error(409, "Proposal is unavailable");
+      }
+      if (!body.accept) {
+        proposal.status = "rejected";
+        await tx.update(aiTurn).set({ reply }).where(eq(aiTurn.id, turn.id));
+        return null;
+      }
+      const saved = await writeProjectFileByPath(
+        tx as unknown as App.Locals["db"],
+        locals.sources,
+        projectId,
+        proposal.path,
+        proposal.content,
+        { expectedObjectKey: proposal.revision },
+      );
+      if (!saved.ok) throw error(saved.status, saved.error);
+      proposal.status = "accepted";
+      await tx.update(aiTurn).set({ reply }).where(eq(aiTurn.id, turn.id));
+      return { nodeId: saved.nodeId, text: proposal.content };
+    });
+    if (written)
+      await notifyCollaborationExternalWrite(
+        locals.bindings,
+        projectId,
+        written.nodeId,
+        written.text,
+      );
+  }
+  return json({ ok: true });
+};
+
+export const POST: RequestHandler = async (event) => {
+  const { access, userId } = await authorized(event);
+  const {
+    locals,
+    params: { projectId },
+  } = event;
+  const parsed = v.safeParse(
+    startSchema,
+    await event.request.json().catch(() => null),
+  );
+  if (!parsed.success) throw error(400, "Invalid prompt or model");
+  const body = parsed.output;
+  const adapter = agentAdapter(locals.bindings);
+  if (!adapter) throw error(503, "Workers AI is unavailable");
+  const { thread, turn, history } = await locals.db.transaction(async (tx) => {
+    const [thread] = body.threadId
+      ? await tx
+          .select()
+          .from(aiThread)
+          .where(
+            and(
+              eq(aiThread.id, body.threadId),
+              eq(aiThread.projectId, projectId),
+              eq(aiThread.userId, userId),
+            ),
+          )
+          .for("update")
+      : await tx
+          .insert(aiThread)
+          .values({
+            projectId,
+            userId,
+            model: AGENT_MODEL,
+            title: body.title ?? body.prompt.slice(0, 60),
+            mode: body.mode,
+            visibility: body.visibility,
+          })
+          .returning();
+    if (!thread) throw error(404, "Thread not found");
+    const history = await tx
+      .select()
+      .from(aiTurn)
+      .where(eq(aiTurn.threadId, thread.id))
+      .orderBy(desc(aiTurn.position))
+      .limit(12);
+    if (history.some((row) => row.clientRunId === body.clientRunId)) {
+      throw error(
+        409,
+        "This run already exists. Open its transcript to reconnect.",
+      );
+    }
+    if (
+      history.some(
+        (row) =>
+          row.status === "running" &&
+          Date.now() - row.createdAt.getTime() < RUN_TIMEOUT_MS + 5000,
+      )
+    ) {
+      throw error(409, "A run is already in progress for this chat");
+    }
+    const [turn] = await tx
+      .insert(aiTurn)
       .values({
-        userId: locals.user.id,
-        projectId: params.projectId,
-        title: prompt.slice(0, 60),
-        model,
+        threadId: thread.id,
+        userId,
+        model: AGENT_MODEL,
+        clientRunId: body.clientRunId,
+        position: (history[0]?.position ?? 0) + 1,
+        prompt: {
+          text: body.prompt,
+          activePath: body.activePath,
+          editPolicy: body.editPolicy,
+          permissionMode: body.permissionMode,
+          allowBuild: body.allowBuild,
+          allowReview: body.allowReview,
+          allowGit: body.allowGit,
+        },
       })
       .returning();
-    threadId = created.id;
-  }
-
-  const existingTurns = await locals.db
-    .select({ position: aiTurn.position })
-    .from(aiTurn)
-    .where(eq(aiTurn.threadId, threadId))
-    .orderBy(desc(aiTurn.position))
-    .limit(1);
-  const nextPos = (existingTurns[0]?.position ?? 0) + 1;
-
-  await locals.db.insert(aiTurn).values({
-    threadId,
-    position: nextPos,
-    userId: locals.user.id,
-    clientRunId: crypto.randomUUID(),
-    status: "succeeded",
-    model,
-    prompt: { text: prompt, activeFile },
-    reply: { text: replyText, proposal },
-    finishedAt: new Date(),
+    await tx
+      .update(aiThread)
+      .set({ updatedAt: new Date(), model: AGENT_MODEL })
+      .where(eq(aiThread.id, thread.id));
+    return { thread, turn, history };
   });
 
-  await locals.db
-    .update(aiThread)
-    .set({ updatedAt: new Date(), model })
-    .where(eq(aiThread.id, threadId));
-
-  const wantsStream =
-    body?.stream ||
-    request.headers.get("accept")?.includes("text/event-stream");
-  if (wantsStream) {
-    const encoder = new TextEncoder();
-    const words = replyText.split(/(\s+)/);
-    const stream = new ReadableStream({
-      start(controller) {
-        for (const chunk of words) {
-          controller.enqueue(
-            encoder.encode(
-              `event: delta\ndata: ${JSON.stringify({ text: chunk })}\n\n`,
-            ),
-          );
-        }
-        if (proposal) {
-          controller.enqueue(
-            encoder.encode(
-              `event: proposal\ndata: ${JSON.stringify(proposal)}\n\n`,
-            ),
-          );
-        }
-        controller.enqueue(
-          encoder.encode(
-            `event: done\ndata: ${JSON.stringify({ threadId, model })}\n\n`,
-          ),
-        );
-        controller.close();
-      },
+  let reserved = false;
+  try {
+    reserved = await reserveAgentBudget(locals.db, {
+      organizationId: access.project.organizationId,
+      userId,
+      projectId,
+      turnId: turn.id,
+      maximumNanos: MAX_RUN_NANOS,
     });
-    return new Response(stream, {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-store",
-      },
-    });
+  } finally {
+    if (!reserved)
+      await locals.db
+        .update(aiTurn)
+        .set({ status: "failed", finishedAt: new Date() })
+        .where(eq(aiTurn.id, turn.id));
   }
+  if (!reserved)
+    throw error(
+      402,
+      "This organization has insufficient remaining AI allowance",
+    );
 
-  return json({ threadId, model, reply: replyText, proposal });
+  const encoder = new TextEncoder();
+  let connected = true;
+  const delivery = new AbortController();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      function emit(value: unknown) {
+        if (connected)
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify(value)}\n\n`),
+          );
+      }
+      emit({
+        type: "started",
+        threadId: thread.id,
+        clientRunId: turn.clientRunId,
+      });
+      const runDb = createDb(
+        locals.bindings?.HYPERDRIVE?.connectionString ?? DATABASE_URL,
+      );
+      const run = runProjectAgent({
+        locals: { ...locals, db: runDb },
+        projectId,
+        userId,
+        adapter,
+        delivery: delivery.signal,
+        threadId: thread.id,
+        turnId: turn.id,
+        mode: thread.mode,
+        allowBuild:
+          body.permissionMode === "full" ||
+          (body.permissionMode === "custom" && body.allowBuild),
+        allowReview:
+          body.permissionMode === "full" ||
+          (body.permissionMode === "custom" && body.allowReview),
+        allowGit:
+          body.permissionMode === "full" ||
+          (body.permissionMode === "custom" && body.allowGit),
+        editPolicy:
+          canWrite(access.role) && body.permissionMode !== "read-only"
+            ? body.permissionMode === "full"
+              ? "allow"
+              : body.editPolicy
+            : "deny",
+        messages: [
+          ...history
+            .reverse()
+            .filter((row) => row.status === "succeeded")
+            .flatMap((row) => [
+              {
+                role: "user" as const,
+                content: chatText(row.prompt).slice(0, 4000),
+              },
+              {
+                role: "assistant" as const,
+                content: chatText(row.reply).slice(0, 4000),
+              },
+            ]),
+          {
+            role: "user",
+            content: body.activePath
+              ? `Active file: ${body.activePath}\n\n${body.prompt}`
+              : body.prompt,
+          },
+        ],
+        emit,
+      })
+        .then(() => emit({ type: "done" }))
+        .catch((err) => {
+          console.error("[agent] run failed", err);
+          emit({ type: "error", message: "The run could not be saved" });
+        })
+        .finally(async () => {
+          if (connected) controller.close();
+          await runDb.$client.end();
+        });
+      if (typeof waitUntil === "function") waitUntil(run);
+    },
+    cancel() {
+      connected = false;
+      delivery.abort();
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-store",
+    },
+  });
 };

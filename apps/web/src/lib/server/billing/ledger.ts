@@ -6,6 +6,7 @@ import {
   creditEntry,
   organization,
   subscription,
+  user,
 } from "#lib/server/db/schema.ts";
 import { parseOrganizationMetadata } from "#lib/server/organizations.ts";
 import { PLAN_LIMITS, type PlanTier } from "#lib/usage-summary.ts";
@@ -545,5 +546,101 @@ export async function hasInFlightAutoRefill(
   );
 }
 
-// Keep sql imported for future aggregate queries if needed
-void sql;
+export async function reserveAgentBudget(
+  db: Db,
+  opts: {
+    organizationId: string;
+    userId: string;
+    projectId: string;
+    turnId: string;
+    maximumNanos: bigint;
+  },
+) {
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`ai:${opts.organizationId}`}, 0))`,
+    );
+    const now = new Date();
+    const periodStart = startOfCurrentBillingMonth(now);
+    const plan = await getOrganizationPlanTier(
+      tx as unknown as Db,
+      opts.organizationId,
+    );
+    const [accountUsage] = await tx
+      .select({
+        nanos: sql<string>`coalesce(sum(coalesce(${creditEntry.quotedNanos}, -${creditEntry.amountNanos})), 0)`,
+        memberNanos: sql<string>`coalesce(sum(coalesce(${creditEntry.quotedNanos}, -${creditEntry.amountNanos})) filter (where ${creditEntry.userId} = ${opts.userId}), 0)`,
+      })
+      .from(creditEntry)
+      .where(
+        and(
+          eq(creditEntry.accountId, opts.organizationId),
+          eq(creditEntry.meter, "ai"),
+          eq(creditEntry.periodStart, periodStart),
+          sql`(${creditEntry.state} = 'settled' or (${creditEntry.state} = 'pending' and ${creditEntry.holdUntil} > ${now.toISOString()}::timestamptz))`,
+        ),
+      );
+    const maxNanos = BigInt(PLAN_LIMITS[plan].aiNanos);
+    if (BigInt(accountUsage?.nanos ?? 0) + opts.maximumNanos > maxNanos)
+      return false;
+    const [memberSettings] = await tx
+      .select({ settings: user.settings })
+      .from(user)
+      .where(eq(user.id, opts.userId));
+    const cap = (memberSettings?.settings as { aiCapNanos?: unknown } | null)
+      ?.aiCapNanos;
+    if (
+      typeof cap === "number" &&
+      Number.isSafeInteger(cap) &&
+      cap >= 0 &&
+      BigInt(accountUsage?.memberNanos ?? 0) + opts.maximumNanos > BigInt(cap)
+    )
+      return false;
+    await tx.insert(creditEntry).values({
+      id: `ai:${opts.turnId}`,
+      accountId: opts.organizationId,
+      kind: "usage",
+      state: "pending",
+      meter: "ai",
+      amountNanos: 0n,
+      quotedNanos: opts.maximumNanos,
+      periodStart,
+      holdUntil: new Date(now.getTime() + 180_000),
+      units: 0n,
+      includedUnits: 0n,
+      userId: opts.userId,
+      projectId: opts.projectId,
+      turnId: opts.turnId,
+    });
+    return true;
+  });
+}
+
+export async function settleAgentBudget(
+  db: Db,
+  turnId: string,
+  usage: {
+    inputTokens: number;
+    outputTokens: number;
+    costNanos: bigint;
+    reported: boolean;
+  },
+) {
+  await db
+    .update(creditEntry)
+    .set({
+      state: usage.reported ? "settled" : "failed",
+      amountNanos: 0n,
+      quotedNanos: usage.costNanos,
+      includedUnits: BigInt(usage.inputTokens + usage.outputTokens),
+      units: BigInt(usage.inputTokens + usage.outputTokens),
+      holdUntil: null,
+      details: {
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+      },
+    })
+    .where(
+      and(eq(creditEntry.id, `ai:${turnId}`), eq(creditEntry.state, "pending")),
+    );
+}

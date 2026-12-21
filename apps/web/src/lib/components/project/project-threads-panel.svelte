@@ -3,6 +3,7 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
+  import type { AgentChatSettings } from "#lib/projects/agent-settings.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
   import styles from "./project-panels.module.css";
@@ -10,8 +11,9 @@
   export type AgentThreadSummary = {
     id: string;
     title: string;
-    mode?: string;
-    visibility?: string;
+    mode: AgentChatSettings["mode"];
+    visibility: AgentChatSettings["visibility"];
+    owned: boolean;
     updatedAt?: string | Date;
   };
 

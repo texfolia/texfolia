@@ -194,7 +194,7 @@ export async function saveNodeContent(
   await sources.put(objectKey, bytes, { contentType });
 
   const now = new Date();
-  await db
+  const [updated] = await db
     .update(projectNode)
     .set({
       objectKey,
@@ -202,8 +202,26 @@ export async function saveNodeContent(
       updatedAt: now,
     })
     .where(
-      and(eq(projectNode.id, nodeId), eq(projectNode.projectId, projectId)),
-    );
+      and(
+        eq(projectNode.id, nodeId),
+        eq(projectNode.projectId, projectId),
+        isNull(projectNode.deletedAt),
+        opts.expectedObjectKey === undefined
+          ? undefined
+          : opts.expectedObjectKey === null
+            ? isNull(projectNode.objectKey)
+            : eq(projectNode.objectKey, opts.expectedObjectKey),
+      ),
+    )
+    .returning({ id: projectNode.id });
+
+  if (!updated) {
+    return {
+      ok: false,
+      status: 409,
+      error: "File changed on server; reload and retry",
+    };
+  }
 
   await db
     .update(project)
@@ -387,6 +405,7 @@ export async function writeProjectFileByPath(
   opts: {
     kind?: "text" | "binary";
     contentType?: string;
+    expectedObjectKey?: string | null;
     onExternalWrite?: (nodeId: string, text: string) => void;
   } = {},
 ): Promise<
@@ -416,6 +435,13 @@ export async function writeProjectFileByPath(
         error: `Cannot overwrite folder at ${normalized}`,
       };
     }
+    if (opts.expectedObjectKey !== undefined && existing.kind !== kind) {
+      return {
+        ok: false,
+        status: 409,
+        error: "File type does not match current file",
+      };
+    }
     const saved = await saveNodeContent(
       db,
       sources,
@@ -426,7 +452,10 @@ export async function writeProjectFileByPath(
         (kind === "text"
           ? "text/plain; charset=utf-8"
           : "application/octet-stream"),
-      { onExternalWrite: opts.onExternalWrite },
+      {
+        expectedObjectKey: opts.expectedObjectKey,
+        onExternalWrite: opts.onExternalWrite,
+      },
     );
     if (!saved.ok) return saved;
     return {
@@ -438,6 +467,13 @@ export async function writeProjectFileByPath(
     };
   }
 
+  if (opts.expectedObjectKey !== undefined && opts.expectedObjectKey !== null) {
+    return {
+      ok: false,
+      status: 409,
+      error: "File changed on server; reload and retry",
+    };
+  }
   const parts = normalized.split("/");
   const name = parts.pop()!;
   const dirPath = parts.join("/");
@@ -620,4 +656,45 @@ export async function deleteProjectFileByPath(
     return { ok: false, status: 404, error: `File not found: ${normalized}` };
   }
   return deleteProjectNode(db, projectId, target.id);
+}
+
+export async function searchProjectFiles(
+  db: Db,
+  sources: ObjectBucket,
+  projectId: string,
+  opts: { query: string; prefix: string; signal?: AbortSignal },
+) {
+  const needle = opts.query.toLowerCase();
+  const files = (await listProjectNodes(db, projectId)).filter(
+    (file) => file.kind === "text" && file.path.startsWith(opts.prefix),
+  );
+  const matches = [];
+  for (const file of files.slice(0, 50)) {
+    opts.signal?.throwIfAborted();
+    const text = (await readNodeText(sources, file.objectKey)).slice(
+      0,
+      200_000,
+    );
+    const index = text.toLowerCase().indexOf(needle);
+    if (index !== -1)
+      matches.push({
+        path: file.path,
+        line: text.slice(0, index).split("\n").length,
+        excerpt: text.slice(Math.max(0, index - 80), index + 160),
+      });
+    if (matches.length >= 12) break;
+  }
+  return { matches, truncated: files.length > 50 || matches.length === 12 };
+}
+
+export function projectAgentFiles(nodes: ProjectNodeWithPath[]) {
+  const instructions: string[] = [];
+  const skills: { name: string; path: string }[] = [];
+  for (const node of nodes) {
+    if (node.kind !== "text") continue;
+    if (node.name === "AGENTS.md") instructions.push(node.path);
+    const skill = /^\.agents\/skills\/([^/]+)\/SKILL\.md$/.exec(node.path);
+    if (skill?.[1]) skills.push({ name: skill[1], path: node.path });
+  }
+  return { instructions, skills };
 }

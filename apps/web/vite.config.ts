@@ -1,4 +1,4 @@
-import { appendFile } from "node:fs/promises";
+import { rename, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import adapter from "@sveltejs/adapter-cloudflare";
@@ -7,6 +7,8 @@ import { svelteDevtools } from "@sveltejs/vite-devtools-svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { mdsvex } from "mdsvex";
 import { build, defineConfig, searchForWorkspaceRoot } from "vite";
+
+import { OAUTH_CLIENT_POST_PATHS } from "./src/lib/server/mcp/oauth-paths.ts";
 
 const cloudflare = adapter();
 const workerBundle = new URL(
@@ -60,9 +62,31 @@ export default defineConfig({
               },
             },
           });
-          await appendFile(
-            new URL("index.js", workerBundle),
-            '\nexport { ProjectCollaboration } from "./collaboration.js";\n',
+          const entry = new URL("index.js", workerBundle);
+          await rename(entry, new URL("sveltekit.js", workerBundle));
+          // SvelteKit checks form origins before hooks, including OAuth client requests without browser cookies.
+          await writeFile(
+            entry,
+            `
+import worker from "./sveltekit.js";
+export { ProjectCollaboration } from "./collaboration.js";
+
+const oauthClientPosts = new Set(${JSON.stringify(OAUTH_CLIENT_POST_PATHS)});
+
+export default {
+  ...worker,
+  fetch(request, env, context) {
+    const url = new URL(request.url);
+    if (request.method === "POST" && oauthClientPosts.has(url.pathname) &&
+        !request.headers.has("origin") && !request.headers.has("cookie")) {
+      const headers = new Headers(request.headers);
+      headers.set("Origin", url.origin);
+      request = new Request(request, { headers });
+    }
+    return worker.fetch(request, env, context);
+  }
+};
+`,
           );
         },
       },

@@ -12,6 +12,10 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Menu from "#lib/components/ui/menu/index.ts";
   import type {
+    AgentChatSettings,
+    AgentFilePolicy,
+  } from "#lib/projects/agent-settings.ts";
+  import type {
     ProjectWorkspaceState,
     WorkspaceNode,
   } from "#lib/projects/workspace-state.svelte.ts";
@@ -61,7 +65,11 @@
     agentStreaming?: boolean;
     agentError?: string;
     onCompile: () => void;
-    onEditorContentChange: (nodeId: string, content: string) => void;
+    onEditorContentChange: (
+      nodeId: string,
+      content: string,
+      isLocal?: boolean,
+    ) => void;
     onCreateNode: (
       kind: "text" | "folder",
       name: string,
@@ -92,7 +100,12 @@
     onReplyThread?: (id: string, body: string) => Promise<void>;
     onNewChat: () => void;
     onSelectThread: (threadId: string) => void;
-    onSendMessage: (message: string, model: string) => Promise<void>;
+    onSendMessage: (
+      message: string,
+      policy: AgentFilePolicy,
+      settings: AgentChatSettings,
+    ) => Promise<void>;
+    onUpdateAgentSettings: (settings: AgentChatSettings) => void;
     onStopReply: () => void;
     onDeleteAgentThread: () => Promise<void>;
     onApproveProposal: (proposal: AgentProposal) => void;
@@ -131,6 +144,7 @@
     onNewChat,
     onSelectThread,
     onSendMessage,
+    onUpdateAgentSettings,
     onStopReply,
     onDeleteAgentThread,
     onApproveProposal,
@@ -273,8 +287,8 @@
                 reveal={workspace.reveal?.nodeId === currentFileNode.id
                   ? workspace.reveal
                   : null}
-                onChange={(next) =>
-                  onEditorContentChange(currentFileNode.id, next)}
+                onChange={(next, isLocal) =>
+                  onEditorContentChange(currentFileNode.id, next, isLocal)}
                 onCursorChange={(line, col) => workspace.setCursor(line, col)}
                 onDiagnostics={(diags) =>
                   workspace.setDiagnostics(currentFileNode.path, diags)}
@@ -343,6 +357,16 @@
       <AgentPanel
         {workspace}
         threadTitle={agentThreadTitle}
+        mode={agentThreads.find(
+          (thread) => thread.id === workspace.activeAgentThreadId,
+        )?.mode}
+        visibility={agentThreads.find(
+          (thread) => thread.id === workspace.activeAgentThreadId,
+        )?.visibility}
+        owned={agentThreads.find(
+          (thread) => thread.id === workspace.activeAgentThreadId,
+        )?.owned}
+        onUpdateSettings={onUpdateAgentSettings}
         messages={agentMessages}
         streaming={agentStreaming}
         error={agentError}

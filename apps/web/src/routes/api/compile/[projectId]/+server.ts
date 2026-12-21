@@ -12,6 +12,9 @@ const compileBodySchema = v.object({
   mainFile: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1))),
   clean: v.optional(v.boolean()),
   fast: v.optional(v.boolean()),
+  expectedSourceRevision: v.optional(
+    v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/)),
+  ),
 });
 
 export const POST: RequestHandler = async ({
@@ -46,6 +49,7 @@ export const POST: RequestHandler = async ({
     mainFile: parsed.output.mainFile,
     clean: parsed.output.clean,
     fast: parsed.output.fast,
+    expectedSourceRevision: parsed.output.expectedSourceRevision,
   });
 
   return json(result, { headers: { "Cache-Control": "no-store" } });

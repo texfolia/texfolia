@@ -19,6 +19,11 @@ export default defineConfig(({ mode }) => {
       compatibilityDate: "2026-10-31",
       compatibilityFlags: ["nodejs_compat"],
       env: {
+        ...(hasWorkerBundle && { AI: bindings.ai({ dev: { remote: false } }) }),
+        ...(isLocal &&
+          process.env.AI_BASE_URL && {
+            AI_FIXTURE_URL: bindings.text(process.env.AI_BASE_URL),
+          }),
         ORIGIN: bindings.secret(),
         BETTER_AUTH_SECRET: bindings.secret(),
         DATABASE_URL: bindings.secret(),
@@ -49,6 +54,7 @@ export default defineConfig(({ mode }) => {
             : "<production-hyperdrive-id>",
           dev: {
             connectionString:
+              process.env.DATABASE_URL ??
               "postgres://postgres:postgres@localhost:5432/postgres",
           },
         }),

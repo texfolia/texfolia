@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { Db } from "#lib/server/db/index.ts";
@@ -16,9 +16,66 @@ import { readNodeText, saveNodeContent } from "#lib/server/projects/tree.ts";
 import type { ObjectBucket } from "#lib/server/storage.ts";
 import { applySuggestionReplacement } from "#lib/suggestions/apply.ts";
 
+export async function listProjectReviews(db: Db, projectId: string) {
+  const [threads, comments] = await Promise.all([
+    db
+      .select()
+      .from(projectCommentThread)
+      .where(eq(projectCommentThread.projectId, projectId))
+      .orderBy(
+        desc(projectCommentThread.updatedAt),
+        asc(projectCommentThread.id),
+      ),
+    db
+      .select({
+        id: projectComment.id,
+        threadId: projectComment.threadId,
+        authorName: projectComment.authorName,
+        body: projectComment.body,
+        createdAt: projectComment.createdAt,
+      })
+      .from(projectComment)
+      .where(eq(projectComment.projectId, projectId))
+      .orderBy(asc(projectComment.createdAt), asc(projectComment.id)),
+  ]);
+  const commentsByThread = new Map<
+    string,
+    {
+      id: string;
+      authorName: string;
+      body: string;
+      createdAt: string;
+    }[]
+  >();
+  for (const { threadId, createdAt, ...comment } of comments) {
+    const replies = commentsByThread.get(threadId) ?? [];
+    replies.push({ ...comment, createdAt: createdAt.toISOString() });
+    commentsByThread.set(threadId, replies);
+  }
+
+  return threads.map((t) => ({
+    id: t.id,
+    nodeId: t.nodeId,
+    kind: t.kind,
+    status: t.status,
+    quote: t.quote,
+    suggestedText: t.suggestedText,
+    contextBefore: t.contextBefore,
+    contextAfter: t.contextAfter,
+    fromOffset: t.fromOffset,
+    toOffset: t.toOffset,
+    startLine: t.startLine,
+    endLine: t.endLine,
+    authorName: t.authorName,
+    createdAt: t.createdAt.toISOString(),
+    comments: commentsByThread.get(t.id) ?? [],
+  }));
+}
+
 export interface ReviewActor {
   id: string | null;
   name: string;
+  agent?: boolean;
 }
 
 const optionalAnchorFields = {
@@ -125,6 +182,7 @@ export async function createReviewDiscussion(
       suggestedText: null,
       authorId: actor.id,
       authorName: actor.name,
+      createdByAgent: actor.agent ?? false,
     })
     .returning();
 
@@ -134,6 +192,7 @@ export async function createReviewDiscussion(
     body: input.body,
     authorId: actor.id,
     authorName: actor.name,
+    createdByAgent: actor.agent ?? false,
   });
 
   return { ok: true, threadId: thread.id };
@@ -189,6 +248,7 @@ export async function createTypedSuggestion(
       suggestedText: input.suggestedText,
       authorId: actor.id,
       authorName: actor.name,
+      createdByAgent: actor.agent ?? false,
     })
     .returning();
 
@@ -199,6 +259,7 @@ export async function createTypedSuggestion(
     body: note,
     authorId: actor.id,
     authorName: actor.name,
+    createdByAgent: actor.agent ?? false,
   });
 
   return { ok: true, threadId: thread.id };
@@ -243,6 +304,7 @@ export async function replyToReviewThread(
     body,
     authorId: actor.id,
     authorName: actor.name,
+    createdByAgent: actor.agent ?? false,
   });
   return { ok: true };
 }
@@ -381,108 +443,116 @@ export async function acceptTypedSuggestion(
     };
   }
 
-  const [thread] = await db
-    .select()
-    .from(projectCommentThread)
-    .where(
-      and(
-        eq(projectCommentThread.id, threadId),
-        eq(projectCommentThread.projectId, access.project.id),
-      ),
-    )
-    .limit(1);
-  if (!thread) {
-    return { ok: false, status: 404, error: "Suggestion not found" };
-  }
-  if (thread.kind !== "suggestion" || thread.suggestedText === null) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Only typed suggestions can be applied",
-    };
-  }
-  if (thread.status !== "open") {
-    return {
-      ok: false,
-      status: 409,
-      error: `Suggestion is already ${thread.status}`,
-    };
-  }
+  const result = await db.transaction(async (tx) => {
+    const [thread] = await tx
+      .select()
+      .from(projectCommentThread)
+      .where(
+        and(
+          eq(projectCommentThread.id, threadId),
+          eq(projectCommentThread.projectId, access.project.id),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    if (!thread) {
+      return { ok: false as const, status: 404, error: "Suggestion not found" };
+    }
+    if (thread.kind !== "suggestion" || thread.suggestedText === null) {
+      return {
+        ok: false as const,
+        status: 400,
+        error: "Only typed suggestions can be applied",
+      };
+    }
+    if (thread.status !== "open") {
+      return {
+        ok: false as const,
+        status: 409,
+        error: `Suggestion is already ${thread.status}`,
+      };
+    }
 
-  const node = await assertTextNodeInProject(
-    db,
-    access.project.id,
-    thread.nodeId,
-  );
-  if (!node) {
-    return { ok: false, status: 404, error: "Target file no longer exists" };
-  }
+    const node = await assertTextNodeInProject(
+      tx as unknown as Db,
+      access.project.id,
+      thread.nodeId,
+    );
+    if (!node) {
+      return {
+        ok: false as const,
+        status: 404,
+        error: "Target file no longer exists",
+      };
+    }
 
-  const currentText = await readNodeText(sources, node.objectKey);
-  const applied = applySuggestionReplacement(
-    currentText,
-    {
-      quote: thread.quote,
-      contextBefore: thread.contextBefore,
-      contextAfter: thread.contextAfter,
-      fromOffset: thread.fromOffset,
-      toOffset: thread.toOffset,
-    },
-    thread.suggestedText,
-  );
-
-  if (!applied.ok) {
-    return {
-      ok: false,
-      status: 409,
-      reason: applied.reason,
-      error:
-        applied.reason === "ambiguous"
-          ? "Suggestion matches multiple places in the file and cannot be safely applied"
-          : "The original passage has changed since this suggestion was created",
-    };
-  }
-
-  const writeResult = await saveNodeContent(
-    db,
-    sources,
-    access.project.id,
-    node.id,
-    applied.updatedText,
-    "text/plain; charset=utf-8",
-    {
-      expectedObjectKey: node.objectKey,
-      onExternalWrite: opts.onExternalWrite,
-    },
-  );
-  if (!writeResult.ok) {
-    return {
-      ok: false,
-      status: writeResult.status,
-      error: writeResult.error,
-    };
-  }
-
-  // Only mark accepted AFTER the checked write succeeded.
-  await db
-    .update(projectCommentThread)
-    .set({
-      status: "accepted",
-      resolvedById: actor.id,
-      resolvedByName: actor.name,
-      resolvedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(projectCommentThread.id, threadId),
-        eq(projectCommentThread.projectId, access.project.id),
-      ),
+    const currentText = await readNodeText(sources, node.objectKey);
+    const applied = applySuggestionReplacement(
+      currentText,
+      {
+        quote: thread.quote,
+        contextBefore: thread.contextBefore,
+        contextAfter: thread.contextAfter,
+        fromOffset: thread.fromOffset,
+        toOffset: thread.toOffset,
+      },
+      thread.suggestedText,
     );
 
-  return {
-    ok: true,
-    nodeId: node.id,
-    updatedText: applied.updatedText,
-    objectKey: writeResult.objectKey,
-  };
+    if (!applied.ok) {
+      return {
+        ok: false as const,
+        status: 409,
+        reason: applied.reason,
+        error:
+          applied.reason === "ambiguous"
+            ? "Suggestion matches multiple places in the file and cannot be safely applied"
+            : "The original passage has changed since this suggestion was created",
+      };
+    }
+
+    const writeResult = await saveNodeContent(
+      tx as unknown as Db,
+      sources,
+      access.project.id,
+      node.id,
+      applied.updatedText,
+      "text/plain; charset=utf-8",
+      {
+        expectedObjectKey: node.objectKey,
+      },
+    );
+    if (!writeResult.ok) {
+      return {
+        ok: false as const,
+        status: writeResult.status,
+        error: writeResult.error,
+      };
+    }
+
+    // Only mark accepted AFTER the checked write succeeded.
+    await tx
+      .update(projectCommentThread)
+      .set({
+        status: "accepted",
+        resolvedById: actor.id,
+        resolvedByName: actor.name,
+        resolvedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(projectCommentThread.id, threadId),
+          eq(projectCommentThread.projectId, access.project.id),
+        ),
+      );
+
+    return {
+      ok: true as const,
+      nodeId: node.id,
+      updatedText: applied.updatedText,
+      objectKey: writeResult.objectKey,
+    };
+  });
+  if (result.ok) opts.onExternalWrite?.(result.nodeId, result.updatedText);
+  return result;
 }

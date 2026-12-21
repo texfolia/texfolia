@@ -20,6 +20,12 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import * as ScrollArea from "#lib/components/ui/scroll-area/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
+  import {
+    AGENT_MODEL_LABEL,
+    type AgentChatSettings,
+    type AgentFilePolicy,
+    type AgentPermissionMode,
+  } from "#lib/projects/agent-settings.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
   import styles from "./agent-panel.module.css";
@@ -37,6 +43,7 @@
     role: "user" | "assistant";
     content: string;
     reasoning?: string;
+    tools?: { id: string; name: string; result?: string }[];
     proposals?: AgentProposal[];
   };
 
@@ -44,21 +51,20 @@
     workspace: ProjectWorkspaceState;
     threadTitle?: string;
     messages?: AgentMessage[];
-    model?: string;
-    mode?: string;
-    visibility?: string;
+    mode?: AgentChatSettings["mode"];
+    visibility?: AgentChatSettings["visibility"];
+    owned?: boolean;
     streaming?: boolean;
     error?: string;
     onNewChat: () => void;
-    onSendMessage: (message: string, model: string) => Promise<void>;
+    onSendMessage: (
+      message: string,
+      policy: AgentFilePolicy,
+      settings: AgentChatSettings,
+    ) => Promise<void>;
     onStopReply: () => void;
     onDeleteThread: () => Promise<void>;
-    onUpdateSettings?: (settings: {
-      title: string;
-      mode: string;
-      visibility: string;
-      model: string;
-    }) => void;
+    onUpdateSettings?: (settings: AgentChatSettings) => void;
     onApproveProposal: (proposal: AgentProposal) => void;
     onRejectProposal: (proposal: AgentProposal) => void;
   }
@@ -67,7 +73,7 @@
     workspace,
     threadTitle = "New chat",
     messages = [],
-    model = "claude-sonnet-4-5",
+    owned = true,
     mode = "edit",
     visibility = "private",
     streaming = false,
@@ -81,36 +87,42 @@
     onRejectProposal,
   }: Props = $props();
 
-  const modelOptions = [
-    { value: "claude-sonnet-4-5", label: "Claude Sonnet 4.5" },
-    { value: "gpt-4.1", label: "GPT-4.1" },
-    { value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
-  ] as const;
-
   let input = $state("");
-  let selectedModel = $state<string | null>("claude-sonnet-4-5");
-  let selectedMode = $state<string | null>("edit");
-  let selectedVisibility = $state<string | null>("private");
-  let titleDraft = $state("New chat");
+  let filePolicy = $state<AgentFilePolicy | null>("ask");
+  let selectedMode = $derived<AgentChatSettings["mode"] | null>(mode);
+  let selectedVisibility = $derived<AgentChatSettings["visibility"] | null>(
+    visibility,
+  );
+  let titleDraft = $derived(threadTitle);
+  let permissionMode = $state<AgentPermissionMode | null>("custom");
+  let allowBuild = $state(false);
+  let allowReview = $state(false);
+  let allowGit = $state(false);
   let deleteOpen = $state(false);
   let history = $state<string[]>([]);
   let historyIndex = $state(-1);
 
-  $effect(() => {
-    selectedModel = model;
-    selectedMode = mode;
-    selectedVisibility = visibility;
-    titleDraft = threadTitle;
-  });
-
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed || streaming) return;
+    if (!trimmed || streaming || !owned) return;
     history = [trimmed, ...history.slice(0, 49)];
     historyIndex = -1;
     input = "";
-    await onSendMessage(trimmed, selectedModel ?? "claude-sonnet-4-5");
+    await onSendMessage(trimmed, filePolicy ?? "deny", workingSettings());
+  }
+
+  function workingSettings(): AgentChatSettings {
+    return {
+      title:
+        titleDraft.trim() && titleDraft !== "New chat" ? titleDraft : undefined,
+      mode: selectedMode ?? "edit",
+      visibility: selectedVisibility ?? "private",
+      permissionMode: permissionMode ?? "read-only",
+      allowBuild,
+      allowReview,
+      allowGit,
+    };
   }
 
   function handleComposerKeyDown(e: KeyboardEvent) {
@@ -209,18 +221,13 @@
                 type="button"
                 size="xs"
                 variant="outline"
-                onclick={() =>
-                  onUpdateSettings?.({
-                    title: titleDraft,
-                    mode: selectedMode ?? "edit",
-                    visibility: selectedVisibility ?? "private",
-                    model: selectedModel ?? "claude-sonnet-4-5",
-                  })}
+                disabled={!workspace.activeAgentThreadId || !owned || streaming}
+                onclick={() => onUpdateSettings?.(workingSettings())}
               >
                 Save settings
               </Button>
 
-              {#if workspace.activeAgentThreadId}
+              {#if workspace.activeAgentThreadId && owned && !streaming}
                 <Button
                   type="button"
                   size="xs"
@@ -277,7 +284,26 @@
                     </Collapsible.Root>
                   </div>
                 {/if}
-                <div>{msg.content}</div>
+                <div class="whitespace-pre-wrap">
+                  {#each msg.content.split(/(https:\/\/doi\.org\/[^\s<>\])]+)/gi) as part, index (index)}{#if /^https:\/\/doi\.org\//i.test(part)}<a
+                        class="underline"
+                        href={part}
+                        target="_blank"
+                        rel="noreferrer">{part}</a
+                      >{:else}{part}{/if}{/each}
+                </div>
+                {#each msg.tools ?? [] as tool (tool.id)}
+                  <details>
+                    <summary
+                      >{tool.name.replaceAll("_", " ")} · {tool.result ===
+                      undefined
+                        ? "Running"
+                        : "Finished"}</summary
+                    >
+                    {#if tool.result}<pre
+                        class="break-all whitespace-pre-wrap">{tool.result}</pre>{/if}
+                  </details>
+                {/each}
 
                 {#if msg.proposals && msg.proposals.length > 0}
                   <div class={styles.proposals}>
@@ -291,7 +317,7 @@
                             <Badge variant="secondary" size="sm">
                               Rejected
                             </Badge>
-                          {:else}
+                          {:else if owned && workspace.canWrite && !streaming}
                             <div class={styles.proposalActions}>
                               <Button
                                 type="button"
@@ -316,6 +342,11 @@
                         {#if prop.summary}
                           <p class={styles.proposalSummary}>{prop.summary}</p>
                         {/if}
+                        <details>
+                          <summary>Proposed file content</summary>
+                          <pre
+                            class="break-all whitespace-pre-wrap">{prop.content}</pre>
+                        </details>
                       </div>
                     {/each}
                   </div>
@@ -333,7 +364,8 @@
     <div class={styles.composer}>
       <UiTextarea
         bind:value={input}
-        maxlength={32768}
+        maxlength={12000}
+        disabled={!owned}
         required
         rows={3}
         aria-label="Message"
@@ -341,30 +373,92 @@
         class={styles.composerInput}
         onkeydown={handleComposerKeyDown}
       />
+      {#if owned && permissionMode === "custom" && (workspace.canWrite || workspace.canReview)}
+        <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+          {#if workspace.canWrite}
+            <label class="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                bind:checked={allowBuild}
+                disabled={streaming}
+              />
+              Run builds
+            </label>
+            <label class="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                bind:checked={allowGit}
+                disabled={streaming}
+              />
+              Allow Git actions
+            </label>
+          {/if}
+          {#if workspace.canReview}
+            <label class="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                bind:checked={allowReview}
+                disabled={streaming}
+              />
+              Post review findings
+            </label>
+          {/if}
+        </div>
+      {/if}
       <div class={styles.composerFooter}>
         <div class={styles.composerMeta}>
-          <Select.Root bind:value={selectedModel}>
-            <Select.Trigger
-              size="sm"
-              aria-label="Model"
-              class={styles.modelSelect}
-            >
-              <Select.Value />
-            </Select.Trigger>
-            <Select.Content>
-              {#each modelOptions as m (m.value)}
-                <Select.Item value={m.value} label={m.label}>
-                  {m.label}
-                </Select.Item>
-              {/each}
-            </Select.Content>
-          </Select.Root>
+          <span class="text-muted-foreground text-xs">{AGENT_MODEL_LABEL}</span>
+          {#if owned && (workspace.canWrite || workspace.canReview)}
+            <Select.Root bind:value={permissionMode} disabled={streaming}>
+              <Select.Trigger
+                size="sm"
+                aria-label="Agent access"
+                class={styles.modelSelect}
+              >
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value="read-only" label="Read only"
+                  >Read only</Select.Item
+                >
+                <Select.Item value="custom" label="Custom access"
+                  >Custom access</Select.Item
+                >
+                <Select.Item value="full" label="Full access"
+                  >Full access</Select.Item
+                >
+              </Select.Content>
+            </Select.Root>
+          {/if}
+          {#if workspace.canWrite && owned && selectedMode === "edit" && permissionMode === "custom"}
+            <Select.Root bind:value={filePolicy} disabled={streaming}>
+              <Select.Trigger
+                size="sm"
+                aria-label="Agent file permissions"
+                class={styles.modelSelect}
+              >
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value="deny" label="Read only"
+                  >Read only</Select.Item
+                >
+                <Select.Item value="ask" label="Approve file edits"
+                  >Approve file edits</Select.Item
+                >
+                <Select.Item value="allow" label="Allow file edits"
+                  >Allow file edits</Select.Item
+                >
+              </Select.Content>
+            </Select.Root>
+          {/if}
         </div>
         {#if streaming}
           <Button
             type="button"
             size="xs"
             variant="outline"
+            disabled={!owned}
             onclick={onStopReply}
           >
             <Square aria-hidden="true" fill="currentColor" />

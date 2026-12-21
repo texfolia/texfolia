@@ -6,6 +6,10 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import Dock from "#lib/components/ui/dock/dock.svelte";
   import type { DockPanel } from "#lib/components/ui/dock/index.ts";
+  import type {
+    AgentChatSettings,
+    AgentFilePolicy,
+  } from "#lib/projects/agent-settings.ts";
   import {
     isToolPanelId,
     toolPanelIds,
@@ -64,6 +68,7 @@
     onNewChat,
     onSelectThread,
     onSendMessage,
+    onUpdateAgentSettings,
     onStopReply,
     onDeleteAgentThread,
     onApproveProposal,
@@ -80,7 +85,11 @@
     agentMessages?: AgentMessage[];
     agentStreaming?: boolean;
     agentError?: string;
-    onEditorContentChange: (nodeId: string, content: string) => void;
+    onEditorContentChange: (
+      nodeId: string,
+      content: string,
+      isLocal?: boolean,
+    ) => void;
     onCreateNode: (
       kind: "text" | "folder",
       name: string,
@@ -111,7 +120,12 @@
     onReplyThread?: (id: string, body: string) => Promise<void>;
     onNewChat: () => void;
     onSelectThread: (threadId: string) => void;
-    onSendMessage: (message: string, model: string) => Promise<void>;
+    onSendMessage: (
+      message: string,
+      policy: AgentFilePolicy,
+      settings: AgentChatSettings,
+    ) => Promise<void>;
+    onUpdateAgentSettings: (settings: AgentChatSettings) => void;
     onStopReply: () => void;
     onDeleteAgentThread: () => Promise<void>;
     onApproveProposal: (proposal: AgentProposal) => void;
@@ -229,13 +243,29 @@
       <ProjectThreadsPanel
         {workspace}
         threads={agentThreads}
-        {onNewChat}
-        {onSelectThread}
+        onNewChat={() => {
+          onNewChat();
+          workspace.openToolPanel("agent");
+        }}
+        onSelectThread={(threadId) => {
+          onSelectThread(threadId);
+          workspace.openToolPanel("agent");
+        }}
       />
     {:else if panel.component === "agent"}
       <AgentPanel
         {workspace}
         threadTitle={agentThreadTitle}
+        mode={agentThreads.find(
+          (thread) => thread.id === workspace.activeAgentThreadId,
+        )?.mode}
+        visibility={agentThreads.find(
+          (thread) => thread.id === workspace.activeAgentThreadId,
+        )?.visibility}
+        owned={agentThreads.find(
+          (thread) => thread.id === workspace.activeAgentThreadId,
+        )?.owned}
+        onUpdateSettings={onUpdateAgentSettings}
         messages={agentMessages}
         streaming={agentStreaming}
         error={agentError}
@@ -301,7 +331,8 @@
                 reveal={workspace.reveal?.nodeId === node.id
                   ? workspace.reveal
                   : null}
-                onChange={(next) => onEditorContentChange(node.id, next)}
+                onChange={(next, isLocal) =>
+                  onEditorContentChange(node.id, next, isLocal)}
                 onCursorChange={(line, col) => workspace.setCursor(line, col)}
                 onDiagnostics={(diags) =>
                   workspace.setDiagnostics(node.path, diags)}
