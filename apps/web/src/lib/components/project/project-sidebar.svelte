@@ -1,227 +1,204 @@
 <script lang="ts">
-  import { X } from "@lucide/svelte";
-  import {
-    Drawer,
-    DrawerBackdrop,
-    DrawerClose,
-    DrawerContent,
-    DrawerTitle,
-  } from "@ui-sdk/svelte/drawer";
-  import { Separator } from "@ui-sdk/svelte/separator";
   import { Toggle } from "@ui-sdk/svelte/toggle";
-  import {
-    Tooltip,
-    TooltipContent,
-    TooltipShortcut,
-    TooltipTrigger,
-  } from "@ui-sdk/svelte/tooltip";
 
+  import * as Avatar from "#lib/components/ui/avatar/index.ts";
+  import * as Drawer from "#lib/components/ui/drawer/index.ts";
   import LogoMark from "#lib/components/ui/logo-mark.svelte";
+  import { Separator } from "#lib/components/ui/separator/index.ts";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import { type ToolPanelId, toolPanels } from "#lib/projects/dock-layout.ts";
   import { toolShortcuts } from "#lib/projects/shortcuts.ts";
-  import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
+  import {
+    formatDisplayShortcut,
+    type ProjectWorkspaceState,
+  } from "#lib/projects/workspace-state.svelte.ts";
 
   import { toolIcons } from "./tool-icons.ts";
 
   import sidebarStyles from "#lib/components/ui/sidebar.module.css";
+  import styles from "./project-panels.module.css";
 
-  let {
-    workspace,
-    userName = "User",
-  }: {
+  interface Props {
     workspace: ProjectWorkspaceState;
     userName?: string;
-  } = $props();
+  }
+
+  let { workspace, userName = "User" }: Props = $props();
 
   const panelGroups: readonly (readonly ToolPanelId[])[] = [
     ["project", "search", "outline", "symbols"],
     ["agent", "chats", "review", "git"],
   ];
 
-  const initials = $derived(
+  const SettingsIcon = toolIcons.settings;
+
+  const userInitials = $derived(
     userName
+      .trim()
       .split(/\s+/)
-      .map((s) => s[0])
-      .join("")
       .slice(0, 2)
-      .toUpperCase() || "U",
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || "?",
   );
 </script>
 
-{#snippet panelToggle(id: ToolPanelId, collapsed: boolean)}
-  {const Icon = $derived(toolIcons[id])}
-  {const title = $derived(toolPanels[id].title)}
-  {const shortcut = $derived(toolShortcuts[id])}
-  {const open = $derived(workspace.isToolPanelOpen(id))}
-  <li data-slot="sidebar-item">
-    <Tooltip {shortcut}>
-      <TooltipTrigger>
+<nav aria-label="Project" class={styles.rail}>
+  <div class={styles.railSection}>
+    <Tooltip.Root>
+      <Tooltip.Trigger>
+        {#snippet render({ props })}
+          <a
+            {...props}
+            href="/projects"
+            aria-label="All projects"
+            class={styles.railBtn}
+          >
+            <LogoMark />
+          </a>
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content side="right">All projects</Tooltip.Content>
+    </Tooltip.Root>
+  </div>
+
+  <Separator />
+
+  {#each panelGroups as group, gi (gi)}
+    {#if gi > 0}
+      <Separator />
+    {/if}
+    <div class={styles.railSection}>
+      {#each group as id (id)}
+        {const Icon = $derived(toolIcons[id])}
+        {const title = $derived(toolPanels[id].title)}
+        {const shortcut = $derived(formatDisplayShortcut(toolShortcuts[id]))}
+        {const open = $derived(workspace.isToolPanelOpen(id))}
+        <Tooltip.Root>
+          <Tooltip.Trigger>
+            {#snippet render({ props })}
+              <Toggle
+                {...props}
+                aria-label={title}
+                pressed={open}
+                class={styles.railBtn}
+                onPressedChange={() => {
+                  workspace.toggleToolPanel(id);
+                }}
+                onpointerdown={(e: PointerEvent) => {
+                  workspace.dragToolPanel(
+                    id,
+                    e,
+                    e.currentTarget as HTMLElement,
+                  );
+                }}
+              >
+                <Icon aria-hidden="true" />
+              </Toggle>
+            {/snippet}
+          </Tooltip.Trigger>
+          <Tooltip.Content side="right">
+            {shortcut ? `${title} (${shortcut})` : title}
+          </Tooltip.Content>
+        </Tooltip.Root>
+      {/each}
+    </div>
+  {/each}
+
+  <div class={styles.railSpacer}></div>
+  <Separator />
+
+  <div class={styles.railSection}>
+    <Tooltip.Root>
+      <Tooltip.Trigger>
         {#snippet render({ props })}
           <Toggle
             {...props}
-            data-sidebar="menu-button"
-            data-collapsed={collapsed ? "" : undefined}
-            aria-label={title}
-            pressed={open}
-            onPressedChange={() => {
-              workspace.toggleToolPanel(id);
-              workspace.mobileSidebarOpen = false;
-            }}
-            onpointerdown={(e: PointerEvent) => {
-              if (collapsed) {
-                workspace.dragToolPanel(id, e, e.currentTarget as HTMLElement);
-              }
+            aria-label="Settings"
+            pressed={workspace.settingsDialogOpen}
+            class={styles.railBtn}
+            onPressedChange={(pressed) => {
+              workspace.settingsDialogOpen = pressed;
             }}
           >
-            <Icon aria-hidden="true" />
-            <span
-              data-slot="sidebar-label"
-              data-collapsed={collapsed ? "" : undefined}
-            >
-              {title}
-            </span>
+            <SettingsIcon aria-hidden="true" />
           </Toggle>
         {/snippet}
-      </TooltipTrigger>
-      <TooltipContent side="right">
-        {title}
-        <TooltipShortcut />
-      </TooltipContent>
-    </Tooltip>
-  </li>
-{/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content side="right">
+        Settings ({formatDisplayShortcut(toolShortcuts.settings)})
+      </Tooltip.Content>
+    </Tooltip.Root>
 
-{#snippet sidebarBody(collapsed: boolean)}
-  <nav
-    data-slot="sidebar"
-    data-collapsed={collapsed ? "" : undefined}
-    aria-label="Project"
-  >
-    <div data-slot="sidebar-header" data-collapsed={collapsed ? "" : undefined}>
-      <ul data-slot="sidebar-menu" data-collapsed={collapsed ? "" : undefined}>
-        <li data-slot="sidebar-item">
+    <Tooltip.Root>
+      <Tooltip.Trigger>
+        {#snippet render({ props })}
           <a
-            href="/projects"
-            data-slot="sidebar-link"
-            data-collapsed={collapsed ? "" : undefined}
-            aria-label="All projects"
-            title="All projects"
-          >
-            <LogoMark class="size-5" />
-            <span
-              data-slot="sidebar-label"
-              data-collapsed={collapsed ? "" : undefined}
-            >
-              All projects
-            </span>
-          </a>
-        </li>
-      </ul>
-    </div>
-
-    <Separator decorative class={sidebarStyles.separator} />
-
-    <div
-      data-slot="sidebar-content"
-      data-collapsed={collapsed ? "" : undefined}
-    >
-      {#each panelGroups as group, gi (gi)}
-        {#if gi > 0}
-          <Separator decorative class={sidebarStyles.separator} />
-        {/if}
-        <ul
-          data-slot="sidebar-menu"
-          data-collapsed={collapsed ? "" : undefined}
-        >
-          {#each group as id (id)}
-            {@render panelToggle(id, collapsed)}
-          {/each}
-        </ul>
-      {/each}
-    </div>
-
-    <Separator decorative class={sidebarStyles.separator} />
-
-    <div data-slot="sidebar-footer" data-collapsed={collapsed ? "" : undefined}>
-      <ul data-slot="sidebar-menu" data-collapsed={collapsed ? "" : undefined}>
-        <li data-slot="sidebar-item">
-          <Tooltip shortcut={toolShortcuts.settings}>
-            <TooltipTrigger>
-              {#snippet render({ props })}
-                {const SettingsIcon = $derived(toolIcons.settings)}
-                <Toggle
-                  {...props}
-                  data-sidebar="menu-button"
-                  data-collapsed={collapsed ? "" : undefined}
-                  aria-label="Settings"
-                  pressed={workspace.settingsDialogOpen}
-                  onPressedChange={(pressed) => {
-                    workspace.settingsDialogOpen = pressed;
-                    workspace.mobileSidebarOpen = false;
-                  }}
-                >
-                  <SettingsIcon aria-hidden="true" />
-                  <span
-                    data-slot="sidebar-label"
-                    data-collapsed={collapsed ? "" : undefined}
-                  >
-                    Settings
-                  </span>
-                </Toggle>
-              {/snippet}
-            </TooltipTrigger>
-            <TooltipContent side="right">
-              Settings
-              <TooltipShortcut />
-            </TooltipContent>
-          </Tooltip>
-        </li>
-        <li data-slot="sidebar-item">
-          <a
+            {...props}
             href="/settings/account"
-            data-slot="sidebar-link"
-            data-collapsed={collapsed ? "" : undefined}
             aria-label="Account ({userName})"
-            title={userName}
+            class={styles.railBtn}
           >
-            <span
-              class="bg-muted text-foreground grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
-            >
-              {initials}
-            </span>
-            <span
-              data-slot="sidebar-label"
-              data-collapsed={collapsed ? "" : undefined}
-            >
-              {userName}
-            </span>
+            <Avatar.Root size="sm">
+              <Avatar.Fallback>{userInitials}</Avatar.Fallback>
+            </Avatar.Root>
           </a>
-        </li>
-      </ul>
-    </div>
-  </nav>
-{/snippet}
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content side="right">{userName}</Tooltip.Content>
+    </Tooltip.Root>
+  </div>
+</nav>
 
-{@render sidebarBody(true)}
-
-<Drawer
+<Drawer.Root
   open={workspace.mobileSidebarOpen}
   onOpenChange={(open) => {
     workspace.mobileSidebarOpen = open;
   }}
   side="start"
 >
-  <DrawerBackdrop />
-  <DrawerContent class={sidebarStyles.drawer} keepMounted>
-    <DrawerTitle class={sidebarStyles.drawerTitle}>
-      Project navigation
-    </DrawerTitle>
-    <DrawerClose
-      aria-label="Close project navigation"
-      class={sidebarStyles.drawerClose}
-    >
-      <X aria-hidden="true" class={sidebarStyles.triggerIcon} />
-    </DrawerClose>
-    {@render sidebarBody(false)}
-  </DrawerContent>
-</Drawer>
+  <Drawer.Backdrop />
+  <Drawer.Content class={sidebarStyles.drawer}>
+    <Drawer.Header>
+      <Drawer.Title>Project navigation</Drawer.Title>
+      <Drawer.Close />
+    </Drawer.Header>
+    <Drawer.Body>
+      <div data-slot="sidebar-content">
+        <div data-slot="sidebar-group">
+          <ul data-slot="sidebar-menu">
+            <li data-slot="sidebar-item">
+              <a href="/projects" data-slot="sidebar-link">
+                <LogoMark />
+                <span data-slot="sidebar-label">All projects</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+        {#each panelGroups as group, gi (gi)}
+          <div data-slot="sidebar-group">
+            <ul data-slot="sidebar-menu">
+              {#each group as id (id)}
+                {const Icon = $derived(toolIcons[id])}
+                {const title = $derived(toolPanels[id].title)}
+                <li data-slot="sidebar-item">
+                  <button
+                    type="button"
+                    data-slot="sidebar-link"
+                    data-active={workspace.isToolPanelOpen(id) ? "" : undefined}
+                    onclick={() => {
+                      workspace.toggleToolPanel(id);
+                      workspace.mobileSidebarOpen = false;
+                    }}
+                  >
+                    <Icon aria-hidden="true" />
+                    <span data-slot="sidebar-label">{title}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/each}
+      </div>
+    </Drawer.Body>
+  </Drawer.Content>
+</Drawer.Root>

@@ -10,7 +10,7 @@ import {
   setDockPanelTitle,
   startDockPanelDrag,
   toggleDockPanel,
-} from "#lib/primitives/dock/index.ts";
+} from "#lib/components/ui/dock/index.ts";
 
 import {
   defaultProjectDockLayout,

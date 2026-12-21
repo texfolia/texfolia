@@ -3,9 +3,9 @@
   import { MenuItem, MenuSeparator } from "@ui-sdk/svelte/menu";
 
   import Editor from "#lib/components/editor/editor.svelte";
-  import Button from "#lib/components/ui/button.svelte";
-  import Dock from "#lib/components/ui/dock.svelte";
-  import type { DockPanel } from "#lib/primitives/dock/index.ts";
+  import { Button } from "#lib/components/ui/button/index.ts";
+  import Dock from "#lib/components/ui/dock/dock.svelte";
+  import type { DockPanel } from "#lib/components/ui/dock/index.ts";
   import {
     isToolPanelId,
     toolPanelIds,

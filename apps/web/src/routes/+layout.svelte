@@ -19,9 +19,6 @@
 
   import type { LayoutData } from "./$types";
 
-  import fields from "#lib/components/ui/fields.module.css";
-  import surface from "#lib/components/ui/surface.module.css";
-
   let { data, children }: { data: LayoutData; children: Snippet } = $props();
 
   let savedOverride = $state<Appearance | undefined>(undefined);
@@ -94,18 +91,6 @@
       delete document.documentElement.dataset.theme;
     }
     document.documentElement.classList.toggle("dark", dark);
-
-    const bodyClasses = [
-      "web-page",
-      "bg-background",
-      "text-foreground",
-      surface.surface,
-      fields.fields,
-    ].filter(Boolean);
-    document.body.classList.add(...bodyClasses);
-    return () => {
-      document.body.classList.remove(...bodyClasses);
-    };
   });
 </script>
 
@@ -117,8 +102,14 @@
   {/if}
 </svelte:head>
 
-<div
-  class="web-page bg-background text-foreground {surface.surface} {fields.fields} min-h-dvh"
->
+<div class="texfolia-app">
   {@render children()}
 </div>
+
+<style>
+  .texfolia-app {
+    min-height: 100dvh;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+</style>

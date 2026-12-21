@@ -1,46 +1,52 @@
 <script lang="ts">
+  import { Search } from "@lucide/svelte";
+
+  import { Badge } from "#lib/components/ui/badge/index.ts";
+  import { Input } from "#lib/components/ui/input/index.ts";
   import { searchLatexSymbols } from "#lib/editor/symbols/catalog.ts";
 
-  let {
-    onInsertSymbol,
-  }: {
+  import styles from "./project-panels.module.css";
+
+  interface Props {
     onInsertSymbol: (command: string, pkg?: string) => void;
-  } = $props();
+  }
+
+  let { onInsertSymbol }: Props = $props();
 
   let query = $state("");
   const matches = $derived(searchLatexSymbols(query).slice(0, 120));
 </script>
 
-<section
-  aria-label="Symbols"
-  class="bg-background flex h-full min-h-0 flex-col p-2.5"
->
-  <input
-    type="search"
-    bind:value={query}
-    aria-label="Search symbols"
-    placeholder="alpha, sum, arrow…"
-    class="border-border bg-background focus:ring-ring h-8 w-full shrink-0 rounded-md border px-2.5 text-xs outline-none focus:ring-2"
-  />
+<section aria-label="Symbols" class={styles.panel}>
+  <div class={styles.panelBody}>
+    <Input
+      size="sm"
+      type="search"
+      clearable
+      bind:value={query}
+      aria-label="Search symbols"
+      placeholder="alpha, sum, arrow…"
+    >
+      {#snippet leading()}
+        <Search aria-hidden="true" />
+      {/snippet}
+    </Input>
+  </div>
 
-  <div class="mt-2 min-h-0 flex-1 overflow-auto">
+  <div class={styles.panelScroll}>
     {#if matches.length === 0}
-      <p class="text-muted-foreground p-2 text-xs">No matching symbols.</p>
+      <p class={styles.muted}>No matching symbols.</p>
     {:else}
-      <div class="space-y-0.5">
+      <div class={styles.stackTight}>
         {#each matches as sym (`${sym.command}:${sym.name}`)}
           <button
             type="button"
-            class="hover:bg-hover flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs"
+            class={styles.rowButton}
             onclick={() =>
               onInsertSymbol(sym.command, sym.package ?? undefined)}
           >
-            <span class="min-w-0 truncate">{sym.name}</span>
-            <code
-              class="bg-muted text-muted-foreground shrink-0 rounded px-1 py-0.5 font-mono text-[11px]"
-            >
-              {sym.command}
-            </code>
+            <span class={styles.truncate}>{sym.name}</span>
+            <Badge variant="secondary" size="sm">{sym.command}</Badge>
           </button>
         {/each}
       </div>

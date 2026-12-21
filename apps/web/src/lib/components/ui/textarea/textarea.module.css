@@ -1,0 +1,70 @@
+@layer components {
+  .control {
+    position: relative;
+    display: inline-flex;
+    width: 100%;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--input);
+    background-color: transparent;
+    color: var(--foreground);
+    font-size: 0.875rem;
+    line-height: 1.45;
+    transition:
+      border-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+      box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1);
+
+    :global(.dark) & {
+      background-color: color-mix(in oklab, var(--input) 30%, transparent);
+    }
+
+    &:has(:focus-visible) {
+      border-color: var(--ring);
+      box-shadow: var(--nova-focus-ring);
+    }
+
+    &:has([aria-invalid="true"]) {
+      border-color: var(--destructive);
+      box-shadow: var(--nova-invalid-ring);
+    }
+
+    &:has(:disabled) {
+      background-color: color-mix(in oklab, var(--input) 50%, transparent);
+      opacity: 0.5;
+      pointer-events: none;
+
+      :global(.dark) & {
+        background-color: color-mix(in oklab, var(--input) 80%, transparent);
+      }
+    }
+  }
+
+  .textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: 4rem;
+    padding: 0.5rem 0.625rem;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    resize: vertical;
+    outline: none;
+
+    &::placeholder {
+      color: var(--muted-foreground);
+    }
+
+    &[data-size="sm"] {
+      min-height: 3.5rem;
+      padding: 0.375rem 0.625rem;
+      font-size: 0.8rem;
+    }
+
+    &[data-size="lg"] {
+      min-height: 5.5rem;
+      padding: 0.625rem 0.75rem;
+    }
+  }
+}

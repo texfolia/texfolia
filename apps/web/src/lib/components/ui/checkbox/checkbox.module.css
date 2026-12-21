@@ -1,0 +1,61 @@
+@layer components {
+  .checkbox {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    padding: 0;
+    border-radius: 4px;
+    border: 1px solid var(--input);
+    background-color: transparent;
+    color: var(--primary-foreground);
+    cursor: pointer;
+    outline: none;
+    transition:
+      background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+      border-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+      box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1);
+
+    :global(.dark) & {
+      background-color: color-mix(in oklab, var(--input) 30%, transparent);
+    }
+
+    &:focus-visible {
+      border-color: var(--ring);
+      box-shadow: var(--nova-focus-ring);
+    }
+
+    &[data-checked],
+    &[data-indeterminate] {
+      border-color: var(--primary);
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+    }
+
+    &[aria-invalid="true"] {
+      border-color: var(--destructive);
+      box-shadow: var(--nova-invalid-ring);
+    }
+
+    &:disabled,
+    &[data-disabled] {
+      pointer-events: none;
+      opacity: 0.5;
+    }
+  }
+
+  .indicator {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    & :global(svg) {
+      width: 0.875rem;
+      height: 0.875rem;
+      stroke-width: 2.5;
+    }
+  }
+}

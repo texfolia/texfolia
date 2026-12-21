@@ -1,4 +1,4 @@
-import type { DockLayout } from "../primitives/dock";
+import type { DockLayout } from "../components/ui/dock/index.ts";
 import {
   restoreDockLayout,
   type RestoreDockLayoutContext,

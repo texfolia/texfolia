@@ -1,0 +1,22 @@
+@layer components {
+  .spinner {
+    display: inline-block;
+    flex-shrink: 0;
+    animation: coss-spin 0.75s linear infinite;
+  }
+
+  .spinner[data-size="sm"] {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+
+  .spinner[data-size="default"] {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .spinner[data-size="lg"] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}

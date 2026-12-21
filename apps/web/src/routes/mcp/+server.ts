@@ -1,3 +1,5 @@
+import { ORIGIN } from "$app/env/private";
+import { requireMcpAuth } from "@better-auth/mcp";
 import { json } from "@sveltejs/kit";
 import { and, desc, eq, isNull } from "drizzle-orm";
 
@@ -8,7 +10,6 @@ import {
 } from "#lib/server/compile.ts";
 import {
   member,
-  oauthAccessToken,
   organization,
   projectJob,
   projectNode,
@@ -174,94 +175,24 @@ const WRITE_TOOLS = new Set([
   "compile",
 ]);
 
-async function resolveMcpAuth(
-  request: Request,
-  locals: App.Locals,
-): Promise<{ userId: string; canWriteScope: boolean } | null> {
-  const header = request.headers.get("authorization");
-  if (header?.startsWith("Bearer ")) {
-    const token = header.slice(7).trim();
-    if (token) {
-      const [row] = await locals.db
-        .select({
-          userId: oauthAccessToken.userId,
-          scopes: oauthAccessToken.scopes,
-          expiresAt: oauthAccessToken.expiresAt,
-        })
-        .from(oauthAccessToken)
-        .where(eq(oauthAccessToken.token, token))
-        .limit(1);
-      if (row?.userId && row.expiresAt && row.expiresAt > new Date()) {
-        const scopes = Array.isArray(row.scopes)
-          ? row.scopes
-          : String(row.scopes ?? "").split(/\s+/);
-        const hasWrite =
-          scopes.includes("mcp:write") ||
-          scopes.includes("write") ||
-          scopes.includes("projects:write");
-        return { userId: row.userId, canWriteScope: hasWrite };
-      }
-      return null;
-    }
-  }
-  if (locals.user) {
-    return { userId: locals.user.id, canWriteScope: true };
-  }
-  return null;
-}
-
-export const POST: RequestHandler = async ({ request, locals, url }) => {
-  const payload = (await request.json().catch(() => null)) as {
-    jsonrpc?: string;
-    id?: string | number | null;
-    method?: string;
-    params?: { name?: string; arguments?: Record<string, unknown> };
-  } | null;
-
-  const id = payload?.id ?? null;
-
-  if (payload?.method === "initialize") {
-    return json({
-      jsonrpc: "2.0",
-      id,
-      result: {
-        protocolVersion: "2025-03-26",
-        serverInfo: { name: "texfolia", version: "1.0.0" },
-        capabilities: { tools: {} },
-      },
-    });
-  }
-
-  if (payload?.method === "tools/list") {
-    return json({ jsonrpc: "2.0", id, result: { tools: TOOLS } });
-  }
-
-  if (payload?.method !== "tools/call") {
-    return json(
-      {
-        jsonrpc: "2.0",
-        id,
-        error: { code: -32601, message: "Method not found" },
-      },
-      { status: 400 },
-    );
-  }
-
-  const mcpAuth = await resolveMcpAuth(request, locals);
-  if (!mcpAuth) {
-    return json(
-      { jsonrpc: "2.0", id, error: { code: -32001, message: "Unauthorized" } },
-      {
-        status: 401,
-        headers: {
-          "WWW-Authenticate": `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource"`,
-        },
-      },
-    );
-  }
-
-  const toolName = payload.params?.name ?? "";
-  if (WRITE_TOOLS.has(toolName) && !mcpAuth.canWriteScope) {
+async function executeToolCall({
+  id,
+  toolName,
+  args,
+  userId,
+  canWriteScope,
+  locals,
+  url,
+}: {
+  id: string | number | null;
+  toolName: string;
+  args: Record<string, unknown>;
+  userId: string;
+  canWriteScope: boolean;
+  locals: App.Locals;
+  url: URL;
+}) {
+  if (WRITE_TOOLS.has(toolName) && !canWriteScope) {
     return json(
       {
         jsonrpc: "2.0",
@@ -279,9 +210,6 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
       },
     );
   }
-
-  const args = payload.params?.arguments ?? {};
-  const userId = mcpAuth.userId;
 
   try {
     if (toolName === "list_projects") {
@@ -485,4 +413,94 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
       err instanceof Error ? err.message : "Tool execution failed.",
     );
   }
+}
+
+export const POST: RequestHandler = async ({ request, locals, url }) => {
+  const payload = (await request.json().catch(() => null)) as {
+    jsonrpc?: string;
+    id?: string | number | null;
+    method?: string;
+    params?: { name?: string; arguments?: Record<string, unknown> };
+  } | null;
+
+  const id = payload?.id ?? null;
+
+  if (payload?.method === "initialize") {
+    return json({
+      jsonrpc: "2.0",
+      id,
+      result: {
+        protocolVersion: "2025-03-26",
+        serverInfo: { name: "texfolia", version: "1.0.0" },
+        capabilities: { tools: {} },
+      },
+    });
+  }
+
+  if (payload?.method === "tools/list") {
+    return json({ jsonrpc: "2.0", id, result: { tools: TOOLS } });
+  }
+
+  if (payload?.method !== "tools/call") {
+    return json(
+      {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32601, message: "Method not found" },
+      },
+      { status: 400 },
+    );
+  }
+
+  const toolName = payload.params?.name ?? "";
+  const args = payload.params?.arguments ?? {};
+
+  if (!request.headers.has("authorization") && locals.user) {
+    return executeToolCall({
+      id,
+      toolName,
+      args,
+      userId: locals.user.id,
+      canWriteScope: true,
+      locals,
+      url,
+    });
+  }
+
+  const protectedHandler = requireMcpAuth(
+    locals.auth,
+    async (_req, claims) => {
+      const userId = typeof claims.sub === "string" ? claims.sub : "";
+      if (!userId) {
+        return json(
+          {
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32001, message: "Unauthorized" },
+          },
+          { status: 401 },
+        );
+      }
+      const scopes =
+        typeof claims.scope === "string"
+          ? claims.scope.split(/\s+/).filter(Boolean)
+          : [];
+      const canWriteScope =
+        scopes.includes("mcp:write") ||
+        scopes.includes("write") ||
+        scopes.includes("projects:write");
+      return executeToolCall({
+        id,
+        toolName,
+        args,
+        userId,
+        canWriteScope,
+        locals,
+        url,
+      });
+    },
+    { resource: `${ORIGIN}/mcp` },
+  );
+
+  return protectedHandler(request);
 };

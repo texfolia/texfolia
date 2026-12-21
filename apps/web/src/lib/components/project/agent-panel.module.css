@@ -1,0 +1,272 @@
+@layer components {
+  .root {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .headerTitle {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+
+  .headerActions {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    flex-shrink: 0;
+  }
+
+  .settingsWrap {
+    padding: 0.5rem 0.75rem 0;
+    flex-shrink: 0;
+  }
+
+  .settingsCard {
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--border);
+    background-color: var(--card);
+    overflow: hidden;
+  }
+
+  .settingsForm {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .settingsGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .settingsFooter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-top: 0.25rem;
+  }
+
+  .alertWrap {
+    padding: 0.5rem 0.75rem 0;
+    flex-shrink: 0;
+  }
+
+  .messagesScroll {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .messages {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    list-style: none;
+    padding: 0.75rem;
+    margin: 0;
+  }
+
+  .emptyWrap {
+    padding: 1.5rem 0.5rem;
+  }
+
+  .message {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+
+  .message[data-role="user"] {
+    align-items: flex-end;
+  }
+
+  .messageMeta {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    padding-inline: 0.25rem;
+  }
+
+  .bubble {
+    position: relative;
+    max-width: 100%;
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--border);
+    background-color: var(--card);
+    padding: 0.625rem 0.75rem;
+    font-size: 0.8125rem;
+    line-height: 1.55;
+    color: var(--foreground);
+    white-space: pre-wrap;
+    word-break: break-word;
+    box-shadow: var(--shadow-xs);
+  }
+
+  .message[data-role="user"] .bubble {
+    max-width: 90%;
+    border-color: transparent;
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  .reasoningBox {
+    margin-bottom: 0.5rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background-color: var(--muted);
+    overflow: hidden;
+  }
+
+  .reasoningBody {
+    border-top: 1px solid var(--border);
+    padding: 0.5rem 0.625rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+    white-space: pre-wrap;
+  }
+
+  .proposals {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  .proposalCard {
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+    background-color: var(--background);
+    padding: 0.5rem 0.625rem;
+  }
+
+  .proposalHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .proposalPath {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--foreground);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .proposalActions {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+  }
+
+  .proposalSummary {
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+
+  /* COSS Composer Input */
+  .composerWrap {
+    padding: 0.625rem 0.75rem 0.75rem;
+    border-top: 1px solid var(--border);
+    background-color: var(--background);
+    flex-shrink: 0;
+  }
+
+  .composer {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--radius-2xl);
+    border: 1px solid var(--input);
+    background-color: var(--card);
+    background-clip: padding-box;
+    box-shadow: var(--shadow-xs);
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease;
+  }
+
+  .composer::before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    border-radius: calc(var(--radius-2xl) - 1px);
+    box-shadow: var(--coss-bevel-surface);
+  }
+
+  .composer:has(:focus-visible) {
+    border-color: var(--ring);
+    box-shadow: var(--coss-field-ring);
+  }
+
+  .composerInput {
+    width: 100%;
+    min-height: 4.25rem;
+    max-height: 12rem;
+    border: none;
+    background: transparent;
+    padding: 0.625rem 0.75rem 0.375rem;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--foreground);
+    resize: none;
+    outline: none;
+  }
+
+  .composerInput::placeholder {
+    color: color-mix(in srgb, var(--muted-foreground) 72%, transparent);
+  }
+
+  .composerFooter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.375rem 0.5rem 0.5rem;
+  }
+
+  .composerMeta {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+  }
+
+  .modelSelect {
+    min-width: 0;
+    max-width: 10.5rem;
+  }
+}

@@ -1,7 +1,6 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
-@import "@ui-sdk/core/web.css" layer(components);
 
 @font-face {
   font-family: "Inter Fallback";
@@ -15,99 +14,345 @@
 }
 
 :root {
-  --ui-font-sans: var(--font-sans);
-  --ui-radius: 0.25rem;
-  --ui-spacing: var(--app-spacing, 0.25rem);
-  --ui-font-size: 0.8125rem;
-  --control-radius: 0.5rem;
-  --card: var(--ui-background);
-  --control-track: color-mix(
-    in oklab,
-    var(--ui-foreground) 6%,
-    var(--ui-background)
-  );
-  --control-inset-radius: calc(var(--control-radius) - 2px);
-  --control-selection-shadow: 0 1px 3px rgb(0 0 0 / 0.09);
-  --control-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
-  --accent: var(--ui-muted);
-  --accent-foreground: var(--ui-foreground);
-  --popover: var(--ui-background);
-  --popover-foreground: var(--ui-foreground);
+  /* Typography */
+  --font-sans:
+    "Inter Variable", "Inter Fallback", ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono:
+    ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono",
+    "Courier New", monospace;
 
-  /* Workspace chrome sits a plane below the document, as in a native editor. */
-  /* Mixed from the background, since many themes give their surface its exact color. */
-  --chrome: color-mix(
-    in oklab,
-    var(--ui-background) 92.5%,
-    var(--ui-foreground)
-  );
-  --chrome-panel: color-mix(
-    in oklab,
-    var(--ui-background) 95.5%,
-    var(--ui-foreground)
-  );
-  --chrome-status: var(--chrome);
-  --hairline: var(--ui-border);
-  --hover: color-mix(in oklab, var(--ui-foreground) 7%, transparent);
-  --pressed: color-mix(in oklab, var(--ui-foreground) 12%, transparent);
-  --ui-shadow:
-    0 0 0 1px color-mix(in oklab, black 6%, transparent),
-    0 6px 20px -6px color-mix(in oklab, black 35%, transparent);
+  /* COSS UI Neutral & Status Scale */
+  --coss-white: #ffffff;
+  --coss-black: #000000;
+  --coss-neutral-50: #fafafa;
+  --coss-neutral-100: #f5f5f5;
+  --coss-neutral-200: #e5e5e5;
+  --coss-neutral-300: #d4d4d4;
+  --coss-neutral-400: #a3a3a3;
+  --coss-neutral-500: #737373;
+  --coss-neutral-600: #525252;
+  --coss-neutral-700: #404040;
+  --coss-neutral-800: #262626;
+  --coss-neutral-900: #171717;
+  --coss-neutral-950: #0a0a0a;
+
+  --coss-red-400: #f87171;
+  --coss-red-500: #ef4444;
+  --coss-red-700: #b91c1c;
+  --coss-blue-400: #60a5fa;
+  --coss-blue-500: #3b82f6;
+  --coss-blue-700: #1d4ed8;
+  --coss-emerald-400: #34d399;
+  --coss-emerald-500: #10b981;
+  --coss-emerald-700: #047857;
+  --coss-amber-400: #fbbf24;
+  --coss-amber-500: #f59e0b;
+  --coss-amber-700: #b45309;
+
+  /* shadcn-svelte Nova Radii */
+  --radius: 0.625rem;
+  --radius-xs: 0.25rem;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-full: 9999px;
+
+  /* shadcn-svelte Nova Semantic Tokens (Light / Neutral) */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.577 0.245 27.325);
+  --info: var(--coss-blue-500);
+  --info-foreground: var(--coss-blue-700);
+  --success: var(--coss-emerald-500);
+  --success-foreground: var(--coss-emerald-700);
+  --warning: var(--coss-amber-500);
+  --warning-foreground: var(--coss-amber-700);
+  --highlight: #f59e0b;
+
+  --code: oklch(1 0 0);
+  --code-foreground: var(--foreground);
+  --code-highlight: oklch(0.97 0 0);
+
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+
+  /* Nova Elevation & Focus Rings */
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg:
+    0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --nova-focus-ring: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+  --nova-invalid-ring: 0 0 0 3px
+    color-mix(in oklab, var(--destructive) 20%, transparent);
+  --nova-ring-border: 0 0 0 1px
+    color-mix(in oklab, var(--foreground) 10%, transparent);
+  --nova-backdrop: rgb(0 0 0 / 0.1);
+  --coss-bevel-surface: 0 1px rgb(0 0 0 / 0.04);
+  --coss-bevel-primary: 0 -1px rgb(0 0 0 / 0.08);
+  --coss-bevel-primary-inset: inset 0 1px rgb(255 255 255 / 0.16);
+  --coss-focus-ring: var(--nova-focus-ring);
+  --coss-field-ring: var(--nova-focus-ring);
+  --coss-backdrop: var(--nova-backdrop);
+
+  /* Workspace Chrome & Interactive Surfaces */
+  --chrome: var(--sidebar);
+  --chrome-panel: color-mix(in srgb, var(--background) 96%, var(--foreground));
+  --chrome-status: var(--sidebar);
+  --hover: var(--accent);
+  --pressed: rgb(0 0 0 / 0.08);
+  --hairline: var(--border);
+  --pdf-surround: color-mix(in srgb, var(--foreground) 7%, var(--background));
+
+  /* UI SDK token aliases */
+  --ui-background: var(--background);
+  --ui-foreground: var(--foreground);
+  --ui-muted: var(--muted);
+  --ui-muted-foreground: var(--muted-foreground);
+  --ui-border: var(--border);
+  --ui-input: var(--input);
+  --ui-primary: var(--primary);
+  --ui-primary-foreground: var(--primary-foreground);
+  --ui-destructive: var(--destructive);
+  --ui-ring: var(--ring);
+  --ui-font-sans: var(--font-sans);
+  --ui-radius: var(--radius-md);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.704 0.191 22.216);
+  --info: var(--coss-blue-500);
+  --info-foreground: var(--coss-blue-400);
+  --success: var(--coss-emerald-500);
+  --success-foreground: var(--coss-emerald-400);
+  --warning: var(--coss-amber-500);
+  --warning-foreground: var(--coss-amber-400);
+
+  --code: oklch(0.205 0 0);
+  --code-foreground: var(--foreground);
+  --code-highlight: oklch(0.269 0 0);
+
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.922 0 0);
+  --sidebar-primary-foreground: oklch(0.205 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+
+  --nova-invalid-ring: 0 0 0 3px
+    color-mix(in oklab, var(--destructive) 40%, transparent);
+  --nova-backdrop: rgb(0 0 0 / 0.25);
+  --coss-bevel-surface: 0 -1px rgb(255 255 255 / 0.06);
+  --coss-bevel-primary: 0 -1px rgb(0 0 0 / 0.16);
+  --coss-bevel-primary-inset: inset 0 1px rgb(255 255 255 / 0.08);
+  --coss-backdrop: var(--nova-backdrop);
+
+  --chrome: var(--sidebar);
+  --chrome-panel: color-mix(in srgb, var(--background) 96%, var(--foreground));
+  --chrome-status: var(--sidebar);
+  --hover: var(--accent);
+  --pressed: rgb(255 255 255 / 0.08);
+  --hairline: var(--border);
 }
 
 @layer base {
-  @media (width >= 40rem) {
-    :root {
-      --app-spacing: 0.21875rem;
-    }
+  :root {
+    color-scheme: light;
   }
 
-  * {
-    @apply border-border outline-ring/50;
+  .dark {
+    color-scheme: dark;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    border-color: var(--border);
+    outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-size-adjust: 100%;
   }
 
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    margin: 0;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.5;
     font-optical-sizing: auto;
-    /* Inter's single-storey a and open digits read as a tool, not a template. */
     font-feature-settings:
       "cv11" 1,
       "ss01" 1,
       "calt" 1;
   }
 
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p,
+  ul,
+  ol,
+  figure,
+  blockquote {
+    margin: 0;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+  }
+
   :where(kbd) {
-    font-family: inherit;
     font-feature-settings: "tnum" 1;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  @keyframes coss-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes coss-skeleton {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+
+  @keyframes coss-caret-blink {
+    0%,
+    70%,
+    100% {
+      opacity: 1;
+    }
+    20%,
+    50% {
+      opacity: 0;
+    }
   }
 }
 
 @theme inline {
-  --font-sans:
-    "Inter Variable", "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
-  --color-background: var(--ui-background);
-  --color-foreground: var(--ui-foreground);
-  --color-muted: var(--ui-muted);
-  --color-muted-foreground: var(--ui-muted-foreground);
-  --color-border: var(--ui-border);
-  --color-control: var(--ui-input);
-  --color-control-strong: var(--ui-input);
-  --color-divider: var(--ui-border);
-  --color-primary: var(--ui-primary);
-  --color-primary-foreground: var(--ui-primary-foreground);
-  --color-destructive: var(--ui-destructive);
-  --color-ring: var(--ui-ring);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
+  --font-sans: var(--font-sans);
+  --font-heading: var(--font-heading);
+  --font-mono: var(--font-mono);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
   --color-info: var(--info);
-  --color-highlight: var(--highlight);
+  --color-info-foreground: var(--info-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-border: var(--sidebar-border);
   --color-chrome: var(--chrome);
   --color-chrome-panel: var(--chrome-panel);
-  --color-chrome-status: var(--chrome-status);
   --color-hover: var(--hover);
   --color-pressed: var(--pressed);
 }
