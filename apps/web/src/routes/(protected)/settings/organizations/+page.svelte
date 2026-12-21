@@ -356,7 +356,7 @@
                     {#each org.teams as t (t.id)}
                       <div class="flex flex-col gap-3 px-4 py-3">
                         <div class="flex items-center justify-between gap-2">
-                          <span class="text-sm font-medium">{t.name}</span>
+                          <h3 class="text-sm font-medium">{t.name}</h3>
                           {#if org.role === "owner" || org.role === "admin"}
                             <form method="POST" action="?/deleteTeam">
                               <input

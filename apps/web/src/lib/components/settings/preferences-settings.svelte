@@ -1,17 +1,8 @@
 <script lang="ts">
-  import { Check, ChevronDown } from "@lucide/svelte";
-  import { Field, FieldDescription, FieldLabel } from "@ui-sdk/svelte/field";
-  import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectItemIndicator,
-    SelectList,
-    SelectTrigger,
-    SelectValue,
-  } from "@ui-sdk/svelte/select";
-  import { Switch, SwitchThumb } from "@ui-sdk/svelte/switch";
-
+  import * as Field from "#lib/components/ui/field/index.ts";
+  import { Input } from "#lib/components/ui/input/index.ts";
+  import * as Select from "#lib/components/ui/select/index.ts";
+  import { Switch } from "#lib/components/ui/switch/index.ts";
   import {
     editorKeymapLabels,
     editorKeymaps,
@@ -146,17 +137,17 @@
   <div class="border-divider divide-divider grid divide-y border-t">
     {#if section === "compile"}
       <div class="py-3.5">
-        <Field
+        <Field.Root
           class="grid gap-y-1 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-center @lg:gap-x-6"
         >
-          <FieldLabel class="font-medium @lg:col-start-1 @lg:row-start-1">
+          <Field.Label class="font-medium @lg:col-start-1 @lg:row-start-1">
             Compile on save
-          </FieldLabel>
-          <FieldDescription
+          </Field.Label>
+          <Field.Description
             class="text-muted-foreground @lg:col-start-1 @lg:row-start-2"
           >
             Compile the main document each time you save.
-          </FieldDescription>
+          </Field.Description>
           <div
             class="relative mt-2 flex min-h-10 min-w-0 items-center @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:mt-0 @lg:w-64 @lg:justify-end"
           >
@@ -164,26 +155,24 @@
               checked={settings.compile.onSave}
               aria-label="Compile on save"
               onCheckedChange={(checked) => updateCompile({ onSave: checked })}
-            >
-              <SwitchThumb />
-            </Switch>
+            />
           </div>
-        </Field>
+        </Field.Root>
       </div>
 
       <div class="py-3.5">
-        <Field
+        <Field.Root
           class="grid gap-y-1 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-center @lg:gap-x-6"
         >
-          <FieldLabel class="font-medium @lg:col-start-1 @lg:row-start-1">
+          <Field.Label class="font-medium @lg:col-start-1 @lg:row-start-1">
             Fast PDF preview
-          </FieldLabel>
-          <FieldDescription
+          </Field.Label>
+          <Field.Description
             class="text-muted-foreground @lg:col-start-1 @lg:row-start-2"
           >
             Show a quick single-pass PDF first, and finish references in the
             background.
-          </FieldDescription>
+          </Field.Description>
           <div
             class="relative mt-2 flex min-h-10 min-w-0 items-center @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:mt-0 @lg:w-64 @lg:justify-end"
           >
@@ -192,29 +181,27 @@
               aria-label="Fast PDF preview"
               onCheckedChange={(checked) =>
                 updateCompile({ fastPreview: checked })}
-            >
-              <SwitchThumb />
-            </Switch>
+            />
           </div>
-        </Field>
+        </Field.Root>
       </div>
 
       <div class="py-3.5">
-        <Field
+        <Field.Root
           class="grid gap-y-1 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-center @lg:gap-x-6"
         >
-          <FieldLabel class="font-medium @lg:col-start-1 @lg:row-start-1">
+          <Field.Label class="font-medium @lg:col-start-1 @lg:row-start-1">
             Compile after inactivity
-          </FieldLabel>
-          <FieldDescription
+          </Field.Label>
+          <Field.Description
             class="text-muted-foreground @lg:col-start-1 @lg:row-start-2"
           >
             Save and compile after you stop typing for a while.
-          </FieldDescription>
+          </Field.Description>
           <div
             class="relative mt-2 flex min-h-10 min-w-0 items-center @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:mt-0 @lg:w-64 @lg:justify-end"
           >
-            <Select
+            <Select.Root
               items={idleOptions}
               value={String(settings.compile.afterIdle)}
               onValueChange={(next) => {
@@ -225,49 +212,40 @@
                 }
               }}
             >
-              <SelectTrigger
+              <Select.Trigger
                 aria-label="Compile after inactivity"
                 class="w-48 max-w-full justify-between"
               >
-                <SelectValue />
-                <ChevronDown
-                  class="size-3.5 shrink-0 opacity-60"
-                  aria-hidden="true"
-                />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectList>
-                  {#each idleOptions as option (option.value)}
-                    <SelectItem value={option.value} label={option.label}>
-                      {option.label}
-                      <SelectItemIndicator>
-                        <Check class="size-3.5" aria-hidden="true" />
-                      </SelectItemIndicator>
-                    </SelectItem>
-                  {/each}
-                </SelectList>
-              </SelectContent>
-            </Select>
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                {#each idleOptions as option (option.value)}
+                  <Select.Item value={option.value} label={option.label}>
+                    {option.label}
+                  </Select.Item>
+                {/each}
+              </Select.Content>
+            </Select.Root>
           </div>
-        </Field>
+        </Field.Root>
       </div>
     {:else if section === "spelling"}
       <div class="py-3.5">
-        <Field
+        <Field.Root
           class="grid gap-y-1 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-center @lg:gap-x-6"
         >
-          <FieldLabel class="font-medium @lg:col-start-1 @lg:row-start-1">
+          <Field.Label class="font-medium @lg:col-start-1 @lg:row-start-1">
             Language
-          </FieldLabel>
-          <FieldDescription
+          </Field.Label>
+          <Field.Description
             class="text-muted-foreground @lg:col-start-1 @lg:row-start-2"
           >
             The language prose is checked in, for projects that don't set one.
-          </FieldDescription>
+          </Field.Description>
           <div
             class="relative mt-2 flex min-h-10 min-w-0 items-center @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:mt-0 @lg:w-64 @lg:justify-end"
           >
-            <Select
+            <Select.Root
               items={languageOptions}
               value={settings.spelling.language}
               onValueChange={(next) => {
@@ -278,45 +256,36 @@
                 }
               }}
             >
-              <SelectTrigger
+              <Select.Trigger
                 aria-label="Language"
                 class="w-48 max-w-full justify-between"
               >
-                <SelectValue />
-                <ChevronDown
-                  class="size-3.5 shrink-0 opacity-60"
-                  aria-hidden="true"
-                />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectList>
-                  {#each languageOptions as option (option.value)}
-                    <SelectItem value={option.value} label={option.label}>
-                      {option.label}
-                      <SelectItemIndicator>
-                        <Check class="size-3.5" aria-hidden="true" />
-                      </SelectItemIndicator>
-                    </SelectItem>
-                  {/each}
-                </SelectList>
-              </SelectContent>
-            </Select>
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                {#each languageOptions as option (option.value)}
+                  <Select.Item value={option.value} label={option.label}>
+                    {option.label}
+                  </Select.Item>
+                {/each}
+              </Select.Content>
+            </Select.Root>
           </div>
-        </Field>
+        </Field.Root>
       </div>
 
       <div class="py-3.5">
-        <Field
+        <Field.Root
           class="grid gap-y-1 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-center @lg:gap-x-6"
         >
-          <FieldLabel class="font-medium @lg:col-start-1 @lg:row-start-1">
+          <Field.Label class="font-medium @lg:col-start-1 @lg:row-start-1">
             Check grammar
-          </FieldLabel>
-          <FieldDescription
+          </Field.Label>
+          <Field.Description
             class="text-muted-foreground @lg:col-start-1 @lg:row-start-2"
           >
             Check grammar as well as spelling, for projects that don't set it.
-          </FieldDescription>
+          </Field.Description>
           <div
             class="relative mt-2 flex min-h-10 min-w-0 items-center @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:mt-0 @lg:w-64 @lg:justify-end"
           >
@@ -325,37 +294,37 @@
               aria-label="Check grammar"
               onCheckedChange={(checked) =>
                 updateSpelling({ grammar: checked })}
-            >
-              <SwitchThumb />
-            </Switch>
+            />
           </div>
-        </Field>
+        </Field.Root>
       </div>
     {:else}
       <div class="py-3.5">
-        <Field
+        <Field.Root
           class="grid gap-y-1 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-center @lg:gap-x-6"
         >
-          <FieldLabel class="font-medium @lg:col-start-1 @lg:row-start-1">
+          <Field.Label class="font-medium @lg:col-start-1 @lg:row-start-1">
             Font size
-          </FieldLabel>
-          <FieldDescription
+          </Field.Label>
+          <Field.Description
             class="text-muted-foreground @lg:col-start-1 @lg:row-start-2"
           >
             The source editor's text size, in pixels.
-          </FieldDescription>
+          </Field.Description>
           <div
             class="relative mt-2 flex min-h-10 min-w-0 items-center @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:mt-0 @lg:w-64 @lg:justify-end"
           >
-            <input
+            <Input
               type="number"
+              size="sm"
               min={editorFontSizes.min}
               max={editorFontSizes.max}
               step="1"
               aria-label="Font size"
-              value={settings.editor.fontSize}
-              onchange={(event) => {
-                const value = Number.parseInt(event.currentTarget.value, 10);
+              value={String(settings.editor.fontSize)}
+              onchange={(event: Event) => {
+                const target = event.currentTarget as HTMLInputElement;
+                const value = Number.parseInt(target.value, 10);
                 if (
                   !Number.isNaN(value) &&
                   value >= editorFontSizes.min &&
@@ -365,28 +334,28 @@
                   updateEditor({ fontSize: value });
                 }
               }}
-              class="border-border bg-background h-8 w-24 rounded-md border px-2 text-xs tabular-nums"
+              class="w-24 tabular-nums"
             />
           </div>
-        </Field>
+        </Field.Root>
       </div>
 
       <div class="py-3.5">
-        <Field
+        <Field.Root
           class="grid gap-y-1 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-center @lg:gap-x-6"
         >
-          <FieldLabel class="font-medium @lg:col-start-1 @lg:row-start-1">
+          <Field.Label class="font-medium @lg:col-start-1 @lg:row-start-1">
             Keymap
-          </FieldLabel>
-          <FieldDescription
+          </Field.Label>
+          <Field.Description
             class="text-muted-foreground @lg:col-start-1 @lg:row-start-2"
           >
             Key bindings for the source editor, such as Vim or Emacs.
-          </FieldDescription>
+          </Field.Description>
           <div
             class="relative mt-2 flex min-h-10 min-w-0 items-center @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:mt-0 @lg:w-64 @lg:justify-end"
           >
-            <Select
+            <Select.Root
               items={keymapOptions}
               value={settings.editor.keymap}
               onValueChange={(next) => {
@@ -397,45 +366,36 @@
                 }
               }}
             >
-              <SelectTrigger
+              <Select.Trigger
                 aria-label="Keymap"
                 class="w-48 max-w-full justify-between"
               >
-                <SelectValue />
-                <ChevronDown
-                  class="size-3.5 shrink-0 opacity-60"
-                  aria-hidden="true"
-                />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectList>
-                  {#each keymapOptions as option (option.value)}
-                    <SelectItem value={option.value} label={option.label}>
-                      {option.label}
-                      <SelectItemIndicator>
-                        <Check class="size-3.5" aria-hidden="true" />
-                      </SelectItemIndicator>
-                    </SelectItem>
-                  {/each}
-                </SelectList>
-              </SelectContent>
-            </Select>
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                {#each keymapOptions as option (option.value)}
+                  <Select.Item value={option.value} label={option.label}>
+                    {option.label}
+                  </Select.Item>
+                {/each}
+              </Select.Content>
+            </Select.Root>
           </div>
-        </Field>
+        </Field.Root>
       </div>
 
       <div class="py-3.5">
-        <Field
+        <Field.Root
           class="grid gap-y-1 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-center @lg:gap-x-6"
         >
-          <FieldLabel class="font-medium @lg:col-start-1 @lg:row-start-1">
+          <Field.Label class="font-medium @lg:col-start-1 @lg:row-start-1">
             Wrap long lines
-          </FieldLabel>
-          <FieldDescription
+          </Field.Label>
+          <Field.Description
             class="text-muted-foreground @lg:col-start-1 @lg:row-start-2"
           >
             Wrap lines at the edge of the editor instead of scrolling.
-          </FieldDescription>
+          </Field.Description>
           <div
             class="relative mt-2 flex min-h-10 min-w-0 items-center @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:mt-0 @lg:w-64 @lg:justify-end"
           >
@@ -444,25 +404,23 @@
               aria-label="Wrap long lines"
               onCheckedChange={(checked) =>
                 updateEditor({ wrapLines: checked })}
-            >
-              <SwitchThumb />
-            </Switch>
+            />
           </div>
-        </Field>
+        </Field.Root>
       </div>
 
       <div class="py-3.5">
-        <Field
+        <Field.Root
           class="grid gap-y-1 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-center @lg:gap-x-6"
         >
-          <FieldLabel class="font-medium @lg:col-start-1 @lg:row-start-1">
+          <Field.Label class="font-medium @lg:col-start-1 @lg:row-start-1">
             Inline equation preview
-          </FieldLabel>
-          <FieldDescription
+          </Field.Label>
+          <Field.Description
             class="text-muted-foreground @lg:col-start-1 @lg:row-start-2"
           >
             Show rendered math next to the equation under the cursor.
-          </FieldDescription>
+          </Field.Description>
           <div
             class="relative mt-2 flex min-h-10 min-w-0 items-center @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:mt-0 @lg:w-64 @lg:justify-end"
           >
@@ -471,29 +429,27 @@
               aria-label="Inline equation preview"
               onCheckedChange={(checked) =>
                 updateEditor({ equationPreview: checked })}
-            >
-              <SwitchThumb />
-            </Switch>
+            />
           </div>
-        </Field>
+        </Field.Root>
       </div>
 
       <div class="py-3.5">
-        <Field
+        <Field.Root
           class="grid gap-y-1 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-center @lg:gap-x-6"
         >
-          <FieldLabel class="font-medium @lg:col-start-1 @lg:row-start-1">
+          <Field.Label class="font-medium @lg:col-start-1 @lg:row-start-1">
             Lint delay
-          </FieldLabel>
-          <FieldDescription
+          </Field.Label>
+          <Field.Description
             class="text-muted-foreground @lg:col-start-1 @lg:row-start-2"
           >
             How long to wait after typing before updating problems.
-          </FieldDescription>
+          </Field.Description>
           <div
             class="relative mt-2 flex min-h-10 min-w-0 items-center @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:mt-0 @lg:w-64 @lg:justify-end"
           >
-            <Select
+            <Select.Root
               items={lintDelayOptions}
               value={String(settings.editor.lintDelay)}
               onValueChange={(next) => {
@@ -504,31 +460,22 @@
                 }
               }}
             >
-              <SelectTrigger
+              <Select.Trigger
                 aria-label="Lint delay"
                 class="w-48 max-w-full justify-between"
               >
-                <SelectValue />
-                <ChevronDown
-                  class="size-3.5 shrink-0 opacity-60"
-                  aria-hidden="true"
-                />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectList>
-                  {#each lintDelayOptions as option (option.value)}
-                    <SelectItem value={option.value} label={option.label}>
-                      {option.label}
-                      <SelectItemIndicator>
-                        <Check class="size-3.5" aria-hidden="true" />
-                      </SelectItemIndicator>
-                    </SelectItem>
-                  {/each}
-                </SelectList>
-              </SelectContent>
-            </Select>
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                {#each lintDelayOptions as option (option.value)}
+                  <Select.Item value={option.value} label={option.label}>
+                    {option.label}
+                  </Select.Item>
+                {/each}
+              </Select.Content>
+            </Select.Root>
           </div>
-        </Field>
+        </Field.Root>
       </div>
     {/if}
   </div>

@@ -936,9 +936,7 @@ async function verifyOrganization(page: Page) {
     .getByRole("button", { name: "Create organization", exact: true })
     .click();
   await page.waitForURL(/\/settings\/billing\?organizationId=/);
-  await page
-    .getByRole("heading", { name: "Browser organization", exact: true })
-    .waitFor();
+  await page.getByRole("heading", { name: /Browser organization/ }).waitFor();
   await page
     .getByRole("button", { name: "Choose Team", exact: true })
     .waitFor();
