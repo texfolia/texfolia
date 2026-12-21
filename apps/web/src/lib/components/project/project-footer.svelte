@@ -174,7 +174,7 @@
     {/if}
 
     <UiButton
-      aria-label="Compile engine: {engineLabel}"
+      aria-label="LaTeX engine: {engineLabel}"
       class={styles.statusBtn}
       onclick={() => {
         workspace.settingsDialogOpen = true;

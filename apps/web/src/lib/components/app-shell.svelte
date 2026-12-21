@@ -117,7 +117,7 @@
   <nav
     data-slot="sidebar"
     data-mode={inDrawer ? "expanded" : mode}
-    aria-label="Workspace"
+    aria-label={inDrawer || mode === "expanded" ? "Projects" : "Workspace"}
   >
     <div data-slot="sidebar-header">
       <ul data-slot="sidebar-menu">
@@ -256,7 +256,7 @@
   <Drawer.Backdrop />
   <Drawer.Content data-side="start" class={styles.drawer}>
     <Drawer.Header>
-      <Drawer.Title>Workspace</Drawer.Title>
+      <Drawer.Title>Projects navigation</Drawer.Title>
       <Drawer.Close aria-label="Close" />
     </Drawer.Header>
     <Drawer.Body>
