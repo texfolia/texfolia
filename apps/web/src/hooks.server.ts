@@ -7,6 +7,13 @@ import { createAuth } from "#lib/server/auth.ts";
 import { createDb } from "#lib/server/db/index.ts";
 import { resolveBuckets } from "#lib/server/storage.ts";
 
+const OAUTH_WELL_KNOWN_PATHS = new Set([
+  "/.well-known/oauth-authorization-server",
+  "/.well-known/openid-configuration",
+  "/.well-known/oauth-protected-resource",
+  "/.well-known/oauth-protected-resource/mcp",
+]);
+
 export const handle: Handle = async ({ event, resolve }) => {
   const connectionString =
     event.platform?.env?.HYPERDRIVE?.connectionString ?? DATABASE_URL;
@@ -20,6 +27,10 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.artifacts = artifacts;
 
   try {
+    if (!building && OAUTH_WELL_KNOWN_PATHS.has(event.url.pathname)) {
+      return await auth.handler(event.request);
+    }
+
     if (!building) {
       const session = await auth.api.getSession({
         headers: event.request.headers,

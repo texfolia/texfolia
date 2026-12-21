@@ -6,44 +6,21 @@
     Folder,
     FolderOpen,
   } from "@lucide/svelte";
-  import {
-    AlertDialog,
-    AlertDialogBackdrop,
-    AlertDialogClose,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogTitle,
-  } from "@ui-sdk/svelte/alert-dialog";
-  import {
-    Menu,
-    MenuContent,
-    MenuContextTrigger,
-    MenuItem,
-    MenuSeparator,
-  } from "@ui-sdk/svelte/menu";
-  import {
-    Tree,
-    TreeGroup,
-    TreeItem,
-    TreeItemIndicator,
-    TreeItemLabel,
-  } from "@ui-sdk/svelte/tree";
 
-  import Button from "#lib/components/ui/button.svelte";
+  import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts";
+  import { Badge } from "#lib/components/ui/badge/index.ts";
+  import { Button } from "#lib/components/ui/button/index.ts";
+  import * as Menu from "#lib/components/ui/menu/index.ts";
+  import * as Tree from "#lib/components/ui/tree/index.ts";
   import type {
     ProjectWorkspaceState,
     WorkspaceNode,
   } from "#lib/projects/workspace-state.svelte.ts";
   import { hasSourcePreview } from "#lib/source-files.ts";
 
-  let {
-    workspace,
-    onCreateNode,
-    onRenameNode,
-    onDeleteNode,
-    onUploadFiles,
-    onDuplicateNode,
-  }: {
+  import styles from "./project-files-panel.module.css";
+
+  interface Props {
     workspace: ProjectWorkspaceState;
     onCreateNode: (
       kind: "text" | "folder",
@@ -54,7 +31,15 @@
     onDeleteNode: (nodeId: string) => Promise<void>;
     onUploadFiles: (files: FileList, parentId: string | null) => Promise<void>;
     onDuplicateNode: (node: WorkspaceNode) => Promise<void>;
-  } = $props();
+  }
+
+  let {
+    workspace,
+    onRenameNode,
+    onDeleteNode,
+    onUploadFiles,
+    onDuplicateNode,
+  }: Props = $props();
 
   type TreeNode = WorkspaceNode & { children: TreeNode[] };
 
@@ -63,6 +48,10 @@
   let cutNodeId = $state<string | null>(null);
   let dropFolderId = $state<string | null>(null);
   let pendingDelete = $state<WorkspaceNode | null>(null);
+  let uploadInput: HTMLInputElement | undefined = $state();
+  let uploadParentId = $state<string | null>(null);
+  let expandedFolders = $state<string[]>([]);
+  const seenFolders = new Set<string>();
 
   async function moveNodeToParent(
     nodeId: string,
@@ -106,9 +95,7 @@
       cleanup();
     };
     const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") {
-        onCancel();
-      }
+      if (ev.key === "Escape") onCancel();
     };
     const onPointerMove = (ev: PointerEvent) => {
       let folderId: string | null = null;
@@ -134,10 +121,6 @@
     window.addEventListener("pointerup", onPointerUp, true);
     window.addEventListener("pointercancel", onCancel, true);
   }
-  let uploadInput: HTMLInputElement | undefined = $state();
-  let uploadParentId = $state<string | null>(null);
-  let expandedFolders = $state<string[]>([]);
-  const seenFolders = new Set<string>();
 
   $effect(() => {
     const added: string[] = [];
@@ -244,19 +227,16 @@
   {#each items as node (node.id)}
     {const isFolder = $derived(node.kind === "folder")}
     {const selected = $derived(workspace.fileSelection.includes(node.id))}
-    <Menu>
-      <MenuContextTrigger class="block">
-        <TreeItem value={node.id} branch={isFolder}>
-          <TreeItemLabel
+    <Menu.Root>
+      <Menu.ContextTrigger class={styles.contextTrigger}>
+        <Tree.Item value={node.id} branch={isFolder}>
+          <Tree.Label
             data-folder-id={isFolder ? node.id : undefined}
+            data-selected={selected ? "" : undefined}
             data-drop-target={isFolder && dropFolderId === node.id
               ? ""
               : undefined}
-            class="hover:bg-hover flex h-6 cursor-pointer items-center gap-1.5 rounded px-1.5 text-[13px] select-none {selected
-              ? 'bg-pressed text-foreground font-medium'
-              : 'text-foreground/90'} {isFolder && dropFolderId === node.id
-              ? 'ring-ring bg-hover ring-1'
-              : ''}"
+            class={styles.row}
             onclick={(e) => {
               workspace.fileSelection = [node.id];
               if (!isFolder && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
@@ -271,28 +251,17 @@
             }}
           >
             {#if isFolder}
-              <TreeItemIndicator
-                class="text-muted-foreground grid size-3.5 shrink-0 place-items-center"
-              >
-                <ChevronRight class="size-3" aria-hidden="true" />
-              </TreeItemIndicator>
+              <Tree.Indicator class={styles.indicator}>
+                <ChevronRight aria-hidden="true" />
+              </Tree.Indicator>
               {#if expandedFolders.includes(node.id)}
-                <FolderOpen
-                  class="text-muted-foreground size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
+                <FolderOpen class={styles.icon} aria-hidden="true" />
               {:else}
-                <Folder
-                  class="text-muted-foreground size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
+                <Folder class={styles.icon} aria-hidden="true" />
               {/if}
             {:else}
-              <span class="w-3.5 shrink-0"></span>
-              <File
-                class="text-muted-foreground size-3.5 shrink-0"
-                aria-hidden="true"
-              />
+              <span class={styles.spacer}></span>
+              <File class={styles.icon} aria-hidden="true" />
             {/if}
 
             {#if renamingId === node.id}
@@ -300,7 +269,7 @@
                 type="text"
                 aria-label="Rename {node.name}"
                 bind:value={renameValue}
-                class="border-ring bg-background h-5 min-w-0 flex-1 rounded border px-1 text-xs outline-none"
+                class={styles.renameInput}
                 onclick={(e) => e.stopPropagation()}
                 onblur={() => commitRename(node)}
                 onkeydown={(e) => {
@@ -311,88 +280,85 @@
               />
             {:else}
               <span
-                class="min-w-0 flex-1 truncate"
+                class={styles.name}
                 data-node-id={node.id}
                 data-folder-id={isFolder ? node.id : undefined}
-                >{node.name}</span
               >
+                {node.name}
+              </span>
               {#if workspace.dirtyIds[node.id]}
                 <span
-                  class="bg-primary size-1.5 shrink-0 rounded-full"
+                  class={styles.dirtyDot}
                   title="Unsaved changes"
                   aria-hidden="true"
                 ></span>
               {/if}
             {/if}
-          </TreeItemLabel>
+          </Tree.Label>
 
           {#if isFolder}
-            <TreeGroup class="ps-3">
+            <Tree.Group class={styles.group}>
               {@render renderNodes(node.children)}
-            </TreeGroup>
+            </Tree.Group>
           {/if}
-        </TreeItem>
-      </MenuContextTrigger>
+        </Tree.Item>
+      </Menu.ContextTrigger>
 
-      <MenuContent class="w-48">
-        <div
-          class="text-muted-foreground truncate px-2 py-1 text-[11px] font-medium"
-        >
-          {node.name}
-        </div>
-        <MenuSeparator />
+      <Menu.Content>
+        <div class={styles.menuHeader}>{node.name}</div>
+        <Menu.Separator />
         {#if !isFolder}
-          <MenuItem
+          <Menu.Item
             value="open"
             onSelect={() => workspace.openFile(node.id, true)}
           >
             Open
-          </MenuItem>
+          </Menu.Item>
           {#if hasSourcePreview(node.path)}
-            <MenuItem
+            <Menu.Item
               value="preview"
               onSelect={() => workspace.previewSource(node.id)}
             >
               Preview source
-            </MenuItem>
+            </Menu.Item>
           {/if}
         {/if}
         {#if workspace.canWrite}
-          <MenuItem
+          <Menu.Item
             value="new-file"
             onSelect={() => {
               workspace.createEntryRequest = { kind: "text" };
             }}
           >
             New file…
-          </MenuItem>
-          <MenuItem
+          </Menu.Item>
+          <Menu.Item
             value="new-folder"
             onSelect={() => {
               workspace.createEntryRequest = { kind: "folder" };
             }}
           >
             New folder…
-          </MenuItem>
-          <MenuItem
+          </Menu.Item>
+          <Menu.Item
             value="upload"
             onSelect={() => triggerUpload(isFolder ? node.id : node.parentId)}
           >
             Upload files…
-          </MenuItem>
-          <MenuSeparator />
-          <MenuItem value="duplicate" onSelect={() => onDuplicateNode(node)}>
+          </Menu.Item>
+          <Menu.Separator />
+          <Menu.Item value="duplicate" onSelect={() => onDuplicateNode(node)}>
             Duplicate
-          </MenuItem>
+          </Menu.Item>
         {/if}
-        <MenuItem value="copy-path" onSelect={() => copyText(node.path)}>
+        <Menu.Item value="copy-path" onSelect={() => copyText(node.path)}>
           Copy path
-        </MenuItem>
-        <MenuItem value="copy-name" onSelect={() => copyText(node.name)}>
+        </Menu.Item>
+        <Menu.Item value="copy-name" onSelect={() => copyText(node.name)}>
           Copy name
-        </MenuItem>
+        </Menu.Item>
         {#if !isFolder}
-          <MenuItem
+          <Menu.Item
             value="download"
             onSelect={() => {
               window.open(
@@ -402,20 +368,20 @@
             }}
           >
             Download
-          </MenuItem>
+          </Menu.Item>
         {/if}
         {#if workspace.canWrite}
-          <MenuSeparator />
-          <MenuItem
+          <Menu.Separator />
+          <Menu.Item
             value="cut"
             onSelect={() => {
               cutNodeId = node.id;
             }}
           >
             Cut
-          </MenuItem>
+          </Menu.Item>
           {#if cutNodeId && cutNodeId !== node.id}
-            <MenuItem
+            <Menu.Item
               value="paste"
               onSelect={async () => {
                 const movingId = cutNodeId;
@@ -428,29 +394,29 @@
               }}
             >
               Paste
-            </MenuItem>
+            </Menu.Item>
           {/if}
-          <MenuItem value="rename" onSelect={() => startRename(node)}>
+          <Menu.Item value="rename" onSelect={() => startRename(node)}>
             Rename…
-          </MenuItem>
-          <MenuItem
+          </Menu.Item>
+          <Menu.Item
             value="delete"
-            class="text-destructive"
+            variant="destructive"
             onSelect={() => {
               pendingDelete = node;
             }}
           >
             Delete
-          </MenuItem>
+          </Menu.Item>
         {/if}
-      </MenuContent>
-    </Menu>
+      </Menu.Content>
+    </Menu.Root>
   {/each}
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
-  class="bg-background flex h-full min-h-0 flex-col"
+  class={styles.root}
   role="region"
   aria-label="Project files"
   onkeydown={handleTreeKeyDown}
@@ -460,68 +426,58 @@
     bind:this={uploadInput}
     type="file"
     multiple
-    class="hidden"
+    class={styles.hiddenInput}
     onchange={handleFileInput}
   />
 
-  <div class="min-h-0 flex-1 overflow-auto p-1.5">
-    <Tree
+  <div class={styles.scroll}>
+    <Tree.Root
       aria-label="Project files"
       expanded={expandedFolders}
       onExpandedChange={(next) => {
         expandedFolders = next;
       }}
-      class="space-y-0.5"
     >
       {@render renderNodes(tree)}
       {#each workspace.outputPaths as path (path)}
-        <TreeItem value={`output:${path}`} branch={false}>
-          <TreeItemLabel
-            class="text-foreground/90 hover:bg-hover flex h-6 cursor-pointer items-center gap-1.5 rounded px-1.5 text-left text-[13px]"
+        <Tree.Item value={`output:${path}`} branch={false}>
+          <Tree.Label
+            class={styles.row}
             onclick={() => workspace.openOutput(path, false)}
             ondblclick={() => workspace.openOutput(path, true)}
             onpointerdown={(e) =>
               workspace.dragOutput(path, e, e.currentTarget)}
           >
-            <FileOutput
-              class="text-muted-foreground size-3.5 shrink-0"
-              aria-hidden="true"
-            />
-            <span class="min-w-0 flex-1 truncate">{path}</span>
-            <span
-              class="bg-muted text-muted-foreground rounded px-1 text-[10px]"
-            >
-              output
-            </span>
-          </TreeItemLabel>
-        </TreeItem>
+            <FileOutput class={styles.icon} aria-hidden="true" />
+            <span class={styles.name}>{path}</span>
+            <Badge variant="secondary" size="sm">output</Badge>
+          </Tree.Label>
+        </Tree.Item>
       {/each}
-    </Tree>
+    </Tree.Root>
   </div>
 </div>
 
-<AlertDialog
+<AlertDialog.Root
   open={Boolean(pendingDelete)}
   onOpenChange={(open) => {
     if (!open) pendingDelete = null;
   }}
 >
-  <AlertDialogBackdrop class="fixed inset-0 z-50 bg-black/50" />
-  <AlertDialogContent
-    class="border-border bg-popover fixed inset-0 z-50 m-auto h-fit w-[min(24rem,calc(100vw-2rem))] rounded-xl border p-5 shadow-xl"
-  >
-    <AlertDialogTitle class="text-sm font-semibold">
-      Delete {pendingDelete?.path}?
-    </AlertDialogTitle>
-    <AlertDialogDescription class="text-muted-foreground mt-1 text-xs">
-      This permanently removes {pendingDelete?.path} from the project.
-    </AlertDialogDescription>
-    <div class="mt-4 flex justify-end gap-2">
-      <AlertDialogClose>
+  <AlertDialog.Backdrop />
+  <AlertDialog.Content>
+    <AlertDialog.Header>
+      <AlertDialog.Title>Delete {pendingDelete?.path ?? ""}?</AlertDialog.Title>
+      <AlertDialog.Description>
+        This permanently removes {pendingDelete?.path ?? "this item"} from the project.
+      </AlertDialog.Description>
+    </AlertDialog.Header>
+    <AlertDialog.Footer>
+      <AlertDialog.Close>
         {#snippet render({ props })}
           <Button {...props} variant="outline" size="sm">Cancel</Button>
         {/snippet}
-      </AlertDialogClose>
+      </AlertDialog.Close>
       <Button
         variant="destructive"
         size="sm"
@@ -533,6 +489,6 @@
       >
         Delete
       </Button>
-    </div>
-  </AlertDialogContent>
-</AlertDialog>
+    </AlertDialog.Footer>
+  </AlertDialog.Content>
+</AlertDialog.Root>

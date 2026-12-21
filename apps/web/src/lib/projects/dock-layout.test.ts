@@ -8,7 +8,7 @@ import {
   listDockGroups,
   resizeDockSplit,
   splitDockPanel,
-} from "../primitives/dock";
+} from "../components/ui/dock/index.ts";
 import {
   defaultProjectDockLayout,
   type DockProjectFile,

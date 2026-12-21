@@ -2,7 +2,7 @@
   import { ChevronLeft, ChevronRight, Download } from "@lucide/svelte";
   import { Toolbar, ToolbarButton } from "@ui-sdk/svelte/toolbar";
 
-  import DockPanelTools from "#lib/components/ui/dock-panel-tools.svelte";
+  import DockPanelTools from "#lib/components/ui/dock/dock-panel-tools.svelte";
 
   import toolbarStyles from "#lib/components/editor/editor-toolbar.module.css";
 

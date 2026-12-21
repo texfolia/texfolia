@@ -1,0 +1,73 @@
+@layer components {
+  .accordion {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .item {
+    border-bottom: 1px solid var(--border);
+
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+
+  .header {
+    display: flex;
+    margin: 0;
+  }
+
+  .trigger {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    padding-block: 0.625rem;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: transparent;
+    color: var(--foreground);
+    font: inherit;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    outline: none;
+    transition: color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      border-color: var(--ring);
+      box-shadow: var(--nova-focus-ring);
+    }
+
+    &[data-open] .indicator {
+      transform: rotate(180deg);
+    }
+  }
+
+  .indicator {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    margin-left: auto;
+    color: var(--muted-foreground);
+    transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .panel {
+    overflow: hidden;
+    padding-top: 0;
+    padding-bottom: 0.625rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+  }
+}

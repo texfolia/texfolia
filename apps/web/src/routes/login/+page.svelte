@@ -4,23 +4,18 @@
   import MicrosoftIcon from "@iconify-svelte/thesvg-color/microsoft";
   import GitHubIcon from "@iconify-svelte/thesvg/github";
   import { ArrowLeft } from "@lucide/svelte";
-  import { Field, FieldLabel } from "@ui-sdk/svelte/field";
-  import { Input } from "@ui-sdk/svelte/input";
-  import {
-    OTPInput,
-    OTPInputGroup,
-    OTPInputSeparator,
-    OTPInputSlot,
-  } from "@ui-sdk/svelte/otp-input";
-  import { Separator } from "@ui-sdk/svelte/separator";
 
   import { authClient } from "#lib/auth-client.ts";
+  import * as Alert from "#lib/components/ui/alert/index.ts";
+  import { Button } from "#lib/components/ui/button/index.ts";
+  import * as Card from "#lib/components/ui/card/index.ts";
+  import * as Field from "#lib/components/ui/field/index.ts";
+  import { Input } from "#lib/components/ui/input/index.ts";
   import LogoMark from "#lib/components/ui/logo-mark.svelte";
+  import * as OtpInput from "#lib/components/ui/otp-input/index.ts";
+  import { Separator } from "#lib/components/ui/separator/index.ts";
 
   import type { PageData } from "./$types";
-
-  import styles from "#lib/components/site.module.css";
-  import buttonStyles from "#lib/components/ui/button.module.css";
 
   let { data }: { data: PageData } = $props();
 
@@ -157,167 +152,180 @@
   <title>Sign in | Texfolia</title>
 </svelte:head>
 
-<main class="{styles.site} {styles.auth} min-h-dvh">
-  <div class="{styles.container} {styles.authTopBar}">
-    <a class={styles.wordmark} href="/">
+<main class="bg-background text-foreground flex min-h-dvh flex-col">
+  <div class="mx-auto flex h-15 w-full max-w-6xl items-center px-5">
+    <a
+      class="inline-flex items-center gap-2 text-[0.9375rem] font-semibold tracking-tight"
+      href="/"
+    >
       <LogoMark class="size-5" />
       <span>Texfolia</span>
     </a>
   </div>
 
-  <div class={styles.authForm}>
-    {#if destination}
-      <div class={styles.authStep}>
-        <button
-          type="button"
-          data-variant="ghost"
-          data-size="sm"
-          class="{buttonStyles.button} -ms-2 self-start"
-          disabled={busy}
-          onclick={() => {
-            destination = "";
-            otp = "";
-            error = "";
-            resendIn = 0;
-          }}
-        >
-          <ArrowLeft aria-hidden="true" />
-          Change email
-        </button>
+  <div class="flex flex-1 items-center justify-center p-6">
+    <div class="w-full max-w-sm">
+      <Card.Root>
+        <Card.Content>
+          {#if destination}
+            <div class="flex flex-col gap-5">
+              <div>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={busy}
+                  onclick={() => {
+                    destination = "";
+                    otp = "";
+                    error = "";
+                    resendIn = 0;
+                  }}
+                >
+                  <ArrowLeft aria-hidden="true" />
+                  <span>Change email</span>
+                </Button>
+              </div>
 
-        <header class="grid gap-2 text-center">
-          <h1 class="text-2xl font-semibold tracking-tight">
-            Check your email
-          </h1>
-          <p class="text-muted-foreground text-sm wrap-anywhere">
-            We sent a code to {destination}
-          </p>
-        </header>
+              <header class="flex flex-col gap-1.5 text-center">
+                <h1 class="text-[1.375rem] font-semibold tracking-tight">
+                  Check your email
+                </h1>
+                <p class="text-muted-foreground text-xs wrap-anywhere">
+                  We sent a code to {destination}
+                </p>
+              </header>
 
-        <form
-          class="grid gap-4"
-          onsubmit={(event) => {
-            event.preventDefault();
-            void verifyCode(otp);
-          }}
-        >
-          <Field class="grid justify-items-center gap-2">
-            <FieldLabel class="sr-only">Verification code</FieldLabel>
-            <OTPInput maxLength={6} bind:value={otp}>
-              <OTPInputGroup class="flex gap-2">
-                <OTPInputSlot class="ms-0 size-10" index={0} />
-                <OTPInputSlot class="ms-0 size-10" index={1} />
-                <OTPInputSlot class="ms-0 size-10" index={2} />
-              </OTPInputGroup>
-              <OTPInputSeparator />
-              <OTPInputGroup class="flex gap-2">
-                <OTPInputSlot class="ms-0 size-10" index={3} />
-                <OTPInputSlot class="ms-0 size-10" index={4} />
-                <OTPInputSlot class="ms-0 size-10" index={5} />
-              </OTPInputGroup>
-            </OTPInput>
-          </Field>
+              <form
+                class="flex flex-col gap-3.5"
+                onsubmit={(event) => {
+                  event.preventDefault();
+                  void verifyCode(otp);
+                }}
+              >
+                <Field.Root>
+                  <Field.Label class="sr-only">Verification code</Field.Label>
+                  <div class="flex justify-center">
+                    <OtpInput.Root maxLength={6} bind:value={otp}>
+                      <OtpInput.Group>
+                        <OtpInput.Slot index={0} />
+                        <OtpInput.Slot index={1} />
+                        <OtpInput.Slot index={2} />
+                      </OtpInput.Group>
+                      <OtpInput.Separator />
+                      <OtpInput.Group>
+                        <OtpInput.Slot index={3} />
+                        <OtpInput.Slot index={4} />
+                        <OtpInput.Slot index={5} />
+                      </OtpInput.Group>
+                    </OtpInput.Root>
+                  </div>
+                </Field.Root>
 
-          {#if error}
-            <p class="text-destructive text-sm" role="alert">{error}</p>
+                {#if error}
+                  <Alert.Root variant="error">
+                    <Alert.Description>{error}</Alert.Description>
+                  </Alert.Root>
+                {/if}
+
+                <div class="flex flex-col gap-2">
+                  <Button
+                    type="submit"
+                    size="lg"
+                    loading={verifying}
+                    class="w-full"
+                  >
+                    Verify code
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="lg"
+                    disabled={resendIn > 0 || busy}
+                    class="w-full"
+                    onclick={() => requestCode(destination)}
+                  >
+                    {resendIn > 0 ? `Resend in ${resendIn}s` : "Resend code"}
+                  </Button>
+                </div>
+              </form>
+            </div>
+          {:else}
+            <div class="flex flex-col gap-5">
+              <header class="flex flex-col gap-1.5 text-center">
+                <h1 class="text-[1.375rem] font-semibold tracking-tight">
+                  Sign in to Texfolia
+                </h1>
+                <p class="text-muted-foreground text-xs">
+                  Continue with a connected account or email verification code.
+                </p>
+              </header>
+
+              <div class="grid grid-cols-2 gap-2">
+                {#each providers as provider (provider.id)}
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    disabled={busy}
+                    onclick={() => socialSignIn(provider.id)}
+                  >
+                    <provider.Icon class="size-4 shrink-0" aria-hidden="true" />
+                    <span>{provider.label}</span>
+                  </Button>
+                {/each}
+              </div>
+
+              <div
+                class="text-muted-foreground flex items-center gap-3 text-xs"
+              >
+                <Separator class="flex-1" />
+                <span>or</span>
+                <Separator class="flex-1" />
+              </div>
+
+              <form onsubmit={sendCode} class="flex flex-col gap-3.5">
+                <Field.Root>
+                  <Field.Label>Email</Field.Label>
+                  <Input
+                    type="email"
+                    size="lg"
+                    bind:value={email}
+                    placeholder="you@example.com"
+                    required
+                    autocomplete="email"
+                  />
+                </Field.Root>
+
+                {#if error}
+                  <Alert.Root variant="error">
+                    <Alert.Description>{error}</Alert.Description>
+                  </Alert.Root>
+                {/if}
+
+                <Button type="submit" size="lg" loading={busy} class="w-full">
+                  Continue with email
+                </Button>
+              </form>
+
+              <p class="text-muted-foreground text-center text-xs leading-5">
+                By continuing, I agree to Texfolia's
+                <a
+                  href="/terms"
+                  class="text-foreground underline underline-offset-4"
+                >
+                  terms of service
+                </a>
+                and
+                <a
+                  href="/privacy"
+                  class="text-foreground underline underline-offset-4"
+                >
+                  privacy policy
+                </a>.
+              </p>
+            </div>
           {/if}
-
-          <div class="grid gap-2">
-            <button
-              type="submit"
-              data-variant="default"
-              data-size="lg"
-              class="{buttonStyles.button} h-10 w-full"
-              disabled={verifying}
-              aria-busy={verifying ? "true" : undefined}
-            >
-              Verify code
-            </button>
-            <button
-              type="button"
-              data-variant="secondary"
-              data-size="lg"
-              class="{buttonStyles.button} h-10 w-full"
-              disabled={resendIn > 0 || busy}
-              onclick={() => requestCode(destination)}
-            >
-              {resendIn > 0 ? `Resend in ${resendIn}` : "Resend code"}
-            </button>
-          </div>
-        </form>
-      </div>
-    {:else}
-      <div class={styles.authStep}>
-        <h1 class="text-center text-2xl font-semibold tracking-tight">
-          Sign in to Texfolia
-        </h1>
-
-        <div class="grid grid-cols-2 gap-2.5">
-          {#each providers as provider (provider.id)}
-            <button
-              type="button"
-              data-variant="outline"
-              class="{buttonStyles.button} h-10 gap-2 border-white/15 bg-white/3 px-2 hover:bg-white/10"
-              disabled={busy}
-              onclick={() => socialSignIn(provider.id)}
-            >
-              <provider.Icon class="size-4 shrink-0" aria-hidden="true" />
-              {provider.label}
-            </button>
-          {/each}
-        </div>
-
-        <div class="text-muted-foreground flex items-center gap-3 text-xs">
-          <Separator decorative class="flex-1" />
-          or
-          <Separator decorative class="flex-1" />
-        </div>
-
-        <form onsubmit={sendCode} class="grid gap-4">
-          <Field class="grid gap-2">
-            <FieldLabel>Email</FieldLabel>
-            <Input
-              type="email"
-              bind:value={email}
-              placeholder="you@example.com"
-              required
-              autocomplete="email"
-              class="h-10 px-3"
-            />
-          </Field>
-
-          {#if error}
-            <p class="text-destructive text-sm" role="alert">{error}</p>
-          {/if}
-
-          <button
-            type="submit"
-            data-variant="default"
-            data-size="lg"
-            class="{buttonStyles.button} h-10 w-full"
-            disabled={busy}
-            aria-busy={busy ? "true" : undefined}
-          >
-            Continue with email
-          </button>
-        </form>
-
-        <p
-          class="text-muted-foreground text-center text-xs leading-5 text-balance"
-        >
-          By continuing, I agree to Texfolia's
-          <a href="/terms" class="text-foreground underline underline-offset-4">
-            terms of service
-          </a>
-          and
-          <a
-            href="/privacy"
-            class="text-foreground underline underline-offset-4"
-          >
-            privacy policy
-          </a>
-        </p>
-      </div>
-    {/if}
+        </Card.Content>
+      </Card.Root>
+    </div>
   </div>
 </main>

@@ -1,20 +1,9 @@
 <script lang="ts">
   import { Search } from "@lucide/svelte";
-  import {
-    Command,
-    CommandEmpty,
-    CommandGroup,
-    CommandGroupLabel,
-    CommandInput,
-    CommandItem,
-    CommandList,
-  } from "@ui-sdk/svelte/command";
-  import {
-    Popover,
-    PopoverContent,
-    PopoverTrigger,
-  } from "@ui-sdk/svelte/popover";
 
+  import * as Command from "#lib/components/ui/command/index.ts";
+  import { Kbd } from "#lib/components/ui/kbd/index.ts";
+  import * as Popover from "#lib/components/ui/popover/index.ts";
   import { toolPanelIds, toolPanels } from "#lib/projects/dock-layout.ts";
   import {
     type EditorActionId,
@@ -27,15 +16,15 @@
     type ProjectWorkspaceState,
   } from "#lib/projects/workspace-state.svelte.ts";
 
-  let {
-    workspace,
-    onSave,
-    onCompile,
-  }: {
+  import styles from "./project-panels.module.css";
+
+  interface Props {
     workspace: ProjectWorkspaceState;
     onSave: () => void;
     onCompile: () => void;
-  } = $props();
+  }
+
+  let { workspace, onSave, onCompile }: Props = $props();
 
   const editorActionLabels: Record<EditorActionId, string> = {
     find: "Find in file",
@@ -67,128 +56,93 @@
   }
 </script>
 
-<Popover
+<Popover.Root
   open={workspace.commandPaletteOpen}
   onOpenChange={(open) => {
     workspace.commandPaletteOpen = open;
   }}
 >
-  <PopoverTrigger
+  <Popover.Trigger
     aria-label="Command palette"
     aria-keyshortcuts={projectShortcuts.palette}
     title="Command palette ({formatDisplayShortcut(projectShortcuts.palette)})"
-    class="border-border bg-muted/50 text-muted-foreground flex h-7 w-full items-center gap-2 rounded-md border px-2 text-start text-xs shadow-inner"
+    class={styles.paletteTrigger}
   >
-    <Search class="size-3.5 shrink-0" aria-hidden="true" />
-    <span class="flex-1 truncate">Search commands and files</span>
-    <kbd
-      class="bg-muted text-muted-foreground hidden rounded px-1 py-0.5 text-[10px] sm:inline"
-    >
-      {formatDisplayShortcut(projectShortcuts.palette)}
-    </kbd>
-  </PopoverTrigger>
+    <Search aria-hidden="true" />
+    <span class={styles.truncate}>Search commands and files</span>
+    <Kbd>{formatDisplayShortcut(projectShortcuts.palette)}</Kbd>
+  </Popover.Trigger>
 
-  <PopoverContent
+  <Popover.Content
     aria-label="Command palette"
     align="center"
     side="bottom"
-    sideOffset={-28}
-    class="w-(--anchor-width) max-w-none overflow-visible rounded-md border-0 bg-transparent p-0 shadow-none"
+    sideOffset={4}
+    class={styles.palettePopover}
   >
-    <Command
-      class="border-border bg-popover flex flex-col rounded-md border shadow-lg"
-    >
-      <div class="border-border flex items-center border-b px-2.5">
-        <Search
-          class="text-muted-foreground size-3.5 shrink-0"
-          aria-hidden="true"
-        />
-        <CommandInput
-          aria-label="Search commands and files"
-          placeholder="Search commands and files…"
-          class="text-foreground placeholder:text-muted-foreground h-8 w-full border-0 bg-transparent px-2 text-xs outline-none"
-        />
-      </div>
+    <Command.Root>
+      <Command.Input
+        aria-label="Search commands and files"
+        placeholder="Search commands and files…"
+      />
 
-      <CommandList class="max-h-[min(28rem,60vh)] overflow-y-auto p-1.5">
-        <CommandEmpty class="text-muted-foreground py-6 text-center text-xs">
-          No matching commands or files.
-        </CommandEmpty>
+      <Command.List>
+        <Command.Empty>No matching commands or files.</Command.Empty>
 
-        <CommandGroup>
-          <CommandGroupLabel
-            class="text-muted-foreground px-2 py-1 text-[11px] font-medium"
-          >
-            Actions
-          </CommandGroupLabel>
-          <CommandItem
-            value="action:save"
-            class="flex items-center justify-between rounded px-2 py-1.5 text-xs"
-            onSelect={() => closeAnd(onSave)}
-          >
+        <Command.Group>
+          <Command.GroupLabel>Actions</Command.GroupLabel>
+          <Command.Item value="action:save" onSelect={() => closeAnd(onSave)}>
             <span>Save</span>
-            <kbd class="text-muted-foreground text-[10px]">
+            <Command.Shortcut>
               {formatDisplayShortcut(projectShortcuts.save)}
-            </kbd>
-          </CommandItem>
-          <CommandItem
+            </Command.Shortcut>
+          </Command.Item>
+          <Command.Item
             value="action:compile"
-            class="flex items-center justify-between rounded px-2 py-1.5 text-xs"
             onSelect={() => closeAnd(onCompile)}
           >
             <span>Compile</span>
-            <kbd class="text-muted-foreground text-[10px]">
+            <Command.Shortcut>
               {formatDisplayShortcut(projectShortcuts.compile)}
-            </kbd>
-          </CommandItem>
-          <CommandItem
+            </Command.Shortcut>
+          </Command.Item>
+          <Command.Item
             value="action:search-project"
-            class="flex items-center justify-between rounded px-2 py-1.5 text-xs"
             onSelect={() => closeAnd(() => workspace.openToolPanel("search"))}
           >
             <span>Search in project</span>
-            <kbd class="text-muted-foreground text-[10px]">
+            <Command.Shortcut>
               {formatDisplayShortcut(toolShortcuts.search)}
-            </kbd>
-          </CommandItem>
-        </CommandGroup>
+            </Command.Shortcut>
+          </Command.Item>
+        </Command.Group>
 
         {#if activeEditorActions.length > 0}
-          <CommandGroup>
-            <CommandGroupLabel
-              class="text-muted-foreground px-2 py-1 text-[11px] font-medium"
-            >
-              Editor
-            </CommandGroupLabel>
+          <Command.Group>
+            <Command.GroupLabel>Editor</Command.GroupLabel>
             {#each activeEditorActions as actionId (actionId)}
-              <CommandItem
+              <Command.Item
                 value="editor:{actionId}"
-                class="flex items-center justify-between rounded px-2 py-1.5 text-xs"
                 onSelect={() =>
                   closeAnd(() => workspace.editorActions?.[actionId]?.run())}
               >
                 <span>{editorActionLabels[actionId]}</span>
-                <kbd class="text-muted-foreground text-[10px]">
+                <Command.Shortcut>
                   {formatDisplayShortcut(editorShortcuts[actionId])}
-                </kbd>
-              </CommandItem>
+                </Command.Shortcut>
+              </Command.Item>
             {/each}
-          </CommandGroup>
+          </Command.Group>
         {/if}
 
-        <CommandGroup>
-          <CommandGroupLabel
-            class="text-muted-foreground px-2 py-1 text-[11px] font-medium"
-          >
-            Panels
-          </CommandGroupLabel>
+        <Command.Group>
+          <Command.GroupLabel>Panels</Command.GroupLabel>
           {#each toolPanelIds.filter((id) => id !== "search" && id !== "settings") as panelId (panelId)}
             {const verb = $derived(
               panelId === "chats" || panelId === "agent" ? "Toggle" : "Show",
             )}
-            <CommandItem
+            <Command.Item
               value="panel:{panelId}"
-              class="flex items-center justify-between rounded px-2 py-1.5 text-xs"
               onSelect={() =>
                 closeAnd(() =>
                   verb === "Toggle"
@@ -197,75 +151,66 @@
                 )}
             >
               <span>{verb} {toolPanels[panelId].title} panel</span>
-              <kbd class="text-muted-foreground text-[10px]">
+              <Command.Shortcut>
                 {formatDisplayShortcut(toolShortcuts[panelId])}
-              </kbd>
-            </CommandItem>
+              </Command.Shortcut>
+            </Command.Item>
           {/each}
-          <CommandItem
+          <Command.Item
             value="dialog:settings"
-            class="flex items-center justify-between rounded px-2 py-1.5 text-xs"
             onSelect={() =>
               closeAnd(() => {
                 workspace.settingsDialogOpen = true;
               })}
           >
             <span>Open Settings</span>
-            <kbd class="text-muted-foreground text-[10px]">
+            <Command.Shortcut>
               {formatDisplayShortcut(toolShortcuts.settings)}
-            </kbd>
-          </CommandItem>
-          <CommandItem
+            </Command.Shortcut>
+          </Command.Item>
+          <Command.Item
             value="panel:bottom"
-            class="flex items-center justify-between rounded px-2 py-1.5 text-xs"
             onSelect={() => closeAnd(() => workspace.toggleBottomPanel())}
           >
             <span>Toggle bottom panel</span>
-            <kbd class="text-muted-foreground text-[10px]">
+            <Command.Shortcut>
               {formatDisplayShortcut(projectShortcuts.bottom)}
-            </kbd>
-          </CommandItem>
-          <CommandItem
+            </Command.Shortcut>
+          </Command.Item>
+          <Command.Item
             value="panel:problems"
-            class="flex items-center justify-between rounded px-2 py-1.5 text-xs"
             onSelect={() =>
               closeAnd(() => workspace.toggleBottomPanel("problems"))}
           >
             <span>Toggle Problems</span>
-            <kbd class="text-muted-foreground text-[10px]">
+            <Command.Shortcut>
               {formatDisplayShortcut(projectShortcuts.problems)}
-            </kbd>
-          </CommandItem>
-          <CommandItem
+            </Command.Shortcut>
+          </Command.Item>
+          <Command.Item
             value="panel:output"
-            class="flex items-center justify-between rounded px-2 py-1.5 text-xs"
             onSelect={() =>
               closeAnd(() => workspace.toggleBottomPanel("output"))}
           >
             <span>Show Output</span>
-          </CommandItem>
-        </CommandGroup>
+          </Command.Item>
+        </Command.Group>
 
         {#if files.length > 0}
-          <CommandGroup>
-            <CommandGroupLabel
-              class="text-muted-foreground px-2 py-1 text-[11px] font-medium"
-            >
-              Files
-            </CommandGroupLabel>
+          <Command.Group>
+            <Command.GroupLabel>Files</Command.GroupLabel>
             {#each files as file (file.id)}
-              <CommandItem
+              <Command.Item
                 value="file:{file.id}:{file.path}"
-                class="flex items-center justify-between rounded px-2 py-1.5 text-xs"
                 onSelect={() =>
                   closeAnd(() => workspace.openFile(file.id, true))}
               >
-                <span class="truncate">{file.path}</span>
-              </CommandItem>
+                <span class={styles.truncate}>{file.path}</span>
+              </Command.Item>
             {/each}
-          </CommandGroup>
+          </Command.Group>
         {/if}
-      </CommandList>
-    </Command>
-  </PopoverContent>
-</Popover>
+      </Command.List>
+    </Command.Root>
+  </Popover.Content>
+</Popover.Root>

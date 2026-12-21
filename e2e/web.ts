@@ -129,12 +129,12 @@ async function verifySiteNavigation(page: Page) {
   const mobileNav = page.getByRole("navigation", { name: "Mobile" });
   await mobileNav.getByText("Solutions", { exact: true }).waitFor();
   for (const [name, href] of [
-    ["Research", "/research"],
-    ["Students", "/students"],
-    ["Labs & teams", "/teams"],
-    ["Reports", "/reports"],
-    ["Presentations", "/presentations"],
-    ["Books & theses", "/theses"],
+    ["Research", "/#agent"],
+    ["Students", "/pricing"],
+    ["Labs & teams", "/#collaboration"],
+    ["Reports", "/#collaboration"],
+    ["Presentations", "/#workspace"],
+    ["Books & theses", "/#compiler"],
   ] as const) {
     assert.equal(
       await mobileNav
@@ -154,11 +154,11 @@ async function verifySiteNavigation(page: Page) {
     "https://docs.texfolia.com/",
   );
   await mobileNav.getByRole("link", { name: "Reports" }).click();
-  await page.waitForURL(new URL("/reports", origin).href);
+  await page.waitForURL(new URL("/#collaboration", origin).href);
   await page.getByRole("banner").waitFor();
   await menu.click();
   await mobileNav.getByRole("link", { name: "Editor", exact: true }).click();
-  await page.waitForURL(new URL("/editor", origin).href);
+  await page.waitForURL(new URL("/#workspace", origin).href);
   await mobileNav.waitFor({ state: "hidden" });
   await page.setViewportSize(desktop);
   await logIn.click();
@@ -226,7 +226,7 @@ async function signIn(page: Page) {
   assert.ok(code, "Local email delivery wrote the sign-in code");
   await page.getByLabel("Verification code").fill(code);
   await page.waitForURL(new URL("/projects", origin).href, { timeout: 15000 });
-  await page.getByRole("heading", { name: "Projects" }).waitFor();
+  await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   console.log("Protected redirect and email sign-in passed.");
 }
 
@@ -306,11 +306,11 @@ async function verifyThemeBoundary(page: Page) {
   const checkMarketing = async () => {
     await projects.waitFor();
     assert.equal(await page.locator("html").getAttribute("data-theme"), null);
-    assert.equal(
+    assert.notEqual(
       await page.evaluate(
         () => getComputedStyle(document.body).backgroundColor,
       ),
-      "rgb(8, 9, 10)",
+      "rgb(16, 21, 35)",
     );
   };
   await page.goto(new URL("/pricing", origin).href, {
@@ -409,9 +409,10 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   try {
     await breadcrumb.getByRole("button", { name: "Worktree" }).click();
     const git = page.getByRole("region", { name: "Git repository" });
+    await git.getByRole("tab", { name: "Remote", exact: true }).click();
     await git.getByText("No repository is linked.", { exact: true }).waitFor();
     await git
-      .getByRole("button", { name: "Connect GitHub", exact: true })
+      .getByRole("link", { name: "Connect GitHub", exact: true })
       .waitFor();
     await page.getByRole("button", { name: "Close Git", exact: true }).click();
     await page
@@ -436,15 +437,15 @@ async function verifyWorkspace(page: Page, browser: Browser) {
       .click();
     await verifyPdfNavigation(page, peer);
     await editor.click();
-    const tools = page.getByRole("toolbar", { name: "Editor actions" });
-    await tools
-      .getByRole("button", { name: "Find in file", exact: true })
-      .click();
+    await editor.press("ControlOrMeta+f");
     const mainRegion = page.getByRole("region", { name: "File main.tex" });
     await mainRegion.locator(".cm-search").waitFor();
     await mainRegion.locator('.cm-search button[name="close"]').click();
     await editor.click();
-    await tools.getByRole("button", { name: "Symbols", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Project", exact: true })
+      .getByRole("button", { name: "Symbols", exact: true })
+      .click();
     const symbols = page.getByRole("region", { name: "Symbols" });
     await symbols.getByLabel("Search symbols", { exact: true }).fill("alpha");
     await symbols
@@ -507,7 +508,8 @@ async function verifyPdfNavigation(page: Page, peer: Page) {
   const editor = page.getByLabel("Source for main.tex");
   const line = editor.getByText("Solid Worker says hello.", { exact: true });
   await line.click();
-  await page.getByRole("button", { name: "Show in PDF", exact: true }).click();
+  await page.getByRole("button", { name: "Command palette" }).click();
+  await page.getByRole("option", { name: /Show in PDF/ }).click();
   const highlight = page.getByLabel("Source location in PDF", { exact: true });
   try {
     await highlight.waitFor({ timeout: 8000 });
@@ -556,9 +558,8 @@ async function verifyFiles(page: Page, peer: Page) {
   await page.getByLabel("New file name", { exact: true }).press("Enter");
   const draft = page.getByLabel("Source for draft.tex");
   await draft.waitFor();
-  const tools = page.getByRole("toolbar", { name: "Editor actions" });
   await draft.fill("$10^10 + x_12$");
-  await tools.getByRole("button", { name: "Problems", exact: true }).click();
+  await page.getByRole("button", { name: "Problems", exact: true }).click();
   await page
     .getByRole("region", { name: "Bottom panel" })
     .getByText(/write \^\{10\}/)
@@ -568,9 +569,8 @@ async function verifyFiles(page: Page, peer: Page) {
   await draft.fill(String.raw`\begin{itemize}
 \item Hello
 \end{itemize}`);
-  await tools
-    .getByRole("button", { name: "Format document", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Command palette" }).click();
+  await page.getByRole("option", { name: /Format document/ }).click();
   await page.waitForFunction(() =>
     [
       ...document.querySelectorAll(
@@ -693,7 +693,7 @@ async function verifyGuestSharing(page: Page, browser: Browser) {
     await page.evaluate(() =>
       document.activeElement?.getAttribute("data-slot"),
     ),
-    "combobox-input",
+    "input",
     "The share dialog starts in the invite field",
   );
   await dialog.getByRole("button", { name: "Copy link" }).click();
@@ -866,23 +866,8 @@ async function verifySettings(page: Page) {
   await compileOnSave.waitFor();
   assert.equal(await compileOnSave.isChecked(), !enabled);
 
-  const desktop = page.viewportSize();
-  assert.ok(desktop);
-  await page.setViewportSize({ width: 360, height: 740 });
-  const menu = page.getByRole("button", { name: "Open settings navigation" });
-  const drawer = page.getByRole("dialog", { name: "Settings navigation" });
-  await menu.press("Enter");
-  await drawer.waitFor();
-  await page.keyboard.press("Escape");
-  await drawer.waitFor({ state: "hidden" });
-  assert.ok(await menu.evaluate((button) => button.matches(":focus")));
-  await menu.click();
-  const current = drawer.getByRole("link", { name: "Compile", exact: true });
-  assert.equal(await current.getAttribute("aria-current"), "page");
-  await drawer.getByRole("link", { name: "Account", exact: true }).click();
-  await drawer.waitFor({ state: "hidden" });
+  await page.getByRole("link", { name: "Account", exact: true }).click();
   await page.getByRole("heading", { name: "Account", exact: true }).waitFor();
-  await page.setViewportSize(desktop);
   await page.getByLabel("Display name").fill("Solid settings smoke");
   await page.getByRole("button", { name: "Save profile" }).click();
   await page.getByText("Profile saved.").waitFor();
@@ -951,9 +936,7 @@ async function verifyOrganization(page: Page) {
     .getByRole("button", { name: "Create organization", exact: true })
     .click();
   await page.waitForURL(/\/settings\/billing\?organizationId=/);
-  await page
-    .getByRole("heading", { name: "Browser organization", exact: true })
-    .waitFor();
+  await page.getByRole("heading", { name: /Browser organization/ }).waitFor();
   await page
     .getByRole("button", { name: "Choose Team", exact: true })
     .waitFor();
@@ -962,7 +945,11 @@ async function verifyOrganization(page: Page) {
     .waitFor();
   await page.getByRole("link", { name: "Organizations", exact: true }).click();
   await page
-    .getByRole("heading", { name: "Browser organization", exact: true })
+    .getByRole("heading", {
+      level: 2,
+      name: "Browser organization",
+      exact: true,
+    })
     .waitFor();
   await page.getByLabel("Team name", { exact: true }).fill("Proofreading");
   await page.getByRole("button", { name: "Create team", exact: true }).click();

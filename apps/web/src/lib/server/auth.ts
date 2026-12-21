@@ -17,6 +17,7 @@ import {
 import { getRequestEvent } from "$app/server";
 import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
+import { mcp } from "@better-auth/mcp";
 import {
   betterAuth,
   type BetterAuthOptions,
@@ -157,6 +158,21 @@ export function createAuth(db: Db, platformEnv?: App.Platform["env"]) {
         },
       }),
       jwt({ disableSettingJwtHeader: true }),
+      mcp({
+        loginPage: "/login",
+        consentPage: "/consent",
+        resource: `${baseURL}/mcp`,
+        scopes: [
+          "openid",
+          "profile",
+          "email",
+          "offline_access",
+          "mcp:read",
+          "mcp:write",
+        ],
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+      }) as unknown as BetterAuthPlugin,
       createBillingPlugin({
         stripeKey: STRIPE_SECRET_KEY,
         webhookSecret: STRIPE_WEBHOOK_SECRET,

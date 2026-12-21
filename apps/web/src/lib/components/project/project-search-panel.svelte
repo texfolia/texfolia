@@ -1,8 +1,19 @@
 <script lang="ts">
-  import Button from "#lib/components/ui/button.svelte";
+  import { Search } from "@lucide/svelte";
+
+  import * as Alert from "#lib/components/ui/alert/index.ts";
+  import { Button } from "#lib/components/ui/button/index.ts";
+  import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
+  import { Input } from "#lib/components/ui/input/index.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
-  let { workspace }: { workspace: ProjectWorkspaceState } = $props();
+  import styles from "./project-panels.module.css";
+
+  interface Props {
+    workspace: ProjectWorkspaceState;
+  }
+
+  let { workspace }: Props = $props();
 
   let query = $state("");
   let caseSensitive = $state(false);
@@ -87,68 +98,72 @@
   }
 </script>
 
-<section
-  aria-label="Search project files"
-  class="bg-background flex h-full min-h-0 flex-col p-3"
->
-  <form class="space-y-2" onsubmit={runSearch}>
-    <input
-      type="search"
-      required
-      bind:value={query}
-      aria-label="Search query"
-      placeholder="Search in project…"
-      class="border-border bg-background focus:ring-ring h-8 w-full rounded-md border px-2.5 text-xs outline-none focus:ring-2"
-    />
-    <div
-      class="text-muted-foreground flex flex-wrap items-center gap-3 text-xs"
-    >
-      <label class="flex items-center gap-1.5">
-        <input type="checkbox" bind:checked={caseSensitive} />
-        <span>Case sensitive</span>
-      </label>
-      <label class="flex items-center gap-1.5">
-        <input type="checkbox" bind:checked={regex} />
-        <span>Regular expression</span>
-      </label>
-    </div>
-    <Button
-      type="submit"
-      size="sm"
-      variant="outline"
-      disabled={searching}
-      class="w-full"
-    >
-      {searching ? "Searching…" : "Search"}
-    </Button>
-  </form>
+<section aria-label="Search project files" class={styles.panel}>
+  <div class={styles.panelBody}>
+    <form class={styles.stack} onsubmit={runSearch}>
+      <Input
+        size="sm"
+        type="search"
+        required
+        clearable
+        bind:value={query}
+        aria-label="Search query"
+        placeholder="Search in project…"
+      >
+        {#snippet leading()}
+          <Search aria-hidden="true" />
+        {/snippet}
+      </Input>
 
-  {#if error}
-    <p class="text-destructive mt-2 text-xs">{error}</p>
-  {/if}
+      <div class={styles.inlineRow}>
+        <label class={styles.checkLabel}>
+          <Checkbox bind:checked={caseSensitive} aria-label="Case sensitive" />
+          <span>Case sensitive</span>
+        </label>
+        <label class={styles.checkLabel}>
+          <Checkbox bind:checked={regex} aria-label="Regular expression" />
+          <span>Regex</span>
+        </label>
+      </div>
 
-  <div class="mt-3 min-h-0 flex-1 overflow-auto">
+      <Button
+        type="submit"
+        size="sm"
+        variant="outline"
+        loading={searching}
+        class={styles.fullWidth}
+      >
+        Search
+      </Button>
+    </form>
+
+    {#if error}
+      <Alert.Root variant="error">
+        <Alert.Description>{error}</Alert.Description>
+      </Alert.Root>
+    {/if}
+  </div>
+
+  <div class={styles.panelScroll}>
     {#if hasSearched && results.length === 0 && !searching}
-      <p class="text-muted-foreground text-xs">No matches.</p>
+      <p class={styles.muted}>No matches.</p>
     {:else if results.length > 0}
-      <ul aria-label="Search results" class="space-y-3">
+      <ul aria-label="Search results" class={styles.stackTight}>
         {#each results as group (group.path)}
-          <li class="space-y-1">
-            <div class="text-muted-foreground truncate text-xs font-medium">
+          <li class={styles.stackTight}>
+            <div class={styles.groupHeading}>
               {group.path} ({group.matches.length})
             </div>
-            <div class="space-y-1">
-              {#each group.matches as match (`${group.path}:${match.line}`)}
-                <button
-                  type="button"
-                  class="border-border hover:bg-hover block w-full truncate rounded border px-2 py-1 text-left font-mono text-[11px]"
-                  onclick={() => workspace.revealSource(group.path, match.line)}
-                >
-                  <span class="text-muted-foreground">{match.line}:</span>
-                  {match.preview}
-                </button>
-              {/each}
-            </div>
+            {#each group.matches as match (`${group.path}:${match.line}`)}
+              <button
+                type="button"
+                class={styles.rowCard}
+                onclick={() => workspace.revealSource(group.path, match.line)}
+              >
+                <span class={styles.tabular}>{match.line}:</span>
+                {match.preview}
+              </button>
+            {/each}
           </li>
         {/each}
       </ul>

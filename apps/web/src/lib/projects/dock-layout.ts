@@ -9,7 +9,7 @@ import {
   type DockSplitNode,
   normalizeDockLayout,
   previewDockPanel,
-} from "../primitives/dock";
+} from "../components/ui/dock/index.ts";
 import { hasSourcePreview } from "../source-files";
 
 export const toolPanels = {

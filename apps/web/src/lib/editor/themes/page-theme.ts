@@ -19,6 +19,20 @@ const uiTokens = {
   "--ui-destructive": "var(--destructive)",
   "--ui-ring": "var(--ring)",
   "--ui-overlay": "rgb(0 0 0 / 0.1)",
+  "--card": "var(--background)",
+  "--card-foreground": "var(--foreground)",
+  "--secondary": "var(--muted)",
+  "--secondary-foreground": "var(--foreground)",
+  "--sidebar": "color-mix(in srgb, var(--background) 96%, var(--foreground))",
+  "--sidebar-foreground": "var(--muted-foreground)",
+  "--sidebar-accent": "var(--accent)",
+  "--sidebar-accent-foreground": "var(--accent-foreground)",
+  "--sidebar-border": "var(--border)",
+  "--chrome": "var(--sidebar)",
+  "--chrome-panel":
+    "color-mix(in srgb, var(--background) 96%, var(--foreground))",
+  "--chrome-status": "var(--sidebar)",
+  "--hover": "var(--accent)",
 };
 
 /** Every custom property a theme sets on the page. */

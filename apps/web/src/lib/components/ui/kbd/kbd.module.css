@@ -1,0 +1,25 @@
+@layer components {
+  .kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    height: 1.25rem;
+    width: fit-content;
+    min-width: 1.25rem;
+    padding-inline: 0.25rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--muted);
+    color: var(--muted-foreground);
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    line-height: 1;
+    font-weight: 500;
+    user-select: none;
+
+    & :global(svg:not([class*="size-"])) {
+      width: 0.75rem;
+      height: 0.75rem;
+    }
+  }
+}

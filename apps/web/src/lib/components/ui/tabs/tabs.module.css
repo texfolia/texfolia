@@ -1,0 +1,99 @@
+@layer components {
+  .tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  .list {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    height: 2rem;
+    padding: 3px;
+    border-radius: var(--radius-lg);
+    background-color: var(--muted);
+    color: var(--muted-foreground);
+    width: fit-content;
+
+    &[data-variant="underline"],
+    &[data-variant="line"] {
+      width: 100%;
+      height: auto;
+      padding: 0;
+      gap: 0.25rem;
+      border-radius: 0;
+      background-color: transparent;
+      border-bottom: 1px solid var(--border);
+    }
+  }
+
+  .tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    height: 100%;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--muted-foreground);
+    font: inherit;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    outline: none;
+    transition:
+      color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+      background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+      box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1);
+
+    & :global(svg:not([class*="size-"])) {
+      width: 1rem;
+      height: 1rem;
+      flex-shrink: 0;
+    }
+
+    &:hover {
+      color: var(--foreground);
+    }
+
+    &:focus-visible {
+      border-color: var(--ring);
+      box-shadow: var(--nova-focus-ring);
+    }
+
+    &[data-selected],
+    &[aria-selected="true"] {
+      background-color: var(--background);
+      color: var(--foreground);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .list[data-variant="underline"] &,
+    .list[data-variant="line"] & {
+      padding: 0.375rem 0.625rem;
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
+      margin-bottom: -1px;
+      border-bottom: 2px solid transparent;
+
+      &[data-selected],
+      &[aria-selected="true"] {
+        background-color: transparent;
+        box-shadow: none;
+        border-bottom-color: var(--foreground);
+      }
+    }
+  }
+
+  .panel {
+    font-size: 0.875rem;
+    outline: none;
+  }
+}

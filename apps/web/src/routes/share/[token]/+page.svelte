@@ -1,5 +1,8 @@
 <script lang="ts">
-  import Button from "#lib/components/ui/button.svelte";
+  import { Link2Off } from "@lucide/svelte";
+
+  import { Button } from "#lib/components/ui/button/index.ts";
+  import * as Empty from "#lib/components/ui/empty/index.ts";
 </script>
 
 <svelte:head>
@@ -7,13 +10,22 @@
 </svelte:head>
 
 <main
-  class="bg-background text-foreground flex min-h-dvh flex-col items-center justify-center px-6 text-center"
+  class="bg-background text-foreground flex min-h-dvh items-center justify-center p-6"
 >
-  <h1 class="text-xl font-semibold">This link no longer works</h1>
-  <p class="text-muted-foreground mt-2 max-w-md text-sm">
-    This share link is invalid or has been revoked by the project owner.
-  </p>
-  <div class="mt-6">
-    <Button href="/">Go home</Button>
+  <div class="w-full max-w-md">
+    <Empty.Root>
+      <Empty.Media>
+        <Link2Off aria-hidden="true" />
+      </Empty.Media>
+      <Empty.Header>
+        <Empty.Title>This link no longer works</Empty.Title>
+        <Empty.Description>
+          This share link is invalid or has been revoked by the project owner.
+        </Empty.Description>
+      </Empty.Header>
+      <Empty.Content>
+        <Button href="/" size="sm">Go home</Button>
+      </Empty.Content>
+    </Empty.Root>
   </div>
 </main>

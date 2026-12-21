@@ -2,35 +2,19 @@
   import {
     ArrowLeft,
     ChevronDown,
-    CircleAlert,
     GitBranch,
     Menu as MenuIcon,
-    Omega,
     Play,
     Save,
     Settings as SettingsIcon,
     Share,
     Slash,
   } from "@lucide/svelte";
-  import {
-    Menu,
-    MenuContent,
-    MenuGroup,
-    MenuGroupLabel,
-    MenuItem,
-    MenuItemIcon,
-    MenuSeparator,
-    MenuTrigger,
-  } from "@ui-sdk/svelte/menu";
-  import {
-    Toolbar,
-    ToolbarButton,
-    ToolbarSeparator,
-  } from "@ui-sdk/svelte/toolbar";
+  import { Toolbar } from "@ui-sdk/svelte/toolbar";
 
-  import EditorActionsToolbar from "#lib/components/editor/editor-actions-toolbar.svelte";
-  import Button from "#lib/components/ui/button.svelte";
-  import { projectShortcuts, toolShortcuts } from "#lib/projects/shortcuts.ts";
+  import { Button } from "#lib/components/ui/button/index.ts";
+  import * as Menu from "#lib/components/ui/menu/index.ts";
+  import { projectShortcuts } from "#lib/projects/shortcuts.ts";
   import {
     formatDisplayShortcut,
     type ProjectWorkspaceState,
@@ -39,21 +23,17 @@
   import ProjectCommandPalette from "./project-command-palette.svelte";
   import ProjectPresenceFacepile from "./project-presence-facepile.svelte";
 
-  import buttonStyles from "#lib/components/ui/button.module.css";
   import sidebarStyles from "#lib/components/ui/sidebar.module.css";
-  import workspaceStyles from "./workspace.module.css";
+  import styles from "./project-panels.module.css";
 
-  let {
-    workspace,
-    recentProjects = [] as { id: string; title: string }[],
-    onSave,
-    onCompile,
-  }: {
+  interface Props {
     workspace: ProjectWorkspaceState;
     recentProjects?: { id: string; title: string }[];
     onSave: () => void;
     onCompile: () => void;
-  } = $props();
+  }
+
+  let { workspace, recentProjects = [], onSave, onCompile }: Props = $props();
 
   const otherRecent = $derived(
     recentProjects.filter((p) => p.id !== workspace.projectId),
@@ -65,15 +45,14 @@
   );
 </script>
 
-<header class="bg-chrome shrink-0">
-  <div
-    class="{workspaceStyles.titlebar} grid h-auto min-h-11 grid-cols-[minmax(0,1fr)_auto] gap-y-1 py-1 sm:h-[34px] sm:min-h-0 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,23rem)_minmax(0,1fr)] sm:py-0"
-  >
-    <div class="col-start-1 row-start-1 flex min-w-0 items-center gap-0.5">
+<header class={styles.header}>
+  <h1 class="sr-only">{workspace.projectName}</h1>
+  <div class={styles.titlebar}>
+    <div class={styles.headerLeft}>
       <button
         type="button"
         aria-label="Open project navigation"
-        class="{sidebarStyles.trigger} size-7"
+        class="{sidebarStyles.trigger} {sidebarStyles.mobileOnly}"
         onclick={() => {
           workspace.mobileSidebarOpen = true;
         }}
@@ -85,176 +64,122 @@
         variant="ghost"
         size="icon-xs"
         aria-label="Projects"
-        class={workspaceStyles.titleIcon}
         href="/projects"
       >
         <ArrowLeft aria-hidden="true" />
       </Button>
 
-      <nav aria-label="Project navigation" class="min-w-0">
-        <ol class="flex items-center">
-          <li class="min-w-0">
-            <h1 class="min-w-0" title={workspace.projectName}>
-              <Menu>
-                <MenuTrigger
-                  data-variant="ghost"
-                  data-size="xs"
-                  class="{buttonStyles.button} {workspaceStyles.titleButton} max-w-full text-[13px] font-semibold"
-                >
-                  <span class="truncate">{workspace.projectName}</span>
-                  <ChevronDown
-                    aria-hidden="true"
-                    class="text-muted-foreground size-3 shrink-0"
-                  />
-                </MenuTrigger>
-                <MenuContent align="start" class="w-64 max-w-[90vw]">
-                  <MenuGroup>
-                    <MenuGroupLabel>Recent projects</MenuGroupLabel>
-                    {#if otherRecent.length > 0}
-                      {#each otherRecent as item (item.id)}
-                        <MenuItem
-                          value={item.id}
-                          onSelect={() => {
-                            window.location.href = `/project/${item.id}`;
-                          }}
-                        >
-                          <span class="truncate">{item.title}</span>
-                        </MenuItem>
-                      {/each}
-                    {:else}
-                      <MenuItem value="none" disabled>
-                        No other recent projects
-                      </MenuItem>
-                    {/if}
-                  </MenuGroup>
-                  <MenuSeparator />
-                  <MenuItem
-                    value="worktree"
-                    class="sm:hidden"
-                    onSelect={() => workspace.toggleToolPanel("git")}
-                  >
-                    <MenuItemIcon>
-                      <GitBranch aria-hidden="true" />
-                    </MenuItemIcon>
-                    <span class="truncate">
-                      {workspace.gitBranch ?? "Worktree"}
-                    </span>
-                  </MenuItem>
-                  <MenuItem
-                    value="all-projects"
+      <nav aria-label="Project navigation" class={styles.breadcrumbNav}>
+        <Menu.Root>
+          <Menu.Trigger
+            class={styles.projectNameBtn}
+            title={workspace.projectName}
+          >
+            <span class={styles.truncate}>{workspace.projectName}</span>
+            <ChevronDown size={12} aria-hidden="true" />
+          </Menu.Trigger>
+          <Menu.Content align="start">
+            <Menu.Group>
+              <Menu.GroupLabel>Recent projects</Menu.GroupLabel>
+              {#if otherRecent.length > 0}
+                {#each otherRecent as item (item.id)}
+                  <Menu.Item
+                    value={item.id}
                     onSelect={() => {
-                      window.location.href = "/projects";
+                      window.location.href = `/project/${item.id}`;
                     }}
                   >
-                    All projects
-                  </MenuItem>
-                </MenuContent>
-              </Menu>
-            </h1>
-          </li>
-
-          <li class="flex max-w-48 min-w-0 items-center max-sm:hidden">
-            <Slash
-              aria-hidden="true"
-              class="text-muted-foreground/60 size-3 shrink-0"
-            />
-            <Button
-              variant="ghost"
-              size="xs"
-              class="{workspaceStyles.titleButton} text-muted-foreground min-w-0 shrink"
-              title={workspace.gitBranch ?? "Open Git panel"}
-              aria-expanded={workspace.isToolPanelOpen("git")}
-              onclick={() => workspace.toggleToolPanel("git")}
+                    <span class={styles.truncate}>{item.title}</span>
+                  </Menu.Item>
+                {/each}
+              {:else}
+                <Menu.Item value="none" disabled>
+                  No other recent projects
+                </Menu.Item>
+              {/if}
+            </Menu.Group>
+            <Menu.Separator />
+            <Menu.Item
+              value="all-projects"
+              onSelect={() => {
+                window.location.href = "/projects";
+              }}
             >
-              <GitBranch aria-hidden="true" class="size-3.5 shrink-0" />
-              <span class="truncate">
-                {workspace.gitBranch ?? "Worktree"}
-              </span>
-            </Button>
-          </li>
-        </ol>
+              All projects
+            </Menu.Item>
+          </Menu.Content>
+        </Menu.Root>
+
+        <div class={styles.branchWrap}>
+          <Slash size={12} aria-hidden="true" />
+          <Button
+            variant="ghost"
+            size="xs"
+            title={workspace.gitBranch ?? "Open Git panel"}
+            onclick={() => workspace.toggleToolPanel("git")}
+          >
+            <GitBranch aria-hidden="true" />
+            <span>{workspace.gitBranch ?? "Worktree"}</span>
+          </Button>
+        </div>
       </nav>
     </div>
 
-    <div
-      class="col-span-2 row-start-2 mx-auto w-full max-w-sm sm:col-span-1 sm:col-start-2 sm:row-start-1"
-    >
+    <div class={styles.headerCenter}>
       <ProjectCommandPalette {workspace} {onSave} {onCompile} />
     </div>
 
-    <div
-      class="col-start-2 row-start-1 flex min-w-0 items-center justify-end gap-2 sm:col-start-3"
-    >
+    <div class={styles.headerRight}>
       <ProjectPresenceFacepile {workspace} />
 
-      <Toolbar aria-label="Project actions" class={workspaceStyles.actions}>
-        <ToolbarButton
+      <Toolbar aria-label="Project actions" class={styles.headerRight}>
+        <Button
+          variant="ghost"
+          size="icon-xs"
           aria-label="Save"
           title="Save ({formatDisplayShortcut(projectShortcuts.save)})"
           disabled={!canSave}
           onclick={onSave}
         >
           <Save aria-hidden="true" />
-        </ToolbarButton>
+        </Button>
 
-        <ToolbarButton
+        <Button
+          variant="ghost"
+          size="xs"
           aria-label="Share"
-          title="Share"
           onclick={() => {
             workspace.shareDialogOpen = true;
           }}
         >
           <Share aria-hidden="true" />
-          <span class="hidden sm:inline">Share</span>
-        </ToolbarButton>
+          <span>Share</span>
+        </Button>
 
-        <ToolbarButton
+        <Button
+          variant="ghost"
+          size="icon-xs"
           aria-label="Settings"
           title="Settings"
-          aria-pressed={workspace.settingsDialogOpen}
           onclick={() => {
             workspace.settingsDialogOpen = !workspace.settingsDialogOpen;
           }}
         >
           <SettingsIcon aria-hidden="true" />
-          <span class="hidden sm:inline">Settings</span>
-        </ToolbarButton>
+        </Button>
 
-        <ToolbarButton
+        <Button
+          variant="default"
+          size="xs"
           aria-label="Compile"
           title="Compile ({formatDisplayShortcut(projectShortcuts.compile)})"
-          data-variant="solid"
-          disabled={workspace.compiling}
+          loading={workspace.compiling}
           onclick={onCompile}
         >
           <Play aria-hidden="true" fill="currentColor" />
-          <span class="hidden min-[370px]:inline">Compile</span>
-        </ToolbarButton>
+          <span>Compile</span>
+        </Button>
       </Toolbar>
     </div>
-  </div>
-
-  <div class="border-b border-(--hairline)">
-    <EditorActionsToolbar actions={workspace.editorActions}>
-      {#snippet trailing()}
-        <ToolbarSeparator />
-        <ToolbarButton
-          class="size-7 shrink-0 border-0 p-0 [&>svg]:size-3.5"
-          aria-label="Problems"
-          title="Problems ({formatDisplayShortcut(projectShortcuts.problems)})"
-          onclick={() => workspace.toggleBottomPanel("problems")}
-        >
-          <CircleAlert aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          class="size-7 shrink-0 border-0 p-0 [&>svg]:size-3.5"
-          aria-label="Symbols"
-          title="Symbols ({formatDisplayShortcut(toolShortcuts.symbols)})"
-          onclick={() => workspace.toggleToolPanel("symbols")}
-        >
-          <Omega aria-hidden="true" />
-        </ToolbarButton>
-      {/snippet}
-    </EditorActionsToolbar>
   </div>
 </header>

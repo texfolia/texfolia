@@ -1,0 +1,68 @@
+@layer components {
+  .root {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .group {
+    display: inline-flex;
+    align-items: center;
+    border-radius: var(--radius-lg);
+  }
+
+  .slot {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-top: 1px solid var(--input);
+    border-bottom: 1px solid var(--input);
+    border-right: 1px solid var(--input);
+    background-color: transparent;
+    color: var(--foreground);
+    font-size: 0.875rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    outline: none;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
+
+    :global(.dark) & {
+      background-color: color-mix(in oklab, var(--input) 30%, transparent);
+    }
+
+    &:first-child {
+      border-left: 1px solid var(--input);
+      border-top-left-radius: var(--radius-lg);
+      border-bottom-left-radius: var(--radius-lg);
+    }
+
+    &:last-child {
+      border-top-right-radius: var(--radius-lg);
+      border-bottom-right-radius: var(--radius-lg);
+    }
+
+    &[data-active],
+    &[data-active="true"],
+    &:focus-visible {
+      z-index: 1;
+      border-color: var(--ring);
+      box-shadow: var(--nova-focus-ring);
+    }
+  }
+
+  .separator {
+    display: inline-flex;
+    align-items: center;
+    color: var(--muted-foreground);
+
+    & :global(svg:not([class*="size-"])) {
+      width: 1rem;
+      height: 1rem;
+    }
+  }
+}

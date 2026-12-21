@@ -79,7 +79,12 @@ Checked 12 files in 4ms · all formatted`,
       title: "Diagnostics and completions in VS Code and Zed",
       description:
         "Define formatting, lint rules, and entry points once in texfolia.toml so local editors match the web workspace.",
-      links: [{ label: "Explore language server", href: "/lsp" }],
+      links: [
+        {
+          label: "Language server docs",
+          href: "https://docs.texfolia.com/developers/lsp/",
+        },
+      ],
       example: `# texfolia.toml
 [project]
 main = "main.tex"
@@ -96,7 +101,12 @@ line-length = 100`,
       title: "Automated PDF builds over HTTP",
       description:
         "Post a project archive from CI or custom scripts and receive a compiled PDF or structured TeX compiler log in one request.",
-      links: [{ label: "Explore Compile API", href: "/compile-api" }],
+      links: [
+        {
+          label: "Cloud compilation docs",
+          href: "https://docs.texfolia.com/cloud-compilation/",
+        },
+      ],
       example: `POST /api/v1/compile
 Authorization: Bearer txf_live_••••••••
 Content-Type: multipart/form-data
@@ -111,7 +121,12 @@ Content-Type: multipart/form-data
       title: "Connect an MCP client",
       description:
         "Give your agent permission to read chapters, suggest edits and compile the project.",
-      links: [{ label: "Explore MCP server", href: "/mcp-server" }],
+      links: [
+        {
+          label: "Manage MCP connections",
+          href: "/settings/connections",
+        },
+      ],
       example: `{
   "mcpServers": {
     "texfolia": {
