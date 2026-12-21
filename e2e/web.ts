@@ -129,12 +129,12 @@ async function verifySiteNavigation(page: Page) {
   const mobileNav = page.getByRole("navigation", { name: "Mobile" });
   await mobileNav.getByText("Solutions", { exact: true }).waitFor();
   for (const [name, href] of [
-    ["Research", "/research"],
-    ["Students", "/students"],
-    ["Labs & teams", "/teams"],
-    ["Reports", "/reports"],
-    ["Presentations", "/presentations"],
-    ["Books & theses", "/theses"],
+    ["Research", "/#agent"],
+    ["Students", "/pricing"],
+    ["Labs & teams", "/#collaboration"],
+    ["Reports", "/#collaboration"],
+    ["Presentations", "/#workspace"],
+    ["Books & theses", "/#compiler"],
   ] as const) {
     assert.equal(
       await mobileNav
@@ -154,11 +154,11 @@ async function verifySiteNavigation(page: Page) {
     "https://docs.texfolia.com/",
   );
   await mobileNav.getByRole("link", { name: "Reports" }).click();
-  await page.waitForURL(new URL("/reports", origin).href);
+  await page.waitForURL(new URL("/#collaboration", origin).href);
   await page.getByRole("banner").waitFor();
   await menu.click();
   await mobileNav.getByRole("link", { name: "Editor", exact: true }).click();
-  await page.waitForURL(new URL("/editor", origin).href);
+  await page.waitForURL(new URL("/#workspace", origin).href);
   await mobileNav.waitFor({ state: "hidden" });
   await page.setViewportSize(desktop);
   await logIn.click();

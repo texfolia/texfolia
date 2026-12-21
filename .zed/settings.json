@@ -5,6 +5,14 @@
 {
   "format_on_save": "on",
   "languages": {
+    "CSS": {
+      "formatter": {
+        "external": {
+          "command": "bun",
+          "arguments": ["fmt", "--stdin-filepath", "{buffer_path}"]
+        }
+      }
+    },
     "JSON": {
       "formatter": {
         "external": {

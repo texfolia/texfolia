@@ -50,49 +50,68 @@
     onValueChange,
     ...rest
   }: Props = $props();
+  const grouped = $derived(Boolean(leading || trailing || clearable));
 </script>
 
-<InputGroup
-  data-slot="input-control"
-  data-size={size}
-  class="{styles.control} {className}"
->
-  {#if leading}
-    <span class={styles.addon} aria-hidden="true">
-      {@render leading()}
-    </span>
-  {/if}
+{#if grouped}
+  <InputGroup
+    data-slot="input-control"
+    data-size={size}
+    class="{styles.control} {className}"
+  >
+    {#if leading}
+      <span class={styles.addon} aria-hidden="true">
+        {@render leading()}
+      </span>
+    {/if}
 
-  {#if value !== undefined}
-    <UiInput
-      bind:value
-      onValueChange={(next) => onValueChange?.(next)}
-      class="{styles.input} {inputClass}"
-      {...rest}
-    />
-  {:else}
-    <UiInput
-      {defaultValue}
-      onValueChange={(next) => onValueChange?.(next)}
-      class="{styles.input} {inputClass}"
-      {...rest}
-    />
-  {/if}
+    {#if value !== undefined}
+      <UiInput
+        bind:value
+        onValueChange={(next) => onValueChange?.(next)}
+        class="{styles.input} {inputClass}"
+        {...rest}
+      />
+    {:else}
+      <UiInput
+        {defaultValue}
+        onValueChange={(next) => onValueChange?.(next)}
+        class="{styles.input} {inputClass}"
+        {...rest}
+      />
+    {/if}
 
-  {#if clearable && value}
-    <InputClear
-      aria-label="Clear"
-      class={styles.clear}
-      onclick={() => {
-        value = "";
-        onValueChange?.("");
-      }}
-    >
-      <X aria-hidden="true" />
-    </InputClear>
-  {/if}
+    {#if clearable && value}
+      <InputClear
+        aria-label="Clear"
+        class={styles.clear}
+        onclick={() => {
+          value = "";
+          onValueChange?.("");
+        }}
+      >
+        <X aria-hidden="true" />
+      </InputClear>
+    {/if}
 
-  {#if trailing}
-    {@render trailing()}
-  {/if}
-</InputGroup>
+    {#if trailing}
+      {@render trailing()}
+    {/if}
+  </InputGroup>
+{:else if value !== undefined}
+  <UiInput
+    data-size={size}
+    bind:value
+    onValueChange={(next) => onValueChange?.(next)}
+    class="{styles.standalone} {className} {inputClass}"
+    {...rest}
+  />
+{:else}
+  <UiInput
+    data-size={size}
+    {defaultValue}
+    onValueChange={(next) => onValueChange?.(next)}
+    class="{styles.standalone} {className} {inputClass}"
+    {...rest}
+  />
+{/if}

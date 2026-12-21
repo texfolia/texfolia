@@ -1,4 +1,61 @@
 @layer components {
+  .standalone {
+    width: 100%;
+    min-width: 0;
+    height: 2rem;
+    padding: 0.25rem 0.625rem;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--input);
+    background-color: transparent;
+    color: var(--foreground);
+    font: inherit;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    outline: none;
+    transition:
+      border-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+      box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1),
+      background-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+
+    :global(.dark) & {
+      background-color: color-mix(in oklab, var(--input) 30%, transparent);
+    }
+
+    &::placeholder {
+      color: var(--muted-foreground);
+    }
+
+    &:focus-visible {
+      border-color: var(--ring);
+      box-shadow: var(--nova-focus-ring);
+    }
+
+    &[aria-invalid="true"] {
+      border-color: var(--destructive);
+      box-shadow: var(--nova-invalid-ring);
+    }
+
+    &:disabled {
+      background-color: color-mix(in oklab, var(--input) 50%, transparent);
+      opacity: 0.5;
+      pointer-events: none;
+
+      :global(.dark) & {
+        background-color: color-mix(in oklab, var(--input) 80%, transparent);
+      }
+    }
+
+    &[data-size="sm"] {
+      height: 1.75rem;
+      border-radius: min(var(--radius-md), 12px);
+      font-size: 0.8rem;
+    }
+
+    &[data-size="lg"] {
+      height: 2.25rem;
+    }
+  }
+
   .control {
     position: relative;
     display: inline-flex;
