@@ -195,8 +195,13 @@
           if (prevSig !== nextSig) workspace.nodes = payload.files;
         }
         if (payload.builds && payload.builds.length > 0) {
-          const latestId = payload.builds[0]!.id;
-          if (workspace.builds[0]?.id !== latestId) {
+          const latest = payload.builds[0]!;
+          const current = workspace.builds[0];
+          if (
+            current?.id !== latest.id ||
+            ((current.status === "queued" || current.status === "running") &&
+              current.status !== latest.status)
+          ) {
             const pdfName = workspace.mainFile.replace(/\.tex$/i, ".pdf");
             workspace.builds = payload.builds.map((j) => ({
               id: j.id,
@@ -208,7 +213,7 @@
               artifacts: j.status === "succeeded" ? [{ path: pdfName }] : [],
               createdAt: j.createdAt,
             }));
-            if (!workspace.activeBuildId) workspace.activeBuildId = latestId;
+            if (!workspace.activeBuildId) workspace.activeBuildId = latest.id;
           }
         }
       } catch {}

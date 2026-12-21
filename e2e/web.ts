@@ -387,6 +387,23 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   await page.setViewportSize(desktop);
   await verifyEditorTheme(page);
   const peer = await page.context().newPage();
+  let sawRunningBuild = false;
+  await peer.route("**/api/projects/*/metadata", async (route) => {
+    if (sawRunningBuild) return route.continue();
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+
+    const metadata = (await response.json()) as {
+      builds: { status: string }[];
+    };
+    const [latest] = metadata.builds;
+    if (!latest) return route.fulfill({ response });
+
+    // Make the peer observe both states of the same build even on a fast runner.
+    sawRunningBuild = true;
+    latest.status = "running";
+    return route.fulfill({ response, json: metadata });
+  });
   await peer.goto(page.url());
   const peerEditor = peer.getByLabel("Source for main.tex");
   await peerEditor.waitFor({ timeout: 15000 });
@@ -439,6 +456,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
       .getByRole("button", { name: "Close Search", exact: true })
       .click();
     await verifyPdfNavigation(page, peer);
+    assert.ok(sawRunningBuild, "The peer observed a running build");
     await editor.click();
     await editor.press("ControlOrMeta+f");
     const mainRegion = page.getByRole("region", { name: "File main.tex" });
