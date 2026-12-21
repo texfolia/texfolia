@@ -945,7 +945,11 @@ async function verifyOrganization(page: Page) {
     .waitFor();
   await page.getByRole("link", { name: "Organizations", exact: true }).click();
   await page
-    .getByRole("heading", { name: "Browser organization", exact: true })
+    .getByRole("heading", {
+      level: 2,
+      name: "Browser organization",
+      exact: true,
+    })
     .waitFor();
   await page.getByLabel("Team name", { exact: true }).fill("Proofreading");
   await page.getByRole("button", { name: "Create team", exact: true }).click();
