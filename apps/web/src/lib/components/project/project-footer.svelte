@@ -61,6 +61,7 @@
         {#snippet render({ props })}
           <UiButton
             {...props}
+            aria-label="Problems"
             class={styles.statusBtn}
             aria-controls={workspace.bottomOpen ? "panel-bottom" : undefined}
             onclick={() => workspace.toggleBottomPanel("problems")}

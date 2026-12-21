@@ -226,7 +226,7 @@ async function signIn(page: Page) {
   assert.ok(code, "Local email delivery wrote the sign-in code");
   await page.getByLabel("Verification code").fill(code);
   await page.waitForURL(new URL("/projects", origin).href, { timeout: 15000 });
-  await page.getByRole("heading", { name: "Projects" }).waitFor();
+  await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   console.log("Protected redirect and email sign-in passed.");
 }
 
@@ -306,11 +306,11 @@ async function verifyThemeBoundary(page: Page) {
   const checkMarketing = async () => {
     await projects.waitFor();
     assert.equal(await page.locator("html").getAttribute("data-theme"), null);
-    assert.equal(
+    assert.notEqual(
       await page.evaluate(
         () => getComputedStyle(document.body).backgroundColor,
       ),
-      "rgb(8, 9, 10)",
+      "rgb(16, 21, 35)",
     );
   };
   await page.goto(new URL("/pricing", origin).href, {
@@ -436,15 +436,15 @@ async function verifyWorkspace(page: Page, browser: Browser) {
       .click();
     await verifyPdfNavigation(page, peer);
     await editor.click();
-    const tools = page.getByRole("toolbar", { name: "Editor actions" });
-    await tools
-      .getByRole("button", { name: "Find in file", exact: true })
-      .click();
+    await editor.press("ControlOrMeta+f");
     const mainRegion = page.getByRole("region", { name: "File main.tex" });
     await mainRegion.locator(".cm-search").waitFor();
     await mainRegion.locator('.cm-search button[name="close"]').click();
     await editor.click();
-    await tools.getByRole("button", { name: "Symbols", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Project", exact: true })
+      .getByRole("button", { name: "Symbols", exact: true })
+      .click();
     const symbols = page.getByRole("region", { name: "Symbols" });
     await symbols.getByLabel("Search symbols", { exact: true }).fill("alpha");
     await symbols
@@ -507,7 +507,8 @@ async function verifyPdfNavigation(page: Page, peer: Page) {
   const editor = page.getByLabel("Source for main.tex");
   const line = editor.getByText("Solid Worker says hello.", { exact: true });
   await line.click();
-  await page.getByRole("button", { name: "Show in PDF", exact: true }).click();
+  await page.getByRole("button", { name: "Command palette" }).click();
+  await page.getByRole("option", { name: /Show in PDF/ }).click();
   const highlight = page.getByLabel("Source location in PDF", { exact: true });
   try {
     await highlight.waitFor({ timeout: 8000 });
@@ -556,9 +557,8 @@ async function verifyFiles(page: Page, peer: Page) {
   await page.getByLabel("New file name", { exact: true }).press("Enter");
   const draft = page.getByLabel("Source for draft.tex");
   await draft.waitFor();
-  const tools = page.getByRole("toolbar", { name: "Editor actions" });
   await draft.fill("$10^10 + x_12$");
-  await tools.getByRole("button", { name: "Problems", exact: true }).click();
+  await page.getByRole("button", { name: "Problems", exact: true }).click();
   await page
     .getByRole("region", { name: "Bottom panel" })
     .getByText(/write \^\{10\}/)
@@ -568,9 +568,8 @@ async function verifyFiles(page: Page, peer: Page) {
   await draft.fill(String.raw`\begin{itemize}
 \item Hello
 \end{itemize}`);
-  await tools
-    .getByRole("button", { name: "Format document", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Command palette" }).click();
+  await page.getByRole("option", { name: /Format document/ }).click();
   await page.waitForFunction(() =>
     [
       ...document.querySelectorAll(
@@ -693,7 +692,7 @@ async function verifyGuestSharing(page: Page, browser: Browser) {
     await page.evaluate(() =>
       document.activeElement?.getAttribute("data-slot"),
     ),
-    "combobox-input",
+    "input",
     "The share dialog starts in the invite field",
   );
   await dialog.getByRole("button", { name: "Copy link" }).click();

@@ -163,7 +163,7 @@
         {/if}
 
         <div class={styles.stack}>
-          <div class={styles.panelTitle}>People with access</div>
+          <h3 class={styles.panelTitle}>People with access</h3>
           <div
             style="border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden"
           >
@@ -326,5 +326,6 @@
         {/if}
       </div>
     </Dialog.Body>
+    <Dialog.Close aria-label="Close" />
   </Dialog.Content>
 </Dialog.Root>

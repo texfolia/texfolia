@@ -46,6 +46,7 @@
 </script>
 
 <header class={styles.header}>
+  <h1 class="sr-only">{workspace.projectName}</h1>
   <div class={styles.titlebar}>
     <div class={styles.headerLeft}>
       <button
