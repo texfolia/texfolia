@@ -18,6 +18,7 @@ import { getRequestEvent } from "$app/server";
 import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { mcp } from "@better-auth/mcp";
+import { stripe as betterAuthStripe } from "@better-auth/stripe";
 import {
   betterAuth,
   type BetterAuthOptions,
@@ -28,14 +29,19 @@ import { emailOTP } from "better-auth/plugins/email-otp";
 import { jwt } from "better-auth/plugins/jwt";
 import { organization } from "better-auth/plugins/organization";
 import { sveltekitCookies } from "better-auth/svelte-kit";
+import Stripe from "stripe";
 
 import {
   assertBillingScope,
-  createBillingPlugin,
-  handleStripeEvent,
+  handleStripeCreditEvent,
 } from "#lib/server/billing.ts";
 import type { Db } from "#lib/server/db/index.ts";
 import * as schema from "#lib/server/db/schema.ts";
+import {
+  ensurePersonalOrganization,
+  isOrganizationAdmin,
+  resolveUserOrganization,
+} from "#lib/server/organizations.ts";
 
 async function sendEmailFallback(
   platformEnv: App.Platform["env"] | undefined,
@@ -75,6 +81,8 @@ export function createAuth(db: Db, platformEnv?: App.Platform["env"]) {
       socialProviders[name] = { clientId, clientSecret };
   }
 
+  const stripeClient = new Stripe(STRIPE_SECRET_KEY || "sk_test_placeholder");
+
   return betterAuth({
     appName: "Texfolia",
     baseURL,
@@ -85,6 +93,37 @@ export function createAuth(db: Db, platformEnv?: App.Platform["env"]) {
       provider: "pg",
       schema,
     }) as BetterAuthOptions["database"],
+    databaseHooks: {
+      user: {
+        create: {
+          after: async (createdUser) => {
+            await ensurePersonalOrganization(db, {
+              id: createdUser.id,
+              name: createdUser.name,
+              email: createdUser.email,
+            });
+          },
+        },
+      },
+      session: {
+        create: {
+          before: async (session) => {
+            const activeOrgId = (
+              session as { activeOrganizationId?: string | null }
+            ).activeOrganizationId;
+            if (activeOrgId) return { data: session };
+            const org = await resolveUserOrganization(db, session.userId);
+            if (!org) return { data: session };
+            return {
+              data: {
+                ...session,
+                activeOrganizationId: org.id,
+              },
+            };
+          },
+        },
+      },
+    },
     session: {
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
@@ -173,12 +212,36 @@ export function createAuth(db: Db, platformEnv?: App.Platform["env"]) {
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
       }) as unknown as BetterAuthPlugin,
-      createBillingPlugin({
-        stripeKey: STRIPE_SECRET_KEY,
-        webhookSecret: STRIPE_WEBHOOK_SECRET,
-        proPriceId: STRIPE_PRO_PRICE_ID,
-        teamPriceId: STRIPE_TEAM_PRICE_ID,
-        onEvent: (event) => handleStripeEvent(db, event),
+      betterAuthStripe({
+        stripeClient,
+        stripeWebhookSecret: STRIPE_WEBHOOK_SECRET || "whsec_placeholder",
+        createCustomerOnSignUp: false,
+        organization: { enabled: true },
+        onEvent: (event) => handleStripeCreditEvent(db, event),
+        subscription: {
+          enabled: true,
+          authorizeReference: async ({ user: u, referenceId }) => {
+            return isOrganizationAdmin(db, referenceId, u.id);
+          },
+          plans: [
+            { name: "pro", priceId: STRIPE_PRO_PRICE_ID },
+            {
+              name: "team",
+              priceId: STRIPE_TEAM_PRICE_ID,
+              seatPriceId: STRIPE_TEAM_PRICE_ID,
+            },
+          ],
+          getCheckoutSessionParams: ({ subscription: sub }) => ({
+            params: {
+              automatic_tax: { enabled: true },
+              billing_address_collection: "required",
+              tax_id_collection: { enabled: true },
+              ...(sub.stripeCustomerId
+                ? { customer_update: { name: "auto", address: "auto" } }
+                : {}),
+            },
+          }),
+        },
       }) as unknown as BetterAuthPlugin,
       sveltekitCookies(getRequestEvent),
     ],

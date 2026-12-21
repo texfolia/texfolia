@@ -23,10 +23,15 @@
   import type { ReviewItem } from "#lib/components/project/review-panel.svelte";
   import ShareDialog from "#lib/components/project/share-dialog.svelte";
   import {
-    loadSyncTex,
-    pdfToSource,
-    sourceToPdf,
-  } from "#lib/editor/latex/synctex.ts";
+    COMMAND_HOTKEYS,
+    createWorkspaceCommands,
+    type EditorActionId,
+    panelCommandId,
+    registerWorkspaceCommandHotkeys,
+    type WorkspaceCommand,
+  } from "#lib/projects/commands.ts";
+  import { toolPanelIds, toolPanels } from "#lib/projects/dock-layout.ts";
+  import { createProjectController } from "#lib/projects/project-controller.ts";
   import {
     ProjectWorkspaceState,
     type WorkspaceNode,
@@ -130,6 +135,7 @@
             : "open",
         startLine: t.startLine ?? 1,
         quote: t.quote,
+        replacement: t.suggestedText ?? null,
         body: t.comments[0]?.body ?? "",
         authorName: t.authorName,
         createdAt: t.createdAt,
@@ -230,113 +236,146 @@
       .catch(() => {});
   });
 
-  async function saveAllDirty() {
-    if (!workspace.canWrite || workspace.saving) return;
-    const dirtyIds = Object.entries(workspace.dirtyIds)
-      .filter(([, dirty]) => dirty)
-      .map(([id]) => id);
-    if (dirtyIds.length === 0) return;
+  const controller = createProjectController(workspace, {
+    getFastPreview: () => userSettings.compile.fastPreview,
+  });
 
-    workspace.saving = true;
-    workspace.statusText = "Saving…";
-    try {
-      for (const nodeId of dirtyIds) {
-        const text = workspace.contents[nodeId] ?? "";
-        const res = await fetch(
-          `/api/sources/${workspace.projectId}/${nodeId}`,
-          {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ content: text }),
-          },
-        );
-        if (res.ok) {
-          workspace.dirtyIds = { ...workspace.dirtyIds, [nodeId]: false };
-        }
-      }
-      workspace.statusText = "Saved";
-    } catch {
-      workspace.statusText = "Save failed";
-    } finally {
-      workspace.saving = false;
-    }
-  }
+  const saveAllDirty = controller.saveAllDirty;
+  const compileProject = controller.compileProject;
+  const handleForwardSync = controller.locateSourceInPdf;
+  const handleInverseSync = controller.locatePdfInSource;
+  const postFormAction = controller.postFormAction;
+  const handleCreateReview = controller.createReview;
+  const handleAcceptSuggestion = controller.acceptSuggestion;
 
-  async function compileProject() {
-    if (workspace.compiling) return;
-    await saveAllDirty();
-    workspace.compiling = true;
-    workspace.statusText = "Compiling…";
-    try {
-      const res = await fetch(`/api/compile/${workspace.projectId}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          engine: workspace.engine,
-          mainFile: workspace.mainFile,
-          fast: userSettings.compile.fastPreview,
-        }),
-      });
-      const result = (await res.json()) as {
-        error?: string;
-        jobId?: string;
-        status?: string;
-        durationMs?: number | null;
-        log?: string | null;
-        job?: {
-          id: string;
-          status: string;
-          engine?: string;
-          exitCode?: number | null;
-          durationMs?: number | null;
-          log?: string | null;
-          createdAt?: string;
-        };
-      };
-      const job =
-        result.job ??
-        (result.jobId
-          ? {
-              id: result.jobId,
-              status: result.status ?? "failed",
-              engine: workspace.engine,
-              durationMs: result.durationMs ?? null,
-              log: result.log ?? null,
-              createdAt: new Date().toISOString(),
+  const editorActionLabels: Record<EditorActionId, string> = {
+    find: "Find in file",
+    format: "Format document",
+    locate: "Show in PDF",
+    comment: "Add review comment",
+    suggest: "Propose text suggestion",
+    bold: "Bold",
+    italic: "Italic",
+    code: "Code",
+    paragraph: "Paragraph",
+    section: "Section",
+    subsection: "Subsection",
+    bullets: "Bulleted list",
+    numbering: "Numbered list",
+  };
+
+  const workspaceCommands = $derived.by(() => {
+    const list: WorkspaceCommand[] = [
+      {
+        id: "palette.open",
+        label: "Command palette",
+        group: "view",
+        scope: "workspace",
+        hotkey: COMMAND_HOTKEYS["palette.open"],
+        inPalette: false,
+        run: () => {
+          workspace.commandPaletteOpen = !workspace.commandPaletteOpen;
+        },
+      },
+      {
+        id: "file.save",
+        label: "Save",
+        group: "file",
+        scope: "workspace",
+        hotkey: COMMAND_HOTKEYS["file.save"],
+        enabled: () => workspace.canWrite,
+        run: () => {
+          void saveAllDirty().then((res) => {
+            if (res.ok && userSettings.compile.onSave) {
+              void compileProject();
             }
-          : null);
-      if (res.ok && job) {
-        const pdfName = workspace.mainFile.replace(/\.tex$/i, ".pdf");
-        const build = {
-          id: job.id,
-          status: job.status,
-          engine: job.engine ?? workspace.engine,
-          exitCode: job.exitCode,
-          durationMs: job.durationMs,
-          log: job.log,
-          pdfPath: job.status === "succeeded" ? pdfName : null,
-          artifacts: job.status === "succeeded" ? [{ path: pdfName }] : [],
-          createdAt: job.createdAt ?? new Date().toISOString(),
-        };
-        workspace.builds = [build, ...workspace.builds];
-        workspace.activeBuildId = build.id;
-        if (job.status === "succeeded") {
-          workspace.statusText = "Compilation complete.";
-          workspace.openOutput(pdfName, false);
-        } else {
-          workspace.statusText = result.error || "Compile failed";
-          workspace.toggleBottomPanel("output");
-        }
-      } else {
-        workspace.statusText = result.error || "Compile failed";
-        workspace.toggleBottomPanel("output");
-      }
-    } catch {
-      workspace.statusText = "Compile failed";
-    } finally {
-      workspace.compiling = false;
-    }
-  }
+          });
+        },
+      },
+      {
+        id: "file.compile",
+        label: "Compile",
+        group: "file",
+        scope: "workspace",
+        hotkey: COMMAND_HOTKEYS["file.compile"],
+        enabled: () => workspace.canWrite,
+        run: () => {
+          void compileProject();
+        },
+      },
+      {
+        id: "panel.search",
+        label: "Search in project",
+        group: "file",
+        scope: "workspace",
+        hotkey: COMMAND_HOTKEYS["panel.search"],
+        run: () => workspace.openToolPanel("search"),
+      },
+      ...(Object.keys(editorActionLabels) as EditorActionId[]).map(
+        (actionId): WorkspaceCommand => ({
+          id: `editor.${actionId}`,
+          label: editorActionLabels[actionId],
+          group: "editor",
+          scope: "editor",
+          hotkey: COMMAND_HOTKEYS[`editor.${actionId}`],
+          enabled: () => Boolean(workspace.editorActions?.[actionId]),
+          run: () => workspace.editorActions?.[actionId]?.run(),
+        }),
+      ),
+      ...toolPanelIds
+        .filter((id) => id !== "search" && id !== "settings")
+        .map((panelId): WorkspaceCommand => ({
+          id: panelCommandId(panelId),
+          label: `Show ${toolPanels[panelId].title} panel`,
+          group: "view",
+          scope: "workspace",
+          hotkey:
+            COMMAND_HOTKEYS[
+              panelCommandId(panelId) as keyof typeof COMMAND_HOTKEYS
+            ],
+          run: () => workspace.openToolPanel(panelId),
+        })),
+      {
+        id: "panel.settings",
+        label: "Open Settings",
+        group: "view",
+        scope: "workspace",
+        hotkey: COMMAND_HOTKEYS["panel.settings"],
+        run: () => {
+          workspace.settingsDialogOpen = true;
+        },
+      },
+      {
+        id: "view.toggleBottom",
+        label: "Toggle bottom panel",
+        group: "view",
+        scope: "workspace",
+        hotkey: COMMAND_HOTKEYS["view.toggleBottom"],
+        run: () => workspace.toggleBottomPanel(),
+      },
+      {
+        id: "panel.problems",
+        label: "Show Problems",
+        group: "view",
+        scope: "workspace",
+        hotkey: COMMAND_HOTKEYS["panel.problems"],
+        run: () => workspace.openBottomPanel("problems"),
+      },
+      {
+        id: "panel.output",
+        label: "Show Output",
+        group: "view",
+        scope: "workspace",
+        run: () => workspace.openBottomPanel("output"),
+      },
+    ];
+    return createWorkspaceCommands(list);
+  });
+
+  registerWorkspaceCommandHotkeys(() => workspaceCommands.list, {
+    onEscape: () => workspace.stopFollowing(),
+    isEscapeEnabled: () => Boolean(workspace.followingName),
+  });
 
   function handleEditorContentChange(nodeId: string, content: string) {
     workspace.contents = { ...workspace.contents, [nodeId]: content };
@@ -428,106 +467,6 @@
       }
     }
     handleEditorContentChange(active.id, `${text}${command}`);
-  }
-
-  async function handleForwardSync(path: string, line: number) {
-    const build = workspace.activeBuild;
-    if (!build) return;
-    try {
-      const res = await fetch(
-        `/api/synctex/${workspace.projectId}/${build.id}`,
-      );
-      if (!res.ok) return;
-      const projectPaths = workspace.nodes
-        .filter((n) => n.kind !== "folder")
-        .map((n) => n.path);
-      const st = await loadSyncTex(res, projectPaths);
-      const box = sourceToPdf(st, path, line);
-      if (box) {
-        workspace.synctexTarget = {
-          page: box.page,
-          x: box.x,
-          y: box.y,
-          width: box.width,
-          height: box.height,
-        };
-        workspace.openOutput(
-          workspace.mainFile.replace(/\.tex$/i, ".pdf"),
-          false,
-        );
-      }
-    } catch {}
-  }
-
-  async function handleInverseSync(page: number, x: number, y: number) {
-    const build = workspace.activeBuild;
-    if (!build) return;
-    try {
-      const res = await fetch(
-        `/api/synctex/${workspace.projectId}/${build.id}`,
-      );
-      if (!res.ok) return;
-      const projectPaths = workspace.nodes
-        .filter((n) => n.kind !== "folder")
-        .map((n) => n.path);
-      const st = await loadSyncTex(res, projectPaths);
-      const hit = pdfToSource(st, page, x, y);
-      if (hit?.path && hit.line) {
-        const match = workspace.nodes.find(
-          (n) => n.path === hit.path || hit.path.endsWith(`/${n.path}`),
-        );
-        if (match) workspace.revealSource(match.path, hit.line);
-      }
-    } catch {}
-  }
-
-  async function postFormAction(
-    action: string,
-    fields: Record<string, string>,
-  ) {
-    const body = new FormData();
-    for (const [k, v] of Object.entries(fields)) body.append(k, v);
-    await fetch(`?/${action}`, { method: "POST", body });
-    await invalidateAll();
-  }
-
-  async function handleCreateReview(payload: {
-    nodeId: string;
-    kind: "comment" | "suggestion";
-    startLine: number;
-    endLine: number;
-    quote: string;
-    replacement?: string;
-    body: string;
-  }) {
-    await postFormAction("addComment", {
-      nodeId: payload.nodeId,
-      kind: payload.kind,
-      startLine: String(payload.startLine),
-      quote: payload.quote,
-      body: payload.replacement
-        ? `${payload.body}\n\nSuggested replacement:\n${payload.replacement}`
-        : payload.body,
-    });
-  }
-
-  async function handleAcceptSuggestion(item: ReviewItem) {
-    const node = workspace.filesById.get(item.nodeId);
-    if (
-      node &&
-      item.quote &&
-      item.replacement !== undefined &&
-      item.replacement !== null
-    ) {
-      const cur = workspace.contents[node.id] ?? "";
-      if (cur.includes(item.quote)) {
-        handleEditorContentChange(
-          node.id,
-          cur.replace(item.quote, item.replacement),
-        );
-      }
-    }
-    await postFormAction("resolveComment", { threadId: item.id });
   }
 
   async function loadAgentThreads() {
@@ -654,63 +593,7 @@
   onMount(() => {
     const cleanupDock = workspace.hydrateBrowser();
     loadAgentThreads();
-
-    function onKeyDown(e: KeyboardEvent) {
-      const mod = e.metaKey || e.ctrlKey;
-      const key = e.key.toLowerCase();
-      if (e.key === "Escape" && workspace.followingName) {
-        workspace.stopFollowing();
-        return;
-      }
-      if (mod && !e.shiftKey && !e.altKey && key === "k") {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        workspace.commandPaletteOpen = !workspace.commandPaletteOpen;
-        return;
-      }
-      if (workspace.commandPaletteOpen) return;
-      if (mod && !e.shiftKey && !e.altKey && key === "s") {
-        e.preventDefault();
-        void saveAllDirty().then(() => {
-          if (userSettings.compile.onSave) void compileProject();
-        });
-      } else if (mod && e.shiftKey && !e.altKey && key === "b") {
-        e.preventDefault();
-        compileProject();
-      } else if (mod && !e.shiftKey && !e.altKey && key === "j") {
-        e.preventDefault();
-        workspace.toggleBottomPanel();
-      } else if (mod && e.shiftKey && !e.altKey && key === "m") {
-        e.preventDefault();
-        workspace.toggleBottomPanel("problems");
-      } else if (mod && !e.shiftKey && !e.altKey && key === ",") {
-        e.preventDefault();
-        workspace.settingsDialogOpen = !workspace.settingsDialogOpen;
-      } else if (mod && e.shiftKey && !e.altKey) {
-        const panelMap: Record<
-          string,
-          Parameters<typeof workspace.toggleToolPanel>[0]
-        > = {
-          h: "chats",
-          a: "agent",
-          f: "search",
-          o: "outline",
-          y: "symbols",
-          g: "git",
-          r: "review",
-          e: "project",
-        };
-        const panel = panelMap[key];
-        if (panel) {
-          e.preventDefault();
-          workspace.toggleToolPanel(panel);
-        }
-      }
-    }
-
-    window.addEventListener("keydown", onKeyDown, true);
     return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
       cleanupDock();
     };
   });
@@ -731,9 +614,8 @@
   <main class="flex min-h-0 flex-1 flex-col overflow-hidden">
     <ProjectHeader
       {workspace}
+      commands={workspaceCommands}
       recentProjects={data.recentProjects}
-      onSave={saveAllDirty}
-      onCompile={compileProject}
     />
 
     {#if workspace.compact}
@@ -887,7 +769,7 @@
         {/if}
       </Resizable>
 
-      <ProjectFooter {workspace} />
+      <ProjectFooter {workspace} commands={workspaceCommands} />
     {/if}
   </main>
 

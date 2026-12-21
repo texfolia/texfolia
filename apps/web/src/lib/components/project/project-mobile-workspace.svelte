@@ -195,8 +195,8 @@
   );
 
   const pdfUrl = $derived.by(() => {
-    const build = workspace.activeBuild;
-    if (!build || build.status !== "succeeded") return null;
+    const build = workspace.previewBuild;
+    if (!build) return null;
     return `/api/pdf/${workspace.projectId}/${build.id}?path=${encodeURIComponent(pdfPath)}`;
   });
 

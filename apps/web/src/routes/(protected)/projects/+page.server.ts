@@ -1,23 +1,24 @@
 import { fail, redirect } from "@sveltejs/kit";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
+import { project } from "#lib/server/db/schema.ts";
+import { cloneRemoteIntoProject, gitBundleObjectKey } from "#lib/server/git.ts";
+import { resolveUserOrganization } from "#lib/server/organizations.ts";
 import {
-  project,
-  projectNode,
-  projectTag,
-  tag,
-} from "#lib/server/db/schema.ts";
-import { cloneRemoteIntoProject } from "#lib/server/git.ts";
-import {
-  buildNodePaths,
   createProjectWithFiles,
+  duplicateProject,
   listUserProjects,
-  readNodeText,
-  resolveProjectAccess,
+  permanentlyDeleteProject,
+  renameProject,
+  restoreProject,
+  setProjectTags,
   STARTER_TEMPLATES,
+  trashProject,
 } from "#lib/server/projects.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+
+const textExt = /\.(tex|bib|sty|cls|bst|txt|md|json|toml|yaml|yml|csv)$/i;
 
 export const load: PageServerLoad = async ({ locals, url, parent }) => {
   await parent();
@@ -45,10 +46,18 @@ export const actions: Actions = {
     const form = await request.formData();
     const name = String(form.get("name") || "Untitled Project").trim();
     const templateId = String(form.get("template") || "blank");
-    const template = STARTER_TEMPLATES[templateId] ?? STARTER_TEMPLATES.blank!;
+    const requestedOrgId =
+      String(form.get("organizationId") || "").trim() || null;
+    const org = await resolveUserOrganization(
+      locals.db,
+      locals.user.id,
+      requestedOrgId,
+    );
+    if (!org) return fail(403, { error: "Organization access required" });
 
+    const template = STARTER_TEMPLATES[templateId] ?? STARTER_TEMPLATES.blank!;
     const created = await createProjectWithFiles(locals.db, locals.sources, {
-      ownerId: locals.user.id,
+      organizationId: org.id,
       name,
       files: template.files,
     });
@@ -60,20 +69,8 @@ export const actions: Actions = {
     const form = await request.formData();
     const projectId = String(form.get("projectId") || "");
     const name = String(form.get("name") || "").trim();
-    if (!projectId || !name) return fail(400, { error: "Name required" });
-
-    const access = await resolveProjectAccess(
-      locals.db,
-      projectId,
-      locals.user.id,
-    );
-    if (!access || access.role !== "owner")
-      return fail(403, { error: "Forbidden" });
-
-    await locals.db
-      .update(project)
-      .set({ name })
-      .where(eq(project.id, projectId));
+    const res = await renameProject(locals.db, projectId, locals.user.id, name);
+    if (!res.ok) return fail(res.status, { error: res.error });
     return { ok: true };
   },
 
@@ -81,54 +78,26 @@ export const actions: Actions = {
     if (!locals.user) return fail(401, { error: "Unauthorized" });
     const form = await request.formData();
     const projectId = String(form.get("projectId") || "");
-    const access = await resolveProjectAccess(
+    const org = await resolveUserOrganization(locals.db, locals.user.id);
+    if (!org) return fail(403, { error: "Organization access required" });
+
+    const res = await duplicateProject(
       locals.db,
+      locals.sources,
       projectId,
       locals.user.id,
+      org.id,
     );
-    if (!access) return fail(404, { error: "Not found" });
-
-    const nodes = await locals.db
-      .select()
-      .from(projectNode)
-      .where(
-        and(
-          eq(projectNode.projectId, projectId),
-          isNull(projectNode.deletedAt),
-        ),
-      );
-    const withPaths = buildNodePaths(nodes).filter((n) => n.kind === "text");
-    const files = await Promise.all(
-      withPaths.map(async (n) => ({
-        path: n.path,
-        content: await readNodeText(locals.sources, n.objectKey),
-      })),
-    );
-
-    const copy = await createProjectWithFiles(locals.db, locals.sources, {
-      ownerId: locals.user.id,
-      name: `${access.project.name} (Copy)`,
-      files: files.length ? files : STARTER_TEMPLATES.blank!.files,
-    });
-    throw redirect(303, `/project/${copy.id}`);
+    if (!res.ok) return fail(res.status, { error: res.error });
+    throw redirect(303, `/project/${res.project.id}`);
   },
 
   trash: async ({ request, locals }) => {
     if (!locals.user) return fail(401, { error: "Unauthorized" });
     const form = await request.formData();
     const projectId = String(form.get("projectId") || "");
-    const access = await resolveProjectAccess(
-      locals.db,
-      projectId,
-      locals.user.id,
-    );
-    if (!access || access.role !== "owner")
-      return fail(403, { error: "Forbidden" });
-
-    await locals.db
-      .update(project)
-      .set({ deletedAt: new Date() })
-      .where(eq(project.id, projectId));
+    const res = await trashProject(locals.db, projectId, locals.user.id);
+    if (!res.ok) return fail(res.status, { error: res.error });
     return { ok: true };
   },
 
@@ -136,12 +105,8 @@ export const actions: Actions = {
     if (!locals.user) return fail(401, { error: "Unauthorized" });
     const form = await request.formData();
     const projectId = String(form.get("projectId") || "");
-    await locals.db
-      .update(project)
-      .set({ deletedAt: null })
-      .where(
-        and(eq(project.id, projectId), eq(project.ownerId, locals.user.id)),
-      );
+    const res = await restoreProject(locals.db, projectId, locals.user.id);
+    if (!res.ok) return fail(res.status, { error: res.error });
     return { ok: true };
   },
 
@@ -150,82 +115,17 @@ export const actions: Actions = {
     const form = await request.formData();
     const projectId = String(form.get("projectId") || "");
     const raw = String(form.get("tags") || "");
-    if (!projectId) return fail(400, { error: "Project required" });
-
-    const access = await resolveProjectAccess(
+    const names = raw
+      .split(",")
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
+    const res = await setProjectTags(
       locals.db,
       projectId,
       locals.user.id,
+      names,
     );
-    if (!access) return fail(404, { error: "Project not found" });
-
-    const names = [
-      ...new Set(
-        raw
-          .split(",")
-          .map((t) => t.trim().toLowerCase())
-          .filter(Boolean),
-      ),
-    ];
-
-    const userTags = await locals.db
-      .select({ id: tag.id })
-      .from(tag)
-      .where(eq(tag.userId, locals.user.id));
-    if (userTags.length > 0) {
-      await locals.db.delete(projectTag).where(
-        and(
-          eq(projectTag.projectId, projectId),
-          inArray(
-            projectTag.tagId,
-            userTags.map((t) => t.id),
-          ),
-        ),
-      );
-    }
-
-    for (const name of names) {
-      let [existing] = await locals.db
-        .select()
-        .from(tag)
-        .where(and(eq(tag.userId, locals.user.id), eq(tag.name, name)))
-        .limit(1);
-      if (!existing) {
-        [existing] = await locals.db
-          .insert(tag)
-          .values({ userId: locals.user.id, name, color: "#2563eb" })
-          .returning();
-      }
-      await locals.db
-        .insert(projectTag)
-        .values({ projectId, tagId: existing.id })
-        .onConflictDoNothing();
-    }
-    return { ok: true };
-  },
-
-  addTag: async ({ request, locals }) => {
-    if (!locals.user) return fail(401, { error: "Unauthorized" });
-    const form = await request.formData();
-    const projectId = String(form.get("projectId") || "");
-    const name = String(form.get("tag") || "").trim();
-    if (!projectId || !name) return fail(400, { error: "Tag name required" });
-
-    let [existing] = await locals.db
-      .select()
-      .from(tag)
-      .where(and(eq(tag.userId, locals.user.id), eq(tag.name, name)))
-      .limit(1);
-    if (!existing) {
-      [existing] = await locals.db
-        .insert(tag)
-        .values({ userId: locals.user.id, name, color: "#2563eb" })
-        .returning();
-    }
-    await locals.db
-      .insert(projectTag)
-      .values({ projectId, tagId: existing.id })
-      .onConflictDoNothing();
+    if (!res.ok) return fail(res.status, { error: res.error });
     return { ok: true };
   },
 
@@ -233,15 +133,12 @@ export const actions: Actions = {
     if (!locals.user) return fail(401, { error: "Unauthorized" });
     const form = await request.formData();
     const projectId = String(form.get("projectId") || "");
-    const access = await resolveProjectAccess(
+    const res = await permanentlyDeleteProject(
       locals.db,
       projectId,
       locals.user.id,
     );
-    if (!access || access.role !== "owner")
-      return fail(403, { error: "Forbidden" });
-
-    await locals.db.delete(project).where(eq(project.id, projectId));
+    if (!res.ok) return fail(res.status, { error: res.error });
     return { ok: true };
   },
 
@@ -255,11 +152,26 @@ export const actions: Actions = {
     if (uploaded.length === 0) {
       return fail(400, { error: "Select at least one file to import." });
     }
+    const org = await resolveUserOrganization(locals.db, locals.user.id);
+    if (!org) return fail(403, { error: "Organization access required" });
+
     const files = await Promise.all(
-      uploaded.map(async (f) => ({ path: f.name, content: await f.text() })),
+      uploaded.map(async (f) => {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const isText = textExt.test(f.name) || f.type.startsWith("text/");
+        return {
+          path: f.name,
+          kind: (isText ? "text" : "binary") as "text" | "binary",
+          content: isText ? new TextDecoder().decode(bytes) : bytes,
+          contentType:
+            f.type ||
+            (isText ? "text/plain; charset=utf-8" : "application/octet-stream"),
+        };
+      }),
     );
+
     const created = await createProjectWithFiles(locals.db, locals.sources, {
-      ownerId: locals.user.id,
+      organizationId: org.id,
       name,
       files,
     });
@@ -281,15 +193,23 @@ export const actions: Actions = {
     if (!remoteUrl) {
       return fail(400, { error: "Enter a Git repository URL." });
     }
+
+    const org = await resolveUserOrganization(locals.db, locals.user.id);
+    if (!org) return fail(403, { error: "Organization access required" });
+
+    const projectId = crypto.randomUUID();
     const [created] = await locals.db
       .insert(project)
       .values({
-        ownerId: locals.user.id,
+        id: projectId,
+        organizationId: org.id,
         name,
         gitUrl: remoteUrl,
+        gitObjectKey: gitBundleObjectKey(projectId),
         gitBranch: branch ?? "main",
       })
       .returning();
+
     try {
       await cloneRemoteIntoProject(locals.db, locals.sources, {
         projectId: created.id,

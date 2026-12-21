@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import git from "isomorphic-git";
 
-import { MemoryFs } from "./git.ts";
+import { MemoryFs } from "./git/memory-fs.ts";
 
 describe("MemoryFs & isomorphic-git real repository operations", () => {
   test("commits nested text and binary files, branches, switches, and serializes cleanly", async () => {

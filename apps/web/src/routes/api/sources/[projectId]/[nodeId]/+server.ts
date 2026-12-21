@@ -1,7 +1,8 @@
 import { error, json } from "@sveltejs/kit";
 import { and, eq, isNull } from "drizzle-orm";
+import * as v from "valibot";
 
-import { syncLocalRoomText } from "#lib/server/collaboration.ts";
+import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
 import { projectNode } from "#lib/server/db/schema.ts";
 import {
   canWrite,
@@ -11,6 +12,11 @@ import {
 } from "#lib/server/projects.ts";
 
 import type { RequestHandler } from "./$types";
+
+const putTextSchema = v.object({
+  content: v.string(),
+  expectedObjectKey: v.optional(v.nullable(v.string())),
+});
 
 export const GET: RequestHandler = async ({ params, locals, cookies }) => {
   const access = await resolveProjectAccess(
@@ -52,6 +58,7 @@ export const GET: RequestHandler = async ({ params, locals, cookies }) => {
     name: node.name,
     kind: node.kind,
     content,
+    objectKey: node.objectKey,
     sizeBytes: Number(node.sizeBytes),
     updatedAt: node.updatedAt.toISOString(),
   });
@@ -61,6 +68,7 @@ export const PUT: RequestHandler = async ({
   params,
   request,
   locals,
+  platform,
   cookies,
 }) => {
   const access = await resolveProjectAccess(
@@ -69,35 +77,41 @@ export const PUT: RequestHandler = async ({
     locals.user?.id ?? null,
     cookies.get("texfolia_share"),
   );
-  if (!access || !canWrite(access.role))
+  if (!access || !canWrite(access.role)) {
     throw error(403, "Write access required");
-
-  const [node] = await locals.db
-    .select()
-    .from(projectNode)
-    .where(
-      and(
-        eq(projectNode.id, params.nodeId),
-        eq(projectNode.projectId, params.projectId),
-        isNull(projectNode.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!node || node.kind === "folder") throw error(404, "File not found");
+  }
 
   const contentType = request.headers.get("content-type") ?? "";
   if (contentType.includes("application/json")) {
-    const body = (await request.json()) as { content?: string };
-    const text = body.content ?? "";
+    const rawBody = await request.json().catch(() => null);
+    const parsed = v.safeParse(putTextSchema, rawBody);
+    if (!parsed.success) {
+      throw error(400, parsed.issues[0]?.message ?? "Invalid content payload");
+    }
+
     const saved = await saveNodeContent(
       locals.db,
       locals.sources,
       params.projectId,
-      node.id,
-      text,
+      params.nodeId,
+      parsed.output.content,
+      "text/plain; charset=utf-8",
+      { expectedObjectKey: parsed.output.expectedObjectKey },
     );
-    syncLocalRoomText(params.projectId, node.id, text);
-    return json({ ok: true, ...saved });
+    if (!saved.ok) throw error(saved.status, saved.error);
+
+    await notifyCollaborationExternalWrite(
+      platform?.env,
+      params.projectId,
+      params.nodeId,
+      parsed.output.content,
+    );
+    return json({
+      ok: true,
+      objectKey: saved.objectKey,
+      sizeBytes: saved.sizeBytes,
+      updatedAt: saved.updatedAt.toISOString(),
+    });
   }
 
   const bytes = new Uint8Array(await request.arrayBuffer());
@@ -105,9 +119,16 @@ export const PUT: RequestHandler = async ({
     locals.db,
     locals.sources,
     params.projectId,
-    node.id,
+    params.nodeId,
     bytes,
     contentType || "application/octet-stream",
   );
-  return json({ ok: true, ...saved });
+  if (!saved.ok) throw error(saved.status, saved.error);
+
+  return json({
+    ok: true,
+    objectKey: saved.objectKey,
+    sizeBytes: saved.sizeBytes,
+    updatedAt: saved.updatedAt.toISOString(),
+  });
 };

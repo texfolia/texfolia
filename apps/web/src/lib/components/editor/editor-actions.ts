@@ -1,5 +1,5 @@
 import type { SourceSelectionRange } from "#lib/editor/source-annotations.ts";
-import type { EditorActionId } from "#lib/projects/shortcuts.ts";
+import type { EditorActionId } from "#lib/projects/commands.ts";
 
 export type EditorAction = {
   run: () => void;

@@ -3,6 +3,7 @@
   import { Toolbar, ToolbarButton } from "@ui-sdk/svelte/toolbar";
 
   import DockPanelTools from "#lib/components/ui/dock/dock-panel-tools.svelte";
+  import { loadPdfJs } from "#lib/pdfjs.ts";
 
   import toolbarStyles from "#lib/components/editor/editor-toolbar.module.css";
 
@@ -71,11 +72,7 @@
 
     (async () => {
       try {
-        const pdfjs = await import("pdfjs-dist");
-        pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-          "pdfjs-dist/build/pdf.worker.min.mjs",
-          import.meta.url,
-        ).toString();
+        const pdfjs = await loadPdfJs();
         const task = pdfjs.getDocument({ url: currentUrl });
         const doc = await task.promise;
         if (cancelled) {

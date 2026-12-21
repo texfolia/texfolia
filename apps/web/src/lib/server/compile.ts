@@ -3,68 +3,40 @@ import {
   COMPILER_URL,
   STRIPE_SECRET_KEY,
 } from "$app/env/private";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import type { CompileEngineName } from "@texfolia/latex";
+import { desc, eq } from "drizzle-orm";
 
-import { recordUsageAndMaybeAutoRefill } from "#lib/server/billing.ts";
+import {
+  reserveCompileBudget,
+  settleCompileReservation,
+} from "#lib/server/billing.ts";
+import {
+  classifyCompileOutcome,
+  type CompileDiagnostic,
+  type CompileTiming,
+  parseCompilerResponse,
+  type ParsedCompilerResponse,
+  readTarEntries,
+} from "#lib/server/compile/protocol.ts";
 import type { Db } from "#lib/server/db/index.ts";
-import { project, projectJob, projectNode } from "#lib/server/db/schema.ts";
-import { buildNodePaths, pickMainFile } from "#lib/server/projects.ts";
+
+export {
+  classifyCompileOutcome,
+  type CompileDiagnostic,
+  type CompileTiming,
+  parseCompilerResponse,
+  type ParsedCompilerResponse,
+  readTarEntries,
+};
+import { project, projectJob } from "#lib/server/db/schema.ts";
+import {
+  listProjectNodes,
+  loadProjectConfig,
+  pickMainFile,
+} from "#lib/server/projects.ts";
 import type { ObjectBucket } from "#lib/server/storage.ts";
 
-export type CompileEngine = "pdflatex" | "xelatex" | "lualatex";
-
-export interface CompileDiagnostic {
-  file?: string;
-  line?: number;
-  severity: "error" | "warning" | "info";
-  message: string;
-}
-
-export interface CompileResult {
-  jobId: string;
-  status: "succeeded" | "failed";
-  durationMs: number;
-  log: string;
-  diagnostics: CompileDiagnostic[];
-  error?: string;
-  pdfUrl?: string;
-  synctexUrl?: string;
-}
-
-function readTarEntries(buffer: Uint8Array): Map<string, Uint8Array> {
-  const entries = new Map<string, Uint8Array>();
-  const decoder = new TextDecoder();
-  let offset = 0;
-
-  while (offset + 512 <= buffer.length) {
-    const header = buffer.subarray(offset, offset + 512);
-    if (header.every((b) => b === 0)) break;
-
-    const rawName = decoder
-      .decode(header.subarray(0, 100))
-      .replace(/\0.*$/, "");
-    const rawPrefix = decoder
-      .decode(header.subarray(345, 500))
-      .replace(/\0.*$/, "");
-    const name = rawPrefix ? `${rawPrefix}/${rawName}` : rawName;
-    const sizeStr = decoder
-      .decode(header.subarray(124, 136))
-      .replace(/\0.*$/, "")
-      .trim();
-    const size = Number.parseInt(sizeStr, 8) || 0;
-    const typeFlag = header[156];
-
-    offset += 512;
-    const data = buffer.subarray(offset, offset + size);
-    offset += Math.ceil(size / 512) * 512;
-
-    if (name && (typeFlag === 0 || typeFlag === 48)) {
-      entries.set(name.replace(/^\.\//, ""), data.slice());
-    }
-  }
-
-  return entries;
-}
+export type CompileEngine = CompileEngineName;
 
 export function compilerConfig() {
   const url = (COMPILER_URL || "http://localhost:8080")
@@ -75,32 +47,160 @@ export function compilerConfig() {
   return { url, token };
 }
 
+export interface CompileResult {
+  jobId: string;
+  status: "succeeded" | "failed";
+  durationMs: number;
+  compileMs: number;
+  queueWaitMs: number;
+  log: string;
+  diagnostics: CompileDiagnostic[];
+  error?: string;
+  pdfUrl?: string;
+  synctexUrl?: string;
+}
+
+/**
+ * Shared compiler transport + idempotent organization credit reservation and
+ * settlement used by Web, MCP, and the public `/api/v1/compile` endpoint.
+ */
+export async function executeBilledCompile(opts: {
+  db: Db;
+  organizationId: string;
+  userId?: string;
+  projectId?: string;
+  compileId: string;
+  timeoutMs: number;
+  priority: number;
+  affinity?: string;
+  payload: Record<string, unknown>;
+  signal?: AbortSignal;
+}): Promise<
+  | { ok: true; response: ParsedCompilerResponse; wallMs: number }
+  | { ok: false; status: number; error: string }
+> {
+  const reservationId = `compile:${opts.compileId}`;
+  const reservation = await reserveCompileBudget(opts.db, {
+    reservationId,
+    organizationId: opts.organizationId,
+    maxDurationMs: opts.timeoutMs,
+    userId: opts.userId,
+    projectId: opts.projectId,
+  });
+  if (!reservation.ok) {
+    return reservation;
+  }
+
+  const { url, token } = compilerConfig();
+  const startedMs = performance.now();
+
+  try {
+    const timeoutSignal = AbortSignal.timeout(opts.timeoutMs + 5_000);
+    const signal = opts.signal
+      ? AbortSignal.any([opts.signal, timeoutSignal])
+      : timeoutSignal;
+
+    const res = await fetch(`${url}/compile`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "X-Compile-Id": opts.compileId,
+        "X-Compile-Timeout-Ms": String(opts.timeoutMs),
+        "X-Compile-Priority": String(opts.priority),
+        ...(opts.affinity ? { "X-Compile-Affinity": opts.affinity } : {}),
+      },
+      body: JSON.stringify(opts.payload),
+      signal,
+    });
+
+    const wallMs = Math.round(performance.now() - startedMs);
+    const parsed = await parseCompilerResponse(res, wallMs);
+
+    await settleCompileReservation(opts.db, {
+      reservationId,
+      organizationId: opts.organizationId,
+      compileMs: parsed.compileMs,
+      billable: parsed.billable,
+      outcome: parsed.outcome,
+      queueWaitMs: parsed.queueWaitMs,
+      stripeKey: STRIPE_SECRET_KEY || undefined,
+    }).catch((err) => {
+      console.warn("[compile] reservation settlement failed:", err);
+    });
+
+    return { ok: true, response: parsed, wallMs };
+  } catch (err) {
+    const wallMs = Math.round(performance.now() - startedMs);
+    const isAbort = err instanceof DOMException && err.name === "AbortError";
+
+    // Network/infra failures and pre-response aborts do not bill unless the
+    // compiler reported execution time.
+    await settleCompileReservation(opts.db, {
+      reservationId,
+      organizationId: opts.organizationId,
+      compileMs: 0,
+      billable: false,
+      outcome: isAbort ? "cancelled" : "infra_error",
+    }).catch(() => {});
+
+    return {
+      ok: true,
+      wallMs,
+      response: {
+        status: isAbort ? 409 : 503,
+        succeeded: false,
+        billable: false,
+        outcome: isAbort ? "cancelled" : "infra_error",
+        compileMs: 0,
+        queueWaitMs: 0,
+        log: err instanceof Error ? err.message : "Compile request failed",
+        diagnostics: [
+          {
+            severity: "error",
+            message:
+              err instanceof Error ? err.message : "Compile request failed",
+          },
+        ],
+        error: err instanceof Error ? err.message : "Compile request failed",
+      },
+    };
+  }
+}
+
 export async function compileProject(opts: {
   db: Db;
+  sources: ObjectBucket;
   artifacts: ObjectBucket;
   projectId: string;
+  userId?: string;
   engine?: CompileEngine;
   mainFile?: string;
   clean?: boolean;
   fast?: boolean;
 }): Promise<CompileResult> {
   const startedAt = new Date();
-  const nodes = await opts.db
-    .select()
-    .from(projectNode)
-    .where(
-      and(
-        eq(projectNode.projectId, opts.projectId),
-        isNull(projectNode.deletedAt),
-      ),
-    );
+  const [projRow] = await opts.db
+    .select({ organizationId: project.organizationId })
+    .from(project)
+    .where(eq(project.id, opts.projectId))
+    .limit(1);
+  if (!projRow) {
+    throw new Error("Project not found");
+  }
 
-  const paths = buildNodePaths(nodes);
-  const chosen = pickMainFile(paths, opts.mainFile);
-  const mainFile = chosen?.path ?? opts.mainFile ?? "main.tex";
-  const engine: CompileEngine = opts.engine ?? "pdflatex";
+  const paths = await listProjectNodes(opts.db, opts.projectId);
+  const resolvedConfig = await loadProjectConfig(
+    opts.db,
+    opts.sources,
+    opts.projectId,
+    paths,
+  );
+  const chosen = pickMainFile(paths, opts.mainFile ?? resolvedConfig.mainFile);
+  const mainFile = chosen?.path ?? opts.mainFile ?? resolvedConfig.mainFile;
+  const engine: CompileEngine = opts.engine ?? resolvedConfig.engine;
 
-  const sources = paths
+  const sourceList = paths
     .filter((n) => n.kind !== "folder")
     .map((n) => ({
       path: n.path,
@@ -118,256 +218,109 @@ export async function compileProject(opts: {
     })
     .returning();
 
-  const { url, token } = compilerConfig();
-  const startedMs = performance.now();
+  const exec = await executeBilledCompile({
+    db: opts.db,
+    organizationId: projRow.organizationId,
+    userId: opts.userId,
+    projectId: opts.projectId,
+    compileId: job.id,
+    timeoutMs: 60_000,
+    priority: 5,
+    affinity: opts.projectId,
+    payload: {
+      projectId: opts.projectId,
+      engine,
+      mainFile,
+      ...(opts.clean ? { clean: true } : {}),
+      ...(opts.fast && !opts.clean ? { fast: true } : {}),
+      sources: sourceList,
+    },
+  });
 
-  try {
-    const res = await fetch(`${url}/compile`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-        "X-Compile-Id": job.id,
-        "X-Compile-Timeout-Ms": "60000",
-        "X-Compile-Priority": "5",
-        "X-Compile-Affinity": opts.projectId,
-      },
-      body: JSON.stringify({
-        projectId: opts.projectId,
-        engine,
-        mainFile,
-        ...(opts.clean ? { clean: true } : {}),
-        ...(opts.fast && !opts.clean ? { fast: true } : {}),
-        sources,
-      }),
-      signal: AbortSignal.timeout(65_000),
-    });
-
-    const durationMs = Math.round(performance.now() - startedMs);
-
-    if (!res.ok) {
-      const rawErr = await res
-        .text()
-        .catch(() => `Compiler returned HTTP ${res.status}`);
-      const errText =
-        rawErr.replaceAll("\0", "").trim() ||
-        `Compiler returned HTTP ${res.status}`;
-      await opts.db
-        .update(projectJob)
-        .set({
-          status: "failed",
-          error: errText.slice(0, 2000),
-          finishedAt: new Date(),
-          durationMs,
-        })
-        .where(eq(projectJob.id, job.id));
-      return {
-        jobId: job.id,
-        status: "failed",
-        durationMs,
-        log: errText,
-        diagnostics: [{ severity: "error", message: errText }],
-        error: errText,
-      };
-    }
-
-    const tarBytes = new Uint8Array(await res.arrayBuffer());
-    const entries = readTarEntries(tarBytes);
-
-    const resultRaw = entries.get("result.json");
-    const parsedResult = resultRaw
-      ? (JSON.parse(new TextDecoder().decode(resultRaw)) as {
-          ok?: boolean;
-          log?: string;
-          diagnostics?: CompileDiagnostic[];
-          error?: string;
-          files?: { path?: string; key?: string }[];
-        })
-      : {};
-
-    const pdfBytes = entries.get("output.pdf") ?? entries.get("document.pdf");
-    let synctexBytes =
-      entries.get("output.synctex.gz") ??
-      entries.get("output.synctex") ??
-      entries.get("document.synctex.gz");
-    if (!synctexBytes && Array.isArray(parsedResult.files)) {
-      const synctexEntry = parsedResult.files.find(
-        (f) =>
-          f.key &&
-          (f.path?.endsWith(".synctex.gz") || f.path?.endsWith(".synctex")),
-      );
-      if (synctexEntry?.key) {
-        const obj = await opts.artifacts.get(synctexEntry.key);
-        if (obj) synctexBytes = new Uint8Array(await obj.arrayBuffer());
-      }
-    }
-
-    const succeeded = Boolean(pdfBytes && pdfBytes.byteLength > 0);
-    let objectKey: string | null = null;
-    let sizeBytes = 0n;
-
-    if (succeeded && pdfBytes) {
-      objectKey = `projects/${opts.projectId}/builds/${job.id}/main.pdf`;
-      sizeBytes = BigInt(pdfBytes.byteLength);
-      await opts.artifacts.put(objectKey, pdfBytes, {
-        contentType: "application/pdf",
-      });
-    }
-
-    if (synctexBytes && synctexBytes.byteLength > 0) {
-      await opts.artifacts.put(
-        `builds/${opts.projectId}/${job.id}/output.synctex`,
-        synctexBytes,
-        {
-          contentType: "application/octet-stream",
-        },
-      );
-    }
-
-    const diagnostics = Array.isArray(parsedResult.diagnostics)
-      ? parsedResult.diagnostics
-      : [];
-    const log = parsedResult.log ?? "";
-    const error = succeeded
-      ? undefined
-      : parsedResult.error || "Compilation failed";
-
-    await opts.db
-      .update(projectJob)
-      .set({
-        status: succeeded ? "succeeded" : "failed",
-        objectKey,
-        sizeBytes,
-        log: log.slice(0, 512 * 1024),
-        diagnostics,
-        error: error ?? null,
-        finishedAt: new Date(),
-        durationMs,
-      })
-      .where(eq(projectJob.id, job.id));
-
-    if (succeeded) {
-      const [projRow] = await opts.db
-        .select({
-          ownerId: project.ownerId,
-          organizationId: project.organizationId,
-        })
-        .from(project)
-        .where(eq(project.id, opts.projectId))
-        .limit(1);
-      const accountId = projRow?.organizationId ?? projRow?.ownerId;
-      if (accountId) {
-        await recordUsageAndMaybeAutoRefill(opts.db, {
-          accountId,
-          isOrg: Boolean(projRow?.organizationId),
-          meter: "compile",
-          costNanos: 0n,
-          units: 1n,
-          projectId: opts.projectId,
-          stripeKey: STRIPE_SECRET_KEY || undefined,
-        }).catch(() => {});
-      }
-    }
-
-    return {
-      jobId: job.id,
-      status: succeeded ? "succeeded" : "failed",
-      durationMs,
-      log,
-      diagnostics,
-      error,
-      pdfUrl: succeeded ? `/api/pdf/${opts.projectId}/${job.id}` : undefined,
-      synctexUrl: synctexBytes
-        ? `/api/synctex/${opts.projectId}/${job.id}`
-        : undefined,
-    };
-  } catch (err) {
-    const durationMs = Math.round(performance.now() - startedMs);
-    const message =
-      err instanceof Error ? err.message : "Compile request failed";
+  if (!exec.ok) {
     await opts.db
       .update(projectJob)
       .set({
         status: "failed",
-        error: message,
+        error: exec.error,
         finishedAt: new Date(),
-        durationMs,
+        durationMs: 0,
       })
       .where(eq(projectJob.id, job.id));
     return {
       jobId: job.id,
       status: "failed",
+      durationMs: 0,
+      compileMs: 0,
+      queueWaitMs: 0,
+      log: exec.error,
+      diagnostics: [{ severity: "error", message: exec.error }],
+      error: exec.error,
+    };
+  }
+
+  const parsed = exec.response;
+  let synctexBytes = parsed.synctexBytes;
+  if (!synctexBytes && Array.isArray(parsed.files)) {
+    const synctexEntry = parsed.files.find(
+      (f) =>
+        f.key &&
+        (f.path?.endsWith(".synctex.gz") || f.path?.endsWith(".synctex")),
+    );
+    if (synctexEntry?.key) {
+      const obj = await opts.artifacts.get(synctexEntry.key);
+      if (obj) synctexBytes = new Uint8Array(await obj.arrayBuffer());
+    }
+  }
+
+  let objectKey: string | null = null;
+  let sizeBytes = 0n;
+  if (parsed.succeeded && parsed.pdfBytes) {
+    objectKey = `projects/${opts.projectId}/builds/${job.id}/main.pdf`;
+    sizeBytes = BigInt(parsed.pdfBytes.byteLength);
+    await opts.artifacts.put(objectKey, parsed.pdfBytes, {
+      contentType: "application/pdf",
+    });
+  }
+
+  if (synctexBytes && synctexBytes.byteLength > 0) {
+    await opts.artifacts.put(
+      `builds/${opts.projectId}/${job.id}/output.synctex`,
+      synctexBytes,
+      { contentType: "application/octet-stream" },
+    );
+  }
+
+  const durationMs = parsed.compileMs > 0 ? parsed.compileMs : exec.wallMs;
+  await opts.db
+    .update(projectJob)
+    .set({
+      status: parsed.succeeded ? "succeeded" : "failed",
+      objectKey,
+      sizeBytes,
+      log: parsed.log.slice(0, 512 * 1024),
+      diagnostics: parsed.diagnostics,
+      error: parsed.error ?? null,
+      finishedAt: new Date(),
       durationMs,
-      log: message,
-      diagnostics: [{ severity: "error", message }],
-      error: message,
-    };
-  }
-}
+    })
+    .where(eq(projectJob.id, job.id));
 
-export async function compileInlineSources(opts: {
-  engine?: CompileEngine;
-  mainFile: string;
-  files: { path: string; content: string }[];
-}): Promise<{
-  ok: boolean;
-  pdf?: Uint8Array;
-  log: string;
-  diagnostics: CompileDiagnostic[];
-  error?: string;
-}> {
-  const { url, token } = compilerConfig();
-  const id = crypto.randomUUID();
-  const res = await fetch(`${url}/compile`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-      "X-Compile-Id": id,
-      "X-Compile-Timeout-Ms": "60000",
-      "X-Compile-Priority": "3",
-    },
-    body: JSON.stringify({
-      projectId: id,
-      engine: opts.engine ?? "pdflatex",
-      mainFile: opts.mainFile,
-      inlineSources: opts.files.map((f) => {
-        const bytes = new TextEncoder().encode(f.content);
-        let bin = "";
-        for (let i = 0; i < bytes.length; i++)
-          bin += String.fromCharCode(bytes[i]!);
-        return { path: f.path, content: btoa(bin) };
-      }),
-    }),
-    signal: AbortSignal.timeout(65_000),
-  });
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => `HTTP ${res.status}`);
-    return {
-      ok: false,
-      log: text,
-      diagnostics: [{ severity: "error", message: text }],
-      error: text,
-    };
-  }
-
-  const entries = readTarEntries(new Uint8Array(await res.arrayBuffer()));
-  const resultRaw = entries.get("result.json");
-  const parsed = resultRaw
-    ? (JSON.parse(new TextDecoder().decode(resultRaw)) as {
-        log?: string;
-        diagnostics?: CompileDiagnostic[];
-        error?: string;
-      })
-    : {};
-  const pdf = entries.get("output.pdf") ?? entries.get("document.pdf");
   return {
-    ok: Boolean(pdf && pdf.byteLength > 0),
-    pdf,
-    log: parsed.log ?? "",
-    diagnostics: Array.isArray(parsed.diagnostics) ? parsed.diagnostics : [],
-    error: pdf ? undefined : parsed.error || "Compilation failed",
+    jobId: job.id,
+    status: parsed.succeeded ? "succeeded" : "failed",
+    durationMs,
+    compileMs: parsed.compileMs,
+    queueWaitMs: parsed.queueWaitMs,
+    log: parsed.log,
+    diagnostics: parsed.diagnostics,
+    error: parsed.error,
+    pdfUrl: parsed.succeeded
+      ? `/api/pdf/${opts.projectId}/${job.id}`
+      : undefined,
+    synctexUrl: synctexBytes
+      ? `/api/synctex/${opts.projectId}/${job.id}`
+      : undefined,
   };
 }
 

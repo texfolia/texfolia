@@ -11,10 +11,10 @@
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
   let saveCard = $state(true);
-  let autoRefillEnabled = $state(false);
-  $effect(() => {
-    autoRefillEnabled = data.autoRefill.enabled;
-  });
+  let autoRefillOverride = $state<boolean | undefined>(undefined);
+  const autoRefillEnabled = $derived(
+    autoRefillOverride ?? data.autoRefill.enabled,
+  );
 </script>
 
 <svelte:head><title>Billing | Texfolia</title></svelte:head>
@@ -23,39 +23,33 @@
   <header class="flex flex-wrap items-start justify-between gap-3">
     <div class="flex flex-col gap-1">
       <h1 class="text-xl font-semibold tracking-tight">
-        Billing{#if data.activeOrgName}
-          — {data.activeOrgName}{/if}
+        Billing — {data.activeOrgName}
       </h1>
       <p class="text-muted-foreground text-[0.8125rem]">
-        Manage {data.isOrg
-          ? "organization Team seats"
-          : "personal Pro subscription"}, customer portal, prepaid credits, and
+        Manage {data.isPersonal
+          ? "personal workspace Pro subscription"
+          : "organization Team seats"}, customer portal, prepaid credits, and
         auto-refill.
       </p>
     </div>
 
-    {#if data.adminOrgs.length > 0}
+    {#if data.adminOrgs.length > 1}
       <nav
         aria-label="Billing scope"
         class="bg-muted inline-flex items-center gap-0.5 rounded-lg p-0.5"
       >
-        <a
-          href="/settings/billing"
-          class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors {!data.isOrg
-            ? 'bg-background text-foreground shadow-xs'
-            : 'text-muted-foreground hover:text-foreground'}"
-        >
-          Personal
-        </a>
         {#each data.adminOrgs as org (org.id)}
           <a
             href={`/settings/billing?organizationId=${encodeURIComponent(org.id)}`}
+            onclick={() => {
+              autoRefillOverride = undefined;
+            }}
             class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors {data.scopeId ===
             org.id
               ? 'bg-background text-foreground shadow-xs'
               : 'text-muted-foreground hover:text-foreground'}"
           >
-            {org.name}
+            {org.isPersonal ? "Personal" : org.name}
           </a>
         {/each}
       </nav>
@@ -79,16 +73,16 @@
       class="border-border bg-card flex flex-col gap-1 rounded-xl border p-4 shadow-xs"
     >
       <span class="text-muted-foreground text-xs">
-        {data.isOrg ? "Team seats" : "Seats"}
+        {data.isPersonal ? "Seats" : "Team seats"}
       </span>
       <span class="text-[1.375rem] font-semibold tracking-tight tabular-nums">
         {data.seats}
       </span>
       <span class="text-muted-foreground text-xs">
-        {#if data.isOrg}
-          {data.orgMembers} org {data.orgMembers === 1 ? "member" : "members"}
+        {#if data.isPersonal}
+          Personal workspace
         {:else}
-          Personal account
+          {data.orgMembers} org {data.orgMembers === 1 ? "member" : "members"}
         {/if}
       </span>
     </div>
@@ -124,11 +118,9 @@
       <div class="flex flex-col gap-3.5">
         <div class="flex flex-wrap items-center gap-2">
           <form method="POST" action="?/checkout">
-            {#if data.isOrg}
-              <input type="hidden" name="organizationId" value={data.scopeId} />
-            {/if}
+            <input type="hidden" name="organizationId" value={data.scopeId} />
             <Button type="submit" size="sm">
-              {data.isOrg ? "Choose Team" : "Choose Pro"}
+              {data.isPersonal ? "Choose Pro" : "Choose Team"}
             </Button>
           </form>
 
@@ -138,20 +130,14 @@
 
           {#if data.stripeCustomerId}
             <form method="POST" action="?/portal">
-              {#if data.isOrg}
-                <input
-                  type="hidden"
-                  name="organizationId"
-                  value={data.scopeId}
-                />
-              {/if}
+              <input type="hidden" name="organizationId" value={data.scopeId} />
               <Button variant="outline" size="sm" type="submit">
                 Open Stripe Billing Portal
               </Button>
             </form>
           {/if}
 
-          {#if data.isOrg && data.plan === "team"}
+          {#if !data.isPersonal && data.plan === "team"}
             <form method="POST" action="?/syncSeats">
               <input type="hidden" name="organizationId" value={data.scopeId} />
               <Button variant="outline" size="sm" type="submit">
@@ -180,9 +166,7 @@
       </Frame.Header>
       <Frame.Panel>
         <form method="POST" action="?/topUp" class="flex flex-col gap-3.5">
-          {#if data.isOrg}
-            <input type="hidden" name="organizationId" value={data.scopeId} />
-          {/if}
+          <input type="hidden" name="organizationId" value={data.scopeId} />
           <Field.Root>
             <Field.Label>Amount (USD)</Field.Label>
             <Input
@@ -223,9 +207,7 @@
           action="?/saveAutoRefill"
           class="flex flex-col gap-3.5"
         >
-          {#if data.isOrg}
-            <input type="hidden" name="organizationId" value={data.scopeId} />
-          {/if}
+          <input type="hidden" name="organizationId" value={data.scopeId} />
           {#if data.autoRefill.lastError}
             <Alert.Root variant="error">
               <Alert.Description>{data.autoRefill.lastError}</Alert.Description>
@@ -238,7 +220,10 @@
             <Switch
               name="enabled"
               value="on"
-              bind:checked={autoRefillEnabled}
+              checked={autoRefillEnabled}
+              onCheckedChange={(checked) => {
+                autoRefillOverride = checked;
+              }}
               aria-label="Enable automatic top-ups"
             />
           </label>

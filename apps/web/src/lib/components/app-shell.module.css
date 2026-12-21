@@ -13,7 +13,6 @@
       gap 220ms var(--ease-drawer);
   }
 
-  .provider[data-variant="inset"],
   .provider[data-mode="expanded"] {
     padding: 0.5rem;
     gap: 0.5rem;
@@ -56,7 +55,6 @@
       box-shadow 220ms var(--ease-drawer);
   }
 
-  .provider[data-variant="inset"] .inset,
   .provider[data-mode="expanded"] .inset {
     border-radius: var(--radius-xl);
     border: 1px solid var(--sidebar-border);
@@ -75,14 +73,12 @@
       display: none;
     }
 
-    .provider[data-variant="inset"],
     .provider[data-mode="expanded"],
     .provider[data-mode="rail"] {
       padding: 0;
       gap: 0;
     }
 
-    .provider[data-variant="inset"] .inset,
     .provider[data-mode="expanded"] .inset,
     .provider[data-mode="rail"] .inset {
       border-radius: 0;

@@ -1,24 +1,38 @@
 import { describe, expect, test } from "bun:test";
 
+import { applyConfigEdit, editConfig } from "@texfolia/latex";
 import * as Y from "yjs";
 
 import {
-  applyLocalUpdate,
-  encodeLocalState,
-  getOrCreateLocalRoom,
-  touchPeer,
-} from "./collaboration";
+  COMMAND_HOTKEYS,
+  createWorkspaceCommands,
+  formatCommandShortcut,
+} from "#lib/projects/commands.ts";
+
+import {
+  applyExternalTextToYDoc,
+  collaborationRoomName,
+  parseCollaborationRoomName,
+} from "./collaboration/doc";
+import {
+  classifyCompileOutcome,
+  parseCompilerResponse,
+} from "./compile/protocol";
 import {
   buildNodePaths,
   canComment,
   canManage,
   canWrite,
+  computeProjectRole,
+  normalizeRelativePath,
+  parseProjectConfigText,
   pickMainFile,
+  sanitizeNodeName,
   sha256Hex,
   strongerRole,
 } from "./projects";
 
-describe("project roles and paths", () => {
+describe("project roles, access consistency, and paths", () => {
   test("enforces role capabilities", () => {
     expect(canWrite("owner")).toBe(true);
     expect(canWrite("editor")).toBe(true);
@@ -30,6 +44,48 @@ describe("project roles and paths", () => {
     expect(canManage("editor")).toBe(false);
     expect(strongerRole("viewer", "editor")).toBe("editor");
     expect(strongerRole("owner", "reviewer")).toBe("owner");
+  });
+
+  test("computeProjectRole enforces org restrictions, team upgrades, and collaborator precedence", () => {
+    // Restricted org project (memberRole = null): regular member has NO access
+    expect(
+      computeProjectRole({
+        orgMemberRole: "member",
+        projectMemberRole: null,
+        teamRoles: [],
+        collaboratorRoles: [],
+      }),
+    ).toBeNull();
+
+    // Org admin/owner gets owner access even when memberRole is null
+    expect(
+      computeProjectRole({
+        orgMemberRole: "admin",
+        projectMemberRole: null,
+        teamRoles: [],
+        collaboratorRoles: [],
+      }),
+    ).toBe("owner");
+
+    // Team role grants access and upgrades member role
+    expect(
+      computeProjectRole({
+        orgMemberRole: "member",
+        projectMemberRole: "viewer",
+        teamRoles: ["editor"],
+        collaboratorRoles: ["reviewer"],
+      }),
+    ).toBe("editor");
+  });
+
+  test("sanitizes node names and normalizes relative paths", () => {
+    expect(sanitizeNodeName("main.tex")).toBe("main.tex");
+    expect(sanitizeNodeName("../secret.tex")).toBeNull();
+    expect(sanitizeNodeName("a/b.tex")).toBeNull();
+    expect(normalizeRelativePath("/sections/intro.tex")).toBe(
+      "sections/intro.tex",
+    );
+    expect(normalizeRelativePath("sections/../main.tex")).toBeNull();
   });
 
   test("builds nested node paths and picks main.tex", () => {
@@ -86,76 +142,171 @@ describe("project roles and paths", () => {
   });
 });
 
-describe("two-session Yjs collaboration room", () => {
-  test("converges edits between two independent Y.Doc clients", () => {
-    const projectId = `proj-${crypto.randomUUID()}`;
-    const nodeId = `node-${crypto.randomUUID()}`;
-    const initial = encodeLocalState(projectId, nodeId, "\\section{Intro}\n");
+describe("authoritative texfolia.toml round trips", () => {
+  test("parses and edits [compile] settings while preserving comments", async () => {
+    const initial = `# Project toolchain config\n[compile]\nmain = "main.tex"\nengine = "pdflatex"\n`;
+    const parsed = await parseProjectConfigText(initial);
+    expect(parsed.valid).toBe(true);
+    expect(parsed.config.compile?.engine).toBe("pdflatex");
+    expect(parsed.config.compile?.main).toBe("main.tex");
 
-    const docA = new Y.Doc();
-    const docB = new Y.Doc();
-    Y.applyUpdate(docA, initial);
-    Y.applyUpdate(docB, initial);
-
-    const updatesForB: Uint8Array[] = [];
-    const room = getOrCreateLocalRoom(projectId, nodeId);
-    const listener = (u: Uint8Array) => updatesForB.push(u);
-    room.listeners.add(listener);
-
-    docA.on("update", (u) => applyLocalUpdate(projectId, nodeId, u));
-    docA
-      .getText("content")
-      .insert(docA.getText("content").length, "Hello from A.\n");
-
-    for (const u of updatesForB) Y.applyUpdate(docB, u);
-    expect(docB.getText("content").toString()).toBe(
-      "\\section{Intro}\nHello from A.\n",
+    let updated = applyConfigEdit(
+      initial,
+      editConfig(initial, ["compile", "engine"], "xelatex"),
+    );
+    updated = applyConfigEdit(
+      updated,
+      editConfig(updated, ["compile", "main"], "paper/root.tex"),
     );
 
-    const peersA = touchPeer(projectId, nodeId, "client-a", {
-      userId: "u1",
-      name: "Alice",
-      color: "#2563eb",
-    });
-    const peersB = touchPeer(projectId, nodeId, "client-b", {
-      userId: "u2",
-      name: "Bob",
-      color: "#16a34a",
-    });
-    expect(peersA.length).toBe(1);
-    expect(peersB.length).toBe(2);
-    room.listeners.delete(listener);
+    expect(updated).toContain("# Project toolchain config");
+    const reparsed = await parseProjectConfigText(updated);
+    expect(reparsed.valid).toBe(true);
+    expect(reparsed.config.compile?.engine).toBe("xelatex");
+    expect(reparsed.config.compile?.main).toBe("paper/root.tex");
   });
 
-  test("merges offline edits cleanly when a disconnected client reconnects", () => {
-    const projectId = `proj-${crypto.randomUUID()}`;
-    const nodeId = `node-${crypto.randomUUID()}`;
-    const initial = encodeLocalState(projectId, nodeId, "Title\nBody\n");
+  test("rejects invalid texfolia.toml", async () => {
+    const invalid = `[compile]\nengine = "nonexistent-engine"\n`;
+    const parsed = await parseProjectConfigText(invalid);
+    expect(parsed.valid).toBe(false);
+    expect(parsed.diagnostics.length).toBeGreaterThan(0);
+  });
+});
+
+describe("PartyServer Yjs collaboration convergence", () => {
+  test("encodes and parses room names", () => {
+    const room = collaborationRoomName("proj-123", "node-456");
+    expect(room).toBe("proj-123:node-456");
+    expect(parseCollaborationRoomName(room)).toEqual({
+      projectId: "proj-123",
+      nodeId: "node-456",
+    });
+    expect(parseCollaborationRoomName("invalid")).toBeNull();
+  });
+
+  test("converges rapid edits, two collaborators, reconnects, and external writes", () => {
+    const serverDoc = new Y.Doc();
+    serverDoc.getText("content").insert(0, "Title\nBody\n");
 
     const docA = new Y.Doc();
     const docB = new Y.Doc();
-    Y.applyUpdate(docA, initial);
-    Y.applyUpdate(docB, initial);
+    Y.applyUpdate(docA, Y.encodeStateAsUpdate(serverDoc));
+    Y.applyUpdate(docB, Y.encodeStateAsUpdate(serverDoc));
 
-    // Client B goes offline; Client A continues editing the room.
-    docA.on("update", (u) => applyLocalUpdate(projectId, nodeId, u));
-    docA.getText("content").insert(docA.getText("content").length, "Online\n");
-
-    // Client B edits offline at the start of the document.
-    const offlineUpdates: Uint8Array[] = [];
-    docB.on("update", (u) => offlineUpdates.push(u));
-    docB.getText("content").insert(0, "Offline\n");
-
-    // Client B reconnects: sends buffered offline updates and pulls room state.
-    let mergedRoomState = encodeLocalState(projectId, nodeId);
-    for (const u of offlineUpdates) {
-      mergedRoomState = applyLocalUpdate(projectId, nodeId, u);
+    // Rapid sequential edits from A
+    const updatesA: Uint8Array[] = [];
+    docA.on("update", (u) => updatesA.push(u));
+    for (const ch of ["A", "1", "2", "3", "\n"]) {
+      docA.getText("content").insert(docA.getText("content").length, ch);
     }
-    Y.applyUpdate(docA, mergedRoomState);
-    Y.applyUpdate(docB, mergedRoomState);
 
-    const expected = "Offline\nTitle\nBody\nOnline\n";
-    expect(docA.getText("content").toString()).toBe(expected);
-    expect(docB.getText("content").toString()).toBe(expected);
+    // Concurrent offline edit from B at top
+    const updatesB: Uint8Array[] = [];
+    docB.on("update", (u) => updatesB.push(u));
+    docB.getText("content").insert(0, "Header\n");
+
+    // Server receives A's rapid edits and B's reconnect edits
+    for (const u of updatesA) Y.applyUpdate(serverDoc, u);
+    for (const u of updatesB) Y.applyUpdate(serverDoc, u);
+
+    // External write (e.g. Git pull / MCP / suggestion accept) modifies middle
+    const beforeExternal = serverDoc.getText("content").toString();
+    expect(beforeExternal).toBe("Header\nTitle\nBody\nA123\n");
+    const changed = applyExternalTextToYDoc(
+      serverDoc,
+      "Header\nTitle\nUpdated Body\nA123\n",
+    );
+    expect(changed).toBe(true);
+
+    // Both clients sync from server and converge identically
+    const fullState = Y.encodeStateAsUpdate(serverDoc);
+    Y.applyUpdate(docA, fullState);
+    Y.applyUpdate(docB, fullState);
+
+    expect(docA.getText("content").toString()).toBe(
+      "Header\nTitle\nUpdated Body\nA123\n",
+    );
+    expect(docB.getText("content").toString()).toBe(
+      "Header\nTitle\nUpdated Body\nA123\n",
+    );
+  });
+});
+
+describe("compile outcome classification and response parsing", () => {
+  test("bills actual compiler time for success, user LaTeX failure, timeout, and post-start cancellation; excludes infra & queue failures", () => {
+    expect(classifyCompileOutcome(200, 1200)).toEqual({
+      outcome: "succeeded",
+      billable: true,
+    });
+    expect(classifyCompileOutcome(422, 900)).toEqual({
+      outcome: "latex_error",
+      billable: true,
+    });
+    expect(classifyCompileOutcome(408, 60_000)).toEqual({
+      outcome: "timeout",
+      billable: true,
+    });
+    expect(classifyCompileOutcome(413, 3200)).toEqual({
+      outcome: "output_too_large",
+      billable: true,
+    });
+    expect(classifyCompileOutcome(409, 1500)).toEqual({
+      outcome: "cancelled",
+      billable: true,
+    });
+    expect(classifyCompileOutcome(409, 0)).toEqual({
+      outcome: "cancelled",
+      billable: false,
+    });
+    expect(classifyCompileOutcome(503, 0)).toEqual({
+      outcome: "queue_unavailable",
+      billable: false,
+    });
+    expect(classifyCompileOutcome(500, 400)).toEqual({
+      outcome: "infra_error",
+      billable: false,
+    });
+  });
+
+  test("extracts compileMs and excludes queue waitMs from headers", async () => {
+    const res = new Response(JSON.stringify({ error: "Cancelled" }), {
+      status: 409,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Compile-Timing": JSON.stringify({ compileMs: 2450 }),
+        "X-Compile-Placement": JSON.stringify({ waitMs: 8000 }),
+      },
+    });
+    const parsed = await parseCompilerResponse(res, 11_000);
+    expect(parsed.outcome).toBe("cancelled");
+    expect(parsed.billable).toBe(true);
+    expect(parsed.compileMs).toBe(2450);
+    expect(parsed.queueWaitMs).toBe(8000);
+  });
+});
+
+describe("unified workspace command registry", () => {
+  test("invokes the same action by ID and formats hotkeys via @tanstack/svelte-hotkeys", () => {
+    let openedPanel = "";
+    const registry = createWorkspaceCommands([
+      {
+        id: "panel.outline",
+        label: "Show Outline panel",
+        group: "view",
+        scope: "workspace",
+        hotkey: COMMAND_HOTKEYS["panel.outline"],
+        run: () => {
+          openedPanel = "outline";
+        },
+      },
+    ]);
+
+    expect(registry.run("panel.outline")).toBe(true);
+    expect(openedPanel).toBe("outline");
+    expect(registry.shortcut("panel.outline")).toBe(
+      formatCommandShortcut("Mod+Shift+O"),
+    );
+    expect(registry.shortcut("panel.outline").length).toBeGreaterThan(0);
   });
 });

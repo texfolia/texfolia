@@ -21,7 +21,6 @@
     "dev": "bun run dev:setup && turbo run dev --filter=!rust-workspace --filter=!./crates/*",
     "dev:docs": "turbo run dev --filter=docs",
     "dev:setup": "bun scripts/copy-env-examples.ts && bun run infra:start && bun run db:push",
-    "dev:svelte": "bun run dev:setup && turbo run dev --filter=web",
     "dev:web": "bun run dev:setup && turbo run dev --filter=web",
     "format": "turbo run format format:root",
     "infra:start": "docker compose up --wait",
@@ -50,17 +49,8 @@
   "intent": {
     "skills": [
       "drizzle-kit",
-      "@tanstack/ai",
       "@tanstack/hotkeys",
-      "@tanstack/markdown",
-      "@tanstack/react-hotkeys",
-      "@tanstack/react-router",
-      "@tanstack/react-start",
-      "@tanstack/react-table",
-      "@tanstack/router-core",
-      "@tanstack/start-client-core",
-      "@tanstack/start-server-core",
-      "@tanstack/table-core"
+      "@tanstack/svelte-hotkeys"
     ]
   }
 }

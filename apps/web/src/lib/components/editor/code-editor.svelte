@@ -28,9 +28,9 @@
   import { initLint, isLintReady, lint as lintLatex } from "@texfolia/lint";
   import { onMount } from "svelte";
   import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
-  import { Awareness } from "y-protocols/awareness";
-  import * as Y from "yjs";
+  import type * as Y from "yjs";
 
+  import { createCollabSession } from "#lib/editor/collab-session.ts";
   import { fileProfile } from "#lib/editor/file-profile.ts";
   import {
     keymapHistory,
@@ -119,7 +119,6 @@
 
   let host: HTMLDivElement | undefined = $state();
   let view: EditorView | null = null;
-  let ydoc: Y.Doc | null = null;
   let ytext: Y.Text | null = null;
 
   const themeCtx = getThemeContext();
@@ -208,159 +207,27 @@
   onMount(() => {
     if (!host) return;
 
-    const doc = new Y.Doc();
-    ydoc = doc;
-    const text = doc.getText("content");
-    ytext = text;
-    const um = new Y.UndoManager(text);
-
-    const awareness = new Awareness(doc);
-    awareness.setLocalStateField("user", {
-      name: userName,
+    const session = createCollabSession({
+      projectId,
+      nodeId,
+      initialContent,
+      userId: userName,
+      userName,
       color: userColor,
-      colorLight: `${userColor}33`,
+      enabled: true,
+      onPeersChange: (peers) => {
+        onCollaboratorsChange?.(
+          peers.map((p) => ({ name: p.name, color: p.color })),
+        );
+      },
+      onTextChange: (content, isLocal) => {
+        if (isLocal) onChange?.(content);
+      },
     });
-
-    const clientId = crypto.randomUUID();
-    const syncUrl = `/api/collaboration/${projectId}?nodeId=${encodeURIComponent(nodeId)}&clientId=${encodeURIComponent(clientId)}`;
-    let es: EventSource | null = null;
-    let ws: WebSocket | null = null;
-    let pushTimer: ReturnType<typeof setTimeout> | null = null;
-    let remoteSynced = false;
-    let fallbackSeedTimer: ReturnType<typeof setTimeout> | null = null;
-
-    function seedIfEmpty() {
-      if (text.length === 0 && initialContent.length > 0) {
-        doc.transact(() => {
-          text.insert(0, initialContent);
-        }, "seed");
-      }
-    }
-
-    function uint8ToBase64(bytes: Uint8Array): string {
-      let binary = "";
-      for (const byte of bytes) binary += String.fromCharCode(byte);
-      return btoa(binary);
-    }
-    function base64ToUint8(b64: string): Uint8Array {
-      const binary = atob(b64);
-      const out = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
-      return out;
-    }
-
-    function applyRemoteUpdate(b64: string) {
-      remoteSynced = true;
-      if (fallbackSeedTimer) {
-        clearTimeout(fallbackSeedTimer);
-        fallbackSeedTimer = null;
-      }
-      Y.applyUpdate(doc, base64ToUint8(b64), "remote");
-    }
-
-    function connectTransport() {
-      const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
-      const wsUrl = `${wsProto}//${location.host}${syncUrl}`;
-      let wsOpened = false;
-      try {
-        const socket = new WebSocket(wsUrl);
-        ws = socket;
-        socket.addEventListener("open", () => {
-          wsOpened = true;
-        });
-        socket.addEventListener("message", (event) => {
-          try {
-            const payload = JSON.parse(String(event.data));
-            if (payload.update) {
-              applyRemoteUpdate(payload.update);
-            }
-          } catch {}
-        });
-        socket.addEventListener("error", () => {
-          if (!wsOpened) {
-            ws = null;
-            connectSse();
-          }
-        });
-        socket.addEventListener("close", () => {
-          if (!wsOpened) {
-            ws = null;
-            connectSse();
-          }
-        });
-      } catch {
-        connectSse();
-      }
-    }
-
-    function connectSse() {
-      if (es) return;
-      es = new EventSource(syncUrl);
-      const handleSyncEvent = (event: Event) => {
-        try {
-          const payload = JSON.parse((event as MessageEvent).data);
-          if (payload.update) {
-            applyRemoteUpdate(payload.update);
-          }
-          if (Array.isArray(payload.peers)) {
-            onCollaboratorsChange?.(payload.peers);
-          }
-        } catch {}
-      };
-      es.addEventListener("sync", handleSyncEvent);
-      es.addEventListener("update", handleSyncEvent);
-      es.addEventListener("presence", (event) => {
-        try {
-          const payload = JSON.parse((event as MessageEvent).data);
-          if (Array.isArray(payload.collaborators)) {
-            onCollaboratorsChange?.(payload.collaborators);
-          }
-        } catch {}
-      });
-      es.addEventListener("error", () => {
-        if (!remoteSynced) {
-          seedIfEmpty();
-        }
-      });
-    }
-
-    connectTransport();
-    fallbackSeedTimer = setTimeout(() => {
-      if (!remoteSynced) seedIfEmpty();
-    }, 800);
-
-    const onDocUpdate = (update: Uint8Array, origin: unknown) => {
-      if (origin === "remote" || origin === "seed") return;
-      onChange?.(text.toString());
-      if (pushTimer) clearTimeout(pushTimer);
-      pushTimer = setTimeout(() => {
-        const encoded = uint8ToBase64(update);
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(
-            JSON.stringify({
-              nodeId,
-              clientId,
-              update: encoded,
-              userName,
-              color: userColor,
-            }),
-          );
-          return;
-        }
-        fetch(`/api/collaboration/${projectId}`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            nodeId,
-            clientId,
-            update: encoded,
-            userName,
-            color: userColor,
-          }),
-        }).catch(() => {});
-      }, 120);
-    };
-    doc.on("update", onDocUpdate);
+    const text = session.ytext;
+    ytext = text;
+    const um = session.undoManager;
+    const awareness = session.awareness;
 
     const profile = fileProfile(filename);
 
@@ -594,15 +461,9 @@
 
     return () => {
       onRegisterActions?.(null);
-      if (pushTimer) clearTimeout(pushTimer);
-      if (fallbackSeedTimer) clearTimeout(fallbackSeedTimer);
-      doc.off("update", onDocUpdate);
-      es?.close();
-      ws?.close();
       view?.destroy();
       view = null;
-      doc.destroy();
-      ydoc = null;
+      session.destroy();
       ytext = null;
     };
   });

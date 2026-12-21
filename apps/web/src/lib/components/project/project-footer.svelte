@@ -4,12 +4,12 @@
   import { Toolbar } from "@ui-sdk/svelte/toolbar";
 
   import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
-  import { type ToolPanelId, toolPanels } from "#lib/projects/dock-layout.ts";
-  import { projectShortcuts, toolShortcuts } from "#lib/projects/shortcuts.ts";
   import {
-    formatDisplayShortcut,
-    type ProjectWorkspaceState,
-  } from "#lib/projects/workspace-state.svelte.ts";
+    panelCommandId,
+    type WorkspaceCommandRegistry,
+  } from "#lib/projects/commands.ts";
+  import { type ToolPanelId, toolPanels } from "#lib/projects/dock-layout.ts";
+  import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
   import { toolIcons } from "./tool-icons.ts";
 
@@ -17,9 +17,10 @@
 
   interface Props {
     workspace: ProjectWorkspaceState;
+    commands: WorkspaceCommandRegistry;
   }
 
-  let { workspace }: Props = $props();
+  let { workspace, commands }: Props = $props();
 
   const leftPanelLaunchers: readonly ToolPanelId[] = [
     "project",
@@ -71,7 +72,8 @@
       {#each leftPanelLaunchers as id (id)}
         {const Icon = $derived(toolIcons[id])}
         {const title = $derived(toolPanels[id].title)}
-        {const shortcut = $derived(formatDisplayShortcut(toolShortcuts[id]))}
+        {const cmdId = $derived(panelCommandId(id))}
+        {const shortcut = $derived(commands.shortcut(cmdId))}
         {const open = $derived(workspace.isToolPanelOpen(id))}
         {const active = $derived(workspace.isToolPanelActive(id))}
         <Tooltip.Root>
@@ -83,7 +85,7 @@
                 data-open={open ? "" : undefined}
                 data-active={active ? "" : undefined}
                 class={styles.statusIconBtn}
-                onclick={() => workspace.openToolPanel(id)}
+                onclick={() => commands.run(cmdId)}
                 onpointerdown={(e: PointerEvent) => {
                   workspace.dragToolPanel(
                     id,
@@ -113,7 +115,7 @@
             aria-label="Problems"
             class={styles.statusBtn}
             aria-controls={workspace.bottomOpen ? "panel-bottom" : undefined}
-            onclick={() => workspace.openBottomPanel("problems")}
+            onclick={() => commands.run("panel.problems")}
           >
             <CircleX
               aria-hidden="true"
@@ -129,7 +131,7 @@
         {/snippet}
       </Tooltip.Trigger>
       <Tooltip.Content side="top">
-        Problems ({formatDisplayShortcut(projectShortcuts.problems)})
+        Problems ({commands.shortcut("panel.problems")})
       </Tooltip.Content>
     </Tooltip.Root>
 
@@ -142,14 +144,14 @@
             aria-controls={workspace.bottomOpen ? "panel-bottom" : undefined}
             data-open={workspace.bottomOpen ? "" : undefined}
             class={styles.statusIconBtn}
-            onclick={() => workspace.openBottomPanel("output")}
+            onclick={() => commands.run("panel.output")}
           >
             <PanelBottom aria-hidden="true" />
           </UiButton>
         {/snippet}
       </Tooltip.Trigger>
       <Tooltip.Content side="top">
-        Output ({formatDisplayShortcut(projectShortcuts.bottom)})
+        Output ({commands.shortcut("view.toggleBottom")})
       </Tooltip.Content>
     </Tooltip.Root>
 
@@ -176,9 +178,7 @@
     <UiButton
       aria-label="LaTeX engine: {engineLabel}"
       class={styles.statusBtn}
-      onclick={() => {
-        workspace.settingsDialogOpen = true;
-      }}
+      onclick={() => commands.run("panel.settings")}
     >
       <span>{engineLabel}</span>
     </UiButton>
@@ -197,7 +197,7 @@
                 ? ""
                 : undefined}
               class={styles.statusIconBtn}
-              onclick={() => workspace.openToolPanel("chats")}
+              onclick={() => commands.run("panel.chats")}
               onpointerdown={(e: PointerEvent) => {
                 workspace.dragToolPanel(
                   "chats",
@@ -211,7 +211,7 @@
           {/snippet}
         </Tooltip.Trigger>
         <Tooltip.Content side="top">
-          Chats ({formatDisplayShortcut(toolShortcuts.chats)})
+          Chats ({commands.shortcut("panel.chats")})
         </Tooltip.Content>
       </Tooltip.Root>
 
@@ -226,7 +226,7 @@
                 ? ""
                 : undefined}
               class={styles.agentLauncherBtn}
-              onclick={() => workspace.openToolPanel("agent")}
+              onclick={() => commands.run("panel.agent")}
               onpointerdown={(e: PointerEvent) => {
                 workspace.dragToolPanel(
                   "agent",
@@ -241,7 +241,7 @@
           {/snippet}
         </Tooltip.Trigger>
         <Tooltip.Content side="top">
-          Agent ({formatDisplayShortcut(toolShortcuts.agent)})
+          Agent ({commands.shortcut("panel.agent")})
         </Tooltip.Content>
       </Tooltip.Root>
     </Toolbar>

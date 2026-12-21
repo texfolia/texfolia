@@ -8,10 +8,12 @@
 
   let { data }: { data: PageData } = $props();
 
-  let defaultModel = $state<string | null>("");
-  $effect(() => {
-    defaultModel = data.defaultModel;
-  });
+  let defaultModelOverride = $state<string | null | undefined>(undefined);
+  const defaultModel = $derived(
+    defaultModelOverride === undefined
+      ? data.defaultModel
+      : defaultModelOverride,
+  );
 
   let saving = $state(false);
   let status = $state<{ ok: boolean; text: string } | null>(null);
@@ -69,7 +71,12 @@
               Preferred model for new project agent chats.
             </span>
           </div>
-          <Select.Root bind:value={defaultModel}>
+          <Select.Root
+            value={defaultModel}
+            onValueChange={(next) => {
+              defaultModelOverride = typeof next === "string" ? next : null;
+            }}
+          >
             <Select.Trigger aria-label="Default AI model">
               <Select.Value placeholder="Choose model" />
             </Select.Trigger>

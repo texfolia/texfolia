@@ -2,6 +2,7 @@ import { fail } from "@sveltejs/kit";
 import { desc, eq } from "drizzle-orm";
 
 import { creditEntry, user } from "#lib/server/db/schema.ts";
+import { resolveUserOrganization } from "#lib/server/organizations.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -19,14 +20,22 @@ function readSettingsRecord(raw: unknown): Record<string, unknown> {
   return raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
 }
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
+  const org = await resolveUserOrganization(
+    locals.db,
+    locals.user!.id,
+    url.searchParams.get("organizationId"),
+  );
+
   const [rows, [userRow]] = await Promise.all([
-    locals.db
-      .select()
-      .from(creditEntry)
-      .where(eq(creditEntry.accountId, locals.user!.id))
-      .orderBy(desc(creditEntry.createdAt))
-      .limit(50),
+    org
+      ? locals.db
+          .select()
+          .from(creditEntry)
+          .where(eq(creditEntry.accountId, org.id))
+          .orderBy(desc(creditEntry.createdAt))
+          .limit(50)
+      : Promise.resolve([]),
     locals.db
       .select({ settings: user.settings })
       .from(user)
@@ -39,6 +48,7 @@ export const load: PageServerLoad = async ({ locals }) => {
     typeof settings.aiCapNanos === "number" ? settings.aiCapNanos : null;
 
   return {
+    organizationId: org?.id ?? null,
     monthlyCapDisplay:
       capNanos !== null ? `$${(capNanos / 1e9).toFixed(2)}` : "",
     entries: rows.map((r) => ({

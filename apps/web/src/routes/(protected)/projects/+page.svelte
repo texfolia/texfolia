@@ -30,6 +30,7 @@
   import * as Select from "#lib/components/ui/select/index.ts";
   import * as Table from "#lib/components/ui/table/index.ts";
   import * as Toggle from "#lib/components/ui/toggle/index.ts";
+  import { getInitials } from "#lib/format.ts";
 
   import type { ActionData, PageData } from "./$types";
 
@@ -45,27 +46,16 @@
   let layoutView = $state<"list" | "grid">("grid");
   let newDialogOpen = $state(false);
   let newMode = $state("template");
-  let templateId = $state<string | null>(null);
+  let selectedTemplateId = $state<string | null>(null);
+  const templateId = $derived(
+    selectedTemplateId ?? data.templates[0]?.id ?? null,
+  );
   let renamingProject = $state<{ id: string; name: string } | null>(null);
   let renameDraft = $state("");
   let taggingProject = $state<{ id: string; name: string } | null>(null);
   let tagsDraft = $state("");
-  let pendingAction = $state<Promise<void> | null>(null);
 
-  const initials = $derived(
-    (data.userName || "U")
-      .split(/\s+/)
-      .map((s) => s[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() || "U",
-  );
-
-  $effect(() => {
-    if (!templateId && data.templates.length > 0) {
-      templateId = data.templates[0]!.id;
-    }
-  });
+  const initials = $derived(getInitials(data.userName));
 
   onMount(() => {
     const saved = localStorage.getItem("texfolia:projects-view");
@@ -80,19 +70,9 @@
   async function postProjectAction(action: string, projectId: string) {
     const body = new FormData();
     body.append("projectId", projectId);
-    const task = fetch(`?/${action}`, { method: "POST", body })
-      .then(() => invalidateAll())
-      .finally(() => {
-        if (pendingAction === task) pendingAction = null;
-      });
-    pendingAction = task;
-    await task;
+    await fetch(`?/${action}`, { method: "POST", body });
+    await invalidateAll();
   }
-
-  $effect(() => {
-    void data.view;
-    if (pendingAction) pendingAction.then(() => invalidateAll());
-  });
 
   const trashed = $derived(data.view === "trash");
 
@@ -557,7 +537,12 @@
             <Field.Root>
               <Field.Label>Template</Field.Label>
               <input type="hidden" name="template" value={templateId ?? ""} />
-              <Select.Root bind:value={templateId}>
+              <Select.Root
+                value={templateId}
+                onValueChange={(next) => {
+                  selectedTemplateId = typeof next === "string" ? next : null;
+                }}
+              >
                 <Select.Trigger aria-label="Template">
                   <Select.Value placeholder="Choose template" />
                 </Select.Trigger>

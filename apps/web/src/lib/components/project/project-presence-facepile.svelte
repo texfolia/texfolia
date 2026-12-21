@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
+  import { getInitials } from "#lib/format.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
   interface Props {
@@ -11,16 +12,7 @@
   const visible = $derived(workspace.collaborators.slice(0, 4));
   const extra = $derived(workspace.collaborators.slice(4));
 
-  function initialsOf(name: string) {
-    return (
-      name
-        .split(/\s+/)
-        .map((s) => s[0])
-        .join("")
-        .slice(0, 2)
-        .toUpperCase() || "?"
-    );
-  }
+  const initialsOf = getInitials;
 </script>
 
 {#if visible.length > 0}

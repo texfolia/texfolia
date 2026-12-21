@@ -1,23 +1,21 @@
-import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, sql } from "drizzle-orm";
 
+import {
+  getOrganizationPlanTier,
+  startOfCurrentBillingMonth,
+} from "#lib/server/billing.ts";
 import type { Db } from "#lib/server/db/index.ts";
 import {
   creditEntry,
   project,
   projectNode,
-  subscription,
   user,
 } from "#lib/server/db/schema.ts";
+import { resolveUserOrganization } from "#lib/server/organizations.ts";
 import {
   buildUsageMeters,
-  type PlanTier,
   type UsageMeterSummary,
 } from "#lib/usage-summary.ts";
-
-function startOfCurrentMonth(): Date {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-}
 
 function readAiCapNanos(raw: unknown): number | null {
   let obj: Record<string, unknown> | null = null;
@@ -35,24 +33,23 @@ function readAiCapNanos(raw: unknown): number | null {
   return typeof obj?.aiCapNanos === "number" ? obj.aiCapNanos : null;
 }
 
-export async function loadUserUsageMeters(
+export async function loadOrganizationUsageMeters(
   db: Db,
-  userId: string,
+  organizationId: string,
+  userIdForCap?: string,
 ): Promise<UsageMeterSummary[]> {
-  const monthStart = startOfCurrentMonth();
+  const monthStart = startOfCurrentBillingMonth();
 
-  const [subs, [userRow], [storageRow], usageRows] = await Promise.all([
-    db
-      .select({ plan: subscription.plan, status: subscription.status })
-      .from(subscription)
-      .where(eq(subscription.referenceId, userId))
-      .orderBy(desc(subscription.periodEnd))
-      .limit(5),
-    db
-      .select({ settings: user.settings })
-      .from(user)
-      .where(eq(user.id, userId))
-      .limit(1),
+  const [plan, userRow, [storageRow], usageRows] = await Promise.all([
+    getOrganizationPlanTier(db, organizationId),
+    userIdForCap
+      ? db
+          .select({ settings: user.settings })
+          .from(user)
+          .where(eq(user.id, userIdForCap))
+          .limit(1)
+          .then((rows) => rows[0])
+      : Promise.resolve(undefined),
     db
       .select({
         totalBytes: sql<string>`coalesce(sum(${projectNode.sizeBytes}), 0)`,
@@ -61,7 +58,7 @@ export async function loadUserUsageMeters(
       .innerJoin(project, eq(project.id, projectNode.projectId))
       .where(
         and(
-          eq(project.ownerId, userId),
+          eq(project.organizationId, organizationId),
           isNull(project.deletedAt),
           isNull(projectNode.deletedAt),
         ),
@@ -75,22 +72,13 @@ export async function loadUserUsageMeters(
       .from(creditEntry)
       .where(
         and(
-          eq(creditEntry.accountId, userId),
+          eq(creditEntry.accountId, organizationId),
           eq(creditEntry.kind, "usage"),
+          eq(creditEntry.state, "settled"),
           gte(creditEntry.createdAt, monthStart),
         ),
       ),
   ]);
-
-  const activeSub = subs.find(
-    (s) => s.status === "active" || s.status === "trialing",
-  );
-  const plan: PlanTier =
-    activeSub?.plan === "team"
-      ? "team"
-      : activeSub?.plan === "pro"
-        ? "pro"
-        : "free";
 
   let aiSpentNanos = 0;
   let compileSeconds = 0;
@@ -109,4 +97,21 @@ export async function loadUserUsageMeters(
     aiCapNanos: readAiCapNanos(userRow?.settings),
     compileSeconds,
   });
+}
+
+export async function loadUserUsageMeters(
+  db: Db,
+  userId: string,
+  organizationId?: string | null,
+): Promise<UsageMeterSummary[]> {
+  const org = await resolveUserOrganization(db, userId, organizationId);
+  if (!org) {
+    return buildUsageMeters({
+      plan: "free",
+      storageBytes: 0,
+      aiSpentNanos: 0,
+      compileSeconds: 0,
+    });
+  }
+  return loadOrganizationUsageMeters(db, org.id, userId);
 }
