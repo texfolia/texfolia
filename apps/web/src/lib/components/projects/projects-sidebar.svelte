@@ -30,6 +30,15 @@
       .slice(0, 2)
       .toUpperCase() || "U",
   );
+
+  $effect(() => {
+    const mq = window.matchMedia("(min-width: 48rem)");
+    const sync = () => {
+      if (mq.matches && mobileOpen) mobileOpen = false;
+    };
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  });
 </script>
 
 {#snippet body()}
