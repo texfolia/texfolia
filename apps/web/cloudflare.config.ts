@@ -28,10 +28,6 @@ export default defineConfig(({ mode }) => {
             ? "texfolia-compilations-local"
             : "texfolia-compilations",
         }),
-        COLLABORATION: bindings.durableObject({
-          exportName: "ProjectCollaboration",
-          worker: isStaging ? "texfolia-web-staging" : "texfolia-web",
-        }),
         HYPERDRIVE: bindings.hyperdrive({
           id: isStaging
             ? "<staging-hyperdrive-id>"
