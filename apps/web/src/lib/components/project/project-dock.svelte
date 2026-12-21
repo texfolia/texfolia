@@ -302,6 +302,7 @@
                   ? workspace.reveal
                   : null}
                 onChange={(next) => onEditorContentChange(node.id, next)}
+                onCursorChange={(line, col) => workspace.setCursor(line, col)}
                 onDiagnostics={(diags) =>
                   workspace.setDiagnostics(node.path, diags)}
                 onCollaboratorsChange={(cols) => {

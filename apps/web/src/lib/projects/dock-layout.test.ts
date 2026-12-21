@@ -380,4 +380,41 @@ describe("dock layout persistence", () => {
 
     expect(writes).toHaveLength(2);
   });
+
+  test("panel launcher opens or focuses an existing background tab without closing or duplicating", () => {
+    let layout = defaultProjectDockLayout(projectFiles, mainFile.id);
+    // Open search in the same right group as project, pushing project to a background tab.
+    layout = addDockPanel(layout, toolPanel("search"), {
+      groupId: listDockGroups(layout.root).find((g) =>
+        g.tabs.includes("project"),
+      )?.id,
+    });
+    expect(layout.activePanelId).toBe("search");
+
+    // Focusing mainFile puts both search and project in an inactive group.
+    layout = activateDockPanel(layout, mainFile.id);
+    expect(layout.activePanelId).toBe(mainFile.id);
+
+    // Clicking the Files ("project") launcher focuses the background tab without duplicating.
+    const focused = addDockPanel(layout, toolPanel("project"), {
+      position: "right",
+    });
+    expect(focused.activePanelId).toBe("project");
+    expect(
+      listDockGroups(focused.root)
+        .flatMap((g) => g.tabs)
+        .filter((id) => id === "project"),
+    ).toHaveLength(1);
+
+    // Clicking the Files launcher again keeps it open and active (never closes or duplicates).
+    const repeated = addDockPanel(focused, toolPanel("project"), {
+      position: "right",
+    });
+    expect(repeated.activePanelId).toBe("project");
+    expect(
+      listDockGroups(repeated.root)
+        .flatMap((g) => g.tabs)
+        .filter((id) => id === "project"),
+    ).toHaveLength(1);
+  });
 });

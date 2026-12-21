@@ -1,0 +1,135 @@
+@layer components {
+  .root {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    background-color: var(--background);
+  }
+
+  .pageHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    height: 2.5rem;
+    padding-inline: 0.75rem;
+    border-bottom: 1px solid var(--border);
+    background-color: var(--chrome);
+    flex-shrink: 0;
+  }
+
+  .pageTitle {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--foreground);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pageBody {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .floatingBarWrap {
+    position: fixed;
+    inset-inline: 0.75rem;
+    bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .floatingBar {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    width: 100%;
+    max-width: 24rem;
+    padding: 0.25rem;
+    border-radius: var(--radius-2xl);
+    background-color: color-mix(in oklab, var(--popover) 92%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: var(--nova-ring-border), var(--shadow-lg);
+  }
+
+  .tabBtn {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.125rem;
+    min-width: 0;
+    height: 3rem;
+    padding-inline: 0.25rem;
+    border: none;
+    border-radius: var(--radius-xl);
+    background: transparent;
+    color: var(--muted-foreground);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    cursor: pointer;
+    outline: none;
+    transition:
+      background-color 140ms var(--ease-out),
+      color 140ms var(--ease-out),
+      transform 120ms var(--ease-out);
+  }
+
+  .tabBtn:active {
+    transform: scale(0.96);
+  }
+
+  .tabBtn[data-active] {
+    background-color: var(--accent);
+    color: var(--foreground);
+  }
+
+  .tabBtn:focus-visible {
+    box-shadow: var(--nova-focus-ring);
+  }
+
+  .tabBtn :global(svg) {
+    width: 1.0625rem;
+    height: 1.0625rem;
+    flex-shrink: 0;
+  }
+
+  .tabLabel {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+
+  .emptyState {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 1.5rem;
+    text-align: center;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tabBtn:active {
+      transform: none;
+    }
+  }
+}

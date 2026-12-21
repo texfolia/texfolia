@@ -3,7 +3,6 @@
     ArrowLeft,
     ChevronDown,
     GitBranch,
-    Menu as MenuIcon,
     Play,
     Save,
     Settings as SettingsIcon,
@@ -23,7 +22,6 @@
   import ProjectCommandPalette from "./project-command-palette.svelte";
   import ProjectPresenceFacepile from "./project-presence-facepile.svelte";
 
-  import sidebarStyles from "#lib/components/ui/sidebar.module.css";
   import styles from "./project-panels.module.css";
 
   interface Props {
@@ -49,22 +47,12 @@
   <h1 class="sr-only">{workspace.projectName}</h1>
   <div class={styles.titlebar}>
     <div class={styles.headerLeft}>
-      <button
-        type="button"
-        aria-label="Open project navigation"
-        class="{sidebarStyles.trigger} {sidebarStyles.mobileOnly}"
-        onclick={() => {
-          workspace.mobileSidebarOpen = true;
-        }}
-      >
-        <MenuIcon aria-hidden="true" class={sidebarStyles.triggerIcon} />
-      </button>
-
       <Button
         variant="ghost"
         size="icon-xs"
         aria-label="Projects"
         href="/projects"
+        class="md:hidden"
       >
         <ArrowLeft aria-hidden="true" />
       </Button>
@@ -111,28 +99,22 @@
         </Menu.Root>
 
         <div class={styles.branchWrap}>
-          <Slash size={12} aria-hidden="true" />
+          <Slash size={12} aria-hidden="true" class="opacity-45" />
           <Button
             variant="ghost"
             size="xs"
             title={workspace.gitBranch ?? "Open Git panel"}
-            onclick={() => workspace.toggleToolPanel("git")}
+            onclick={() => workspace.openToolPanel("git")}
           >
             <GitBranch aria-hidden="true" />
             <span>{workspace.gitBranch ?? "Worktree"}</span>
           </Button>
         </div>
       </nav>
-    </div>
 
-    <div class={styles.headerCenter}>
-      <ProjectCommandPalette {workspace} {onSave} {onCompile} />
-    </div>
+      <span class={styles.headerDivider} aria-hidden="true"></span>
 
-    <div class={styles.headerRight}>
-      <ProjectPresenceFacepile {workspace} />
-
-      <Toolbar aria-label="Project actions" class={styles.headerRight}>
+      <Toolbar aria-label="Workspace toolbar" class={styles.headerToolbar}>
         <Button
           variant="ghost"
           size="icon-xs"
@@ -145,7 +127,29 @@
         </Button>
 
         <Button
-          variant="ghost"
+          variant="default"
+          size="xs"
+          aria-label="Compile"
+          title="Compile ({formatDisplayShortcut(projectShortcuts.compile)})"
+          loading={workspace.compiling}
+          onclick={onCompile}
+        >
+          <Play aria-hidden="true" fill="currentColor" />
+          <span>Compile</span>
+        </Button>
+      </Toolbar>
+    </div>
+
+    <div class={styles.headerCenter}>
+      <ProjectCommandPalette {workspace} {onSave} {onCompile} />
+    </div>
+
+    <div class={styles.headerRight}>
+      <ProjectPresenceFacepile {workspace} />
+
+      <Toolbar aria-label="Project actions" class={styles.headerToolbar}>
+        <Button
+          variant="outline"
           size="xs"
           aria-label="Share"
           onclick={() => {
@@ -166,18 +170,6 @@
           }}
         >
           <SettingsIcon aria-hidden="true" />
-        </Button>
-
-        <Button
-          variant="default"
-          size="xs"
-          aria-label="Compile"
-          title="Compile ({formatDisplayShortcut(projectShortcuts.compile)})"
-          loading={workspace.compiling}
-          onclick={onCompile}
-        >
-          <Play aria-hidden="true" fill="currentColor" />
-          <span>Compile</span>
         </Button>
       </Toolbar>
     </div>

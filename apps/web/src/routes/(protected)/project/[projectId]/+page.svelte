@@ -16,9 +16,9 @@
   import ProjectDock from "#lib/components/project/project-dock.svelte";
   import ProjectFooter from "#lib/components/project/project-footer.svelte";
   import ProjectHeader from "#lib/components/project/project-header.svelte";
+  import ProjectMobileWorkspace from "#lib/components/project/project-mobile-workspace.svelte";
   import ProjectPresenceScope from "#lib/components/project/project-presence-scope.svelte";
   import ProjectSettingsDialog from "#lib/components/project/project-settings-dialog.svelte";
-  import ProjectSidebar from "#lib/components/project/project-sidebar.svelte";
   import type { AgentThreadSummary } from "#lib/components/project/project-threads-panel.svelte";
   import type { ReviewItem } from "#lib/components/project/review-panel.svelte";
   import ShareDialog from "#lib/components/project/share-dialog.svelte";
@@ -37,7 +37,6 @@
 
   import panelStyles from "#lib/components/project/project-panels.module.css";
   import dockStyles from "#lib/components/ui/dock/dock.module.css";
-  import sidebarStyles from "#lib/components/ui/sidebar.module.css";
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -729,17 +728,79 @@
     contents={workspace.contents}
   />
 {:else}
-  <div class={sidebarStyles.provider} data-variant="inset">
-    <ProjectSidebar {workspace} userName={data.userName} />
+  <main class="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <ProjectHeader
+      {workspace}
+      recentProjects={data.recentProjects}
+      onSave={saveAllDirty}
+      onCompile={compileProject}
+    />
 
-    <main class={sidebarStyles.inset}>
-      <ProjectHeader
-        {workspace}
-        recentProjects={data.recentProjects}
-        onSave={saveAllDirty}
-        onCompile={compileProject}
-      />
-
+    {#if workspace.compact}
+      <ProjectPresenceScope {workspace}>
+        <ProjectMobileWorkspace
+          {workspace}
+          userName={data.userName}
+          {vimMode}
+          {wrapLines}
+          {fontSize}
+          {reviewThreads}
+          {agentThreads}
+          {agentThreadTitle}
+          {agentMessages}
+          {agentStreaming}
+          {agentError}
+          onCompile={compileProject}
+          onEditorContentChange={handleEditorContentChange}
+          onCreateNode={handleCreateNode}
+          onRenameNode={handleRenameNode}
+          onDeleteNode={handleDeleteNode}
+          onUploadFiles={handleUploadFiles}
+          onDuplicateNode={handleDuplicateNode}
+          onInsertSymbol={handleInsertSymbol}
+          onForwardSync={handleForwardSync}
+          onInverseSync={handleInverseSync}
+          onCreateReview={handleCreateReview}
+          onResolveThread={(id) =>
+            postFormAction("resolveComment", { threadId: id })}
+          onReopenThread={(id) =>
+            postFormAction("reopenComment", { threadId: id })}
+          onAcceptSuggestion={handleAcceptSuggestion}
+          onRejectSuggestion={(id) =>
+            postFormAction("rejectComment", { threadId: id })}
+          onDeleteThread={(id) =>
+            postFormAction("deleteComment", { threadId: id })}
+          onReplyThread={(id, body) =>
+            postFormAction("replyComment", { threadId: id, body })}
+          onNewChat={() => {
+            workspace.activeAgentThreadId = null;
+            agentThreadTitle = "New chat";
+            agentMessages = [];
+          }}
+          onSelectThread={(threadId) => {
+            workspace.activeAgentThreadId = threadId;
+            const found = agentThreads.find((t) => t.id === threadId);
+            agentThreadTitle = found?.title ?? "Chat";
+          }}
+          onSendMessage={handleSendAgentMessage}
+          onStopReply={() => {
+            agentAbort?.abort();
+          }}
+          onDeleteAgentThread={async () => {
+            if (!workspace.activeAgentThreadId) return;
+            await fetch(
+              `/api/ai/${workspace.projectId}?threadId=${workspace.activeAgentThreadId}`,
+              { method: "DELETE" },
+            );
+            workspace.activeAgentThreadId = null;
+            agentMessages = [];
+            await loadAgentThreads();
+          }}
+          onApproveProposal={handleApproveProposal}
+          onRejectProposal={handleRejectProposal}
+        />
+      </ProjectPresenceScope>
+    {:else}
       <Resizable
         aria-label="Workspace and bottom panel"
         orientation="vertical"
@@ -827,8 +888,8 @@
       </Resizable>
 
       <ProjectFooter {workspace} />
-    </main>
-  </div>
+    {/if}
+  </main>
 
   <ShareDialog
     {workspace}
