@@ -95,7 +95,7 @@
           <div class="mt-2 flex flex-col gap-3">
             <Input
               readonly
-              aria-label="New compile key"
+              aria-label="Copy this key now. Texfolia shows it only once."
               value={createdKey}
               size="sm"
             />

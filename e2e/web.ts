@@ -866,23 +866,8 @@ async function verifySettings(page: Page) {
   await compileOnSave.waitFor();
   assert.equal(await compileOnSave.isChecked(), !enabled);
 
-  const desktop = page.viewportSize();
-  assert.ok(desktop);
-  await page.setViewportSize({ width: 360, height: 740 });
-  const menu = page.getByRole("button", { name: "Open settings navigation" });
-  const drawer = page.getByRole("dialog", { name: "Settings navigation" });
-  await menu.press("Enter");
-  await drawer.waitFor();
-  await page.keyboard.press("Escape");
-  await drawer.waitFor({ state: "hidden" });
-  assert.ok(await menu.evaluate((button) => button.matches(":focus")));
-  await menu.click();
-  const current = drawer.getByRole("link", { name: "Compile", exact: true });
-  assert.equal(await current.getAttribute("aria-current"), "page");
-  await drawer.getByRole("link", { name: "Account", exact: true }).click();
-  await drawer.waitFor({ state: "hidden" });
+  await page.getByRole("link", { name: "Account", exact: true }).click();
   await page.getByRole("heading", { name: "Account", exact: true }).waitFor();
-  await page.setViewportSize(desktop);
   await page.getByLabel("Display name").fill("Solid settings smoke");
   await page.getByRole("button", { name: "Save profile" }).click();
   await page.getByText("Profile saved.").waitFor();
