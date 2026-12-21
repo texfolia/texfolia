@@ -126,4 +126,36 @@ describe("two-session Yjs collaboration room", () => {
     expect(peersB.length).toBe(2);
     room.listeners.delete(listener);
   });
+
+  test("merges offline edits cleanly when a disconnected client reconnects", () => {
+    const projectId = `proj-${crypto.randomUUID()}`;
+    const nodeId = `node-${crypto.randomUUID()}`;
+    const initial = encodeLocalState(projectId, nodeId, "Title\nBody\n");
+
+    const docA = new Y.Doc();
+    const docB = new Y.Doc();
+    Y.applyUpdate(docA, initial);
+    Y.applyUpdate(docB, initial);
+
+    // Client B goes offline; Client A continues editing the room.
+    docA.on("update", (u) => applyLocalUpdate(projectId, nodeId, u));
+    docA.getText("content").insert(docA.getText("content").length, "Online\n");
+
+    // Client B edits offline at the start of the document.
+    const offlineUpdates: Uint8Array[] = [];
+    docB.on("update", (u) => offlineUpdates.push(u));
+    docB.getText("content").insert(0, "Offline\n");
+
+    // Client B reconnects: sends buffered offline updates and pulls room state.
+    let mergedRoomState = encodeLocalState(projectId, nodeId);
+    for (const u of offlineUpdates) {
+      mergedRoomState = applyLocalUpdate(projectId, nodeId, u);
+    }
+    Y.applyUpdate(docA, mergedRoomState);
+    Y.applyUpdate(docB, mergedRoomState);
+
+    const expected = "Offline\nTitle\nBody\nOnline\n";
+    expect(docA.getText("content").toString()).toBe(expected);
+    expect(docB.getText("content").toString()).toBe(expected);
+  });
 });

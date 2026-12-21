@@ -19,8 +19,7 @@ runs:
       uses: actions/cache@v5
       with:
         path: ~/.bun/install/cache
-        key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('bun.lock') }}
-        restore-keys: ${{ runner.os }}-${{ runner.arch }}-bun-
+        key: ${{ runner.os }}-${{ runner.arch }}-bun-v2-${{ hashFiles('bun.lock') }}
     - name: Install dependencies
       shell: bash
       run: bun install --frozen-lockfile
@@ -65,6 +64,7 @@ runs:
         echo "image_version=${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
     - name: Cache Chromium
       if: inputs.playwright == 'true'
+      id: playwright-chromium
       uses: actions/cache@v5
       with:
         path: ~/.cache/ms-playwright
@@ -73,6 +73,7 @@ runs:
     # so the packages Chromium needs are kept per runner image.
     - name: Cache Chromium's system packages
       if: inputs.playwright == 'true'
+      id: playwright-debs
       uses: actions/cache@v5
       with:
         path: ~/.cache/playwright-debs
@@ -80,9 +81,22 @@ runs:
     - name: Install Chromium and system dependencies
       if: inputs.playwright == 'true'
       shell: bash
+      env:
+        CHROMIUM_HIT: ${{ steps.playwright-chromium.outputs.cache-hit }}
+        DEBS_HIT: ${{ steps.playwright-debs.outputs.cache-hit }}
       run: |
         debs=~/.cache/playwright-debs
         mkdir -p "$debs"
-        if compgen -G "$debs/*.deb" > /dev/null; then sudo cp "$debs"/*.deb /var/cache/apt/archives/; fi
-        bun run --cwd apps/web playwright install --with-deps chromium
-        if compgen -G "/var/cache/apt/archives/*.deb" > /dev/null; then cp /var/cache/apt/archives/*.deb "$debs"/; fi
+        if [[ "$DEBS_HIT" == "true" ]] && compgen -G "$debs/*.deb" > /dev/null; then
+          sudo dpkg -i "$debs"/*.deb || {
+            sudo cp "$debs"/*.deb /var/cache/apt/archives/
+            bun run --cwd apps/web playwright install-deps chromium
+          }
+        else
+          if compgen -G "$debs/*.deb" > /dev/null; then sudo cp "$debs"/*.deb /var/cache/apt/archives/; fi
+          bun run --cwd apps/web playwright install-deps chromium
+          if compgen -G "/var/cache/apt/archives/*.deb" > /dev/null; then cp /var/cache/apt/archives/*.deb "$debs"/; fi
+        fi
+        if [[ "$CHROMIUM_HIT" != "true" ]]; then
+          bun run --cwd apps/web playwright install chromium
+        fi

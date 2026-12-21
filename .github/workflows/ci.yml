@@ -192,9 +192,6 @@ jobs:
       - uses: ./.github/actions/setup-ci
         with:
           playwright: ${{ matrix.browser }}
-          workspace-cache: "true"
-      - name: Build web workspace dependencies
-        run: bun run build --filter=web^...
       - name: Apply database schema
         if: matrix.db
         run: bun run db:push
@@ -219,7 +216,7 @@ jobs:
   engine:
     name: LaTeX engine suites
     needs: select
-    if: fromJSON(needs.select.outputs.plan)['engine-suites'] != ''
+    if: fromJSON(needs.select.outputs.plan).engine
     runs-on: ubuntu-latest
     # Permissions can't depend on the event, so the publish step's condition
     # keeps pull requests from pushing. A fork's token stays read-only.
@@ -287,6 +284,7 @@ jobs:
           fi
           timeout 60 sh -c 'until docker exec "$COMPILER_CONTAINER" compiler healthcheck; do sleep 1; done'
       - name: Run engine suites
+        if: fromJSON(needs.select.outputs.plan)['engine-suites'] != ''
         timeout-minutes: 3
         env:
           SUITES: ${{ fromJSON(needs.select.outputs.plan)['engine-suites'] }}
@@ -323,7 +321,7 @@ jobs:
   compiler-integration:
     name: Compiler integration
     needs: select
-    if: fromJSON(needs.select.outputs.plan).engine
+    if: fromJSON(needs.select.outputs.plan).compiler
     runs-on: ubuntu-latest
     env:
       COMPILER_URL: http://127.0.0.1:8080

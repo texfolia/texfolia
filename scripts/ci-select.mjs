@@ -9,41 +9,27 @@ import { Repository } from "./ci-graph.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const web = "apps/web/";
 const e2e = "e2e/";
-const test = `${web}test/`;
 const docsApp = "apps/docs/";
-const webUiFiles = new Set([
-  "apps/web/src/App.tsx",
-  "apps/web/src/Document.tsx",
-  "apps/web/src/router.ts",
-  "apps/web/src/App.css",
-]);
 const isWebUi = (path) =>
-  webUiFiles.has(path) ||
-  path.startsWith("apps/web/src/components/") ||
-  path.startsWith("apps/web/src/layouts/") ||
-  (path.startsWith("apps/web/src/") && path.endsWith(".module.css"));
+  path.startsWith("apps/web/src/lib/components/") ||
+  (path.startsWith("apps/web/src/routes/") &&
+    (path.endsWith(".svelte") || path.endsWith(".css"))) ||
+  (path.startsWith("apps/web/src/") && path.endsWith(".css"));
 
-// Integration suites. Each loads the whole app, so any runtime web change
-// selects all of them; a change confined to a suite's inputs selects only that
-// suite. `run` commands start from the repository root. Suites in the engine
-// job need the compiler image; the rest are packed into shards that start
-// Postgres (`db`), build the production app (`build`) or install Chromium
-// (`browser`) when one of their suites needs it.
+// Integration suites. Each needs external services (like Postgres) that plain
+// unit shards don't start. Any runtime web change selects them; a change
+// confined to a suite's inputs selects only that suite. `run` commands start
+// from the repository root. Suites with `job: "engine"` run in the compiler
+// engine job; the rest are packed into shards that start Postgres (`db`),
+// build the production app (`build`) or install Chromium (`browser`) when one
+// of their suites needs it.
 export const suites = {
-  web: {
-    inputs: ["web.ts"],
+  "web-db": {
+    inputs: ["src/lib/server/billing.test.ts", "src/lib/server/billing.ts"],
     db: true,
-    run: ["bun run --cwd apps/web test"],
-  },
-  "compile-engine": {
-    job: "engine",
-    inputs: ["compile-engine.ts"],
-    run: ["bun run --cwd apps/web test"],
-  },
-  git: {
-    inputs: ["git-integration.ts", "git/"],
-    db: true,
-    run: ["bun run --cwd apps/web test"],
+    run: [
+      "bun test --conditions=@texfolia/source apps/web/src/lib/server/billing.test.ts",
+    ],
   },
 };
 
@@ -191,30 +177,19 @@ export function selectChecks(
     if (path === "apps/compiler/testdata/path-policy.json") return true;
     if (isWebUi(path)) return false;
     if (path.startsWith(web))
-      return (
-        !path.startsWith(test) && !/[._](test|spec)\.[cm]?[jt]sx?$/.test(path)
-      );
+      return !/[._](test|spec)\.[cm]?[jt]sx?$/.test(path);
     const workspace = repo.workspaceOf(path);
     return Boolean(
       workspace && webDependencies.has(workspace.name) && !packageTooling(path),
     );
   });
   const changed = (inputs) =>
-    code.some((path) => inputs.some((input) => matches(path, test + input)));
-  const unknownTest = code.some(
-    (path) =>
-      path.startsWith(test) &&
-      !/[._](test|spec)\.[cm]?[jt]sx?$/.test(path) &&
-      !Object.values(suites)
-        .flatMap((suite) => suite.inputs)
-        .some((input) => matches(path, test + input)),
-  );
+    code.some((path) => inputs.some((input) => matches(path, web + input)));
   const selected = Object.fromEntries(
     Object.entries(suites).map(([name, suite]) => [
       name,
       full ||
         runtime ||
-        unknownTest ||
         // The engine's image holds everything in the compiler.
         (compiler && suite.job === "engine") ||
         changed(suite.inputs),
