@@ -397,7 +397,7 @@
                   }}
                 >
                   <Plus aria-hidden="true" />
-                  <span>New project</span>
+                  <span>Create your first project</span>
                 </Button>
               </Empty.Content>
             {/if}
