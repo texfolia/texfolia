@@ -416,7 +416,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
       .waitFor();
     await page.getByRole("button", { name: "Close Git", exact: true }).click();
     await page
-      .getByRole("contentinfo", { name: "Project status", exact: true })
+      .getByRole("toolbar", { name: "Workspace panels", exact: true })
       .getByRole("button", { name: "Search", exact: true })
       .click();
     const search = page.getByRole("region", { name: "Search project files" });
@@ -443,7 +443,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
     await mainRegion.locator('.cm-search button[name="close"]').click();
     await editor.click();
     await page
-      .getByRole("contentinfo", { name: "Project status", exact: true })
+      .getByRole("toolbar", { name: "Workspace panels", exact: true })
       .getByRole("button", { name: "Symbols", exact: true })
       .click();
     const symbols = page.getByRole("region", { name: "Symbols" });
