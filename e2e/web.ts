@@ -731,7 +731,7 @@ async function verifyFiles(page: Page, peer: Page) {
     .getByText("% Uploaded bibliography", { exact: true })
     .waitFor();
   const tree = page.getByRole("tree", { name: "Project files" });
-  const file = tree.getByText("sources.bib", { exact: true });
+  const file = tree.getByRole("treeitem", { name: "sources.bib", exact: true });
   const folder = tree.getByText("notes", { exact: true });
   const target = tree.locator("[data-drop-target]");
   await file.click();
