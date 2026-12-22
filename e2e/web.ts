@@ -548,8 +548,8 @@ async function verifyWorkspace(page: Page, browser: Browser) {
     await editor.click();
     await editor.press("ControlOrMeta+f");
     const mainRegion = page.getByRole("region", { name: "File main.tex" });
-    await mainRegion.locator(".cm-search").waitFor();
-    await mainRegion.locator('.cm-search button[name="close"]').click();
+    await mainRegion.getByRole("search", { name: "Find in file" }).waitFor();
+    await mainRegion.getByRole("button", { name: "Close find" }).click();
     await editor.click();
     await page
       .getByRole("toolbar", { name: "Workspace panels", exact: true })
@@ -1040,28 +1040,19 @@ async function verifySettings(page: Page) {
     await page.getByLabel("Display name").inputValue(),
     "Solid settings smoke",
   );
-  await page.getByRole("link", { name: "Compile keys", exact: true }).click();
-  await page.getByLabel("Key name", { exact: true }).fill("Browser workflow");
-  await page.getByRole("button", { name: "Create key", exact: true }).click();
-  const secret = page.getByLabel(
-    "Copy this key now. Texfolia shows it only once.",
+  assert.equal(
+    await page.getByRole("link", { name: "Compile keys", exact: true }).count(),
+    0,
   );
-  await secret.waitFor();
-  assert.ok(
-    (await secret.inputValue()).startsWith("tf_compile_"),
-    "A compile key is shown once.",
+  assert.equal(
+    (
+      await page.request.post(new URL("/api/v1/compile", origin).href, {
+        data: {},
+        headers: { origin: origin.origin },
+      })
+    ).status(),
+    404,
   );
-  await page.reload();
-  await page
-    .getByRole("button", { name: "Revoke Browser workflow", exact: true })
-    .click();
-  assert.equal(await secret.count(), 0);
-  await page
-    .getByRole("alertdialog", { name: "Revoke Browser workflow?" })
-    .getByRole("button", { name: "Revoke key", exact: true })
-    .click();
-  await page.getByText("Compile key revoked.", { exact: true }).waitFor();
-  await page.getByText("No compile keys.", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Connections", exact: true }).click();
   await page
     .getByRole("button", { name: "Connect GitHub", exact: true })
@@ -1080,7 +1071,7 @@ async function verifySettings(page: Page) {
   await verifyOrganization(page);
   await page.goto(new URL("/projects", origin).href);
   console.log(
-    "Editor preferences, account profile, and compile key lifecycle passed.",
+    "Editor preferences, account profile, organization, and usage settings passed.",
   );
 }
 

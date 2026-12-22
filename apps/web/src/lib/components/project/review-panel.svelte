@@ -11,10 +11,11 @@
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
   import { Toggle } from "#lib/components/ui/toggle/index.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
+  import type { StoredAnchor } from "#lib/review/anchor.ts";
 
   import styles from "./project-panels.module.css";
 
-  export type ReviewItem = {
+  export type ReviewItem = StoredAnchor & {
     id: string;
     nodeId: string;
     path: string;
@@ -44,6 +45,8 @@
       startLine: number;
       endLine: number;
       quote: string;
+      fromOffset: number;
+      toOffset: number;
       replacement?: string;
       body: string;
     }) => Promise<void>;
@@ -107,6 +110,8 @@
       startLine: draft.line,
       endLine: draft.endLine,
       quote: draft.quote,
+      fromOffset: draft.from,
+      toOffset: draft.to,
       replacement: draft.kind === "suggestion" ? draftReplacement : undefined,
       body: draftBody.trim() || "Suggested edit",
     });

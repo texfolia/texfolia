@@ -2,7 +2,6 @@ import type {
   Completion,
   CompletionContext,
   CompletionResult,
-  CompletionSource,
 } from "@codemirror/autocomplete";
 import { indentUnit } from "@codemirror/language";
 import { EditorSelection } from "@codemirror/state";
@@ -294,16 +293,18 @@ const endEnvOptions: readonly Completion[] = ENVIRONMENTS.map((name) => ({
  * CodeMirror completion source for standard LaTeX commands and
  * `\begin{...}` / `\end{...}` environments.
  */
-export const latexCompletionSource: CompletionSource = (
+export const latexCompletionSource = (
   context: CompletionContext,
 ): CompletionResult | null => {
+  if (context.state.readOnly) return null;
   const line = context.state.doc.lineAt(context.pos);
   const before = context.state.sliceDoc(
     Math.max(line.from, context.pos - 200),
     context.pos,
   );
   // Do not complete inside comments.
-  if (/(?:^|[^\\])(?:\\\\)*%/.test(before)) return null;
+  if (/(?:^|[^\\])(?:\\\\)*%/.test(line.text.slice(0, context.pos - line.from)))
+    return null;
 
   // Complete environment names in `\begin{...}` and `\end{...}`.
   const envMatch = /\\(begin|end)\{([a-zA-Z*]*)$/.exec(before);
@@ -320,10 +321,9 @@ export const latexCompletionSource: CompletionSource = (
   }
 
   // Complete LaTeX commands starting with `\`.
-  const cmdMatch = /(?:^|[^\\])(?:\\\\)*(\\[a-zA-Z*]+)$/.exec(before);
+  const cmdMatch = /(?:^|[^\\])(?:\\\\)*(\\[a-zA-Z*]*)$/.exec(before);
   if (cmdMatch) {
     const prefix = cmdMatch[1] ?? "";
-    if (prefix.length < 2 && !context.explicit) return null;
     const from = context.pos - prefix.length;
     return {
       from,

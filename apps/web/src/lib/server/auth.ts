@@ -15,7 +15,6 @@ import {
   STRIPE_WEBHOOK_SECRET,
 } from "$app/env/private";
 import { getRequestEvent } from "$app/server";
-import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { mcp } from "@better-auth/mcp";
 import { stripe as betterAuthStripe } from "@better-auth/stripe";
@@ -166,12 +165,6 @@ export function createAuth(db: Db, platformEnv?: App.Platform["env"]) {
     },
     socialProviders,
     plugins: [
-      apiKey({
-        defaultPrefix: "tf_",
-        requireName: true,
-        rateLimit: { enabled: false },
-        enableSessionForAPIKeys: false,
-      }) as unknown as BetterAuthPlugin,
       organization({
         teams: { enabled: true },
         async sendInvitationEmail(data) {

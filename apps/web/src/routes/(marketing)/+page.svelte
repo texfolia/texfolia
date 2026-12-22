@@ -245,7 +245,7 @@
         </p>
       </div>
       <Button
-        href="https://docs.texfolia.com/cloud-compilation/"
+        href="https://docs.texfolia.com/compiling/"
         variant="ghost"
         size="sm"
       >

@@ -3,7 +3,6 @@
     ArrowRight,
     ArrowUpRight,
     Code2,
-    Cpu,
     Plug,
     Terminal,
   } from "@lucide/svelte";
@@ -93,26 +92,6 @@ engine = "pdflatex"
 [lint]
 unmatched-brace = "error"
 line-length = 100`,
-    },
-    {
-      id: "api",
-      label: "Compile API",
-      Icon: Cpu,
-      title: "Automated PDF builds over HTTP",
-      description:
-        "Post a project archive from CI or custom scripts and receive a compiled PDF or structured TeX compiler log in one request.",
-      links: [
-        {
-          label: "Cloud compilation docs",
-          href: "https://docs.texfolia.com/cloud-compilation/",
-        },
-      ],
-      example: `POST /api/v1/compile
-Authorization: Bearer txf_live_••••••••
-Content-Type: multipart/form-data
-
-200 OK    application/pdf
-422 Unprocessable    text/plain (compiler log)`,
     },
     {
       id: "mcp",

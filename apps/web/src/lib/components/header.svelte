@@ -77,8 +77,8 @@
     },
     {
       href: "/#compiler",
-      title: "Compile API",
-      detail: "POST projects from CI and receive PDFs or TeX logs.",
+      title: "Cloud compiler",
+      detail: "Build saved projects and inspect PDFs or TeX logs.",
     },
   ];
 

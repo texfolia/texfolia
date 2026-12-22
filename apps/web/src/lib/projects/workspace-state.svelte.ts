@@ -27,13 +27,10 @@ type DockFileRef = { id: string; path: string; kind: "text" | "binary" };
 import type { EditorDiagnostic } from "#lib/components/editor/code-editor.svelte";
 import type { EditorActions } from "#lib/components/editor/editor-actions.ts";
 import {
-  analyzeProject,
   emptyAnalysis,
-  type FileSymbols,
   type LatexAnalysis,
-  scanFile,
 } from "#lib/editor/latex/analysis/analysis.ts";
-import { projectOutline } from "#lib/editor/latex/analysis/outline.ts";
+import type { OutlineEntry } from "#lib/editor/latex/analysis/outline.ts";
 import type { SourceSelectionRange } from "#lib/editor/source-annotations.ts";
 
 import { createDockLayoutPersistence } from "./dock-layout-storage";
@@ -50,6 +47,7 @@ export type WorkspaceNode = {
 };
 
 export type WorkspaceBuild = {
+  stale?: boolean;
   id: string;
   status: string;
   engine: string;
@@ -208,7 +206,7 @@ export class ProjectWorkspaceState {
         .map((node) => [node.id, node.objectKey ?? null]),
     );
     this.builds = init.builds;
-    this.activeBuildId = init.builds[0]?.id ?? null;
+    this.activeBuildId = init.builds.find((job) => !job.stale)?.id ?? null;
     this.gitBranch = init.gitBranch ?? null;
 
     this.#persistence = createDockLayoutPersistence({
@@ -282,15 +280,16 @@ export class ProjectWorkspaceState {
   get activeBuild(): WorkspaceBuild | null {
     return (
       this.builds.find((b) => b.id === this.activeBuildId) ??
-      this.builds[0] ??
+      this.builds.find((job) => !job.stale) ??
       null
     );
   }
 
   get lastSucceededBuild(): WorkspaceBuild | null {
     return (
-      this.builds.find((b) => b.status === "succeeded" && Boolean(b.pdfPath)) ??
-      null
+      this.builds.find(
+        (b) => !b.stale && b.status === "succeeded" && Boolean(b.pdfPath),
+      ) ?? null
     );
   }
 
@@ -317,38 +316,8 @@ export class ProjectWorkspaceState {
     return [...set];
   }
 
-  get analysis(): LatexAnalysis {
-    const symbolsByPath = new Map<string, FileSymbols>();
-    const allPaths = new Set<string>();
-    for (const node of this.nodes) {
-      if (node.kind === "folder") continue;
-      allPaths.add(node.path);
-      if (node.kind === "text") {
-        const text = this.contents[node.id] ?? node.content ?? "";
-        symbolsByPath.set(node.path, scanFile(node.path, text));
-      }
-    }
-    if (symbolsByPath.size === 0) return emptyAnalysis;
-    try {
-      return analyzeProject(symbolsByPath, [...allPaths], {});
-    } catch {
-      return emptyAnalysis;
-    }
-  }
-
-  get outline() {
-    const map = new Map<string, string>();
-    for (const node of this.nodes) {
-      if (node.kind === "text") {
-        map.set(node.path, this.contents[node.id] ?? node.content ?? "");
-      }
-    }
-    try {
-      return projectOutline(map, this.mainFile);
-    } catch {
-      return [];
-    }
-  }
+  analysis = $state.raw<LatexAnalysis>(emptyAnalysis);
+  outline = $state.raw<OutlineEntry[]>([]);
 
   get allProblems() {
     const list: (EditorDiagnostic & { path: string })[] = [];

@@ -25,7 +25,6 @@
     "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
-    "@better-auth/api-key": "1.7.29",
     "@better-auth/drizzle-adapter": "1.7.29",
     "@better-auth/mcp": "1.7.29",
     "@better-auth/stripe": "1.7.29",

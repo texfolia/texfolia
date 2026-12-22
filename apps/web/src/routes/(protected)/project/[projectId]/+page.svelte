@@ -23,6 +23,8 @@
   import type { AgentThreadSummary } from "#lib/components/project/project-threads-panel.svelte";
   import type { ReviewItem } from "#lib/components/project/review-panel.svelte";
   import ShareDialog from "#lib/components/project/share-dialog.svelte";
+  import { LatexAnalyzer } from "#lib/editor/latex/analysis/analyzer.ts";
+  import { createAnalysisWorker } from "#lib/editor/latex/workers.ts";
   import type {
     AgentChatSettings,
     AgentFilePolicy,
@@ -82,6 +84,7 @@
         contents: initialContents,
         builds: data.jobs.map((j) => ({
           id: j.id,
+          stale: j.stale,
           status: j.status,
           engine: data.project.configEngine,
           durationMs: j.durationMs,
@@ -164,6 +167,11 @@
             ? t.status
             : "open",
         startLine: t.startLine ?? 1,
+        endLine: t.endLine,
+        fromOffset: t.fromOffset,
+        toOffset: t.toOffset,
+        contextBefore: t.contextBefore,
+        contextAfter: t.contextAfter,
         quote: t.quote,
         replacement: t.suggestedText ?? null,
         body: t.comments[0]?.body ?? "",
@@ -212,6 +220,7 @@
           threads?: typeof data.threads;
           builds?: {
             id: string;
+            stale?: boolean;
             status: string;
             durationMs: number | null;
             log: string | null;
@@ -252,8 +261,12 @@
               current.status !== latest.status)
           ) {
             const pdfName = workspace.mainFile.replace(/\.tex$/i, ".pdf");
+            const staleLocally = new Set(
+              workspace.builds.filter((job) => job.stale).map((job) => job.id),
+            );
             workspace.builds = payload.builds.map((j) => ({
               id: j.id,
+              stale: j.stale || staleLocally.has(j.id),
               status: j.status,
               engine: workspace.engine,
               durationMs: j.durationMs,
@@ -262,7 +275,10 @@
               artifacts: j.status === "succeeded" ? [{ path: pdfName }] : [],
               createdAt: j.createdAt,
             }));
-            if (!workspace.activeBuildId) workspace.activeBuildId = latest.id;
+            if (!workspace.activeBuildId) {
+              workspace.activeBuildId =
+                workspace.builds.find((job) => !job.stale)?.id ?? null;
+            }
           }
         }
       } catch {
@@ -335,6 +351,87 @@
         );
       })
       .catch(() => {});
+    return () => controller.abort();
+  });
+
+  const analyzer = new LatexAnalyzer(createAnalysisWorker);
+  const analysisNodes = $derived(
+    workspace.nodes.filter((node) => node.kind !== "folder"),
+  );
+  let storedAnalysisFiles = $state.raw(
+    new Map<string, { key: string; text: string }>(),
+  );
+
+  $effect(() => {
+    const paths = analysisNodes.map(({ path }) => path);
+    const mainFile = workspace.mainFile;
+    untrack(() => analyzer.setProject(paths, mainFile));
+  });
+
+  $effect(() => {
+    for (const node of analysisNodes) {
+      if (node.kind !== "text") continue;
+      const live = workspace.contents[node.id];
+      const stored = storedAnalysisFiles.get(node.id);
+      if (
+        live !== undefined &&
+        (workspace.dirtyIds[node.id] ||
+          workspace.revisions[node.id] === node.objectKey)
+      ) {
+        analyzer.update(node.path, live);
+      } else if (stored && stored.key === node.objectKey) {
+        analyzer.update(node.path, stored.text);
+      } else if (!node.objectKey) {
+        analyzer.update(node.path, node.content ?? "");
+      }
+    }
+  });
+
+  $effect(() => {
+    const projectId = workspace.projectId;
+    const cache = untrack(() => storedAnalysisFiles);
+    const queue = analysisNodes
+      .filter(
+        (node) =>
+          node.kind === "text" &&
+          /\.(?:bib|tex|ltx|sty|cls)$/i.test(node.path) &&
+          node.objectKey &&
+          cache.get(node.id)?.key !== node.objectKey &&
+          untrack(
+            () =>
+              workspace.revisions[node.id] !== node.objectKey ||
+              workspace.contents[node.id] === undefined,
+          ),
+      )
+      .sort(
+        (a, b) =>
+          Number(b.path.endsWith(".bib")) - Number(a.path.endsWith(".bib")),
+      );
+    const controller = new AbortController();
+    async function indexFiles() {
+      for (const node of queue) {
+        if (controller.signal.aborted || !node.objectKey) return;
+        try {
+          const response = await fetch(`/api/sources/${projectId}/${node.id}`, {
+            signal: controller.signal,
+          });
+          if (!response.ok) continue;
+          const file = (await response.json()) as {
+            content: string;
+            objectKey: string | null;
+          };
+          if (!controller.signal.aborted && file.objectKey === node.objectKey) {
+            storedAnalysisFiles = new Map(storedAnalysisFiles).set(node.id, {
+              key: node.objectKey,
+              text: file.content,
+            });
+          }
+        } catch {
+          if (controller.signal.aborted) return;
+        }
+      }
+    }
+    void indexFiles();
     return () => controller.abort();
   });
 
@@ -505,6 +602,7 @@
     content: string,
     isLocal = true,
   ) {
+    if (workspace.contents[nodeId] === content) return;
     workspace.contents = { ...workspace.contents, [nodeId]: content };
     if (!isLocal) return;
     workspace.dirtyIds = { ...workspace.dirtyIds, [nodeId]: true };
@@ -842,6 +940,14 @@
   }
 
   onMount(() => {
+    analyzer.open(({ analysis, outline }) => {
+      workspace.analysis = analysis;
+      workspace.outline = outline;
+    });
+    analyzer.setProject(
+      analysisNodes.map(({ path }) => path),
+      workspace.mainFile,
+    );
     const cleanupDock = workspace.hydrateBrowser();
     selectAgentThread(localStorage.getItem(agentThreadStorageKey()));
     return () => {
@@ -849,6 +955,7 @@
       agentConnection = null;
       clearTimeout(transcriptRefresh);
       cleanupDock();
+      analyzer.close();
     };
   });
 </script>

@@ -163,6 +163,7 @@ export const LatexRawBlock = Node.create({
   name: "rawBlock",
   group: "block",
   atom: true,
+  draggable: true,
   selectable: true,
   addAttributes: () => ({
     ...text("raw"),

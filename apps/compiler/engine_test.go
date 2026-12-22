@@ -148,6 +148,7 @@ func TestJobsListTheirSources(t *testing.T) {
 	for _, body := range []string{
 		`{"projectId":"` + testProject + `","engine":"pdflatex","mainFile":"main.tex"}`,
 		`{"projectId":"` + testProject + `","engine":"pdflatex","mainFile":"main.tex","sources":null}`,
+		`{"projectId":"` + testProject + `","engine":"pdflatex","mainFile":"main.tex","inlineSources":[{"path":"main.tex","content":"eA=="}]}`,
 	} {
 		httpRequest := request.http(t, "")
 		httpRequest.Body = io.NopCloser(strings.NewReader(body))
@@ -312,13 +313,13 @@ func TestWaitingCompilesRunByPriorityThenAge(t *testing.T) {
 				return
 			}
 			order <- waiting.affinity
-			s.release(granted, true)
+			s.release(granted)
 		}()
 		for deadline := time.Now().Add(time.Second); s.queued() < index+1 && time.Now().Before(deadline); {
 			time.Sleep(time.Millisecond)
 		}
 	}
-	s.release(held, true)
+	s.release(held)
 	for _, expected := range []string{"high", "old-low", "new-low"} {
 		if got := <-order; got != expected {
 			t.Fatalf("ran %s, expected %s", got, expected)

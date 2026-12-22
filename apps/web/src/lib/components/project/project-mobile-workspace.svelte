@@ -19,6 +19,7 @@
     ProjectWorkspaceState,
     WorkspaceNode,
   } from "#lib/projects/workspace-state.svelte.ts";
+  import { reviewAnnotations } from "#lib/review/editor-annotations.ts";
 
   import AgentPanel, {
     type AgentMessage,
@@ -89,6 +90,8 @@
       startLine: number;
       endLine: number;
       quote: string;
+      fromOffset: number;
+      toOffset: number;
       replacement?: string;
       body: string;
     }) => Promise<void>;
@@ -153,6 +156,26 @@
 
   let activePage = $state<MobilePageId>("editor");
   let lastActiveFileId = $state<string | null>(null);
+
+  const projectPaths = $derived(
+    workspace.nodes
+      .filter((node) => node.kind !== "folder")
+      .map((node) => node.path),
+  );
+  const imageUrls = $derived(
+    new Map(
+      workspace.nodes
+        .filter(
+          (node) =>
+            node.kind === "binary" &&
+            /\.(?:png|jpe?g|webp|gif|avif)$/i.test(node.path),
+        )
+        .map((node) => [
+          node.path,
+          `/api/sources/${workspace.projectId}/${node.id}`,
+        ]),
+    ),
+  );
 
   const secondaryPages: readonly {
     id:
@@ -280,6 +303,13 @@
                 {fontSize}
                 {wrapLines}
                 {userName}
+                resolveAnnotations={reviewAnnotations(
+                  reviewThreads,
+                  currentFileNode.id,
+                  workspace.selectedAnnotationId,
+                )}
+                {projectPaths}
+                {imageUrls}
                 projectAnalysis={workspace.analysis}
                 projectDiagnostics={workspace.analysis.problems.filter(
                   (d) => d.path === currentFileNode.path,

@@ -141,6 +141,7 @@ export function createProjectController(
     needsConvergence?: boolean;
     sourceRevision?: string;
   }> {
+    const requestedContents = Object.entries(workspace.contents);
     workspace.statusText = "Compiling…";
     try {
       const res = await fetch(`/api/compile/${workspace.projectId}`, {
@@ -158,6 +159,7 @@ export function createProjectController(
         jobId?: string;
         status?: string;
         needsConvergence?: boolean;
+        stale?: boolean;
         sourceRevision?: string;
         durationMs?: number | null;
         log?: string | null;
@@ -187,8 +189,17 @@ export function createProjectController(
 
       if (res.ok && job) {
         const pdfName = options.mainFile.replace(/\.tex$/i, ".pdf");
+        const stale =
+          Boolean(result.stale) ||
+          requestedContents.some(
+            ([id, text]) => workspace.contents[id] !== text,
+          ) ||
+          Object.values(workspace.dirtyIds).some(Boolean) ||
+          options.mainFile !== workspace.mainFile ||
+          options.engine !== workspace.engine;
         const build = {
           id: job.id,
+          stale,
           status: job.status,
           engine: job.engine ?? workspace.engine,
           exitCode: job.exitCode,
@@ -199,6 +210,11 @@ export function createProjectController(
           createdAt: job.createdAt ?? new Date().toISOString(),
         };
         workspace.builds = [build, ...workspace.builds];
+        if (stale) {
+          workspace.statusText =
+            "Sources changed during compilation. Compile again for the latest PDF.";
+          return { ok: false };
+        }
         workspace.activeBuildId = build.id;
         if (job.status === "succeeded") {
           workspace.statusText = "Compilation complete.";
@@ -306,15 +322,22 @@ export function createProjectController(
     startLine: number;
     endLine: number;
     quote: string;
+    fromOffset: number;
+    toOffset: number;
     replacement?: string;
     body: string;
   }) {
+    const offsets = {
+      fromOffset: String(payload.fromOffset),
+      toOffset: String(payload.toOffset),
+    };
     if (payload.kind === "suggestion") {
       await postFormAction("addSuggestion", {
         nodeId: payload.nodeId,
         startLine: String(payload.startLine),
         endLine: String(payload.endLine),
         quote: payload.quote,
+        ...offsets,
         suggestedText: payload.replacement ?? "",
         body: payload.body,
       });
@@ -326,6 +349,7 @@ export function createProjectController(
       startLine: String(payload.startLine),
       endLine: String(payload.endLine),
       quote: payload.quote,
+      ...offsets,
       body: payload.body,
     });
   }

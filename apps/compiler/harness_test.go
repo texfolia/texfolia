@@ -222,7 +222,7 @@ func (c compileRequest) send(t *testing.T, handler *service) *httptest.ResponseR
 	t.Helper()
 	if c.files != nil {
 		testStorageOf(handler).save(c.job.ProjectID, c.files)
-	} else if c.job.Sources == nil && c.job.InlineSources == nil {
+	} else if c.job.Sources == nil {
 		c.job.Sources = testStorageOf(handler).listed(c.job.ProjectID)
 	}
 	response := httptest.NewRecorder()

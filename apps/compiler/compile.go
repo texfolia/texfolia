@@ -71,7 +71,6 @@ type result struct {
 	bibDigest        string
 	prevBibDigest    string
 	buildLog
-	console   []string
 	source    *os.Root
 	artifacts []string
 	builtFmt  *builtPreambleFmt
@@ -501,6 +500,7 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	timing.InputPrepMs = elapsedMs(prepStart)
 	compileStart := time.Now()
+	timing.EngineStartedAt = compileStart.UnixMilli()
 	runErr := runLimited(cmd, s.box)
 	// If TeX rejected the cached .fmt binary itself, drop it and transparently
 	// retry with standard compilation so the user never sees a format failure.
@@ -549,19 +549,9 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		if err != nil {
 			return nil, err
 		}
-		var built buildLog
-		var rawLog []string
-		if p.inline {
-			rawLog = append(consoles, texLog)
-		} else {
-			var parsed time.Duration
-			built, parsed = parseLog(append(consoles, texLog), p)
-			timing.LogParseMs = ms(parsed)
-		}
+		built, parsed := parseLog(append(consoles, texLog), p)
+		timing.LogParseMs = ms(parsed)
 		failureLog := func() *logArtifact {
-			if p.inline {
-				return nil
-			}
 			file, readErr := openRegular(source, logName)
 			if readErr != nil {
 				return nil
@@ -574,7 +564,7 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 			return &logArtifact{path: name + ".log", content: raw}
 		}
 		if ctx.Err() != nil {
-			return nil, &httpError{status: 408, message: "Compilation timed out", buildLog: built, logFile: failureLog(), rawLog: rawLog}
+			return nil, &httpError{status: 408, message: "Compilation timed out", buildLog: built, logFile: failureLog()}
 		}
 		var exit *exec.ExitError
 		if errors.As(runErr, &exit) && exit.ExitCode() != limiterFailed {
@@ -583,7 +573,7 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 			// goes back to the last good build's cache.
 			s.keepWorkspace(p, nil, true)
 			code := exit.ExitCode()
-			return nil, &httpError{status: 422, message: "LaTeX compilation failed", buildLog: built, logFile: failureLog(), rawLog: rawLog, exitCode: &code}
+			return nil, &httpError{status: 422, message: "LaTeX compilation failed", buildLog: built, logFile: failureLog(), exitCode: &code}
 		}
 		return nil, runErr
 	}
@@ -598,9 +588,6 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 			return nil, err
 		}
 		return nil, &httpError{status: 413, message: "PDF exceeds 20 MiB"}
-	}
-	if p.inline {
-		return &result{pdf: pdf, pdfName: name + ".pdf", source: source, console: consoles}, nil
 	}
 	// Listing the outputs is only stat calls, and a limit it finds is still a
 	// clean error before the response starts.

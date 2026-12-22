@@ -131,7 +131,7 @@ export const MCP_TOOLS = [
   },
   {
     name: "compile",
-    description: "Compile a project’s LaTeX sources to PDF.",
+    description: "Compile a saved project revision to PDF.",
     inputSchema: {
       type: "object",
       required: ["projectId"],
@@ -139,6 +139,11 @@ export const MCP_TOOLS = [
         projectId: { type: "string" },
         engine: { type: "string" },
         mainFile: { type: "string" },
+        expectedSourceRevision: {
+          type: "string",
+          description:
+            "Require the saved revision returned by a previous build.",
+        },
       },
     },
   },
@@ -329,6 +334,9 @@ const compileArgsSchema = v.object({
   projectId: v.pipe(v.string(), v.trim(), v.minLength(1)),
   engine: v.optional(v.picklist(compileEngines)),
   mainFile: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1))),
+  expectedSourceRevision: v.optional(
+    v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/)),
+  ),
 });
 
 const logsArgsSchema = v.object({
@@ -713,6 +721,7 @@ export async function executeMcpToolCall({
         userId,
         engine: parsed.output.engine,
         mainFile: parsed.output.mainFile,
+        expectedSourceRevision: parsed.output.expectedSourceRevision,
       });
       return toolResult(id, res);
     }

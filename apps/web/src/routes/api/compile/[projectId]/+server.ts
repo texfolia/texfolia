@@ -2,7 +2,7 @@ import { error, json } from "@sveltejs/kit";
 import { compileEngines } from "@texfolia/latex";
 import * as v from "valibot";
 
-import { compileProject } from "#lib/server/compile.ts";
+import { compileProject, CompileRevisionChanged } from "#lib/server/compile.ts";
 import { canWrite, resolveProjectAccess } from "#lib/server/projects.ts";
 
 import type { RequestHandler } from "./$types";
@@ -50,6 +50,10 @@ export const POST: RequestHandler = async ({
     clean: parsed.output.clean,
     fast: parsed.output.fast,
     expectedSourceRevision: parsed.output.expectedSourceRevision,
+  }).catch((cause) => {
+    if (cause instanceof CompileRevisionChanged)
+      throw error(409, cause.message);
+    throw cause;
   });
 
   return json(result, { headers: { "Cache-Control": "no-store" } });
