@@ -6,6 +6,7 @@ export interface CompileDiagnostic {
 }
 
 export interface CompileTiming {
+  engineStartedAt?: number;
   compileMs?: number;
   inputPrepMs?: number;
   outputMs?: number;
@@ -29,6 +30,7 @@ export interface ParsedCompilerResponse {
     | "infra_error";
   compileMs: number;
   queueWaitMs: number;
+  engineStartedAt?: number;
   exitCode?: number;
   needsConvergence?: boolean;
   pdfBytes?: Uint8Array;
@@ -184,6 +186,8 @@ export async function parseCompilerResponse(
         outcome,
         compileMs,
         queueWaitMs,
+        engineStartedAt:
+          parsed.timing?.engineStartedAt ?? headerTiming?.engineStartedAt,
         exitCode: parsed.exitCode,
         needsConvergence:
           parsed.needsConvergence ??

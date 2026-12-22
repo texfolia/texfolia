@@ -1,7 +1,7 @@
 {
   "name": "texfolia",
   "version": "0.1.0-alpha.1",
-  "description": "Format and lint LaTeX locally, and compile LaTeX in the Texfolia cloud.",
+  "description": "Format and lint LaTeX locally.",
   "keywords": [
     "cli",
     "formatter",
@@ -24,7 +24,6 @@
   },
   "files": [
     "bin/texfolia.js",
-    "bin/compile.js",
     "bin/resolve.js",
     "README.md",
     "LICENSE"

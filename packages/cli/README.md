@@ -47,10 +47,6 @@ texfolia lsp                  # start the language server over stdio
 texfolia init paper           # start a project with main.tex and texfolia.toml
 ```
 
-With the npm package, set `TEXFOLIA_COMPILE_KEY` in your environment and run
-`texfolia compile main.tex --output out/main.pdf` to build on Texfolia's TeX Live
-compiler. [Cloud compilation guide](https://docs.texfolia.com/cloud-compilation/)
-
 Each file uses the nearest `texfolia.toml` in its folder or a parent:
 
 ```toml

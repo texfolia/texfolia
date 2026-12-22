@@ -2,10 +2,9 @@ import {
   type Diagnostic,
   type FileDiagnostic,
   LineIndex,
-  type LintConfig,
   rangeOf,
 } from "@texfolia/latex";
-import { maskLatexSource, type WordCount } from "@texfolia/latex-prose";
+import { maskLatexSource } from "@texfolia/latex-prose";
 
 import { bibEntryKeys, similarKeys } from "./bibtex";
 import type { OutlineEntry } from "./outline";
@@ -53,6 +52,7 @@ export type FileSymbols = {
   includes: Array<SymbolAt & { command: string }>;
   graphicsPaths: string[];
   packages: string[];
+  commands: string[];
 };
 
 export type LatexAnalysis = {
@@ -83,6 +83,7 @@ export function scanFile(path: string, text: string): FileSymbols {
     includes: [],
     graphicsPaths: [],
     packages: [],
+    commands: [],
   };
   if (!texFile.test(path) && !/\.bib$/i.test(path)) return symbols;
 
@@ -91,6 +92,12 @@ export function scanFile(path: string, text: string): FileSymbols {
   if (/\.bib$/i.test(path)) {
     symbols.bibliography = bibEntryKeys(source);
     return symbols;
+  }
+
+  for (const [, command] of source.matchAll(
+    /(?:^|[^\\])(?:\\\\)*\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator)\*?\s*\{?\s*(\\[A-Za-z@]+)/g,
+  )) {
+    if (command) symbols.commands.push(command);
   }
 
   for (const match of source.matchAll(
@@ -210,6 +217,7 @@ export function analyzeProject(
     for (const citation of file.citations) cited.add(citation.key);
     for (const gp of file.graphicsPaths) graphicsPaths.add(gp);
     if (includeCommands) {
+      for (const command of file.commands) commands.add(command);
       for (const pkg of file.packages)
         if (Object.hasOwn(catalog, pkg))
           for (const command of catalog[pkg] ?? []) commands.add(command);
@@ -359,14 +367,9 @@ export type TextDelta = {
   insert: string;
 };
 
-/** Lint rule levels, as in texfolia.toml's `[lint.rules]`. */
-export type LintRules = LintConfig["rules"];
-
 export type AnalyzeRequest = {
   revision: number;
   paths: string[];
-  /** The project's lint rule levels; a change lints every file again. */
-  lintRules?: LintRules;
   /** Root file for the word count. */
   main?: string;
   updates: Array<[path: string, text: string]>;
@@ -377,13 +380,5 @@ export type AnalyzeResponse = {
   revision: number;
   analysis: LatexAnalysis;
   /** Every LaTeX file's lint problems, as the editor's live linter finds them. */
-  lint: FileDiagnostic[];
-  words: WordCount;
   outline: OutlineEntry[];
-};
-export type AnalyzeWorkerResponse = Omit<AnalyzeResponse, "analysis"> & {
-  analysis: Omit<LatexAnalysis, "commands"> & {
-    /** Omitted when package commands are unchanged since the previous response. */
-    commands?: string[];
-  };
 };

@@ -32,7 +32,7 @@
       href: "/settings/billing?plan=pro",
       features: [
         "Priority compile queue & 5-min timeout",
-        "Git sync & Compile API keys",
+        "Git sync",
         "Managed AI assistant credits",
       ],
     },

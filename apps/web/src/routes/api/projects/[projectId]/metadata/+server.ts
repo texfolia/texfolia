@@ -1,7 +1,6 @@
 import { error, json } from "@sveltejs/kit";
-import { desc, eq } from "drizzle-orm";
 
-import { projectJob } from "#lib/server/db/schema.ts";
+import { listCompileJobs } from "#lib/server/compile.ts";
 import {
   listProjectNodes,
   listProjectReviews,
@@ -22,18 +21,7 @@ export const GET: RequestHandler = async ({ params, locals, cookies }) => {
 
   const [nodes, jobs, threads] = await Promise.all([
     listProjectNodes(locals.db, params.projectId),
-    locals.db
-      .select({
-        id: projectJob.id,
-        status: projectJob.status,
-        durationMs: projectJob.durationMs,
-        log: projectJob.log,
-        createdAt: projectJob.createdAt,
-      })
-      .from(projectJob)
-      .where(eq(projectJob.projectId, params.projectId))
-      .orderBy(desc(projectJob.createdAt))
-      .limit(10),
+    listCompileJobs(locals.db, params.projectId, 10),
     listProjectReviews(locals.db, params.projectId),
   ]);
 
@@ -61,13 +49,7 @@ export const GET: RequestHandler = async ({ params, locals, cookies }) => {
         objectKey: n.objectKey,
       })),
       threads,
-      builds: jobs.map((j) => ({
-        id: j.id,
-        status: j.status,
-        durationMs: j.durationMs,
-        log: j.log,
-        createdAt: j.createdAt.toISOString(),
-      })),
+      builds: jobs,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

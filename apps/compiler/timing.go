@@ -5,6 +5,7 @@ import "time"
 type engineTiming struct {
 	Engine           string   `json:"engine"`
 	Temperature      string   `json:"temperature"`
+	EngineStartedAt  int64    `json:"engineStartedAt,omitempty"`
 	InputPrepMs      *float64 `json:"inputPrepMs"`
 	CompileMs        *float64 `json:"compileMs"`
 	OutputMs         *float64 `json:"outputMs"`

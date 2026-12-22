@@ -4,7 +4,8 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
 import type { SourceAnnotationResolver } from "#lib/editor/source-annotations.ts";
 
-import type { SourceBinding } from "./binding";
+import { type SourceBinding, sourceSyncMeta } from "./binding";
+import { SourceMap } from "./source-map";
 
 import reviewStyles from "#lib/components/editor/review-annotations.module.css";
 
@@ -44,17 +45,24 @@ export const SourceAnnotations = Extension.create<{
     const { getBinding, getSourceText, onSelect } = this.options;
     let latestResolver: SourceAnnotationResolver | null = null;
 
-    function compute(doc: Parameters<typeof DecorationSet.create>[0]) {
+    function compute(
+      doc: Parameters<typeof DecorationSet.create>[0],
+      synced = false,
+    ) {
       const binding = getBinding();
       if (!binding || !latestResolver) return DecorationSet.empty;
       const source = getSourceText();
       const annotations = latestResolver(source);
       if (annotations.length === 0) return DecorationSet.empty;
 
+      const map = synced ? new SourceMap() : null;
+      if (map) binding.format.serialize(doc, map);
+      const toPosition = (offset: number) =>
+        map ? map.toPosition(offset) : binding.toPosition(offset);
       const decorations: Decoration[] = [];
       for (const annotation of annotations) {
-        const pmFrom = binding.toPosition(annotation.from);
-        const pmTo = binding.toPosition(annotation.to);
+        const pmFrom = toPosition(annotation.from);
+        const pmTo = toPosition(annotation.to);
         if (pmFrom >= pmTo || pmTo > doc.content.size) continue;
         const classes = [
           annotation.kind === "suggestion"
@@ -111,7 +119,11 @@ export const SourceAnnotations = Extension.create<{
               latestResolver = meta.resolve;
               return compute(tr.doc);
             }
-            if (tr.docChanged) return compute(tr.doc);
+            if (tr.docChanged) {
+              return tr.getMeta(sourceSyncMeta)
+                ? compute(tr.doc, true)
+                : prev.map(tr.mapping, tr.doc);
+            }
             return prev;
           },
         },

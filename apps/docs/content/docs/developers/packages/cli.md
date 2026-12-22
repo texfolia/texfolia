@@ -21,9 +21,6 @@ npm install --save-dev texfolia@alpha
 npx texfolia fmt
 ```
 
-The npm package also includes `texfolia compile`. Set up a compile key and
-build from your editor or CI. [Cloud compilation guide](/cloud-compilation/)
-
 ## Format files
 
 ```sh

@@ -1,10 +1,4 @@
-import type {
-  AnalyzeRequest,
-  AnalyzeResponse,
-  AnalyzeWorkerResponse,
-  LintRules,
-  TextDelta,
-} from "./analysis";
+import type { AnalyzeRequest, AnalyzeResponse, TextDelta } from "./analysis";
 
 const updateDelayMs = 250;
 
@@ -63,11 +57,9 @@ export class LatexAnalyzer {
   private sent = new Map<string, string>();
   // Paths whose text the worker does not have yet.
   private pending = new Set<string>();
-  private lastCommands: string[] = [];
   private paths: string[] = [];
   private known: ReadonlySet<string> = new Set();
   private main: string | undefined;
-  private lintRules: LintRules | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private createWorker: () => Worker) {}
@@ -85,12 +77,16 @@ export class LatexAnalyzer {
 
   setProject(paths: string[], main: string | undefined) {
     const previous = this.known;
+    this.revision.current++;
     this.paths = paths;
     this.known = new Set(paths);
     this.main = main;
     // The worker forgets files not in `paths`, so forget them from `sent` too.
-    for (const path of this.sent.keys()) {
-      if (!this.known.has(path)) this.sent.delete(path);
+    for (const path of previous) {
+      if (this.known.has(path)) continue;
+      this.sent.delete(path);
+      this.contents.delete(path);
+      this.pending.delete(path);
     }
     // The worker forgot the text of any path that was missing until now.
     for (const path of paths)
@@ -99,14 +95,8 @@ export class LatexAnalyzer {
     this.flush();
   }
 
-  /** Lints every file again with these rules. */
-  setLintRules(rules: LintRules | undefined) {
-    this.lintRules = rules;
-    this.revision.current++;
-    this.flush();
-  }
-
   update(path: string, text: string) {
+    if (this.contents.get(path) === text) return;
     this.revision.current++;
     this.contents.set(path, text);
     this.pending.add(path);
@@ -118,21 +108,10 @@ export class LatexAnalyzer {
     const worker = this.createWorker();
     this.worker = worker;
     this.sent.clear();
-    this.lastCommands = [];
     this.pending = new Set(this.contents.keys());
-    worker.onmessage = ({ data }: MessageEvent<AnalyzeWorkerResponse>) => {
-      if (this.worker !== worker) return;
-      if (data.analysis.commands !== undefined) {
-        this.lastCommands = data.analysis.commands;
-      }
-      if (data.revision === this.revision.current) {
-        this.onResult?.({
-          ...data,
-          analysis: {
-            ...data.analysis,
-            commands: data.analysis.commands ?? this.lastCommands,
-          },
-        });
+    worker.onmessage = ({ data }: MessageEvent<AnalyzeResponse>) => {
+      if (this.worker === worker && data.revision === this.revision.current) {
+        this.onResult?.(data);
       }
     };
     worker.onerror = worker.onmessageerror = () => {
@@ -170,7 +149,6 @@ export class LatexAnalyzer {
       revision: this.revision.current,
       paths: this.paths,
       main: this.main,
-      lintRules: this.lintRules,
       updates,
       ...(deltas.length > 0 && { deltas }),
     };

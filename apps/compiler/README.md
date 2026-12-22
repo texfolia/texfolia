@@ -80,9 +80,8 @@ does. Start MinIO with `docker compose up --wait storage`. The tests read
 
 1. `POST /compile` carries the options in headers and a JSON job in the body.
    The job names the build's workspace, engine, and main file. It includes
-   either saved sources with their object keys and sizes or `inlineSources`
-   with paths and base64 content. Both modes limit the project to 1,000 files
-   and less than 10 MiB. The protocol is in
+   saved sources with their object keys and sizes. Projects can contain up to
+   1,000 files and must be smaller than 10 MiB. The protocol is in
    [`compile.ts`](../web/src/lib/server/compile.ts) on the web side.
 2. The scheduler gives the compile a slot. It prefers the slot that already
    holds this project's sources, then an empty one, then the one used longest ago.
@@ -91,7 +90,6 @@ does. Start MinIO with `docker compose up --wait storage`. The tests read
    hold yet, by content hash. A key must sit under the project's own prefix. Unless the
    build is clean, it restores the engine's last build cache from
    `projects/<project>/caches/<engine>.tar.zst` in the artifacts bucket.
-   Inline jobs stage files directly in a fresh slot workspace.
 4. latexmk runs from the main file's directory with `-norc`, shell escape off, and
    kpathsea's `openout_any` set to paranoid, so TeX writes only inside the
    project. Reads keep TeX Live's default, because luaotfload opens absolute
@@ -105,13 +103,13 @@ does. Start MinIO with `docker compose up --wait storage`. The tests read
    changes nothing makes the same bytes as its preview.
 5. When it ends, every process of that account is killed. The service reads the
    outputs through `os.Root`, so a link TeX made cannot point it elsewhere.
-   For saved projects, it parses `main.log` and latexmk's output with
+   It parses `main.log` and latexmk's output with
    [`internal/latexlog`](internal/latexlog) (a few milliseconds), after failed and
    timed-out builds too. The result carries the diagnostics: up to 1,000, errors
    first, with the rest counted by kind, and each file named as the project does.
    The log it returns is cut to 512 KiB, keeping its head and tail; the saved
    `main.log` is whole.
-6. For saved projects, the response streams the PDF as soon as TeX exits and its outputs are
+6. The response streams the PDF as soon as TeX exits and its outputs are
    listed (stat calls only, so an output limit is still a clean error), while
    the service parses the log. Every output is saved under
    `projects/<project>/builds/<compile ID>/` in the artifacts bucket.
@@ -123,13 +121,6 @@ does. Start MinIO with `docker compose up --wait storage`. The tests read
    outputs, the next build cache (in place of the last) and any new preamble
    format saved. Caches of one project save in build order, and an older one
    never lands over a newer.
-
-Inline responses carry the PDF when the build succeeds, a raw log, and the
-process exit status when available. The service deletes the inline workspace
-before releasing its slot.
-
-Deploy an inline-capable compiler revision before deploying the web app
-revision that calls it for the public compile API.
 
 `DELETE /compilations/{id}` stops a compile, waiting or running. `POST /prewarm`
 accepts `{ "projectId", "engine", "mainFile", "sources" }` and performs best-effort slot hydration

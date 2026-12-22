@@ -3,12 +3,7 @@ import { spawnSync } from "node:child_process";
 
 import { resolveBinary } from "./resolve.js";
 
-if (process.argv[2] === "compile") {
-  const { compile } = await import("./compile.js");
-  process.exitCode = await compile(process.argv.slice(3));
-} else {
-  process.exitCode = runNative();
-}
+process.exitCode = runNative();
 
 function runNative() {
   let binary;

@@ -73,6 +73,21 @@ const LatexKeymap = Extension.create({
   addInputRules() {
     const latex = this.editor.schema.nodes.latex as NodeType;
     return [
+      new InputRule({
+        find: /(?:^|[^\\])(\\([a-zA-Z]+)\*?(?:\[[^\]]*\]){0,2}\{[^{}\n]+\})$/,
+        handler: ({ state, range, match }) => {
+          const raw = match[1] ?? "";
+          const command = match[2] ?? "";
+          const kind = /^(?:[a-z]*cite[a-z]*|nocite)$/i.test(command)
+            ? "cite"
+            : /^(?:ref|eqref|autoref|pageref|cref)$/i.test(command)
+              ? "ref"
+              : null;
+          if (!kind) return null;
+          const start = range.to - raw.length;
+          state.tr.replaceWith(start, range.to, latex.create({ kind, raw }));
+        },
+      }),
       // `$x$` typed in visual mode is math, not dollar signs.
       new InputRule({
         find: /(?:^|[^\\$])(\$([^$\s\\](?:[^$]*[^$\s])?)\$)$/,

@@ -223,6 +223,30 @@ test("completion suggests environments, document commands, and package/biblatex 
   ).toBe(true);
 });
 
+test("completion opens on a bare command trigger in editable LaTeX", () => {
+  const doc = "\\";
+  const state = EditorState.create({ doc });
+  const result = latexCompletionSource(new CompletionContext(state, 1, false));
+  expect(result?.options.some((option) => option.label === "\\section")).toBe(
+    true,
+  );
+
+  for (const input of ["prose", "% " + "x".repeat(300) + "\\"]) {
+    const state = EditorState.create({ doc: input });
+    expect(
+      latexCompletionSource(new CompletionContext(state, input.length, false)),
+    ).toBeNull();
+  }
+
+  const readOnly = EditorState.create({
+    doc,
+    extensions: EditorState.readOnly.of(true),
+  });
+  expect(
+    latexCompletionSource(new CompletionContext(readOnly, 1, false)),
+  ).toBeNull();
+});
+
 test("exposes custom highlight tags", () => {
   expect(latexTags.command).toBeDefined();
   expect(latexTags.environment).toBeDefined();

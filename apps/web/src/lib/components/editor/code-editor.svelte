@@ -25,12 +25,10 @@
   } from "@codemirror/view";
   import { latex } from "@texfolia/codemirror-lang-latex";
   import { formatLatex, initTexFmt } from "@texfolia/fmt";
-  import { initLint, isLintReady, lint as lintLatex } from "@texfolia/lint";
   import { onMount } from "svelte";
   import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
-  import type * as Y from "yjs";
 
-  import { createCollabSession } from "#lib/editor/collab-session.ts";
+  import type { CollabSession } from "#lib/editor/collab-session.ts";
   import { fileProfile } from "#lib/editor/file-profile.ts";
   import {
     keymapHistory,
@@ -42,6 +40,7 @@
     type LatexAnalysis,
   } from "#lib/editor/latex/analysis/analysis.ts";
   import { latexCompletion } from "#lib/editor/latex/analysis/completion.ts";
+  import { lintSource } from "#lib/editor/latex/linter.ts";
   import { cachedLatexMacros, mathPreview } from "#lib/editor/math/preview.ts";
   import {
     setSourceAnnotationsEffect,
@@ -54,6 +53,7 @@
   import { editorTheme } from "#lib/editor/themes/theme-extensions.ts";
 
   import type { EditorActions } from "./editor-actions";
+  import { createSourceSearchPanel } from "./source-search-panel.svelte.ts";
 
   export type EditorDiagnostic = {
     from: number;
@@ -65,49 +65,39 @@
   };
 
   let {
-    projectId,
-    nodeId,
     filename,
-    initialContent = "",
+    session,
+    initialSelection,
     readOnly = false,
     vimMode = false,
     fontSize = 13.5,
     wrapLines = true,
-    userName = "Collaborator",
-    userColor = "#3b82f6",
     resolveAnnotations = null as SourceAnnotationResolver | null,
+    projectPaths,
     projectAnalysis = null as LatexAnalysis | null,
     projectDiagnostics = [] as FileDiagnostic[],
     reveal = null as { line: number; seq: number } | null,
-    onChange,
     onDiagnostics,
     onCursorChange,
-    onCollaboratorsChange,
     onSelectAnnotation,
     onLocate,
     onReview,
     onRegisterActions,
   }: {
-    projectId: string;
-    nodeId: string;
     filename: string;
-    initialContent?: string;
+    session: CollabSession;
+    initialSelection?: { anchor: number; head: number };
     readOnly?: boolean;
     vimMode?: boolean;
     fontSize?: number;
     wrapLines?: boolean;
-    userName?: string;
-    userColor?: string;
     resolveAnnotations?: SourceAnnotationResolver | null;
+    projectPaths: readonly string[];
     projectAnalysis?: LatexAnalysis | null;
     projectDiagnostics?: FileDiagnostic[];
     reveal?: { line: number; seq: number } | null;
-    onChange?: (content: string, isLocal?: boolean) => void;
     onDiagnostics?: (diagnostics: EditorDiagnostic[]) => void;
     onCursorChange?: (line: number, col: number) => void;
-    onCollaboratorsChange?: (
-      collaborators: { name: string; color: string; line?: number }[],
-    ) => void;
     onSelectAnnotation?: (id: string) => void;
     onLocate?: (line: number) => void;
     onReview?: (
@@ -119,7 +109,6 @@
 
   let host: HTMLDivElement | undefined = $state();
   let view: EditorView | null = null;
-  let ytext: Y.Text | null = null;
 
   const themeCtx = getThemeContext();
 
@@ -178,6 +167,7 @@
       await initTexFmt();
       const result = await formatLatex(src);
       const formatted = result.output;
+      if (!view || view.state.doc.toString() !== src) return false;
       if (formatted && formatted !== src) {
         view.dispatch({
           changes: { from: 0, to: src.length, insert: formatted },
@@ -200,116 +190,46 @@
     view.focus();
   }
 
-  export function getContent(): string {
-    return view?.state.doc.toString() ?? ytext?.toString() ?? initialContent;
+  export function sourceSelection() {
+    return view?.state.selection.main;
   }
 
   onMount(() => {
     if (!host) return;
-
-    const session = createCollabSession({
-      projectId,
-      nodeId,
-      initialContent,
-      userId: userName,
-      userName,
-      color: userColor,
-      enabled: true,
-      onPeersChange: (peers) => {
-        onCollaboratorsChange?.(
-          peers.map((p) => ({ name: p.name, color: p.color })),
-        );
-      },
-      onTextChange: (content, isLocal) => onChange?.(content, isLocal),
-    });
-    const text = session.ytext;
-    ytext = text;
-    const um = session.undoManager;
-    const awareness = session.awareness;
+    const { ytext: text, undoManager: um, awareness } = session;
 
     const profile = fileProfile(filename);
 
     const texLinter = linter(
       async (editorView) => {
-        const diags: Diagnostic[] = [];
-        const reported: EditorDiagnostic[] = [];
-        const src = editorView.state.doc.toString();
-        if (profile.language === "latex") {
-          if (!isLintReady()) {
-            await initLint().catch(() => {});
-          }
-          if (isLintReady()) {
-            const issues = lintLatex(src);
-            for (const issue of issues) {
-              const lineNum = Math.max(
-                1,
-                Math.min(issue.line, editorView.state.doc.lines),
-              );
-              const lineObj = editorView.state.doc.line(lineNum);
-              const from = Math.min(
-                lineObj.from + Math.max(0, (issue.column ?? 1) - 1),
-                lineObj.to,
-              );
-              const to = Math.min(lineObj.to, Math.max(from + 1, from));
-              const sev: "error" | "warning" | "info" =
-                issue.severity === "error"
-                  ? "error"
-                  : issue.severity === "warning"
-                    ? "warning"
-                    : "info";
-              diags.push({
-                from,
-                to,
-                severity: sev,
-                message: issue.message,
-                source: issue.code,
-              });
-              reported.push({
-                from,
-                to,
-                line: lineNum,
-                severity: sev,
-                message: issue.message,
-                source: issue.code,
-              });
-            }
-          }
-        }
-        for (const pd of projectDiagnostics) {
-          const lineNum = Math.max(
-            1,
-            Math.min(pd.line, editorView.state.doc.lines),
-          );
-          const lineObj = editorView.state.doc.line(lineNum);
+        const { doc } = editorView.state;
+        const own =
+          profile.language === "latex"
+            ? await lintSource(doc.toString()).catch(() => [])
+            : [];
+        if (editorView.state.doc !== doc) return [];
+        const reported = [...own, ...projectDiagnostics].map((issue) => {
+          const line = Math.max(1, Math.min(issue.line, doc.lines));
+          const lineInfo = doc.line(line);
           const from = Math.min(
-            lineObj.from + Math.max(0, (pd.column ?? 1) - 1),
-            lineObj.to,
+            lineInfo.from + Math.max(0, (issue.column ?? 1) - 1),
+            lineInfo.to,
           );
-          const to = Math.min(lineObj.to, Math.max(from + 1, from));
-          const sev: "error" | "warning" | "info" =
-            pd.severity === "error"
-              ? "error"
-              : pd.severity === "warning"
-                ? "warning"
-                : "info";
-          diags.push({
+          const severity =
+            issue.severity === "error" || issue.severity === "warning"
+              ? issue.severity
+              : "info";
+          return {
             from,
-            to,
-            severity: sev,
-            message: pd.message,
-            source: pd.code,
-          });
-          reported.push({
-            from,
-            to,
-            line: lineNum,
-            severity: sev,
-            message: pd.message,
-            source: pd.code,
-          });
-        }
+            to: Math.min(lineInfo.to, from + 1),
+            line,
+            severity,
+            message: issue.message,
+            source: issue.code,
+          } satisfies EditorDiagnostic;
+        });
         onDiagnostics?.(reported);
-        return diags;
+        return reported satisfies Diagnostic[];
       },
       { delay: 250 },
     );
@@ -321,8 +241,13 @@
       langExt.push(mathPreview({ getMacros: macros }));
       langExt.push(
         autocompletion({
+          activateOnTypingDelay: 0,
+          interactionDelay: 0,
           override: [
-            latexCompletion(() => projectAnalysis ?? emptyAnalysis, [filename]),
+            latexCompletion(
+              () => projectAnalysis ?? emptyAnalysis,
+              () => projectPaths,
+            ),
           ],
         }),
       );
@@ -334,6 +259,10 @@
 
     const state = EditorState.create({
       doc: text.toString(),
+      selection: initialSelection && {
+        anchor: Math.min(initialSelection.anchor, text.length),
+        head: Math.min(initialSelection.head, text.length),
+      },
       extensions: [
         lineNumbers(),
         highlightActiveLineGutter(),
@@ -343,7 +272,7 @@
         indentOnInput(),
         bracketMatching(),
         closeBrackets(),
-        search(),
+        search({ createPanel: createSourceSearchPanel }),
         themeComp.of(editorTheme(themeCtx.theme)),
         lintGutter(),
         texLinter,
@@ -461,8 +390,6 @@
       onRegisterActions?.(null);
       view?.destroy();
       view = null;
-      session.destroy();
-      ytext = null;
     };
   });
 

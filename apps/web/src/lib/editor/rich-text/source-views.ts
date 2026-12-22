@@ -10,12 +10,30 @@ import {
   renderMathWithKatex,
 } from "#lib/editor/math/renderer.ts";
 
-function mathParts(raw: string): { tex: string; displayMode: boolean } {
+function mathParts(raw: string): {
+  tex: string;
+  displayMode: boolean;
+  environment?: string;
+} {
   const trimmed = raw.trim();
   if (trimmed.startsWith("$$") && trimmed.endsWith("$$") && trimmed.length >= 4)
     return { tex: trimmed.slice(2, -2).trim(), displayMode: true };
   if (trimmed.startsWith("$") && trimmed.endsWith("$") && trimmed.length >= 2)
     return { tex: trimmed.slice(1, -1).trim(), displayMode: false };
+  const delimited = /^\\([([])([\s\S]*)\\([)\]])$/.exec(trimmed);
+  if (delimited)
+    return { tex: delimited[2] ?? "", displayMode: delimited[1] === "[" };
+  const environment = /^\\begin\{([^{}]+)\}/.exec(trimmed)?.[1];
+  if (environment) {
+    if (/^(?:equation\*?|displaymath|math)$/.test(environment)) {
+      const body = trimmed.slice(
+        trimmed.indexOf("}") + 1,
+        trimmed.lastIndexOf("\\end"),
+      );
+      return { tex: body, displayMode: environment !== "math" };
+    }
+    return { tex: trimmed, displayMode: true, environment };
+  }
   return { tex: trimmed, displayMode: false };
 }
 
@@ -25,6 +43,7 @@ export type SourceEditing = {
   edit: (pos: number, node: ProseMirrorNode, raw: string) => void;
   readOnly: () => boolean;
   macros?: () => LatexMacroMap;
+  imageUrl?: (path: string) => string | undefined;
 };
 
 const openers = new WeakMap<Node, () => void>();
@@ -283,7 +302,49 @@ class SourceView implements NodeView {
         key.textContent = `#${labelKey}`;
         summary.appendChild(key);
       }
+      if (kind === "figure") {
+        const url = this.editing.imageUrl?.(path);
+        if (url) {
+          const figure = document.createElement("figure");
+          const image = document.createElement("img");
+          image.src = url;
+          image.alt = caption || path;
+          image.loading = "lazy";
+          const captionElement = document.createElement("figcaption");
+          captionElement.appendChild(summary);
+          figure.appendChild(image);
+          figure.appendChild(captionElement);
+          body.appendChild(figure);
+          return;
+        }
+      }
       body.appendChild(summary);
+      if (kind === "table") {
+        const tabular =
+          /\\begin\{tabular\}(?:\[[^\]]*\])?\{[lcr|\s]+\}([\s\S]*?)\\end\{tabular\}/.exec(
+            raw,
+          )?.[1];
+        const cells = tabular
+          ?.replace(/\\(?:hline|toprule|midrule|bottomrule)\b/g, "")
+          .split(/\\\\/)
+          .map((row) => row.trim())
+          .filter(Boolean);
+        if (cells?.length && cells.every((row) => !/[\\{}%$]/.test(row))) {
+          const table = document.createElement("table");
+          table.setAttribute("aria-label", caption || "Table");
+          const tbody = table.createTBody();
+          for (const row of cells) {
+            const tr = tbody.insertRow();
+            for (const cell of row.split("&"))
+              tr.insertCell().textContent = cell.trim();
+          }
+          body.appendChild(table);
+        } else {
+          const source = document.createElement("pre");
+          source.textContent = raw;
+          body.appendChild(source);
+        }
+      }
       return;
     }
     if (kind === "preamble") {
@@ -375,7 +436,11 @@ class SourceView implements NodeView {
       node.attrs.raw !== this.node.attrs.raw ||
       node.attrs.kind !== this.node.attrs.kind;
     this.node = node;
-    if (changed && !this.editor) this.render();
+    if (changed) {
+      this.editor = null;
+      this.dom.classList.remove("is-editing");
+      this.render();
+    }
     return true;
   }
 

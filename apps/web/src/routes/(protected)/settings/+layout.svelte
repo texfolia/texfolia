@@ -6,7 +6,6 @@
     ChartColumn,
     CodeXml,
     CreditCard,
-    KeyRound,
     Menu as MenuIcon,
     Palette,
     Play,
@@ -98,12 +97,6 @@
     {
       label: "Tools",
       pages: [
-        {
-          id: "compile-keys",
-          label: "Compile keys",
-          keywords: "api key token bearer ci",
-          icon: KeyRound,
-        },
         {
           id: "ai",
           label: "AI",

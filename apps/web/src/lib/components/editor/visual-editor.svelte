@@ -1,9 +1,14 @@
 <script lang="ts">
   import { Editor as TiptapEditor } from "@tiptap/core";
   import { onMount } from "svelte";
-  import * as Y from "yjs";
 
+  import type { CollabSession } from "#lib/editor/collab-session.ts";
   import { extractLatexMacros } from "#lib/editor/math/math.ts";
+  import {
+    setSourceAnnotations,
+    SourceAnnotations,
+  } from "#lib/editor/rich-text/annotations.ts";
+  import { SourceBinding } from "#lib/editor/rich-text/binding.ts";
   import {
     latexEditorExtensions,
     markdownEditorExtensions,
@@ -11,7 +16,10 @@
   import { sourceFormatFor } from "#lib/editor/rich-text/formats.ts";
   import { markdownExtensions } from "#lib/editor/rich-text/markdown/schema.ts";
   import type { VisualMode } from "#lib/editor/rich-text/visual-mode.ts";
-  import type { SourceSelectionRange } from "#lib/editor/source-annotations.ts";
+  import type {
+    SourceAnnotationResolver,
+    SourceSelectionRange,
+  } from "#lib/editor/source-annotations.ts";
 
   import type { EditorActions } from "./editor-actions.ts";
 
@@ -19,17 +27,23 @@
 
   let {
     mode,
-    content,
+    session,
+    initialSelection,
+    resolveAnnotations,
+    resolveImage,
+    onSelectAnnotation,
     readOnly = false,
-    onChange,
     onLocate,
     onReview,
     onRegisterActions,
   }: {
     mode: VisualMode;
-    content: string;
+    session: CollabSession;
+    initialSelection?: { anchor: number; head: number };
+    resolveImage: (path: string) => string | undefined;
+    resolveAnnotations: SourceAnnotationResolver | null;
+    onSelectAnnotation?: (id: string) => void;
     readOnly?: boolean;
-    onChange?: (next: string) => void;
     onLocate?: (line: number) => void;
     onReview?: (
       kind: "comment" | "suggestion",
@@ -39,17 +53,49 @@
   } = $props();
 
   let host: HTMLDivElement | undefined = $state();
-  let editor: TiptapEditor | null = null;
-  let lastSerialized = "";
+  let editor: TiptapEditor | null = $state.raw(null);
+  let binding: SourceBinding | undefined;
+
+  export function sourceSelection() {
+    if (!editor || !binding) return;
+    const { anchor, head } = editor.state.selection;
+    return { anchor: binding.toSource(anchor), head: binding.toSource(head) };
+  }
+
+  export function insertText(snippet: string) {
+    if (!editor || !binding || readOnly) return;
+    const { from, to } = editor.state.selection;
+    const range = binding.sourceRange(from, to);
+    binding.editSource(range.from, range.to, snippet);
+    editor.commands.focus();
+  }
+
+  export function jumpToLine(line: number) {
+    if (!binding) return;
+    const offset = session.ytext
+      .toString()
+      .split("\n")
+      .slice(0, line - 1)
+      .reduce((total, part) => total + part.length + 1, 0);
+    binding.selectSource(Math.min(offset, session.ytext.length));
+    editor?.commands.focus();
+  }
+
+  function review(kind: "comment" | "suggestion") {
+    if (!editor || !binding) return;
+    const { from, to, $from: start, empty } = editor.state.selection;
+    const range = binding.sourceRange(
+      empty ? start.start() : from,
+      empty ? start.end() : to,
+    );
+    onReview?.(kind, { source: session.ytext.toString(), ...range });
+  }
 
   onMount(() => {
     if (!host) return;
-    lastSerialized = content;
     const format = sourceFormatFor(mode);
-    const ydoc = new Y.Doc();
-    const ytext = ydoc.getText("visual");
-    ytext.insert(0, content);
-    const undoManager = new Y.UndoManager(ytext);
+    const { doc, ytext: text, undoManager } = session;
+    const content = text.toString();
 
     const editing = {
       edit: (
@@ -65,8 +111,9 @@
         editor.view.dispatch(tr);
       },
       readOnly: () => readOnly,
+      imageUrl: (path: string) => resolveImage(path),
       macros: () =>
-        mode === "latex" ? extractLatexMacros(lastSerialized) : {},
+        mode === "latex" ? extractLatexMacros(text.toString()) : {},
     };
 
     const mentionExt = markdownExtensions.find((e) => e.name === "mention");
@@ -87,20 +134,32 @@
     const ed = new TiptapEditor({
       element: host,
       editable: !readOnly,
-      extensions,
-      onUpdate: ({ editor: instance }) => {
-        const serialized = format.serialize(instance.state.doc);
-        if (serialized !== lastSerialized) {
-          lastSerialized = serialized;
-          onChange?.(serialized);
-        }
-      },
+      extensions: [
+        ...extensions,
+        SourceAnnotations.configure({
+          getBinding: () => binding,
+          getSourceText: () => text.toString(),
+          onSelect: (id) => onSelectAnnotation?.(id),
+        }),
+      ],
+      editorProps: { attributes: { "aria-label": "Visual editor" } },
     });
     const parsedDoc = format.parse(content, ed.schema);
     ed.commands.setContent(parsedDoc.toJSON(), { emitUpdate: false });
+    binding = new SourceBinding(
+      ed,
+      { doc, text, undoManager },
+      format,
+      800,
+      content,
+      0,
+    );
     editor = ed;
+    if (initialSelection)
+      binding.selectSource(initialSelection.anchor, initialSelection.head);
 
     const actions: EditorActions = {
+      ...(readOnly ? {} : { insertText }),
       ...(!readOnly
         ? {
             bold: {
@@ -163,7 +222,12 @@
         ? {
             locate: {
               run: () => {
-                onLocate(1);
+                const selection = sourceSelection();
+                if (selection) {
+                  onLocate(
+                    text.toString().slice(0, selection.head).split("\n").length,
+                  );
+                }
               },
             },
           }
@@ -172,13 +236,7 @@
         ? {
             comment: {
               run: () => {
-                const { from, to } = ed.state.selection;
-                const text = ed.state.doc.textBetween(from, to, "\n");
-                onReview("comment", {
-                  source: lastSerialized,
-                  from: 0,
-                  to: Math.min(text.length, lastSerialized.length),
-                });
+                review("comment");
               },
             },
           }
@@ -187,13 +245,7 @@
         ? {
             suggest: {
               run: () => {
-                const { from, to } = ed.state.selection;
-                const text = ed.state.doc.textBetween(from, to, "\n");
-                onReview("suggestion", {
-                  source: lastSerialized,
-                  from: 0,
-                  to: Math.min(text.length, lastSerialized.length),
-                });
+                review("suggestion");
               },
             },
           }
@@ -203,8 +255,9 @@
 
     return () => {
       onRegisterActions?.(null);
+      binding?.destroy();
+      binding = undefined;
       ed.destroy();
-      ydoc.destroy();
       editor = null;
     };
   });
@@ -215,12 +268,9 @@
   });
 
   $effect(() => {
-    if (!editor || content === lastSerialized) return;
-    lastSerialized = content;
-    const format = sourceFormatFor(mode);
-    editor.commands.setContent(format.parse(content, editor.schema).toJSON(), {
-      emitUpdate: false,
-    });
+    const resolver = resolveAnnotations;
+    if (editor)
+      editor.view.dispatch(setSourceAnnotations(editor.state.tr, resolver));
   });
 </script>
 

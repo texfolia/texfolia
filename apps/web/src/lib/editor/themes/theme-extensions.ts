@@ -65,10 +65,33 @@ function createEditorTheme({ mode, colors }: ResolvedTheme): Extension {
           backgroundColor: colors.muted,
           color: colors.foreground,
         },
-        ".cm-panels, .cm-tooltip": {
+        ".cm-panels": {
           backgroundColor: colors.muted,
           color: colors.foreground,
           borderColor: colors.border,
+        },
+        "& .cm-tooltip": {
+          backgroundColor: "var(--popover)",
+          color: "var(--popover-foreground)",
+          borderColor: "var(--border)",
+          borderRadius: "var(--radius-md)",
+          boxShadow: "var(--shadow-md)",
+        },
+        "& .cm-tooltip-autocomplete > ul > li[aria-selected]": {
+          backgroundColor: "var(--accent)",
+          color: "var(--accent-foreground)",
+        },
+        ".cm-completionDetail": { color: "inherit" },
+        "& .cm-tooltip-arrow:before": { borderTopColor: "var(--border)" },
+        "& .cm-tooltip-arrow:after": { borderTopColor: "var(--popover)" },
+        "& .cm-tooltip-above .cm-tooltip-arrow:before": {
+          borderTopColor: "var(--border)",
+        },
+        "& .cm-tooltip-below .cm-tooltip-arrow:before": {
+          borderBottomColor: "var(--border)",
+        },
+        "& .cm-tooltip-below .cm-tooltip-arrow:after": {
+          borderBottomColor: "var(--popover)",
         },
       },
       { dark: mode === "dark" },

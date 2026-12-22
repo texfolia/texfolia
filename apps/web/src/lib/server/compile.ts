@@ -39,6 +39,12 @@ import type { ObjectBucket } from "#lib/server/storage.ts";
 
 export type CompileEngine = CompileEngineName;
 
+export class CompileRevisionChanged extends Error {
+  constructor() {
+    super("Saved sources changed. Compile again for the latest PDF.");
+  }
+}
+
 export function compilerConfig() {
   const url = (COMPILER_URL || "http://localhost:8080")
     .split(",")[0]!
@@ -54,6 +60,7 @@ export interface CompileResult {
   durationMs: number;
   compileMs: number;
   queueWaitMs: number;
+  engineStartedAt?: number;
   log: string;
   diagnostics: CompileDiagnostic[];
   error?: string;
@@ -61,13 +68,14 @@ export interface CompileResult {
   synctexUrl?: string;
   needsConvergence?: boolean;
   sourceRevision?: string;
+  stale?: boolean;
 }
 
 /**
  * Shared compiler transport + idempotent organization credit reservation and
- * settlement used by Web, MCP, and the public `/api/v1/compile` endpoint.
+ * settlement used by the editor, Agent, and MCP.
  */
-export async function executeBilledCompile(opts: {
+async function executeBilledCompile(opts: {
   db: Db;
   organizationId: string;
   userId?: string;
@@ -171,6 +179,17 @@ export async function executeBilledCompile(opts: {
   }
 }
 
+function compileSources(paths: Awaited<ReturnType<typeof listProjectNodes>>) {
+  return paths
+    .filter((node) => node.kind !== "folder")
+    .map((node) => ({
+      path: node.path,
+      key: node.objectKey ?? "",
+      size: node.sizeBytes,
+    }))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
 export async function compileProject(opts: {
   db: Db;
   sources: ObjectBucket;
@@ -185,33 +204,27 @@ export async function compileProject(opts: {
   signal?: AbortSignal;
 }): Promise<CompileResult> {
   const startedAt = new Date();
-  const [projRow] = await opts.db
-    .select({ organizationId: project.organizationId })
-    .from(project)
-    .where(eq(project.id, opts.projectId))
-    .limit(1);
-  if (!projRow) {
-    throw new Error("Project not found");
-  }
+  const [[projRow], paths] = await Promise.all([
+    opts.db
+      .select({ organizationId: project.organizationId })
+      .from(project)
+      .where(eq(project.id, opts.projectId))
+      .limit(1),
+    listProjectNodes(opts.db, opts.projectId),
+  ]);
+  if (!projRow) throw new Error("Project not found");
 
-  const paths = await listProjectNodes(opts.db, opts.projectId);
-  const resolvedConfig = await loadProjectConfig(
-    opts.db,
-    opts.sources,
-    opts.projectId,
-    paths,
-  );
-  const chosen = pickMainFile(paths, opts.mainFile ?? resolvedConfig.mainFile);
-  const mainFile = chosen?.path ?? opts.mainFile ?? resolvedConfig.mainFile;
-  const engine: CompileEngine = opts.engine ?? resolvedConfig.engine;
+  const config =
+    opts.engine && opts.mainFile
+      ? undefined
+      : await loadProjectConfig(opts.db, opts.sources, opts.projectId, paths);
+  const requestedMainFile = opts.mainFile ?? config?.mainFile;
+  const chosen = pickMainFile(paths, requestedMainFile);
+  const mainFile = chosen?.path ?? requestedMainFile;
+  const engine = opts.engine ?? config?.engine;
+  if (!mainFile || !engine) throw new Error("Missing compile configuration");
 
-  const sourceList = paths
-    .filter((n) => n.kind !== "folder")
-    .map((n) => ({
-      path: n.path,
-      key: n.objectKey ?? "",
-      size: n.sizeBytes,
-    }));
+  const sourceList = compileSources(paths);
 
   const sourceRevision = await sha256Hex(
     JSON.stringify([engine, mainFile, sourceList]),
@@ -220,9 +233,7 @@ export async function compileProject(opts: {
     opts.expectedSourceRevision &&
     opts.expectedSourceRevision !== sourceRevision
   ) {
-    throw new Error(
-      "Saved sources changed during the preview. Compile again for the latest PDF.",
-    );
+    throw new CompileRevisionChanged();
   }
 
   const [job] = await opts.db
@@ -230,6 +241,7 @@ export async function compileProject(opts: {
     .values({
       projectId: opts.projectId,
       status: "running",
+      requestDigest: sourceRevision,
       sizeBytes: 0n,
       startedAt,
     })
@@ -278,43 +290,51 @@ export async function compileProject(opts: {
   }
 
   const parsed = exec.response;
-  let synctexBytes = parsed.synctexBytes;
-  if (!synctexBytes && Array.isArray(parsed.files)) {
-    const synctexEntry = parsed.files.find(
-      (f) =>
-        f.key &&
-        (f.path?.endsWith(".synctex.gz") || f.path?.endsWith(".synctex")),
-    );
-    if (synctexEntry?.key) {
-      const obj = await opts.artifacts.get(synctexEntry.key);
-      if (obj) synctexBytes = new Uint8Array(await obj.arrayBuffer());
-    }
-  }
-
+  const outputsPrefix = `projects/${opts.projectId}/builds/${job.id}/`;
+  const outputs =
+    parsed.files?.filter(
+      (file) => file.path && file.key === outputsPrefix + file.path,
+    ) ?? [];
+  const pdfName = mainFile
+    .split("/")
+    .at(-1)
+    ?.replace(/\.tex$/i, ".pdf");
+  const pdf = outputs.find((file) => file.path === pdfName);
+  const synctex = outputs.find((file) =>
+    /\.synctex(?:\.gz)?$/.test(file.path ?? ""),
+  );
   let objectKey: string | null = null;
+  let synctexKey = synctex?.key;
   let sizeBytes = 0n;
   if (parsed.succeeded && parsed.pdfBytes) {
-    objectKey = `projects/${opts.projectId}/builds/${job.id}/main.pdf`;
+    objectKey = pdf?.key ?? `${outputsPrefix}main.pdf`;
     sizeBytes = BigInt(parsed.pdfBytes.byteLength);
-    await opts.artifacts.put(objectKey, parsed.pdfBytes, {
-      contentType: "application/pdf",
+    if (!pdf) {
+      await opts.artifacts.put(objectKey, parsed.pdfBytes, {
+        contentType: "application/pdf",
+      });
+    }
+  }
+  if (!synctexKey && parsed.synctexBytes?.byteLength) {
+    synctexKey = syncTexObjectKey(opts.projectId, job.id);
+    await opts.artifacts.put(synctexKey, parsed.synctexBytes, {
+      contentType: "application/octet-stream",
     });
   }
 
-  if (synctexBytes && synctexBytes.byteLength > 0) {
-    await opts.artifacts.put(
-      syncTexObjectKey(opts.projectId, job.id),
-      synctexBytes,
-      { contentType: "application/octet-stream" },
-    );
-  }
-
+  const stale =
+    parsed.succeeded &&
+    JSON.stringify(sourceList) !==
+      JSON.stringify(
+        compileSources(await listProjectNodes(opts.db, opts.projectId)),
+      );
   const durationMs = parsed.compileMs > 0 ? parsed.compileMs : exec.wallMs;
   await opts.db
     .update(projectJob)
     .set({
       status: parsed.succeeded ? "succeeded" : "failed",
       objectKey,
+      timeline: { synctexKey, stale },
       sizeBytes,
       log: parsed.log.slice(0, 512 * 1024),
       diagnostics: parsed.diagnostics,
@@ -330,15 +350,17 @@ export async function compileProject(opts: {
     durationMs,
     compileMs: parsed.compileMs,
     queueWaitMs: parsed.queueWaitMs,
+    engineStartedAt: parsed.engineStartedAt,
     log: parsed.log,
     diagnostics: parsed.diagnostics,
     error: parsed.error,
     needsConvergence: parsed.needsConvergence,
     sourceRevision,
+    stale,
     pdfUrl: parsed.succeeded
       ? `/api/pdf/${opts.projectId}/${job.id}`
       : undefined,
-    synctexUrl: synctexBytes
+    synctexUrl: synctexKey
       ? `/api/synctex/${opts.projectId}/${job.id}`
       : undefined,
   };
@@ -365,13 +387,21 @@ export async function getCompileArtifact(
   kind: "pdf" | "synctex",
 ) {
   const [job] = await db
-    .select({ objectKey: projectJob.objectKey, status: projectJob.status })
+    .select({
+      objectKey: projectJob.objectKey,
+      status: projectJob.status,
+      timeline: projectJob.timeline,
+    })
     .from(projectJob)
     .where(and(eq(projectJob.projectId, projectId), eq(projectJob.id, jobId)))
     .limit(1);
   if (!job || job.status !== "succeeded") return null;
+  const outputs = job.timeline as { synctexKey?: string } | null;
   const key =
-    kind === "pdf" ? job.objectKey : syncTexObjectKey(projectId, jobId);
+    kind === "pdf"
+      ? job.objectKey
+      : (outputs?.synctexKey ??
+        (outputs === null ? syncTexObjectKey(projectId, jobId) : null));
   return key ? artifacts.get(key) : null;
 }
 
@@ -388,6 +418,10 @@ export async function listCompileJobs(db: Db, projectId: string, limit = 15) {
 
 function serializeCompileJob(row: typeof projectJob.$inferSelect) {
   const projectId = row.projectId;
+  const timeline = row.timeline as {
+    synctexKey?: string;
+    stale?: boolean;
+  } | null;
   return {
     id: row.id,
     status: row.status,
@@ -399,9 +433,12 @@ function serializeCompileJob(row: typeof projectJob.$inferSelect) {
       : []) as CompileDiagnostic[],
     error: row.error,
     pdfUrl: row.objectKey ? `/api/pdf/${projectId}/${row.id}` : undefined,
-    synctexUrl: row.objectKey
-      ? `/api/synctex/${projectId}/${row.id}`
-      : undefined,
+    sourceRevision: row.requestDigest ?? undefined,
+    stale: timeline?.stale ?? false,
+    synctexUrl:
+      row.objectKey && (timeline === null || timeline.synctexKey)
+        ? `/api/synctex/${projectId}/${row.id}`
+        : undefined,
     createdAt: row.createdAt.toISOString(),
   };
 }

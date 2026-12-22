@@ -2,4 +2,4 @@
 "texfolia": minor
 ---
 
-Build a LaTeX project on Texfolia with `texfolia compile main.tex` and a compile API key.
+Cloud compilation runs on saved Texfolia projects through the editor and MCP. The standalone `texfolia compile` command and compile keys have been retired.

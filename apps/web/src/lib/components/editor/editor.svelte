@@ -3,11 +3,20 @@
     SegmentedControl,
     SegmentedControlItem,
   } from "@ui-sdk/svelte/segmented-control";
+  import { onMount } from "svelte";
 
+  import {
+    type CollabSession,
+    createCollabSession,
+  } from "#lib/editor/collab-session.ts";
   import type {
     FileDiagnostic,
     LatexAnalysis,
   } from "#lib/editor/latex/analysis/analysis.ts";
+  import {
+    applyTextChanges,
+    textChanges,
+  } from "#lib/editor/rich-text/binding.ts";
   import { visualModeFor } from "#lib/editor/rich-text/visual-mode.ts";
   import type {
     SourceAnnotationResolver,
@@ -30,6 +39,8 @@
     userName = "Collaborator",
     userColor = "#3b82f6",
     resolveAnnotations = null as SourceAnnotationResolver | null,
+    projectPaths,
+    imageUrls,
     projectAnalysis = null as LatexAnalysis | null,
     projectDiagnostics = [] as FileDiagnostic[],
     reveal = null as { line: number; seq: number } | null,
@@ -53,6 +64,8 @@
     userName?: string;
     userColor?: string;
     resolveAnnotations?: SourceAnnotationResolver | null;
+    imageUrls: ReadonlyMap<string, string>;
+    projectPaths: readonly string[];
     projectAnalysis?: LatexAnalysis | null;
     projectDiagnostics?: FileDiagnostic[];
     reveal?: { line: number; seq: number } | null;
@@ -74,9 +87,43 @@
   const visualMode = $derived(visualModeFor(filename));
   let viewMode = $state<"source" | "visual">("source");
   let codeEditor: CodeEditor | undefined = $state();
+  let visualEditor: VisualEditor | undefined = $state();
+  let session: CollabSession | undefined = $state.raw();
+  let initialSelection = $state.raw<{ anchor: number; head: number }>();
+  let lastContent: string;
+
+  onMount(() => {
+    lastContent = content;
+    const file = createCollabSession({
+      projectId,
+      nodeId,
+      initialContent: content,
+      userId: userName,
+      userName,
+      color: userColor,
+      enabled: true,
+      onTextChange: (next, local) => onChange?.(next, local),
+      onPeersChange: (peers) => onCollaboratorsChange?.(peers),
+    });
+    session = file;
+    return () => file.destroy();
+  });
+
+  $effect(() => {
+    const next = content;
+    if (!session || next === lastContent) return;
+    lastContent = next;
+    const current = session.ytext.toString();
+    if (current === next || session.provider?.synced) return;
+    const file = session;
+    file.doc.transact(() => {
+      applyTextChanges(file.ytext, textChanges(current, next));
+    }, "external-write");
+  });
 
   export function insertText(snippet: string) {
-    codeEditor?.insertText(snippet);
+    if (visualEditor) visualEditor.insertText(snippet);
+    else codeEditor?.insertText(snippet);
   }
 
   export async function formatDocument(): Promise<boolean> {
@@ -84,44 +131,57 @@
   }
 
   export function jumpToLine(line: number) {
-    codeEditor?.jumpToLine(line);
+    if (visualEditor) visualEditor.jumpToLine(line);
+    else codeEditor?.jumpToLine(line);
   }
 </script>
 
 <div
   class="group/editor relative flex h-full min-h-0 w-full flex-col overflow-hidden"
 >
-  {#if viewMode === "visual" && visualMode}
+  {#if session && viewMode === "visual" && visualMode}
     <VisualEditor
       mode={visualMode}
-      {content}
+      bind:this={visualEditor}
+      {session}
+      {initialSelection}
+      resolveImage={(path) => {
+        const relative = path.replace(/^\.\//, "");
+        const base = filename.slice(0, filename.lastIndexOf("/") + 1);
+        return (
+          imageUrls.get(relative) ??
+          imageUrls.get(base + relative) ??
+          [...imageUrls].find(
+            ([candidate]) =>
+              candidate.replace(/\.[^.]+$/, "") === relative ||
+              candidate.replace(/\.[^.]+$/, "") === base + relative,
+          )?.[1]
+        );
+      }}
+      {resolveAnnotations}
+      {onSelectAnnotation}
       {readOnly}
-      {onChange}
       {onLocate}
       {onReview}
       {onRegisterActions}
     />
-  {:else}
+  {:else if session}
     <CodeEditor
       bind:this={codeEditor}
-      {projectId}
-      {nodeId}
+      {session}
+      {initialSelection}
       {filename}
-      initialContent={content}
       {readOnly}
       {vimMode}
       {fontSize}
       {wrapLines}
-      {userName}
-      {userColor}
       {resolveAnnotations}
+      {projectPaths}
       {projectAnalysis}
       {projectDiagnostics}
       {reveal}
-      {onChange}
       {onDiagnostics}
       {onCursorChange}
-      {onCollaboratorsChange}
       {onSelectAnnotation}
       {onLocate}
       {onReview}
@@ -140,7 +200,12 @@
           aria-label="Editor mode"
           value={viewMode}
           onValueChange={(value) => {
-            if (value === "source" || value === "visual") viewMode = value;
+            if (value !== "source" && value !== "visual") return;
+            if (value === viewMode) return;
+            initialSelection =
+              codeEditor?.sourceSelection() ?? visualEditor?.sourceSelection();
+            session?.undoManager.stopCapturing();
+            viewMode = value;
           }}
         >
           <SegmentedControlItem value="source">Source</SegmentedControlItem>
