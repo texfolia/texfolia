@@ -924,10 +924,13 @@ async function verifyIdleCompilation(page: Page) {
   });
   assert.ok(response.ok());
   try {
-    await projectRow(page, "Imported Solid project")
+    const projectHref = await projectRow(page, "Imported Solid project")
       .getByRole("link", { name: "Imported Solid project" })
-      .click();
-    await page.reload({ waitUntil: "networkidle" });
+      .getAttribute("href");
+    assert.ok(projectHref);
+    await page.goto(new URL(projectHref, origin).href, {
+      waitUntil: "networkidle",
+    });
     const editor = page.getByLabel("Source for imported.tex");
     await editor.waitFor();
     const automatic = page.waitForResponse(

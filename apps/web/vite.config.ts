@@ -10,7 +10,7 @@ import { build, defineConfig, searchForWorkspaceRoot } from "vite";
 
 import { OAUTH_CLIENT_POST_PATHS } from "./src/lib/server/mcp/oauth-paths.ts";
 
-const cloudflare = adapter();
+const cloudflare = adapter({ remoteBindings: process.env.CI !== "true" });
 const workerBundle = new URL(
   "./.cloudflare/output/v1/workers/default/bundle/",
   import.meta.url,
