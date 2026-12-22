@@ -1,166 +1,7 @@
-:root:has(.site, .header) {
-  color-scheme: dark;
-  --ui-font-size: 0.875rem;
-  --ui-spacing: 0.25rem;
-  --ui-radius: var(--control-radius);
-  --ui-background: #08090a;
-  --ui-foreground: #f7f8f8;
-  --ui-muted: #111316;
-  --ui-muted-foreground: #8a8f98;
-  --ui-border: rgba(255, 255, 255, 0.08);
-  --ui-input: rgba(255, 255, 255, 0.16);
-  --ui-primary: #f7f8f8;
-  --ui-primary-foreground: #08090a;
-  --ui-destructive: #e87070;
-  --ui-ring: #969ba5;
-  --card: #0c0d10;
-  --accent: rgba(255, 255, 255, 0.065);
-  --accent-foreground: #f7f8f8;
-  --popover: #111215;
-  --popover-foreground: #f7f8f8;
-  --info: #c8ccd4;
-  --success: #52b788;
-  --warning: #d8a657;
-  --mkt-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-}
 @layer components {
-  .site {
-    flex: 1;
-  }
-  .header {
-    border-bottom: 1px solid transparent;
-    background: transparent;
-    transition:
-      background 200ms var(--mkt-ease-out),
-      border-color 200ms var(--mkt-ease-out);
-    &[data-scrolled] {
-      --header-bg: var(--ui-background);
-      @supports (color: color-mix(in lab, red, red)) {
-        --header-bg: color-mix(in oklab, var(--ui-background) 80%, transparent);
-      }
-      border-bottom-color: rgb(255 255 255 / 0.08);
-      background: linear-gradient(
-        180deg,
-        var(--header-bg) 0%,
-        var(--header-bg) 100%
-      );
-      @supports (color: color-mix(in lab, red, red)) {
-        background: linear-gradient(
-          180deg,
-          var(--header-bg) 0%,
-          color-mix(in oklab, var(--header-bg) 100%, transparent 5%) 100%
-        );
-      }
-      backdrop-filter: blur(20px);
-    }
-    @media (prefers-reduced-motion: reduce) {
-      transition: none;
-    }
-  }
-  .auth {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding-inline: 1rem;
-    padding-block: 2rem;
-  }
-  :where(body:has(.site, .header)) {
-    display: flex;
-    min-height: 100dvh;
-    flex-direction: column;
-    background: var(--ui-background);
-    color: var(--ui-foreground);
-    & :where(a) {
-      text-decoration-line: none;
-    }
-    & a:focus-visible {
-      outline: 2px solid var(--ui-foreground);
-      outline-offset: 2px;
-    }
-    & [data-slot="navigation-menu-content"] a:focus-visible {
-      outline-offset: -2px;
-    }
-  }
-  body:has(.site, .header)
-    :is(button[data-variant="default"], a[data-variant="default"]) {
-    background: #f7f8f8;
-    color: #08090a;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.9),
-      0 1px 2px rgba(0, 0, 0, 0.4);
-    &:hover:not([data-disabled]) {
-      background: #ffffff;
-    }
-  }
-  body:has(.site, .header)
-    :is(button[data-variant="secondary"], a[data-variant="secondary"]) {
-    background: rgba(255, 255, 255, 0.055);
-    border-color: rgba(255, 255, 255, 0.1);
-    color: #e6e8eb;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    &:hover:not([data-disabled]) {
-      background: rgba(255, 255, 255, 0.1);
-      border-color: rgba(255, 255, 255, 0.16);
-    }
-  }
   .container {
     width: min(74rem, 100% - clamp(2rem, 7vw, 6rem));
     margin-inline: auto;
-  }
-  .containerNarrow {
-    width: min(56rem, 100% - clamp(2rem, 7vw, 6rem));
-    margin-inline: auto;
-  }
-  .wordmark {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.9375rem;
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    color: var(--ui-foreground);
-    transition: opacity 150ms var(--mkt-ease-out);
-    &:hover {
-      opacity: 0.84;
-    }
-  }
-  .hero {
-    position: relative;
-    margin-top: -3.5rem;
-    overflow-x: clip;
-    padding-top: 7.5rem;
-    padding-bottom: 5rem;
-    @media (width >= 64rem) {
-      padding-top: 9.5rem;
-    }
-    @media (width >= 64rem) {
-      padding-bottom: 7rem;
-    }
-    background: radial-gradient(
-      ellipse 75% 42% at 50% -8%,
-      rgba(255, 255, 255, 0.045),
-      transparent 72%
-    );
-  }
-  .heroTitle {
-    max-width: 18ch;
-    text-wrap: balance;
-    font-size: clamp(2.125rem, 3.6vw, 3.25rem);
-    line-height: 1.08;
-    font-weight: 540;
-    letter-spacing: -0.028em;
-  }
-  .heroSubtitle {
-    margin-top: 1rem;
-    max-width: 34rem;
-    font-size: 0.9375rem;
-    line-height: 1.625;
-    text-wrap: pretty;
-    color: var(--ui-muted-foreground);
-    @media (width >= 40rem) {
-      font-size: 1.0625rem;
-    }
   }
   .sectionTitle {
     font-size: clamp(1.625rem, 2.4vw, 2.125rem);
@@ -178,13 +19,6 @@
     color: var(--ui-muted-foreground);
     text-wrap: balance;
   }
-  .sectionSubtitle {
-    text-wrap: pretty;
-    font-size: clamp(0.9375rem, 1.1vw, 1rem);
-    line-height: 1.6;
-    color: var(--ui-muted-foreground);
-    max-width: 46ch;
-  }
   .bentoGrid {
     overflow: hidden;
     border-radius: 0.75rem;
@@ -197,37 +31,6 @@
       rgba(255, 255, 255, 0.004) 100%
     );
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  }
-  .bentoCell {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    overflow: hidden;
-    background: radial-gradient(
-      ellipse 90% 60% at 50% 0%,
-      rgba(255, 255, 255, 0.025),
-      transparent 70%
-    );
-  }
-  .bentoCaption {
-    padding-inline: 1.5rem;
-    padding-top: 0.5rem;
-    padding-bottom: 1.75rem;
-    font-size: 0.9375rem;
-    line-height: 1.625;
-    text-wrap: pretty;
-    @media (width >= 40rem) {
-      padding-inline: 2rem;
-    }
-    @media (width >= 40rem) {
-      padding-bottom: 2rem;
-    }
-    color: var(--ui-muted-foreground);
-    & strong {
-      font-weight: 500;
-      color: var(--ui-foreground);
-    }
   }
   .cellTitle {
     font-size: 1.125rem;
@@ -245,18 +48,6 @@
     text-wrap: pretty;
     color: var(--ui-muted-foreground);
   }
-  .footerList {
-    display: grid;
-    gap: 0.625rem;
-    font-size: 0.8125rem;
-    & a {
-      color: var(--ui-muted-foreground);
-      transition: color 140ms var(--mkt-ease-out);
-      &:hover {
-        color: var(--ui-foreground);
-      }
-    }
-  }
   .textLink {
     display: inline-flex;
     align-items: center;
@@ -273,74 +64,6 @@
     }
     &:hover {
       color: var(--ui-foreground);
-    }
-  }
-  .capabilityIcon {
-    display: inline-flex;
-    width: 1rem;
-    height: 1rem;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    color: var(--ui-muted-foreground);
-    & svg {
-      width: 1rem;
-      height: 1rem;
-      stroke-width: 1.65;
-    }
-  }
-  .metricFigure {
-    font-size: clamp(1.5rem, 2.2vw, 1.875rem);
-    font-weight: 520;
-    letter-spacing: -0.03em;
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
-    color: var(--ui-foreground);
-  }
-}
-@layer utilities {
-  .authForm {
-    position: relative;
-    display: flex;
-    width: 100%;
-    max-width: 25rem;
-    min-width: 0px;
-    flex-direction: column;
-    gap: 1.5rem;
-  }
-  .authStep {
-    display: flex;
-    min-width: 0px;
-    flex-direction: column;
-    gap: 1.5rem;
-  }
-  .authTopBar {
-    position: absolute;
-    inset-inline: 0px;
-    top: 0px;
-    display: flex;
-    height: 3.5rem;
-    align-items: center;
-  }
-  .authPanel {
-    width: 100%;
-    max-width: 25rem;
-    @supports (background-image: linear-gradient(in lab, red, red)) {
-    }
-    background-image: linear-gradient(
-      to bottom,
-      color-mix(in srgb, #fff 4%, transparent) 0%,
-      transparent 40%
-    );
-    @supports (color: color-mix(in lab, red, red)) {
-    }
-    box-shadow:
-      0 20px 25px -5px rgb(0 0 0 / 0.2),
-      0 8px 10px -6px rgb(0 0 0 / 0.2);
-    @supports (color: color-mix(in lab, red, red)) {
-    }
-    @media (width >= 40rem) {
-      padding: 2rem;
     }
   }
 }

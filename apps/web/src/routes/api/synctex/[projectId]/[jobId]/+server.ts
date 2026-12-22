@@ -1,7 +1,7 @@
 import { error } from "@sveltejs/kit";
 
 import { getCompileArtifact } from "#lib/server/compile.ts";
-import { resolveProjectAccess } from "#lib/server/projects.ts";
+import { resolveProjectAccess } from "#lib/server/projects/access.ts";
 
 import type { RequestHandler } from "./$types";
 

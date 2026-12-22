@@ -7,7 +7,6 @@ export {
   Description,
   Description as FieldDescription,
   Error,
-  Error as FieldError,
   Label,
   Label as FieldLabel,
   Root,

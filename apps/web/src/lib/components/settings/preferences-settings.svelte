@@ -96,28 +96,15 @@
     }
   }
 
-  function updateEditor(patch: Partial<Settings["editor"]>) {
-    const next = { ...settings.editor, ...patch };
-    const updated = { ...settings, editor: next };
+  function updateSection<K extends "editor" | "compile" | "spelling">(
+    key: K,
+    patch: Partial<Settings[K]>,
+  ) {
+    const next = { ...settings[key], ...patch };
+    const updated = { ...settings, [key]: next };
     localOverride = updated;
     onSettingsChange?.(updated);
-    void savePatch({ editor: next });
-  }
-
-  function updateCompile(patch: Partial<Settings["compile"]>) {
-    const next = { ...settings.compile, ...patch };
-    const updated = { ...settings, compile: next };
-    localOverride = updated;
-    onSettingsChange?.(updated);
-    void savePatch({ compile: next });
-  }
-
-  function updateSpelling(patch: Partial<Settings["spelling"]>) {
-    const next = { ...settings.spelling, ...patch };
-    const updated = { ...settings, spelling: next };
-    localOverride = updated;
-    onSettingsChange?.(updated);
-    void savePatch({ spelling: next });
+    void savePatch({ [key]: next });
   }
 </script>
 
@@ -154,7 +141,8 @@
             <Switch
               checked={settings.compile.onSave}
               aria-label="Compile on save"
-              onCheckedChange={(checked) => updateCompile({ onSave: checked })}
+              onCheckedChange={(checked) =>
+                updateSection("compile", { onSave: checked })}
             />
           </div>
         </Field.Root>
@@ -180,7 +168,7 @@
               checked={settings.compile.fastPreview}
               aria-label="Fast PDF preview"
               onCheckedChange={(checked) =>
-                updateCompile({ fastPreview: checked })}
+                updateSection("compile", { fastPreview: checked })}
             />
           </div>
         </Field.Root>
@@ -208,7 +196,7 @@
                 if (!next) return;
                 const parsed = Number(next) as Settings["compile"]["afterIdle"];
                 if (parsed !== settings.compile.afterIdle) {
-                  updateCompile({ afterIdle: parsed });
+                  updateSection("compile", { afterIdle: parsed });
                 }
               }}
             >
@@ -250,7 +238,7 @@
               value={settings.spelling.language}
               onValueChange={(next) => {
                 if (next && next !== settings.spelling.language) {
-                  updateSpelling({
+                  updateSection("spelling", {
                     language: next as Settings["spelling"]["language"],
                   });
                 }
@@ -293,7 +281,7 @@
               checked={settings.spelling.grammar}
               aria-label="Check grammar"
               onCheckedChange={(checked) =>
-                updateSpelling({ grammar: checked })}
+                updateSection("spelling", { grammar: checked })}
             />
           </div>
         </Field.Root>
@@ -331,7 +319,7 @@
                   value <= editorFontSizes.max &&
                   value !== settings.editor.fontSize
                 ) {
-                  updateEditor({ fontSize: value });
+                  updateSection("editor", { fontSize: value });
                 }
               }}
               class="w-24 tabular-nums"
@@ -360,7 +348,7 @@
               value={settings.editor.keymap}
               onValueChange={(next) => {
                 if (next && next !== settings.editor.keymap) {
-                  updateEditor({
+                  updateSection("editor", {
                     keymap: next as Settings["editor"]["keymap"],
                   });
                 }
@@ -403,7 +391,7 @@
               checked={settings.editor.wrapLines}
               aria-label="Wrap long lines"
               onCheckedChange={(checked) =>
-                updateEditor({ wrapLines: checked })}
+                updateSection("editor", { wrapLines: checked })}
             />
           </div>
         </Field.Root>
@@ -428,7 +416,7 @@
               checked={settings.editor.equationPreview}
               aria-label="Inline equation preview"
               onCheckedChange={(checked) =>
-                updateEditor({ equationPreview: checked })}
+                updateSection("editor", { equationPreview: checked })}
             />
           </div>
         </Field.Root>
@@ -456,7 +444,7 @@
                 if (!next) return;
                 const parsed = Number(next) as Settings["editor"]["lintDelay"];
                 if (parsed !== settings.editor.lintDelay) {
-                  updateEditor({ lintDelay: parsed });
+                  updateSection("editor", { lintDelay: parsed });
                 }
               }}
             >

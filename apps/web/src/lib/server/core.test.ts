@@ -19,18 +19,20 @@ import {
   parseCompilerResponse,
 } from "./compile/protocol";
 import {
-  buildNodePaths,
   canComment,
   canManage,
   canWrite,
   computeProjectRole,
-  normalizeRelativePath,
-  parseProjectConfigText,
-  pickMainFile,
-  sanitizeNodeName,
   sha256Hex,
   strongerRole,
-} from "./projects";
+} from "./projects/access";
+import { parseProjectConfigText } from "./projects/config";
+import {
+  buildNodePaths,
+  normalizeRelativePath,
+  pickMainFile,
+  sanitizeNodeName,
+} from "./projects/tree";
 
 describe("project roles, access consistency, and paths", () => {
   test("enforces role capabilities", () => {
@@ -146,9 +148,9 @@ describe("authoritative texfolia.toml round trips", () => {
   test("parses and edits [compile] settings while preserving comments", async () => {
     const initial = `# Project toolchain config\n[compile]\nmain = "main.tex"\nengine = "pdflatex"\n`;
     const parsed = await parseProjectConfigText(initial);
-    expect(parsed.valid).toBe(true);
-    expect(parsed.config.compile?.engine).toBe("pdflatex");
-    expect(parsed.config.compile?.main).toBe("main.tex");
+    expect(parsed.config).toBeDefined();
+    expect(parsed.config?.compile?.engine).toBe("pdflatex");
+    expect(parsed.config?.compile?.main).toBe("main.tex");
 
     let updated = applyConfigEdit(
       initial,
@@ -161,15 +163,15 @@ describe("authoritative texfolia.toml round trips", () => {
 
     expect(updated).toContain("# Project toolchain config");
     const reparsed = await parseProjectConfigText(updated);
-    expect(reparsed.valid).toBe(true);
-    expect(reparsed.config.compile?.engine).toBe("xelatex");
-    expect(reparsed.config.compile?.main).toBe("paper/root.tex");
+    expect(reparsed.config).toBeDefined();
+    expect(reparsed.config?.compile?.engine).toBe("xelatex");
+    expect(reparsed.config?.compile?.main).toBe("paper/root.tex");
   });
 
   test("rejects invalid texfolia.toml", async () => {
     const invalid = `[compile]\nengine = "nonexistent-engine"\n`;
     const parsed = await parseProjectConfigText(invalid);
-    expect(parsed.valid).toBe(false);
+    expect(parsed.config).toBeUndefined();
     expect(parsed.diagnostics.length).toBeGreaterThan(0);
   });
 });
@@ -278,7 +280,7 @@ describe("compile outcome classification and response parsing", () => {
         "X-Compile-Placement": JSON.stringify({ waitMs: 8000 }),
       },
     });
-    const parsed = await parseCompilerResponse(res, 11_000);
+    const parsed = await parseCompilerResponse(res);
     expect(parsed.outcome).toBe("cancelled");
     expect(parsed.billable).toBe(true);
     expect(parsed.compileMs).toBe(2450);

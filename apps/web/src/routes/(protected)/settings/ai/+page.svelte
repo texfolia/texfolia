@@ -11,7 +11,7 @@
   let defaultModelOverride = $state<string | null | undefined>(undefined);
   const defaultModel = $derived(
     defaultModelOverride === undefined
-      ? data.defaultModel
+      ? data.settings.ai.defaultModel
       : defaultModelOverride,
   );
 

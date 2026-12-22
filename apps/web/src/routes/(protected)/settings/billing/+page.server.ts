@@ -1,24 +1,24 @@
 import {
   ORIGIN,
   STRIPE_PRO_PRICE_ID,
-  STRIPE_SECRET_KEY,
   STRIPE_TEAM_PRICE_ID,
 } from "$app/env/private";
 import { fail, redirect } from "@sveltejs/kit";
-import { count, desc, eq } from "drizzle-orm";
-import Stripe from "stripe";
+import { isAPIError } from "better-auth/api";
+import { desc, eq } from "drizzle-orm";
 
 import {
-  ensureOrganizationStripeCustomer,
   getPrepaidBalanceNanos,
   readAutoRefillConfig,
   saveAutoRefillConfig,
+} from "#lib/server/billing/ledger.ts";
+import { stripeClient as stripe } from "#lib/server/billing/stripe-client.ts";
+import {
   startPrepaidTopUpCheckout,
   syncOrganizationSeats,
-} from "#lib/server/billing.ts";
-import { member, organization, subscription } from "#lib/server/db/schema.ts";
+} from "#lib/server/billing/stripe.ts";
+import { organization, subscription } from "#lib/server/db/schema.ts";
 import {
-  isOrganizationAdmin,
   listUserOrganizations,
   resolveUserOrganization,
 } from "#lib/server/organizations.ts";
@@ -27,8 +27,6 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ locals, url }) => {
   const userId = locals.user!.id;
-  await resolveUserOrganization(locals.db, userId);
-
   const allOrgs = await listUserOrganizations(locals.db, userId);
   const adminOrgs = allOrgs.filter(
     (o) => o.role === "owner" || o.role === "admin",
@@ -61,7 +59,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
         paymentMethod: null,
         lastError: null,
       },
-      stripeEnabled: Boolean(STRIPE_SECRET_KEY),
+      stripeEnabled: Boolean(stripe),
     };
   }
 
@@ -104,7 +102,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       activeSub?.stripeCustomerId ?? orgRow?.stripeCustomerId ?? null,
     balanceUsd: (Number(balanceNanos) / 1e9).toFixed(2),
     autoRefill,
-    stripeEnabled: Boolean(STRIPE_SECRET_KEY),
+    stripeEnabled: Boolean(stripe),
   };
 };
 
@@ -115,9 +113,7 @@ async function requireAdminOrg(
 ) {
   const requestedId = String(form.get("organizationId") || "").trim() || null;
   const org = await resolveUserOrganization(db, userId, requestedId);
-  if (!org) return null;
-  const isAdmin = await isOrganizationAdmin(db, org.id, userId);
-  return isAdmin ? org : null;
+  return org?.role === "owner" || org?.role === "admin" ? org : null;
 }
 
 export const actions: Actions = {
@@ -135,51 +131,27 @@ export const actions: Actions = {
     const priceId =
       plan === "team" ? STRIPE_TEAM_PRICE_ID : STRIPE_PRO_PRICE_ID;
 
-    if (!STRIPE_SECRET_KEY || !priceId) {
+    if (!stripe || !priceId) {
       return fail(400, {
         error:
           plan === "team"
-            ? "Configure STRIPE_SECRET_KEY and STRIPE_TEAM_PRICE_ID for Team checkout."
-            : "Configure STRIPE_SECRET_KEY and STRIPE_PRO_PRICE_ID for Pro checkout.",
+            ? "Configure Stripe credentials and STRIPE_TEAM_PRICE_ID for Team checkout."
+            : "Configure Stripe credentials and STRIPE_PRO_PRICE_ID for Pro checkout.",
       });
     }
 
-    const [cnt] = await locals.db
-      .select({ total: count() })
-      .from(member)
-      .where(eq(member.organizationId, org.id));
-    const quantity = plan === "team" ? Math.max(1, Number(cnt?.total ?? 1)) : 1;
-
-    const stripe = new Stripe(STRIPE_SECRET_KEY);
-    const customerId = await ensureOrganizationStripeCustomer(
-      locals.db,
-      stripe,
-      {
-        organizationId: org.id,
-        name: org.name,
-        email: locals.user.email,
-      },
-    );
-
     const returnUrl = `${ORIGIN}/settings/billing?organizationId=${encodeURIComponent(org.id)}`;
-    const session = await stripe.checkout.sessions.create({
-      mode: "subscription",
-      customer: customerId,
-      line_items: [{ price: priceId, quantity }],
-      automatic_tax: { enabled: true },
-      billing_address_collection: "required",
-      tax_id_collection: { enabled: true },
-      customer_update: { name: "auto", address: "auto" },
-      subscription_data: {
-        metadata: {
-          referenceId: org.id,
-          organizationId: org.id,
-          customerType: "organization",
-          plan,
-        },
+    const session = await locals.auth.api.upgradeSubscription({
+      headers: request.headers,
+      body: {
+        plan,
+        customerType: "organization",
+        referenceId: org.id,
+        successUrl: `${returnUrl}&upgraded=1`,
+        cancelUrl: returnUrl,
+        returnUrl,
+        disableRedirect: true,
       },
-      success_url: `${returnUrl}&upgraded=1`,
-      cancel_url: returnUrl,
     });
 
     if (session.url) throw redirect(303, session.url);
@@ -188,41 +160,32 @@ export const actions: Actions = {
 
   portal: async ({ request, locals }) => {
     if (!locals.user) return fail(401, { error: "Unauthorized" });
-    if (!STRIPE_SECRET_KEY)
-      return fail(400, { error: "Stripe is not configured." });
+    if (!stripe) return fail(400, { error: "Stripe is not configured." });
     const form = await request.formData();
     const org = await requireAdminOrg(locals.db, locals.user.id, form);
     if (!org) {
       return fail(403, { error: "Only workspace admins can manage billing." });
     }
 
-    const [[sub], [orgRow]] = await Promise.all([
-      locals.db
-        .select({ stripeCustomerId: subscription.stripeCustomerId })
-        .from(subscription)
-        .where(eq(subscription.referenceId, org.id))
-        .limit(1),
-      locals.db
-        .select({ stripeCustomerId: organization.stripeCustomerId })
-        .from(organization)
-        .where(eq(organization.id, org.id))
-        .limit(1),
-    ]);
-
-    const stripeCustomerId =
-      sub?.stripeCustomerId ?? orgRow?.stripeCustomerId ?? null;
-    if (!stripeCustomerId) {
-      return fail(400, {
-        error: "No Stripe customer found for this workspace.",
+    let portalUrl: string;
+    try {
+      const portal = await locals.auth.api.createBillingPortal({
+        headers: request.headers,
+        body: {
+          customerType: "organization",
+          referenceId: org.id,
+          returnUrl: `${ORIGIN}/settings/billing?organizationId=${encodeURIComponent(org.id)}`,
+          disableRedirect: true,
+        },
+      });
+      portalUrl = portal.url;
+    } catch (err) {
+      if (!isAPIError(err)) throw err;
+      return fail(err.statusCode, {
+        error: err.body?.message ?? "Could not open the billing portal.",
       });
     }
-
-    const stripe = new Stripe(STRIPE_SECRET_KEY);
-    const portal = await stripe.billingPortal.sessions.create({
-      customer: stripeCustomerId,
-      return_url: `${ORIGIN}/settings/billing?organizationId=${encodeURIComponent(org.id)}`,
-    });
-    throw redirect(303, portal.url);
+    redirect(303, portalUrl);
   },
 
   syncSeats: async ({ request, locals }) => {
@@ -232,10 +195,9 @@ export const actions: Actions = {
     if (!org) {
       return fail(403, { error: "Only organization admins can sync seats." });
     }
-    if (!STRIPE_SECRET_KEY || !STRIPE_TEAM_PRICE_ID) {
+    if (!stripe || !STRIPE_TEAM_PRICE_ID) {
       return fail(400, { error: "Stripe Team price is not configured." });
     }
-    const stripe = new Stripe(STRIPE_SECRET_KEY);
     const res = await syncOrganizationSeats(
       locals.db,
       stripe,
@@ -247,8 +209,7 @@ export const actions: Actions = {
 
   topUp: async ({ request, locals }) => {
     if (!locals.user) return fail(401, { error: "Unauthorized" });
-    if (!STRIPE_SECRET_KEY)
-      return fail(400, { error: "Stripe is not configured." });
+    if (!stripe) return fail(400, { error: "Stripe is not configured." });
     const form = await request.formData();
     const org = await requireAdminOrg(locals.db, locals.user.id, form);
     if (!org) {
@@ -267,7 +228,6 @@ export const actions: Actions = {
       });
     }
     const savePaymentMethod = form.get("savePaymentMethod") === "on";
-    const stripe = new Stripe(STRIPE_SECRET_KEY);
     const { url } = await startPrepaidTopUpCheckout(locals.db, stripe, {
       organizationId: org.id,
       email: locals.user.email,

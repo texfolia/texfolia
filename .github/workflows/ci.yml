@@ -303,7 +303,7 @@ jobs:
           preview=$!
           trap 'kill "$preview" 2>/dev/null || true' EXIT
           if ! timeout 30 sh -c 'until curl -fsS http://localhost:3000/api/health >/dev/null 2>&1; do sleep 1; done' ||
-             ! TEXFOLIA_E2E_LOG_FILE="$RUNNER_TEMP/web-preview.log" timeout 180 bun run test:e2e; then
+             ! timeout 180 bun run test:e2e; then
             cat "$RUNNER_TEMP/web-preview.log"
             exit 1
           fi

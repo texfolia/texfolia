@@ -2,8 +2,9 @@ import { error } from "@sveltejs/kit";
 import { and, eq, isNull } from "drizzle-orm";
 
 import { collaborationRoomName } from "#lib/server/collaboration.ts";
+import type { ProjectCollaboration } from "#lib/server/collaboration/room.ts";
 import { projectNode } from "#lib/server/db/schema.ts";
-import { canWrite, resolveProjectAccess } from "#lib/server/projects.ts";
+import { canWrite, resolveProjectAccess } from "#lib/server/projects/access.ts";
 
 import type { RequestHandler } from "./$types";
 
@@ -59,7 +60,8 @@ export const GET: RequestHandler = async ({
   const { getServerByName } = await import("partyserver");
   const room = collaborationRoomName(params.projectId, params.nodeId);
   const stub = await getServerByName(
-    ns as unknown as Parameters<typeof getServerByName>[0],
+    // The adapter cannot infer the class exported by the separately built room bundle.
+    ns as DurableObjectNamespace & DurableObjectNamespace<ProjectCollaboration>,
     room,
     { props: { objectKey } },
   );

@@ -10,29 +10,6 @@ export interface UsageMeterSummary {
   href: string;
 }
 
-export type PlanTier = "free" | "pro" | "team";
-
-export const PLAN_LIMITS: Record<
-  PlanTier,
-  { storageBytes: number; aiNanos: number; compileSeconds: number }
-> = {
-  free: {
-    storageBytes: 500 * 1024 * 1024,
-    aiNanos: 2_000_000_000,
-    compileSeconds: 60 * 60,
-  },
-  pro: {
-    storageBytes: 10 * 1024 * 1024 * 1024,
-    aiNanos: 20_000_000_000,
-    compileSeconds: 10 * 60 * 60,
-  },
-  team: {
-    storageBytes: 50 * 1024 * 1024 * 1024,
-    aiNanos: 50_000_000_000,
-    compileSeconds: 30 * 60 * 60,
-  },
-};
-
 export function formatStorageBytes(bytes: number): string {
   const safe = Math.max(0, bytes);
   if (safe >= 1024 * 1024 * 1024) {
@@ -68,24 +45,17 @@ function clampPercent(used: number, limit: number): number {
 }
 
 export function buildUsageMeters(input: {
-  plan: PlanTier;
+  limits: { storageBytes: number; aiNanos: number; compileSeconds: number };
   storageBytes: number;
   aiSpentNanos: number;
-  aiCapNanos?: number | null;
   compileSeconds: number;
 }): UsageMeterSummary[] {
-  const limits = PLAN_LIMITS[input.plan] ?? PLAN_LIMITS.free;
-  const aiLimitNanos =
-    input.aiCapNanos !== null &&
-    input.aiCapNanos !== undefined &&
-    input.aiCapNanos > 0
-      ? input.aiCapNanos
-      : limits.aiNanos;
+  const { limits } = input;
 
   const storageUsed = formatStorageBytes(input.storageBytes);
   const storageLimit = formatStorageBytes(limits.storageBytes);
   const aiUsed = formatUsdFromNanos(input.aiSpentNanos);
-  const aiLimit = formatUsdFromNanos(aiLimitNanos);
+  const aiLimit = formatUsdFromNanos(limits.aiNanos);
   const compileUsed = formatCompileDuration(input.compileSeconds);
   const compileLimit = formatCompileDuration(limits.compileSeconds);
 
@@ -105,7 +75,7 @@ export function buildUsageMeters(input: {
       usedLabel: aiUsed,
       limitLabel: aiLimit,
       detail: `${aiUsed} of ${aiLimit}`,
-      percent: clampPercent(input.aiSpentNanos, aiLimitNanos),
+      percent: clampPercent(input.aiSpentNanos, limits.aiNanos),
       href: "/settings/ai",
     },
     {

@@ -61,11 +61,7 @@
         <Columns2 size={14} aria-hidden="true" />
       </MenuTrigger>
       <MenuContent align="end" class={menuStyles.content}>
-        <MenuItem
-          value="right"
-          disabled={ctx.getStacked()}
-          onSelect={(e) => split("right", e)}
-        >
+        <MenuItem value="right" onSelect={(e) => split("right", e)}>
           <MenuItemIcon><Columns2 size={14} aria-hidden="true" /></MenuItemIcon>
           Split right
         </MenuItem>

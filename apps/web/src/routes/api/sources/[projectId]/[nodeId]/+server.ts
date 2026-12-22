@@ -4,12 +4,8 @@ import * as v from "valibot";
 
 import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
 import { projectNode } from "#lib/server/db/schema.ts";
-import {
-  canWrite,
-  readNodeText,
-  resolveProjectAccess,
-  saveNodeContent,
-} from "#lib/server/projects.ts";
+import { canWrite, resolveProjectAccess } from "#lib/server/projects/access.ts";
+import { readNodeText, saveNodeContent } from "#lib/server/projects/tree.ts";
 
 import type { RequestHandler } from "./$types";
 

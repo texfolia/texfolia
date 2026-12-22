@@ -1,4 +1,9 @@
-import { bindings, defineConfig, exports as workerExports } from "cf/config";
+import {
+  bindings,
+  defineConfig,
+  exports as workerExports,
+  triggers,
+} from "cf/config";
 
 export default defineConfig(({ mode }) => {
   const isStaging = mode === "staging";
@@ -10,6 +15,7 @@ export default defineConfig(({ mode }) => {
     worker: {
       name,
       ...(hasWorkerBundle && {
+        triggers: [triggers.scheduled({ schedule: "0 * * * *" })],
         exports: {
           ProjectCollaboration: workerExports.durableObject({
             storage: "sqlite",

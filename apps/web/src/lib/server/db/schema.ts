@@ -18,6 +18,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import type { CompileDiagnostic } from "#lib/server/compile/protocol.ts";
+
 import * as authSchema from "./auth-schema";
 import { organization, team, user } from "./auth-schema";
 
@@ -412,7 +414,7 @@ export const projectJob = pgTable(
     objectKey: text("object_key"),
     sizeBytes: bigint("size_bytes", { mode: "bigint" }).notNull(),
     log: text("log"),
-    diagnostics: jsonb("diagnostics").$type<unknown>(),
+    diagnostics: jsonb("diagnostics").$type<CompileDiagnostic[]>(),
     omittedDiagnostics: jsonb("omitted_diagnostics").$type<unknown>(),
     error: text("error"),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -425,7 +427,10 @@ export const projectJob = pgTable(
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
     durationMs: integer("duration_ms"),
-    timeline: jsonb("timeline").$type<unknown>(),
+    timeline: jsonb("timeline").$type<{
+      synctexKey?: string;
+      stale?: boolean;
+    }>(),
   },
   (t) => [
     index("project_job_project_id_created_at_idx").on(t.projectId, t.createdAt),

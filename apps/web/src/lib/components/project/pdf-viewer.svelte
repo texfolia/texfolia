@@ -1,22 +1,16 @@
 <script lang="ts">
   import { ChevronLeft, ChevronRight, Download } from "@lucide/svelte";
   import { Toolbar, ToolbarButton } from "@ui-sdk/svelte/toolbar";
+  import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
   import DockPanelTools from "#lib/components/ui/dock/dock-panel-tools.svelte";
-  import { loadPdfJs } from "#lib/pdfjs.ts";
 
   import toolbarStyles from "#lib/components/editor/editor-toolbar.module.css";
 
   let {
     url,
     downloadName = "output.pdf",
-    target = null as {
-      page: number;
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    } | null,
+    target = null,
     onLocate,
   }: {
     url: string | null;
@@ -33,67 +27,37 @@
 
   let canvas: HTMLCanvasElement | undefined = $state();
   let pageNum = $state(1);
-  let pageCount = $state(0);
-  let loading = $state(false);
+  let pdfDoc = $state.raw<import("pdfjs-dist").PDFDocumentProxy | null>(null);
+  const pageCount = $derived(pdfDoc?.numPages ?? 0);
   let error = $state("");
-  let viewportScale = $state(1.25);
-
-  let pdfDoc: import("pdfjs-dist").PDFDocumentProxy | null = null;
-
-  async function renderPage(num: number) {
-    if (!pdfDoc || !canvas) return;
-    try {
-      const page = await pdfDoc.getPage(num);
-      const viewport = page.getViewport({ scale: viewportScale });
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(viewport.width * dpr);
-      canvas.height = Math.floor(viewport.height * dpr);
-      canvas.style.width = `${viewport.width}px`;
-      canvas.style.height = `${viewport.height}px`;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-    } catch {
-      error = "Could not render PDF page.";
-    }
-  }
+  const viewportScale = 1.25;
 
   $effect(() => {
     const currentUrl = url;
-    if (!currentUrl) {
-      pdfDoc = null;
-      pageCount = 0;
-      return;
-    }
-    let cancelled = false;
-    loading = true;
+    pdfDoc = null;
     error = "";
+    if (!currentUrl) return;
+    let cancelled = false;
+    let task: import("pdfjs-dist").PDFDocumentLoadingTask | undefined;
 
     (async () => {
       try {
-        const pdfjs = await loadPdfJs();
-        const task = pdfjs.getDocument({ url: currentUrl });
+        const pdfjs = await import("pdfjs-dist");
+        if (cancelled) return;
+        pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+        task = pdfjs.getDocument({ url: currentUrl });
         const doc = await task.promise;
-        if (cancelled) {
-          void (
-            doc as unknown as { destroy?: () => Promise<void> }
-          ).destroy?.();
-          return;
-        }
+        if (cancelled) return;
         pdfDoc = doc;
-        pageCount = doc.numPages;
         pageNum = Math.min(pageNum, doc.numPages) || 1;
-        await renderPage(pageNum);
       } catch {
         if (!cancelled) error = "Could not load compiled PDF.";
-      } finally {
-        if (!cancelled) loading = false;
       }
     })();
 
     return () => {
       cancelled = true;
+      void task?.destroy().catch(() => {});
     };
   });
 
@@ -104,10 +68,38 @@
   });
 
   $effect(() => {
-    const p = pageNum;
-    if (pdfDoc && p >= 1 && p <= pageCount) {
-      renderPage(p);
-    }
+    const doc = pdfDoc;
+    const element = canvas;
+    const number = pageNum;
+    if (!doc || !element || number < 1 || number > doc.numPages) return;
+
+    let cancelled = false;
+    let render: import("pdfjs-dist").RenderTask | undefined;
+    void (async () => {
+      try {
+        const page = await doc.getPage(number);
+        if (cancelled) return;
+        const viewport = page.getViewport({ scale: viewportScale });
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        element.width = Math.floor(viewport.width * dpr);
+        element.height = Math.floor(viewport.height * dpr);
+        element.style.width = `${viewport.width}px`;
+        element.style.height = `${viewport.height}px`;
+        render = page.render({
+          canvas: element,
+          viewport,
+          transform: [dpr, 0, 0, dpr, 0, 0],
+        });
+        await render.promise;
+      } catch {
+        if (!cancelled) error = "Could not render PDF page.";
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      render?.cancel();
+    };
   });
 
   function handleCanvasClick(e: MouseEvent) {
@@ -176,7 +168,7 @@
     </p>
   {:else}
     <div class="bg-background relative inline-block shadow-md">
-      {#if loading && pageCount === 0}
+      {#if pageCount === 0}
         <div
           class="bg-muted aspect-[612/792] w-[min(765px,85vw)] animate-pulse"
           aria-busy="true"

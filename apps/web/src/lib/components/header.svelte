@@ -43,187 +43,189 @@
     width: "wide" | "triple";
     sections: readonly NavSection[];
     footer: { note: string; label: string; href: string };
-    links: readonly NavItem[];
   };
-
-  const productWorkspaceLinks: readonly NavItem[] = [
-    {
-      href: "/#workspace",
-      title: "Editor",
-      detail: "Write with a live PDF preview.",
-    },
-    {
-      href: "/#agent",
-      title: "Agent",
-      detail: "Find citations and review edits.",
-    },
-    {
-      href: "/#collaboration",
-      title: "Collaboration",
-      detail: "Co-edit live and review suggestions.",
-    },
-    {
-      href: "/#collaboration",
-      title: "Git",
-      detail: "Sync with GitHub or GitLab.",
-    },
-  ];
-
-  const productPlatformLinks: readonly NavItem[] = [
-    {
-      href: "/#developers",
-      title: "MCP server",
-      detail: "Connect Claude, Cursor, or Codex to your manuscripts.",
-    },
-    {
-      href: "/#compiler",
-      title: "Cloud compiler",
-      detail: "Build saved projects and inspect PDFs or TeX logs.",
-    },
-  ];
-
-  const useCaseRoleLinks: readonly NavItem[] = [
-    {
-      href: "/#agent",
-      title: "Research",
-      detail: "Check citations and review changes to a paper.",
-    },
-    {
-      href: "/pricing",
-      title: "Students",
-      detail: "Write coursework, lab reports, and theses in any browser.",
-    },
-    {
-      href: "/#collaboration",
-      title: "Labs & teams",
-      detail: "Share compile hours, templates, and drafts across your group.",
-    },
-  ];
-
-  const useCaseFormatLinks: readonly NavItem[] = [
-    {
-      href: "/#collaboration",
-      title: "Reports",
-      detail: "Draft a report with your team and track revisions.",
-    },
-    {
-      href: "/#workspace",
-      title: "Presentations",
-      detail: "Build slides and preview the PDF as you work.",
-    },
-    {
-      href: "/#compiler",
-      title: "Books & theses",
-      detail: "Organize multi-chapter manuscripts with a single bibliography.",
-    },
-  ];
-
-  const resourceDocsLinks: readonly NavItem[] = [
-    {
-      href: "https://docs.texfolia.com/",
-      title: "Docs",
-      detail: "Guides for writing, reviewing, and publishing papers.",
-    },
-  ];
-
-  const resourcePackageLinks: readonly NavItem[] = [
-    {
-      href: "https://docs.texfolia.com/developers/packages/cli/",
-      title: "CLI",
-      detail: "Lint and format LaTeX from your terminal or CI.",
-    },
-    {
-      href: "https://docs.texfolia.com/developers/packages/lint/",
-      title: "Linter",
-      detail: "Fast Rust LaTeX linter with safe and unsafe fixes.",
-    },
-    {
-      href: "https://docs.texfolia.com/developers/packages/fmt/",
-      title: "Formatter",
-      detail: "Deterministic LaTeX formatter compiled to WebAssembly.",
-    },
-    {
-      href: "https://docs.texfolia.com/developers/packages/latex/",
-      title: "Parser",
-      detail: "Lezer LaTeX parser, config, and shared diagnostics.",
-    },
-    {
-      href: "https://docs.texfolia.com/developers/packages/synctex/",
-      title: "SyncTeX",
-      detail: "Zero-dependency source-to-PDF position mapping.",
-    },
-  ];
-
-  const resourceExtensionLinks: readonly NavItem[] = [
-    {
-      href: "https://docs.texfolia.com/developers/lsp/",
-      title: "Language server",
-      detail: "Diagnostics, outline, and completions for editors.",
-    },
-    {
-      href: "https://docs.texfolia.com/developers/lsp/#vs-code",
-      title: "VS Code",
-      detail: "Official Texfolia extension for VS Code.",
-    },
-    {
-      href: "https://docs.texfolia.com/developers/lsp/#zed",
-      title: "Zed",
-      detail: "Native LaTeX language support in Zed.",
-    },
-    {
-      href: "https://docs.texfolia.com/developers/packages/codemirror-lang-latex/",
-      title: "CodeMirror LaTeX",
-      detail: "LaTeX and BibTeX language support for CodeMirror 6.",
-    },
-  ];
 
   const groups: readonly NavGroup[] = [
     {
       label: "Product",
       width: "wide",
       sections: [
-        { heading: "Workspace", items: productWorkspaceLinks },
-        { heading: "Platform", items: productPlatformLinks },
+        {
+          heading: "Workspace",
+          items: [
+            {
+              href: "/#workspace",
+              title: "Editor",
+              detail: "Write with a live PDF preview.",
+            },
+            {
+              href: "/#agent",
+              title: "Agent",
+              detail: "Find citations and review edits.",
+            },
+            {
+              href: "/#collaboration",
+              title: "Collaboration",
+              detail: "Co-edit live and review suggestions.",
+            },
+            {
+              href: "/#collaboration",
+              title: "Git",
+              detail: "Sync with GitHub or GitLab.",
+            },
+          ],
+        },
+        {
+          heading: "Platform",
+          items: [
+            {
+              href: "/#developers",
+              title: "MCP server",
+              detail: "Connect Claude, Cursor, or Codex to your manuscripts.",
+            },
+            {
+              href: "/#compiler",
+              title: "Cloud compiler",
+              detail: "Build saved projects and inspect PDFs or TeX logs.",
+            },
+          ],
+        },
       ],
       footer: {
         note: "Free plan with cloud TeX Live builds",
         label: "Start writing",
         href: "/projects",
       },
-      links: [...productWorkspaceLinks, ...productPlatformLinks],
     },
     {
       label: "Solutions",
       width: "wide",
       sections: [
-        { heading: "By role", items: useCaseRoleLinks },
-        { heading: "By format", items: useCaseFormatLinks },
+        {
+          heading: "By role",
+          items: [
+            {
+              href: "/#agent",
+              title: "Research",
+              detail: "Check citations and review changes to a paper.",
+            },
+            {
+              href: "/pricing",
+              title: "Students",
+              detail:
+                "Write coursework, lab reports, and theses in any browser.",
+            },
+            {
+              href: "/#collaboration",
+              title: "Labs & teams",
+              detail:
+                "Share compile hours, templates, and drafts across your group.",
+            },
+          ],
+        },
+        {
+          heading: "By format",
+          items: [
+            {
+              href: "/#collaboration",
+              title: "Reports",
+              detail: "Draft a report with your team and track revisions.",
+            },
+            {
+              href: "/#workspace",
+              title: "Presentations",
+              detail: "Build slides and preview the PDF as you work.",
+            },
+            {
+              href: "/#compiler",
+              title: "Books & theses",
+              detail:
+                "Organize multi-chapter manuscripts with a single bibliography.",
+            },
+          ],
+        },
       ],
       footer: {
         note: "Plans for individuals, students, and research groups",
         label: "Compare plans",
         href: "/pricing",
       },
-      links: [...useCaseRoleLinks, ...useCaseFormatLinks],
     },
     {
       label: "Resources",
       width: "triple",
       sections: [
-        { heading: "Docs", items: resourceDocsLinks },
-        { heading: "Packages", items: resourcePackageLinks },
-        { heading: "Extensions", items: resourceExtensionLinks },
+        {
+          heading: "Docs",
+          items: [
+            {
+              href: "https://docs.texfolia.com/",
+              title: "Docs",
+              detail: "Guides for writing, reviewing, and publishing papers.",
+            },
+          ],
+        },
+        {
+          heading: "Packages",
+          items: [
+            {
+              href: "https://docs.texfolia.com/developers/packages/cli/",
+              title: "CLI",
+              detail: "Lint and format LaTeX from your terminal or CI.",
+            },
+            {
+              href: "https://docs.texfolia.com/developers/packages/lint/",
+              title: "Linter",
+              detail: "Fast Rust LaTeX linter with safe and unsafe fixes.",
+            },
+            {
+              href: "https://docs.texfolia.com/developers/packages/fmt/",
+              title: "Formatter",
+              detail: "Deterministic LaTeX formatter compiled to WebAssembly.",
+            },
+            {
+              href: "https://docs.texfolia.com/developers/packages/latex/",
+              title: "Parser",
+              detail: "Lezer LaTeX parser, config, and shared diagnostics.",
+            },
+            {
+              href: "https://docs.texfolia.com/developers/packages/synctex/",
+              title: "SyncTeX",
+              detail: "Zero-dependency source-to-PDF position mapping.",
+            },
+          ],
+        },
+        {
+          heading: "Extensions",
+          items: [
+            {
+              href: "https://docs.texfolia.com/developers/lsp/",
+              title: "Language server",
+              detail: "Diagnostics, outline, and completions for editors.",
+            },
+            {
+              href: "https://docs.texfolia.com/developers/lsp/#vs-code",
+              title: "VS Code",
+              detail: "Official Texfolia extension for VS Code.",
+            },
+            {
+              href: "https://docs.texfolia.com/developers/lsp/#zed",
+              title: "Zed",
+              detail: "Native LaTeX language support in Zed.",
+            },
+            {
+              href: "https://docs.texfolia.com/developers/packages/codemirror-lang-latex/",
+              title: "CodeMirror LaTeX",
+              detail: "LaTeX and BibTeX language support for CodeMirror 6.",
+            },
+          ],
+        },
       ],
       footer: {
         note: "Open-source LaTeX parser, linter, and formatter",
         label: "GitHub",
         href: "https://github.com/texfolia/texfolia",
       },
-      links: [
-        ...resourceDocsLinks,
-        ...resourcePackageLinks,
-        ...resourceExtensionLinks,
-      ],
     },
   ];
 
@@ -416,7 +418,7 @@
                 >
                   {group.label}
                 </span>
-                {#each group.links as item (item.title)}
+                {#each group.sections.flatMap(({ items }) => items) as item (item.title)}
                   <a
                     href={item.href}
                     class="text-foreground hover:bg-accent flex min-h-11 shrink-0 items-center justify-between rounded-md px-2 py-2 text-base leading-6 font-medium tracking-[-0.015em] no-underline transition-colors duration-140"

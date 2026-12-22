@@ -1,40 +1,22 @@
-import {
-  COMPILER_TOKEN,
-  COMPILER_URL,
-  STRIPE_SECRET_KEY,
-} from "$app/env/private";
+import { COMPILER_TOKEN, COMPILER_URL } from "$app/env/private";
 import type { CompileEngineName } from "@texfolia/latex";
 import { and, desc, eq } from "drizzle-orm";
 
 import {
   reserveCompileBudget,
   settleCompileReservation,
-} from "#lib/server/billing.ts";
+} from "#lib/server/billing/ledger.ts";
+import { stripeClient } from "#lib/server/billing/stripe-client.ts";
 import {
-  classifyCompileOutcome,
   type CompileDiagnostic,
-  type CompileTiming,
   parseCompilerResponse,
   type ParsedCompilerResponse,
-  readTarEntries,
 } from "#lib/server/compile/protocol.ts";
 import type { Db } from "#lib/server/db/index.ts";
-
-export {
-  classifyCompileOutcome,
-  type CompileDiagnostic,
-  type CompileTiming,
-  parseCompilerResponse,
-  type ParsedCompilerResponse,
-  readTarEntries,
-};
 import { project, projectJob } from "#lib/server/db/schema.ts";
-import {
-  listProjectNodes,
-  loadProjectConfig,
-  pickMainFile,
-  sha256Hex,
-} from "#lib/server/projects.ts";
+import { sha256Hex } from "#lib/server/projects/access.ts";
+import { loadProjectConfig } from "#lib/server/projects/config.ts";
+import { listProjectNodes, pickMainFile } from "#lib/server/projects/tree.ts";
 import type { ObjectBucket } from "#lib/server/storage.ts";
 
 export type CompileEngine = CompileEngineName;
@@ -126,7 +108,7 @@ async function executeBilledCompile(opts: {
     });
 
     const wallMs = Math.round(performance.now() - startedMs);
-    const parsed = await parseCompilerResponse(res, wallMs);
+    const parsed = await parseCompilerResponse(res);
 
     await settleCompileReservation(opts.db, {
       reservationId,
@@ -135,7 +117,7 @@ async function executeBilledCompile(opts: {
       billable: parsed.billable,
       outcome: parsed.outcome,
       queueWaitMs: parsed.queueWaitMs,
-      stripeKey: STRIPE_SECRET_KEY || undefined,
+      stripeClient,
     }).catch((err) => {
       console.warn("[compile] reservation settlement failed:", err);
     });
@@ -159,7 +141,6 @@ async function executeBilledCompile(opts: {
       ok: true,
       wallMs,
       response: {
-        status: isAbort ? 409 : 503,
         succeeded: false,
         billable: false,
         outcome: isAbort ? "cancelled" : "infra_error",
@@ -193,7 +174,6 @@ function compileSources(paths: Awaited<ReturnType<typeof listProjectNodes>>) {
 export async function compileProject(opts: {
   db: Db;
   sources: ObjectBucket;
-  artifacts: ObjectBucket;
   projectId: string;
   userId?: string;
   engine?: CompileEngine;
@@ -295,35 +275,21 @@ export async function compileProject(opts: {
     parsed.files?.filter(
       (file) => file.path && file.key === outputsPrefix + file.path,
     ) ?? [];
-  const pdfName = mainFile
-    .split("/")
-    .at(-1)
-    ?.replace(/\.tex$/i, ".pdf");
-  const pdf = outputs.find((file) => file.path === pdfName);
-  const synctex = outputs.find((file) =>
-    /\.synctex(?:\.gz)?$/.test(file.path ?? ""),
-  );
-  let objectKey: string | null = null;
-  let synctexKey = synctex?.key;
-  let sizeBytes = 0n;
-  if (parsed.succeeded && parsed.pdfBytes) {
-    objectKey = pdf?.key ?? `${outputsPrefix}main.pdf`;
-    sizeBytes = BigInt(parsed.pdfBytes.byteLength);
-    if (!pdf) {
-      await opts.artifacts.put(objectKey, parsed.pdfBytes, {
-        contentType: "application/pdf",
-      });
-    }
-  }
-  if (!synctexKey && parsed.synctexBytes?.byteLength) {
-    synctexKey = syncTexObjectKey(opts.projectId, job.id);
-    await opts.artifacts.put(synctexKey, parsed.synctexBytes, {
-      contentType: "application/octet-stream",
-    });
-  }
+  const objectKey =
+    outputs.find(({ path }) => path === parsed.pdfPath)?.key ?? null;
+  const synctexKey = outputs.find(({ path }) =>
+    /\.synctex(?:\.gz)?$/.test(path),
+  )?.key;
+  const succeeded = parsed.succeeded && objectKey !== null;
+  const sizeBytes = BigInt(parsed.pdfSize ?? 0);
+  const error =
+    parsed.error ??
+    (succeeded
+      ? undefined
+      : "Compiler did not return a valid PDF artifact key");
 
   const stale =
-    parsed.succeeded &&
+    succeeded &&
     JSON.stringify(sourceList) !==
       JSON.stringify(
         compileSources(await listProjectNodes(opts.db, opts.projectId)),
@@ -332,13 +298,13 @@ export async function compileProject(opts: {
   await opts.db
     .update(projectJob)
     .set({
-      status: parsed.succeeded ? "succeeded" : "failed",
+      status: succeeded ? "succeeded" : "failed",
       objectKey,
       timeline: { synctexKey, stale },
       sizeBytes,
       log: parsed.log.slice(0, 512 * 1024),
       diagnostics: parsed.diagnostics,
-      error: parsed.error ?? null,
+      error: error ?? null,
       finishedAt: new Date(),
       durationMs,
     })
@@ -346,28 +312,22 @@ export async function compileProject(opts: {
 
   return {
     jobId: job.id,
-    status: parsed.succeeded ? "succeeded" : "failed",
+    status: succeeded ? "succeeded" : "failed",
     durationMs,
     compileMs: parsed.compileMs,
     queueWaitMs: parsed.queueWaitMs,
     engineStartedAt: parsed.engineStartedAt,
     log: parsed.log,
     diagnostics: parsed.diagnostics,
-    error: parsed.error,
+    error,
     needsConvergence: parsed.needsConvergence,
     sourceRevision,
     stale,
-    pdfUrl: parsed.succeeded
-      ? `/api/pdf/${opts.projectId}/${job.id}`
-      : undefined,
+    pdfUrl: succeeded ? `/api/pdf/${opts.projectId}/${job.id}` : undefined,
     synctexUrl: synctexKey
       ? `/api/synctex/${opts.projectId}/${job.id}`
       : undefined,
   };
-}
-
-function syncTexObjectKey(projectId: string, jobId: string) {
-  return `builds/${projectId}/${jobId}/output.synctex`;
 }
 
 export async function getCompileJob(db: Db, projectId: string, jobId: string) {
@@ -396,12 +356,7 @@ export async function getCompileArtifact(
     .where(and(eq(projectJob.projectId, projectId), eq(projectJob.id, jobId)))
     .limit(1);
   if (!job || job.status !== "succeeded") return null;
-  const outputs = job.timeline as { synctexKey?: string } | null;
-  const key =
-    kind === "pdf"
-      ? job.objectKey
-      : (outputs?.synctexKey ??
-        (outputs === null ? syncTexObjectKey(projectId, jobId) : null));
+  const key = kind === "pdf" ? job.objectKey : job.timeline?.synctexKey;
   return key ? artifacts.get(key) : null;
 }
 
@@ -418,25 +373,20 @@ export async function listCompileJobs(db: Db, projectId: string, limit = 15) {
 
 function serializeCompileJob(row: typeof projectJob.$inferSelect) {
   const projectId = row.projectId;
-  const timeline = row.timeline as {
-    synctexKey?: string;
-    stale?: boolean;
-  } | null;
+  const timeline = row.timeline;
   return {
     id: row.id,
     status: row.status,
     durationMs: row.durationMs,
     sizeBytes: Number(row.sizeBytes),
     log: row.log ?? "",
-    diagnostics: (Array.isArray(row.diagnostics)
-      ? row.diagnostics
-      : []) as CompileDiagnostic[],
+    diagnostics: row.diagnostics ?? [],
     error: row.error,
     pdfUrl: row.objectKey ? `/api/pdf/${projectId}/${row.id}` : undefined,
     sourceRevision: row.requestDigest ?? undefined,
     stale: timeline?.stale ?? false,
     synctexUrl:
-      row.objectKey && (timeline === null || timeline.synctexKey)
+      row.objectKey && timeline?.synctexKey
         ? `/api/synctex/${projectId}/${row.id}`
         : undefined,
     createdAt: row.createdAt.toISOString(),

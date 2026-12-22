@@ -16,11 +16,8 @@ import { reserveAgentBudget } from "#lib/server/billing/ledger.ts";
 import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
 import { createDb } from "#lib/server/db/index.ts";
 import { aiThread, aiTurn } from "#lib/server/db/schema.ts";
-import {
-  canWrite,
-  resolveProjectAccess,
-  writeProjectFileByPath,
-} from "#lib/server/projects.ts";
+import { canWrite, resolveProjectAccess } from "#lib/server/projects/access.ts";
+import { writeProjectFileByPath } from "#lib/server/projects/tree.ts";
 
 import type { RequestEvent, RequestHandler } from "./$types";
 
@@ -262,7 +259,7 @@ export const PATCH: RequestHandler = async (event) => {
         return null;
       }
       const saved = await writeProjectFileByPath(
-        tx as unknown as App.Locals["db"],
+        tx,
         locals.sources,
         projectId,
         proposal.path,
@@ -413,6 +410,7 @@ export const POST: RequestHandler = async (event) => {
         locals.bindings?.HYPERDRIVE?.connectionString ?? DATABASE_URL,
       );
       const run = runProjectAgent({
+        organizationId: access.project.organizationId,
         locals: { ...locals, db: runDb },
         projectId,
         userId,

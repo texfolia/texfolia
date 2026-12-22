@@ -7,6 +7,10 @@
   import * as Card from "#lib/components/ui/card/index.ts";
   import * as Frame from "#lib/components/ui/frame/index.ts";
 
+  import type { PageData } from "./$types";
+
+  let { data }: { data: PageData } = $props();
+
   const plans = [
     {
       name: "Free",
@@ -52,7 +56,7 @@
     },
   ] as const;
 
-  const faqs = [
+  const faqs = $derived([
     {
       value: "engines",
       title: "Which LaTeX engines are included?",
@@ -62,8 +66,7 @@
     {
       value: "overage",
       title: "What happens if I exceed included compile time?",
-      content:
-        "Extra compile time is billed at $0.10/hr from your prepaid credit balance, and you can set a monthly spending cap in settings.",
+      content: `Extra compile time is billed at ${data.compileOverageRate}/hr from your prepaid credit balance, and you can set a monthly usage limit in settings.`,
     },
     {
       value: "mcp",
@@ -71,7 +74,7 @@
       content:
         "Yes. Connect Claude, Cursor, or Codex via our MCP server and control exactly which projects they can access.",
     },
-  ] as const;
+  ]);
 </script>
 
 <svelte:head>

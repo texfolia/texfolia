@@ -101,7 +101,6 @@
       userId: userName,
       userName,
       color: userColor,
-      enabled: true,
       onTextChange: (next, local) => onChange?.(next, local),
       onPeersChange: (peers) => onCollaboratorsChange?.(peers),
     });
@@ -114,7 +113,7 @@
     if (!session || next === lastContent) return;
     lastContent = next;
     const current = session.ytext.toString();
-    if (current === next || session.provider?.synced) return;
+    if (current === next || session.provider.synced) return;
     const file = session;
     file.doc.transact(() => {
       applyTextChanges(file.ytext, textChanges(current, next));

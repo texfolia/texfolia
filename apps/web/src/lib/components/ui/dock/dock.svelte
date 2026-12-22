@@ -18,7 +18,6 @@
     layout,
     onLayoutChange,
     onActivePanelChange,
-    stacked = false,
     renderPanel,
     renderTabIcon,
     renderNewMenu,
@@ -29,7 +28,6 @@
     layout: DockLayout;
     onLayoutChange: (layout: DockLayout) => void;
     onActivePanelChange?: (panelId: string | null) => void;
-    stacked?: boolean;
     renderPanel: Snippet<[DockPanel]>;
     renderTabIcon?: Snippet<[DockPanel]>;
     renderNewMenu?: Snippet<[string | undefined]>;
@@ -49,7 +47,6 @@
   setDockContext({
     handle,
     getLayout: () => layout,
-    getStacked: () => stacked,
     getRenderPanel: () => renderPanel,
     getRenderTabIcon: () => renderTabIcon,
     getRenderNewMenu: () => renderNewMenu,

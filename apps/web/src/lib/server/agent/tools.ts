@@ -6,25 +6,21 @@ import {
   notifyCollaborationExternalWrite,
   notifyProjectReviewsChanged,
 } from "#lib/server/collaboration.ts";
-import {
-  compileProject,
-  getCompileJob,
-  listCompileJobs,
-} from "#lib/server/compile.ts";
+import { compileProject } from "#lib/server/compile.ts";
 import { runGitOperation } from "#lib/server/git.ts";
 import {
   canComment,
   canManage,
   canWrite,
-  createReviewDiscussion,
-  listProjectNodes,
-  listProjectReviews,
-  projectAgentFiles,
-  readNodeText,
   resolveProjectAccess,
-  searchProjectFiles,
+} from "#lib/server/projects/access.ts";
+import { createReviewThread } from "#lib/server/projects/reviews.ts";
+import { projectInspectionTools } from "#lib/server/projects/tools.ts";
+import {
+  listProjectNodes,
+  readNodeText,
   writeProjectFileByPath,
-} from "#lib/server/projects.ts";
+} from "#lib/server/projects/tree.ts";
 
 const pathSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(1024));
 
@@ -55,79 +51,6 @@ export function projectAgentTools(opts: {
     }
     return listProjectNodes(locals.db, projectId);
   };
-  const read = toolDefinition({
-    name: "read_file",
-    description:
-      "Read a saved text file, including AGENTS.md instructions and project skill files.",
-    inputSchema: toStandardJsonSchema(
-      v.object({
-        path: pathSchema,
-        offset: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 0),
-      }),
-    ),
-  }).server(async ({ path, offset = 0 }) => {
-    const file = (await nodes()).find(
-      (node) => node.path === path.trim() && node.kind === "text",
-    );
-    if (!file) return { error: "File not found." };
-    const content = await readNodeText(locals.sources, file.objectKey);
-    const next = offset + 10_000;
-    return {
-      path,
-      revision: file.objectKey,
-      text: content.slice(offset, next),
-      next: next < content.length ? next : null,
-    };
-  });
-  const list = toolDefinition({
-    name: "list_files",
-    description:
-      "List paths in the current project, optionally narrowed by a path prefix.",
-    inputSchema: toStandardJsonSchema(
-      v.object({ prefix: v.optional(v.string(), "") }),
-    ),
-  }).server(async ({ prefix = "" }) => ({
-    files: (await nodes())
-      .filter((file) => file.path.startsWith(prefix))
-      .slice(0, 100)
-      .map(({ path, kind }) => ({ path, kind })),
-  }));
-  const skills = toolDefinition({
-    name: "list_skills",
-    description:
-      "Find project AGENTS.md instructions and .agents/skills/<name>/SKILL.md entry points. Use read_file to open relevant files.",
-    inputSchema: toStandardJsonSchema(v.object({})),
-  }).server(async () => projectAgentFiles(await nodes()));
-  const search = toolDefinition({
-    name: "search_files",
-    description: "Find literal text in saved project files.",
-    inputSchema: toStandardJsonSchema(
-      v.object({
-        query: v.pipe(v.string(), v.minLength(1), v.maxLength(120)),
-        prefix: v.optional(v.string(), ""),
-      }),
-    ),
-  }).server(async ({ query, prefix = "" }, ctx) => {
-    if (!(await resolveProjectAccess(locals.db, projectId, userId))) {
-      throw new Error("Project access revoked.");
-    }
-    return searchProjectFiles(locals.db, locals.sources, projectId, {
-      query: query.trim(),
-      prefix,
-      signal: ctx?.abortSignal,
-    });
-  });
-  const git = toolDefinition({
-    name: "git_status",
-    description: "Read local Git status and recent commit history.",
-    inputSchema: toStandardJsonSchema(v.object({})),
-  }).server(async () => {
-    await nodes();
-    return runGitOperation(locals.db, locals.sources, {
-      projectId,
-      action: "status",
-    });
-  });
   const gitDiff = toolDefinition({
     name: "git_diff",
     description: "Read the staged Git diff for a commit message or review.",
@@ -140,37 +63,6 @@ export function projectAgentTools(opts: {
       staged: true,
     });
     return typeof result.diff === "string" ? result.diff.slice(0, 12_000) : "";
-  });
-  const logs = toolDefinition({
-    name: "compile_logs",
-    description:
-      "Read logs for a saved project build. Omit the job ID to read the most recent build.",
-    inputSchema: toStandardJsonSchema(
-      v.object({ jobId: v.optional(v.pipe(v.string(), v.uuid())) }),
-    ),
-  }).server(async ({ jobId }) => {
-    await nodes();
-    const job = jobId
-      ? await getCompileJob(locals.db, projectId, jobId)
-      : (await listCompileJobs(locals.db, projectId, 1))[0];
-    return job
-      ? { id: job.id, status: job.status, log: job.log.slice(-8000) }
-      : null;
-  });
-  const review = toolDefinition({
-    name: "list_reviews",
-    description: "Read existing anchored discussions and suggestions.",
-    inputSchema: toStandardJsonSchema(v.object({})),
-  }).server(async () => {
-    await nodes();
-    return (await listProjectReviews(locals.db, projectId))
-      .slice(0, 15)
-      .map((item) => ({
-        ...item,
-        comments: item.comments
-          .slice(-3)
-          .map((entry) => ({ ...entry, body: entry.body.slice(0, 600) })),
-      }));
   });
   const edit = toolDefinition({
     name: "replace_file",
@@ -282,7 +174,6 @@ export function projectAgentTools(opts: {
     const result = await compileProject({
       db: locals.db,
       sources: locals.sources,
-      artifacts: locals.artifacts,
       projectId,
       userId,
       signal: ctx?.abortSignal,
@@ -317,7 +208,7 @@ export function projectAgentTools(opts: {
       .join("\n");
     if (!current.includes(quote))
       return { error: "That quote no longer matches the selected lines." };
-    const result = await createReviewDiscussion(
+    const result = await createReviewThread(
       locals.db,
       access,
       {
@@ -326,6 +217,7 @@ export function projectAgentTools(opts: {
         agent: true,
       },
       {
+        kind: "comment",
         nodeId: node.id,
         quote,
         body,
@@ -380,14 +272,8 @@ export function projectAgentTools(opts: {
     });
   });
   return [
-    read,
-    list,
-    skills,
-    search,
-    git,
+    ...projectInspectionTools(locals, userId, projectId),
     gitDiff,
-    logs,
-    review,
     ...(opts.editPolicy !== "deny" ? [edit] : []),
     ...(opts.research ? [scholarly] : []),
     ...(opts.allowBuild ? [build] : []),

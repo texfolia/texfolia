@@ -24,12 +24,7 @@ export async function notifyCollaborationExternalWrite(
   const ns = platformEnv?.COLLABORATION;
   if (!ns) return;
   try {
-    const { getServerByName } = await import("partyserver");
-    const room = collaborationRoomName(projectId, nodeId);
-    const stub = await getServerByName(
-      ns as unknown as Parameters<typeof getServerByName>[0],
-      room,
-    );
+    const stub = ns.getByName(collaborationRoomName(projectId, nodeId));
     await stub.fetch(
       new Request("https://internal/external-write", {
         method: "POST",
@@ -49,9 +44,7 @@ export async function notifyProjectReviewsChanged(
   const namespace = bindings?.COLLABORATION;
   if (!namespace) return;
   try {
-    const { getServerByName } = await import("partyserver");
-    const stub = await getServerByName(
-      namespace as unknown as Parameters<typeof getServerByName>[0],
+    const stub = namespace.getByName(
       collaborationRoomName(projectId, "reviews"),
     );
     await stub.fetch(

@@ -9,7 +9,7 @@ import {
   type SlotId,
   type VariantId,
 } from "./catalog";
-import { contrast, type Hex, hex, isHex } from "./color";
+import { type Hex, isHex } from "./color";
 import { type Mode, type Palette, roleKeys } from "./roles";
 import type { ThemeSource } from "./themes";
 
@@ -31,7 +31,7 @@ const slot = (mode: Mode) =>
 const customVariant = (mode: Mode) =>
   v.object({ base: preset(mode), colors: colorsSchema });
 
-const currentSchema = v.pipe(
+export const appearanceSchema = v.pipe(
   v.object({
     scheme: v.picklist(["system", "light", "dark"]),
     light: slot("light"),
@@ -47,7 +47,7 @@ const currentSchema = v.pipe(
   ),
 );
 
-export type Appearance = v.InferOutput<typeof currentSchema>;
+export type Appearance = v.InferOutput<typeof appearanceSchema>;
 export type CustomVariant = NonNullable<Appearance["custom"]>[Mode];
 
 export const defaultAppearance: Appearance = {
@@ -55,82 +55,6 @@ export const defaultAppearance: Appearance = {
   light: defaultVariants.light,
   dark: defaultVariants.dark,
 };
-
-const legacyIds: Record<string, string> = {
-  dracula: "dracula/dark",
-  githubDark: "github/dark",
-  githubLight: "github/light",
-  gruvboxDark: "gruvbox/dark",
-  gruvboxLight: "gruvbox/light",
-  nord: "nord/dark",
-  solarizedDark: "solarized/dark",
-  solarizedLight: "solarized/light",
-  tokyoNight: "tokyo-night/night",
-  tokyoNightDay: "tokyo-night/day",
-  vscodeDark: "vs-code/dark",
-  vscodeLight: "vs-code/light",
-  catppuccinLatte: "catppuccin/latte",
-  catppuccinFrappe: "catppuccin/frappe",
-  catppuccinMacchiato: "catppuccin/macchiato",
-  catppuccinMocha: "catppuccin/mocha",
-  midnight: "midnight/dark",
-  evergreen: "evergreen/dark",
-  plum: "plum/dark",
-  parchment: "parchment/light",
-  glacier: "glacier/light",
-  sage: "sage/light",
-};
-
-/** Saved before light and dark had their own themes: one pick, 4-color customs. */
-const legacySchema = v.pipe(
-  v.object({
-    selection: v.object({
-      kind: v.picklist(["system", "theme", "custom"]),
-      id: v.optional(v.string()),
-    }),
-    customThemes: v.optional(
-      v.array(
-        v.object({
-          id: v.string(),
-          background: hexSchema,
-          foreground: hexSchema,
-          accent: hexSchema,
-          syntax: hexSchema,
-        }),
-      ),
-    ),
-  }),
-  v.transform(({ selection, customThemes }): Appearance => {
-    const id = legacyIds[selection.id ?? ""];
-    if (selection.kind === "theme" && isVariantId(id)) {
-      const mode = presetVariant(id).mode;
-      return { ...defaultAppearance, scheme: mode, [mode]: id };
-    }
-    const theme = customThemes?.find((item) => item.id === selection.id);
-    if (selection.kind !== "custom" || !theme) return defaultAppearance;
-    const white = hex("#ffffff");
-    const mode: Mode =
-      contrast(white, theme.background) >
-      contrast(hex("#000000"), theme.background)
-        ? "dark"
-        : "light";
-    const { background, foreground, accent, syntax } = theme;
-    return {
-      ...defaultAppearance,
-      scheme: mode,
-      [mode]: `custom/${mode}`,
-      custom: {
-        ...seedCustom(defaultAppearance),
-        [mode]: {
-          base: defaultVariants[mode],
-          colors: { background, foreground, primary: accent, keyword: syntax },
-        },
-      },
-    };
-  }),
-);
-
-export const appearanceSchema = v.union([currentSchema, legacySchema]);
 
 export function parseSavedAppearance(value: unknown): Appearance {
   const saved = v.safeParse(appearanceSchema, value);

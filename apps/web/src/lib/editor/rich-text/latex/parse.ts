@@ -671,7 +671,7 @@ class Parser {
     const masked = this.masked;
     const begin = /\\begin\s*\{document\}/.exec(masked);
     const blocks: ProseMirrorNode[] = [];
-    let bodyStart = 0;
+    let bodyStart: number;
     let bodyEnd = source.length;
     let end: ProseMirrorNode | null = null;
     if (begin) {
