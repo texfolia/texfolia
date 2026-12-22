@@ -19,3 +19,5 @@ export function createDb(connectionString: string, { max = 2 } = {}) {
 }
 
 export type Db = ReturnType<typeof createDb>;
+
+export type DbConnection = Omit<Db, "$client">;

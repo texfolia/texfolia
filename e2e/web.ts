@@ -13,9 +13,8 @@ const origin = new URL(process.env.TEXFOLIA_E2E_URL ?? "http://localhost:3000");
 // suite reads the newest one sent after it asked for a code.
 const emailDir =
   process.env.TEXFOLIA_E2E_EMAIL_DIR ?? "apps/web/.cloudflare/tmp/email";
-const previewLogFile = process.env.TEXFOLIA_E2E_LOG_FILE;
 
-async function newestEmailSince(since: number, recipient?: string) {
+async function newestEmailSince(since: number) {
   const files = await readdir(emailDir, { recursive: true }).catch(
     () => [] as string[],
   );
@@ -27,17 +26,7 @@ async function newestEmailSince(since: number, recipient?: string) {
     if (time >= since && (!newest || time > newest.time))
       newest = { path, time };
   }
-  if (newest) return readFile(newest.path, "utf8");
-  if (previewLogFile && recipient) {
-    const log = await readFile(previewLogFile, "utf8").catch(() => "");
-    const lines = log.split("\n");
-    for (let i = lines.length - 1; i >= 0; i--) {
-      if (lines[i]?.includes(`[texfolia-mail] to=${recipient}`)) {
-        return `${lines[i]}\n${lines[i + 1] ?? ""}`;
-      }
-    }
-  }
-  return undefined;
+  return newest && readFile(newest.path, "utf8");
 }
 
 assert.ok(
@@ -219,7 +208,7 @@ async function signIn(page: Page) {
   await page.getByLabel("Verification code").waitFor({ timeout: 15000 });
   let code: string | undefined;
   for (let attempt = 0; attempt < 30 && !code; attempt++) {
-    const content = await newestEmailSince(requestedAt, email);
+    const content = await newestEmailSince(requestedAt);
     code = content && /\b\d{6}\b/.exec(content)?.[0];
     if (!code) await Bun.sleep(250);
   }
@@ -474,6 +463,20 @@ async function verifyWorkspace(page: Page, browser: Browser) {
     bounds && bounds.x + bounds.width <= 375,
     "Compile fits beside the project title",
   );
+  const mobilePanels = page.getByRole("navigation", {
+    name: "Workspace panels",
+  });
+  await mobilePanels
+    .getByRole("button", { name: "Files", exact: true })
+    .click();
+  await page.getByRole("tree", { name: "Project files" }).waitFor();
+  await mobilePanels.getByRole("button", { name: "More panels" }).click();
+  await page.getByRole("menuitem", { name: "Search", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search query" }).waitFor();
+  await mobilePanels
+    .getByRole("button", { name: "Editor", exact: true })
+    .click();
+  await editor.waitFor();
   await page.setViewportSize(desktop);
   await verifyEditorTheme(page);
   const peer = await page.context().newPage();
@@ -1060,12 +1063,20 @@ async function verifySettings(page: Page) {
   await page.getByText("No apps connected.", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Usage", exact: true }).click();
   await page.getByRole("heading", { name: "Usage", exact: true }).waitFor();
-  const cap = page.getByLabel("Monthly cap (USD)", { exact: true });
-  await cap.fill("15.25");
-  await page.getByRole("button", { name: "Save cap", exact: true }).click();
+  const aiCap = page.getByLabel("Monthly AI usage (USD)", { exact: true });
+  const compileCap = page.getByLabel("Monthly compile time (seconds)", {
+    exact: true,
+  });
+  const storageCap = page.getByLabel("Storage usage (bytes)", { exact: true });
+  await aiCap.fill("15.25");
+  await compileCap.fill("7200");
+  await storageCap.fill("1073741824");
+  await page.getByRole("button", { name: "Save limits", exact: true }).click();
   await page.getByText("Usage settings saved.", { exact: true }).waitFor();
   await page.reload();
-  assert.equal(await cap.inputValue(), "$15.25");
+  assert.equal(await aiCap.inputValue(), "15.25");
+  assert.equal(await compileCap.inputValue(), "7200");
+  assert.equal(await storageCap.inputValue(), "1073741824");
   await page.getByRole("link", { name: "AI runs", exact: true }).click();
   await page.getByText("No AI runs in this period.", { exact: true }).waitFor();
   await verifyOrganization(page);

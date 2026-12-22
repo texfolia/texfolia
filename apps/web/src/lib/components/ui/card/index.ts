@@ -8,18 +8,11 @@ import Root from "./card.svelte";
 
 export {
   Action,
-  Action as CardAction,
   Content,
-  Content as CardContent,
-  Content as CardPanel,
   Description,
-  Description as CardDescription,
   Footer,
-  Footer as CardFooter,
   Header,
-  Header as CardHeader,
   Root,
   Root as Card,
   Title,
-  Title as CardTitle,
 };

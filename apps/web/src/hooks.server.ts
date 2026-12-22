@@ -1,4 +1,5 @@
 import { building } from "$app/env";
+import * as privateEnv from "$app/env/private";
 import {
   ARTIFACTS_BUCKET,
   DATABASE_URL,
@@ -7,13 +8,17 @@ import {
   R2_SECRET_ACCESS_KEY,
   SOURCES_BUCKET,
 } from "$app/env/private";
+import { getRequestEvent } from "$app/server";
 import type { Handle } from "@sveltejs/kit/hooks";
-import { svelteKitHandler } from "better-auth/svelte-kit";
+import {
+  isAuthPath,
+  sveltekitCookies,
+  svelteKitHandler,
+} from "better-auth/svelte-kit";
 import { env } from "cloudflare:workers";
 
 import { createAuth } from "#lib/server/auth.ts";
 import { createDb } from "#lib/server/db/index.ts";
-import { OAUTH_CLIENT_POST_PATHS } from "#lib/server/mcp/oauth-paths.ts";
 import { resolveBuckets } from "#lib/server/storage.ts";
 
 const OAUTH_WELL_KNOWN_PATHS = new Set([
@@ -29,7 +34,12 @@ export const handle: Handle = async ({ event, resolve }) => {
   const connectionString =
     bindings?.HYPERDRIVE?.connectionString ?? DATABASE_URL;
   const db = createDb(connectionString);
-  const auth = createAuth(db, bindings);
+  const auth = createAuth(
+    db,
+    privateEnv,
+    bindings,
+    sveltekitCookies(getRequestEvent),
+  );
   const { sources, artifacts } = resolveBuckets(bindings, {
     ARTIFACTS_BUCKET,
     R2_ACCESS_KEY_ID,
@@ -43,26 +53,17 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.sources = sources;
   event.locals.artifacts = artifacts;
 
+  let streamOwnsConnection = false;
   try {
-    const clientPost =
-      event.request.method === "POST" &&
-      !event.request.headers.has("cookie") &&
-      OAUTH_CLIENT_POST_PATHS.includes(event.url.pathname);
-    if (
-      !building &&
-      (OAUTH_WELL_KNOWN_PATHS.has(event.url.pathname) || clientPost)
-    ) {
+    if (!building && OAUTH_WELL_KNOWN_PATHS.has(event.url.pathname)) {
       return await auth.handler(event.request);
     }
 
-    if (!building) {
+    if (!building && !isAuthPath(event.url.href, auth.options)) {
       const session = await auth.api.getSession({
         headers: event.request.headers,
       });
-      if (session) {
-        event.locals.session = session.session;
-        event.locals.user = session.user;
-      }
+      event.locals.user = session?.user;
     }
 
     const response = await svelteKitHandler({ event, resolve, auth, building });
@@ -70,8 +71,21 @@ export const handle: Handle = async ({ event, resolve }) => {
     response.headers.set("X-Content-Type-Options", "nosniff");
     response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     response.headers.set("X-Frame-Options", "SAMEORIGIN");
+    if (
+      response.body &&
+      response.headers.get("content-type")?.startsWith("text/event-stream")
+    ) {
+      const stream = new TransformStream<Uint8Array, Uint8Array>();
+      const done = response.body
+        .pipeTo(stream.writable)
+        .catch(() => {})
+        .finally(() => db.$client.end());
+      streamOwnsConnection = true;
+      event.platform?.ctx?.waitUntil(done);
+      return new Response(stream.readable, response);
+    }
     return response;
   } finally {
-    await db.$client.end();
+    if (!streamOwnsConnection) await db.$client.end();
   }
 };

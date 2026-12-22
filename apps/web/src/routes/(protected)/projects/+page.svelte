@@ -30,7 +30,6 @@
   import * as Select from "#lib/components/ui/select/index.ts";
   import * as Table from "#lib/components/ui/table/index.ts";
   import * as Toggle from "#lib/components/ui/toggle/index.ts";
-  import { getInitials } from "#lib/format.ts";
 
   import type { ActionData, PageData } from "./$types";
 
@@ -65,7 +64,15 @@
   let taggingProject = $state<{ id: string; name: string } | null>(null);
   let tagsDraft = $state("");
 
-  const initials = $derived(getInitials(data.userName));
+  const initials = $derived(
+    data.userName
+      ?.trim()
+      .match(/(?:^|\s)\S/g)
+      ?.slice(0, 2)
+      .join("")
+      .replace(/\s/g, "")
+      .toUpperCase() || "U",
+  );
 
   onMount(() => {
     const saved = localStorage.getItem("texfolia:projects-view");

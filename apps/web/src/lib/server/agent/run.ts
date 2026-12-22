@@ -12,23 +12,27 @@ import {
   projectAgentTools,
 } from "#lib/server/agent/tools.ts";
 import { settleAgentBudget } from "#lib/server/billing/ledger.ts";
+import {
+  aiInputNanosPerToken,
+  aiOutputNanosPerToken,
+} from "#lib/server/billing/pricing.ts";
+import { stripeClient } from "#lib/server/billing/stripe-client.ts";
 import { aiTurn } from "#lib/server/db/schema.ts";
-import { resolveProjectAccess } from "#lib/server/projects.ts";
+import { resolveProjectAccess } from "#lib/server/projects/access.ts";
 
 const MAX_ITERATIONS = 5;
 const MAX_COMPLETION_TOKENS = 2048;
-const INPUT_NANOS_PER_TOKEN = 200n;
-const OUTPUT_NANOS_PER_TOKEN = 300n;
 export const RUN_TIMEOUT_MS = 90_000;
 export const MAX_RUN_NANOS =
   BigInt(MAX_ITERATIONS) *
-  (128_000n * INPUT_NANOS_PER_TOKEN +
-    BigInt(MAX_COMPLETION_TOKENS) * OUTPUT_NANOS_PER_TOKEN);
+  (128_000n * aiInputNanosPerToken +
+    BigInt(MAX_COMPLETION_TOKENS) * aiOutputNanosPerToken);
 
 export function agentAdapter(bindings: App.Locals["bindings"]) {
   if (bindings?.AI)
     return createCloudflareText(AGENT_MODEL, {
-      binding: bindings.AI as unknown as import("@cloudflare/workers-types").Ai,
+      // TanStack AI uses the package types while Vite supplies the Worker global types.
+      binding: bindings.AI as Ai & import("@cloudflare/workers-types").Ai,
     });
   const fixtureUrl = bindings?.AI_FIXTURE_URL;
   if (fixtureUrl)
@@ -64,6 +68,7 @@ export async function runProjectAgent(opts: {
   adapter: NonNullable<ReturnType<typeof agentAdapter>>;
   delivery: AbortSignal;
   projectId: string;
+  organizationId: string;
   userId: string;
   threadId: string;
   turnId: string;
@@ -204,14 +209,20 @@ export async function runProjectAgent(opts: {
     clearTimeout(timeout);
     clearTimeout(disconnectTimeout);
     opts.delivery.removeEventListener("abort", onDisconnect);
-    await settleAgentBudget(db, turnId, {
-      inputTokens,
-      outputTokens,
-      reported,
-      costNanos:
-        BigInt(inputTokens) * INPUT_NANOS_PER_TOKEN +
-        BigInt(outputTokens) * OUTPUT_NANOS_PER_TOKEN,
-    });
+    await settleAgentBudget(
+      db,
+      opts.organizationId,
+      turnId,
+      {
+        inputTokens,
+        outputTokens,
+        reported,
+        costNanos:
+          BigInt(inputTokens) * aiInputNanosPerToken +
+          BigInt(outputTokens) * aiOutputNanosPerToken,
+      },
+      stripeClient,
+    );
     await db
       .update(aiTurn)
       .set({ status, reply, finishedAt: new Date() })

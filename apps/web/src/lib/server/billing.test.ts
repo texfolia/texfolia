@@ -5,26 +5,39 @@ import { Pool } from "pg";
 import type Stripe from "stripe";
 
 import {
-  assertBillingScope,
   getAvailablePrepaidBalanceNanos,
   getPrepaidBalanceNanos,
-  handleStripeCreditEvent,
+  lockOrganizationWallet,
   NANOS_PER_CENT,
   readAutoRefillConfig,
-  recordUsageAndMaybeAutoRefill,
+  reserveAgentBudget,
   reserveCompileBudget,
   reservePrepaidTopUp,
-  runAutoRefillIfDue,
   saveAutoRefillConfig,
+  settleAgentBudget,
   settleCompileReservation,
-  syncOrganizationSeats,
+  startOfCurrentBillingMonth,
   TOP_UP_METADATA_KEY,
-} from "./billing";
+} from "./billing/ledger";
+import {
+  bytesPerGb,
+  freeLimits,
+  storageNanosPerGbMonth,
+} from "./billing/pricing.ts";
+import { accountForStorage } from "./billing/storage";
+import {
+  assertBillingScope,
+  handleStripeCreditEvent,
+  runAutoRefillIfDue,
+  syncOrganizationSeats,
+} from "./billing/stripe";
 import { createDb, type Db } from "./db/index";
 import {
   creditEntry,
   member,
   organization,
+  project,
+  projectNode,
   stripeWebhookEvent,
   subscription,
   user,
@@ -237,12 +250,9 @@ describe.skipIf(!runDbTests)(
               },
             };
           },
-          async update(
-            _id: string,
-            params: { items: { id: string; quantity: number }[] },
-          ) {
+          async update(_id: string, params: Stripe.SubscriptionUpdateParams) {
             updateCalls++;
-            stripeQuantity = params.items[0]!.quantity;
+            stripeQuantity = params.items?.[0]?.quantity ?? stripeQuantity;
             return {
               id: stripeSubId,
               items: {
@@ -257,7 +267,7 @@ describe.skipIf(!runDbTests)(
             };
           },
         },
-      } as unknown as Pick<Stripe, "subscriptions">;
+      };
 
       const repair = await syncOrganizationSeats(
         db,
@@ -295,7 +305,7 @@ describe.skipIf(!runDbTests)(
         data: {
           object: {
             id: "pi_test_topup",
-            status: "succeeded",
+            status: "succeeded" as const,
             amount_received: 2000,
             currency: "usd",
             customer: stripeCustomerId,
@@ -304,7 +314,7 @@ describe.skipIf(!runDbTests)(
             metadata: { [TOP_UP_METADATA_KEY]: entry.id },
           },
         },
-      } as unknown as Stripe.Event;
+      } as const;
 
       await handleStripeCreditEvent(db, okEvent);
       // Duplicate webhook event is idempotent
@@ -323,15 +333,11 @@ describe.skipIf(!runDbTests)(
         data: {
           object: {
             id: "ch_test_1",
-            amount: 2000,
             amount_refunded: 500,
-            currency: "usd",
-            customer: stripeCustomerId,
-            payment_intent: "pi_test_topup",
             metadata: { [TOP_UP_METADATA_KEY]: entry.id },
           },
         },
-      } as unknown as Stripe.Event);
+      });
 
       // Second partial refund (cumulative $10) -> only incremental $5 deducted -> net $10
       await handleStripeCreditEvent(db, {
@@ -340,15 +346,11 @@ describe.skipIf(!runDbTests)(
         data: {
           object: {
             id: "ch_test_1",
-            amount: 2000,
             amount_refunded: 1000,
-            currency: "usd",
-            customer: stripeCustomerId,
-            payment_intent: "pi_test_topup",
             metadata: { [TOP_UP_METADATA_KEY]: entry.id },
           },
         },
-      } as unknown as Stripe.Event);
+      });
 
       expect(await getPrepaidBalanceNanos(db, personalOrgId)).toBe(
         1000n * NANOS_PER_CENT,
@@ -363,25 +365,24 @@ describe.skipIf(!runDbTests)(
 
       const mockStripePi = {
         paymentIntents: {
-          async create(params: {
-            amount: number;
-            customer: string;
-            payment_method: string;
-            metadata: Record<string, string>;
-          }) {
+          async create(params: Stripe.PaymentIntentCreateParams) {
             return {
               id: `pi_auto_refill_${crypto.randomUUID().slice(0, 6)}`,
-              status: "succeeded",
+              status: "succeeded" as const,
               amount_received: params.amount,
               currency: "usd",
-              customer: params.customer,
-              payment_method: params.payment_method,
+              customer: params.customer ?? null,
+              payment_method: params.payment_method ?? null,
               setup_future_usage: null,
-              metadata: params.metadata,
+              metadata: {
+                [TOP_UP_METADATA_KEY]: String(
+                  params.metadata?.[TOP_UP_METADATA_KEY] ?? "",
+                ),
+              },
             };
           },
         },
-      } as unknown as Pick<Stripe, "paymentIntents">;
+      };
 
       const autoResult = await runAutoRefillIfDue(db, mockStripePi, {
         organizationId: personalOrgId,
@@ -410,7 +411,7 @@ describe.skipIf(!runDbTests)(
             metadata: { [TOP_UP_METADATA_KEY]: failingAuto.id },
           },
         },
-      } as unknown as Stripe.Event);
+      });
 
       const afterFail = await readAutoRefillConfig(db, personalOrgId);
       expect(afterFail.enabled).toBe(false);
@@ -469,50 +470,174 @@ describe.skipIf(!runDbTests)(
       ).toBeGreaterThanOrEqual(0n);
     });
 
-    test("triggers auto-refill from usage recording when balance drops below threshold", async () => {
-      await saveAutoRefillConfig(db, personalOrgId, {
-        enabled: true,
-        thresholdCents: 3000,
-        amountCents: 2500,
-        paymentMethod: "pm_card_visa",
-        lastError: null,
+    test("reserves paid storage from the shared wallet and settles only elapsed usage once", async () => {
+      const organizationId = crypto.randomUUID();
+      await db.insert(organization).values({
+        id: organizationId,
+        name: "Storage billing test",
+        slug: organizationId,
+        createdAt: new Date(),
       });
+      try {
+        const [workspace] = await db
+          .insert(project)
+          .values({ organizationId, name: "Storage" })
+          .returning();
+        const [file] = await db
+          .insert(projectNode)
+          .values({
+            projectId: workspace.id,
+            name: "main.tex",
+            kind: "text",
+            objectKey: "billing-test-source",
+            sizeBytes: BigInt(freeLimits.storageBytes),
+          })
+          .returning();
+        const increase = new Date("2026-04-01T00:00:00Z");
+        const shrink = new Date("2026-04-16T00:00:00Z");
+        const renewal = new Date("2026-05-01T00:00:00Z");
+        async function changeStorage(delta: bigint, at: Date) {
+          return db.transaction(async (tx) => {
+            await lockOrganizationWallet(tx, organizationId);
+            const result = await accountForStorage(
+              tx,
+              organizationId,
+              delta,
+              at,
+            );
+            if (result.ok && delta) {
+              const [current] = await tx
+                .select()
+                .from(projectNode)
+                .where(eq(projectNode.id, file.id));
+              await tx
+                .update(projectNode)
+                .set({ sizeBytes: current.sizeBytes + delta })
+                .where(eq(projectNode.id, file.id));
+            }
+            return result;
+          });
+        }
 
-      const mockStripePi = {
-        paymentIntents: {
-          async create(params: {
-            amount: number;
-            customer: string;
-            payment_method: string;
-            metadata: Record<string, string>;
-          }) {
-            return {
-              id: `pi_usage_refill_${crypto.randomUUID().slice(0, 6)}`,
-              status: "succeeded",
-              amount_received: params.amount,
-              currency: "usd",
-              customer: params.customer,
-              payment_method: params.payment_method,
-              setup_future_usage: null,
-              metadata: params.metadata,
-            };
+        expect((await changeStorage(bytesPerGb, increase)).ok).toBe(false);
+        await db.insert(creditEntry).values({
+          id: `top-up:${organizationId}`,
+          accountId: organizationId,
+          kind: "top_up",
+          amountNanos: storageNanosPerGbMonth,
+        });
+        expect((await changeStorage(bytesPerGb, increase)).ok).toBe(true);
+        expect(await getAvailablePrepaidBalanceNanos(db, organizationId)).toBe(
+          0n,
+        );
+        expect((await changeStorage(-bytesPerGb, shrink)).ok).toBe(true);
+        expect(await getAvailablePrepaidBalanceNanos(db, organizationId)).toBe(
+          storageNanosPerGbMonth / 2n,
+        );
+        const settled = await changeStorage(0n, renewal);
+        expect(settled).toEqual({
+          ok: true,
+          settledNanos: storageNanosPerGbMonth / 2n,
+          fullyFunded: true,
+        });
+        await changeStorage(0n, renewal);
+        expect(await getPrepaidBalanceNanos(db, organizationId)).toBe(
+          storageNanosPerGbMonth / 2n,
+        );
+        const entries = await db
+          .select()
+          .from(creditEntry)
+          .where(eq(creditEntry.accountId, organizationId));
+        expect(
+          entries.filter((entry) => entry.meter === "storage"),
+        ).toHaveLength(1);
+      } finally {
+        await db
+          .delete(organization)
+          .where(eq(organization.id, organizationId));
+      }
+    });
+
+    test("AI and compile reservations cannot spend the same wallet balance", async () => {
+      const organizationId = crypto.randomUUID();
+      await db.insert(organization).values({
+        id: organizationId,
+        name: "Wallet concurrency test",
+        slug: organizationId,
+        createdAt: new Date(),
+      });
+      try {
+        const periodStart = startOfCurrentBillingMonth();
+        await db.insert(creditEntry).values([
+          {
+            id: `top-up:${organizationId}`,
+            accountId: organizationId,
+            kind: "top_up",
+            amountNanos: NANOS_PER_CENT,
           },
-        },
-      } as unknown as Pick<Stripe, "paymentIntents">;
-
-      const res = await recordUsageAndMaybeAutoRefill(db, {
-        organizationId: personalOrgId,
-        meter: "compile",
-        costNanos: 1000n * NANOS_PER_CENT,
-        units: 60n,
-        userId: testUserId,
-        stripeClient: mockStripePi,
-      });
-
-      expect(res.autoRefillTriggered).toBe(true);
-      expect(await getPrepaidBalanceNanos(db, personalOrgId)).toBe(
-        5000n * NANOS_PER_CENT,
-      );
+          {
+            id: `seed-ai:${organizationId}`,
+            accountId: organizationId,
+            kind: "usage",
+            meter: "ai",
+            periodStart,
+            units: 0n,
+            includedUnits: 0n,
+            quotedNanos: BigInt(freeLimits.aiNanos),
+          },
+          {
+            id: `seed-compile:${organizationId}`,
+            accountId: organizationId,
+            kind: "usage",
+            meter: "compile",
+            periodStart,
+            units: BigInt(freeLimits.compileSeconds),
+            includedUnits: BigInt(freeLimits.compileSeconds),
+            quotedNanos: 0n,
+          },
+        ]);
+        const turnId = crypto.randomUUID();
+        const reservationId = `compile:${organizationId}`;
+        const [ai, compile] = await Promise.all([
+          reserveAgentBudget(db, {
+            organizationId,
+            userId: testUserId,
+            projectId: crypto.randomUUID(),
+            turnId,
+            maximumNanos: NANOS_PER_CENT,
+          }),
+          reserveCompileBudget(db, {
+            reservationId,
+            organizationId,
+            maxDurationMs: 360_000,
+          }),
+        ]);
+        expect(Number(ai) + Number(compile.ok)).toBe(1);
+        expect(await getAvailablePrepaidBalanceNanos(db, organizationId)).toBe(
+          0n,
+        );
+        if (ai) {
+          await settleAgentBudget(db, organizationId, turnId, {
+            inputTokens: 0,
+            outputTokens: 0,
+            costNanos: NANOS_PER_CENT,
+            reported: true,
+          });
+        } else {
+          await settleCompileReservation(db, {
+            organizationId,
+            reservationId,
+            compileMs: 360_000,
+            outcome: "success",
+            billable: true,
+          });
+        }
+        expect(await getPrepaidBalanceNanos(db, organizationId)).toBe(0n);
+      } finally {
+        await db
+          .delete(organization)
+          .where(eq(organization.id, organizationId));
+      }
     });
   },
 );

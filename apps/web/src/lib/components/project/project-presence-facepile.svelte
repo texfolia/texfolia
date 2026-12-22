@@ -1,6 +1,5 @@
 <script lang="ts">
   import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
-  import { getInitials } from "#lib/format.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
   interface Props {
@@ -11,8 +10,6 @@
 
   const visible = $derived(workspace.collaborators.slice(0, 4));
   const extra = $derived(workspace.collaborators.slice(4));
-
-  const initialsOf = getInitials;
 </script>
 
 {#if visible.length > 0}
@@ -33,7 +30,15 @@
               class="facepile-btn"
               onclick={() => workspace.toggleFollow(displayName)}
             >
-              <span class="facepile-dot">{initialsOf(displayName)}</span>
+              <span class="facepile-dot"
+                >{displayName
+                  ?.trim()
+                  .match(/(?:^|\s)\S/g)
+                  ?.slice(0, 2)
+                  .join("")
+                  .replace(/\s/g, "")
+                  .toUpperCase() || "U"}</span
+              >
             </button>
           {/snippet}
         </Tooltip.Trigger>

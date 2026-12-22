@@ -8,4 +8,4 @@
 
 <svelte:head><title>Appearance | Texfolia</title></svelte:head>
 
-<AppearanceSettings editor={data.editor} />
+<AppearanceSettings editor={data.settings.editor} />

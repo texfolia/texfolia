@@ -95,46 +95,6 @@ function wrapR2(bucket: R2Bucket): ObjectBucket {
   };
 }
 
-const memoryBuckets = new Map<
-  string,
-  Map<string, { bytes: Uint8Array; contentType?: string }>
->();
-
-function createMemoryBucket(name: string): ObjectBucket {
-  let store = memoryBuckets.get(name);
-  if (!store) {
-    store = new Map();
-    memoryBuckets.set(name, store);
-  }
-  return {
-    async get(key) {
-      const entry = store.get(key);
-      if (!entry) return null;
-      return {
-        contentType: entry.contentType,
-        async arrayBuffer() {
-          return entry.bytes.slice().buffer;
-        },
-        async text() {
-          return new TextDecoder().decode(entry.bytes);
-        },
-      };
-    },
-    async put(key, value, opts) {
-      const bytes =
-        typeof value === "string"
-          ? new TextEncoder().encode(value)
-          : value instanceof Uint8Array
-            ? value.slice()
-            : new Uint8Array(value.slice(0));
-      store.set(key, { bytes, contentType: opts?.contentType });
-    },
-    async delete(key) {
-      store.delete(key);
-    },
-  };
-}
-
 interface StorageSettings {
   R2_ACCOUNT_ID?: string;
   R2_ACCESS_KEY_ID?: string;
@@ -182,12 +142,11 @@ export function resolveBuckets(
     };
   }
 
+  if (!platformEnv?.SOURCES || !platformEnv.BUILD_ARTIFACTS) {
+    throw new Error("Project storage bindings are unavailable.");
+  }
   return {
-    sources: platformEnv?.SOURCES
-      ? wrapR2(platformEnv.SOURCES)
-      : createMemoryBucket("sources"),
-    artifacts: platformEnv?.BUILD_ARTIFACTS
-      ? wrapR2(platformEnv.BUILD_ARTIFACTS)
-      : createMemoryBucket("artifacts"),
+    sources: wrapR2(platformEnv.SOURCES),
+    artifacts: wrapR2(platformEnv.BUILD_ARTIFACTS),
   };
 }

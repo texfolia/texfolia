@@ -6,6 +6,7 @@ import {
   ENTITLED_STATUSES,
   getPrepaidBalanceNanos,
   hasInFlightAutoRefill,
+  lockOrganizationWallet,
   NANOS_PER_CENT,
   readAutoRefillConfig,
   reservePrepaidTopUp,
@@ -13,7 +14,7 @@ import {
   TOP_UP_METADATA_KEY,
   type TopUpDetails,
 } from "#lib/server/billing/ledger.ts";
-import type { Db } from "#lib/server/db/index.ts";
+import type { DbConnection } from "#lib/server/db/index.ts";
 import {
   creditEntry,
   member,
@@ -21,6 +22,10 @@ import {
   stripeWebhookEvent,
   subscription,
 } from "#lib/server/db/schema.ts";
+
+export function createStripeClient(secret?: string, webhookSecret?: string) {
+  return secret && webhookSecret ? new Stripe(secret) : undefined;
+}
 
 function stripeId(
   value: string | { id: string } | null | undefined,
@@ -58,7 +63,7 @@ export function assertBillingScope(ctx: {
 }
 
 export async function ensureOrganizationStripeCustomer(
-  db: Db,
+  db: DbConnection,
   stripe: Pick<Stripe, "customers">,
   opts: { organizationId: string; name: string; email: string },
 ): Promise<string> {
@@ -85,7 +90,7 @@ export async function ensureOrganizationStripeCustomer(
 }
 
 export async function startPrepaidTopUpCheckout(
-  db: Db,
+  db: DbConnection,
   stripe: Stripe,
   opts: {
     organizationId: string;
@@ -142,9 +147,47 @@ export async function startPrepaidTopUpCheckout(
   return { topUpId: entry.id, url: session.url };
 }
 
+type SeatSubscription = Pick<Stripe.Subscription, "id" | "status"> & {
+  items: {
+    data: (Pick<Stripe.SubscriptionItem, "id" | "quantity"> & {
+      price: Pick<Stripe.Price, "id">;
+    })[];
+  };
+};
+
+type SeatClient = {
+  subscriptions: {
+    retrieve(id: string): Promise<SeatSubscription>;
+    update(
+      id: string,
+      params: Stripe.SubscriptionUpdateParams,
+    ): Promise<unknown>;
+  };
+};
+
+type PrepaidIntent = Pick<
+  Stripe.PaymentIntent,
+  | "id"
+  | "status"
+  | "amount_received"
+  | "currency"
+  | "customer"
+  | "metadata"
+  | "payment_method"
+  | "setup_future_usage"
+>;
+export type RefillClient = {
+  paymentIntents: {
+    create(
+      params: Stripe.PaymentIntentCreateParams,
+      options: Stripe.RequestOptions,
+    ): Promise<PrepaidIntent>;
+  };
+};
+
 export async function syncOrganizationSeats(
-  db: Db,
-  stripe: Pick<Stripe, "subscriptions">,
+  db: DbConnection,
+  stripe: SeatClient,
   organizationId: string,
   teamPriceId: string,
 ): Promise<{ members: number; outcome: "in_sync" | "repaired" | "skipped" }> {
@@ -200,38 +243,38 @@ export async function syncOrganizationSeats(
 }
 
 export async function runAutoRefillIfDue(
-  db: Db,
-  stripe: Pick<Stripe, "paymentIntents">,
+  db: DbConnection,
+  stripe: RefillClient,
   opts: { organizationId: string; stripeCustomerId: string },
 ): Promise<{ triggered: boolean; topUpId?: string; status?: string }> {
-  const config = await readAutoRefillConfig(db, opts.organizationId);
-  if (!config.enabled || !config.paymentMethod) return { triggered: false };
+  const reserved = await db.transaction(async (tx) => {
+    await lockOrganizationWallet(tx, opts.organizationId);
+    const config = await readAutoRefillConfig(tx, opts.organizationId);
+    const paymentMethod = config.paymentMethod;
+    if (!config.enabled || !paymentMethod) return null;
+    const balance = await getPrepaidBalanceNanos(tx, opts.organizationId);
+    if (balance >= BigInt(config.thresholdCents) * NANOS_PER_CENT) return null;
+    if (await hasInFlightAutoRefill(tx, opts.organizationId)) return null;
 
-  const balanceNanos = await getPrepaidBalanceNanos(db, opts.organizationId);
-  if (balanceNanos >= BigInt(config.thresholdCents) * NANOS_PER_CENT) {
-    return { triggered: false };
-  }
-
-  // Prevent concurrent duplicate auto-refills while one is already in flight.
-  if (await hasInFlightAutoRefill(db, opts.organizationId)) {
-    return { triggered: false };
-  }
-
-  const { entry } = await reservePrepaidTopUp(db, {
-    organizationId: opts.organizationId,
-    amountCents: config.amountCents,
-    auto: true,
-    savePaymentMethod: false,
-    stripeCustomerId: opts.stripeCustomerId,
-    paymentMethod: config.paymentMethod,
+    const { entry } = await reservePrepaidTopUp(tx, {
+      organizationId: opts.organizationId,
+      amountCents: config.amountCents,
+      auto: true,
+      savePaymentMethod: false,
+      stripeCustomerId: opts.stripeCustomerId,
+      paymentMethod,
+    });
+    return { entry, amountCents: config.amountCents, paymentMethod };
   });
+  if (!reserved) return { triggered: false };
+  const { entry, amountCents, paymentMethod } = reserved;
 
   const intent = await stripe.paymentIntents.create(
     {
-      amount: config.amountCents,
+      amount: amountCents,
       currency: "usd",
       customer: opts.stripeCustomerId,
-      payment_method: config.paymentMethod,
+      payment_method: paymentMethod,
       off_session: true,
       confirm: true,
       metadata: { [TOP_UP_METADATA_KEY]: entry.id },
@@ -246,8 +289,8 @@ export async function runAutoRefillIfDue(
 }
 
 export async function settlePaymentIntentTopUp(
-  db: Db,
-  intent: Stripe.PaymentIntent,
+  db: DbConnection,
+  intent: PrepaidIntent,
 ) {
   const topUpId = intent.metadata?.[TOP_UP_METADATA_KEY];
   if (!topUpId || intent.status !== "succeeded") return;
@@ -297,106 +340,136 @@ export async function settlePaymentIntentTopUp(
  * plugin `onEvent` callback. Subscription lifecycle events are owned directly
  * by `@better-auth/stripe`.
  */
-export async function handleStripeCreditEvent(db: Db, event: Stripe.Event) {
-  if (event.id) {
-    const inserted = await db
-      .insert(stripeWebhookEvent)
-      .values({ eventId: event.id, type: event.type })
-      .onConflictDoNothing()
-      .returning({ eventId: stripeWebhookEvent.eventId });
-    if (inserted.length === 0) return;
-  }
+type PrepaidEvent =
+  | {
+      id: string;
+      type: "payment_intent.succeeded";
+      data: { object: PrepaidIntent };
+    }
+  | {
+      id: string;
+      type: "payment_intent.payment_failed";
+      data: { object: Pick<Stripe.PaymentIntent, "id" | "metadata"> };
+    }
+  | {
+      id: string;
+      type: "charge.refunded";
+      data: {
+        object: Pick<Stripe.Charge, "id" | "metadata" | "amount_refunded">;
+      };
+    };
 
-  switch (event.type) {
-    case "payment_intent.succeeded": {
-      await settlePaymentIntentTopUp(
-        db,
-        event.data.object as Stripe.PaymentIntent,
-      );
-      break;
+export async function handleStripeCreditEvent(
+  db: DbConnection,
+  event: Stripe.Event | PrepaidEvent,
+) {
+  if (
+    event.type !== "payment_intent.succeeded" &&
+    event.type !== "payment_intent.payment_failed" &&
+    event.type !== "charge.refunded"
+  )
+    return;
+
+  await db.transaction(async (tx) => {
+    if (event.id) {
+      const inserted = await tx
+        .insert(stripeWebhookEvent)
+        .values({ eventId: event.id, type: event.type })
+        .onConflictDoNothing()
+        .returning({ eventId: stripeWebhookEvent.eventId });
+      if (inserted.length === 0) return;
     }
 
-    case "payment_intent.payment_failed": {
-      const intent = event.data.object as Stripe.PaymentIntent;
-      const topUpId = intent.metadata?.[TOP_UP_METADATA_KEY];
-      if (!topUpId) break;
-      const [entry] = await db
-        .select()
-        .from(creditEntry)
-        .where(eq(creditEntry.id, topUpId))
-        .limit(1);
-      if (!entry) break;
-      await db
-        .update(creditEntry)
-        .set({ state: "failed" })
-        .where(eq(creditEntry.id, topUpId));
-      const details = (entry.details ?? {}) as Partial<TopUpDetails>;
-      if (details.auto) {
-        await saveAutoRefillConfig(db, entry.accountId, {
-          enabled: false,
-          lastError:
-            "Auto-refill payment failed. Update your card or add credit manually.",
-        });
+    switch (event.type) {
+      case "payment_intent.succeeded": {
+        await settlePaymentIntentTopUp(tx, event.data.object);
+        break;
       }
-      break;
-    }
 
-    case "charge.refunded": {
-      const charge = event.data.object as Stripe.Charge;
-      const topUpId = charge.metadata?.[TOP_UP_METADATA_KEY];
-      if (!topUpId || !charge.amount_refunded) break;
-      const [entry] = await db
-        .select()
-        .from(creditEntry)
-        .where(eq(creditEntry.id, topUpId))
-        .limit(1);
-      if (!entry) break;
-
-      // Stripe reports cumulative `amount_refunded` on the Charge; only deduct
-      // the incremental delta not yet recorded in the ledger.
-      const existingRefunds = await db
-        .select({
-          amountNanos: creditEntry.amountNanos,
-          details: creditEntry.details,
-        })
-        .from(creditEntry)
-        .where(
-          and(
-            eq(creditEntry.accountId, entry.accountId),
-            eq(creditEntry.kind, "refund"),
-            eq(creditEntry.state, "settled"),
-          ),
-        );
-      let alreadyRefundedNanos = 0n;
-      for (const r of existingRefunds) {
-        if (
-          (r.details as { chargeId?: string } | null)?.chargeId === charge.id
-        ) {
-          alreadyRefundedNanos += -r.amountNanos;
+      case "payment_intent.payment_failed": {
+        const intent = event.data.object;
+        const topUpId = intent.metadata?.[TOP_UP_METADATA_KEY];
+        if (!topUpId) break;
+        const [entry] = await tx
+          .select()
+          .from(creditEntry)
+          .where(eq(creditEntry.id, topUpId))
+          .limit(1);
+        if (!entry) break;
+        await tx
+          .update(creditEntry)
+          .set({ state: "failed" })
+          .where(
+            and(eq(creditEntry.id, topUpId), eq(creditEntry.state, "pending")),
+          );
+        const details = (entry.details ?? {}) as Partial<TopUpDetails>;
+        if (details.auto) {
+          await saveAutoRefillConfig(tx, entry.accountId, {
+            enabled: false,
+            lastError:
+              "Auto-refill payment failed. Update your card or add credit manually.",
+          });
         }
+        break;
       }
-      const targetRefundedNanos =
-        BigInt(charge.amount_refunded) * NANOS_PER_CENT;
-      const deltaNanos = targetRefundedNanos - alreadyRefundedNanos;
-      if (deltaNanos <= 0n) break;
 
-      const refundId = `refund:${charge.id}:${charge.amount_refunded}`;
-      await db
-        .insert(creditEntry)
-        .values({
-          id: refundId,
-          accountId: entry.accountId,
-          kind: "refund",
-          state: "settled",
-          amountNanos: -deltaNanos,
-          details: {
-            topUpId,
-            chargeId: charge.id,
-            amountRefundedCents: charge.amount_refunded,
-          },
-        })
-        .onConflictDoNothing();
-      break;
+      case "charge.refunded": {
+        const charge = event.data.object;
+        const topUpId = charge.metadata?.[TOP_UP_METADATA_KEY];
+        if (!topUpId || !charge.amount_refunded) break;
+        const [entry] = await tx
+          .select()
+          .from(creditEntry)
+          .where(eq(creditEntry.id, topUpId))
+          .limit(1);
+        if (!entry) break;
+
+        await lockOrganizationWallet(tx, entry.accountId);
+
+        // Stripe reports cumulative `amount_refunded` on the Charge; only deduct
+        // the incremental delta not yet recorded in the ledger.
+        const existingRefunds = await tx
+          .select({
+            amountNanos: creditEntry.amountNanos,
+            details: creditEntry.details,
+          })
+          .from(creditEntry)
+          .where(
+            and(
+              eq(creditEntry.accountId, entry.accountId),
+              eq(creditEntry.kind, "refund"),
+              eq(creditEntry.state, "settled"),
+            ),
+          );
+        let alreadyRefundedNanos = 0n;
+        for (const r of existingRefunds) {
+          if (r.details?.chargeId === charge.id) {
+            alreadyRefundedNanos += -r.amountNanos;
+          }
+        }
+        const targetRefundedNanos =
+          BigInt(charge.amount_refunded) * NANOS_PER_CENT;
+        const deltaNanos = targetRefundedNanos - alreadyRefundedNanos;
+        if (deltaNanos <= 0n) break;
+
+        const refundId = `refund:${charge.id}:${charge.amount_refunded}`;
+        await tx
+          .insert(creditEntry)
+          .values({
+            id: refundId,
+            accountId: entry.accountId,
+            kind: "refund",
+            state: "settled",
+            amountNanos: -deltaNanos,
+            details: {
+              topUpId,
+              chargeId: charge.id,
+              amountRefundedCents: charge.amount_refunded,
+            },
+          })
+          .onConflictDoNothing();
+        break;
+      }
     }
-  }
+  });
 }

@@ -1,3 +1,4 @@
+import * as privateEnv from "$app/env/private";
 import { createTwoFilesPatch } from "diff";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import git from "isomorphic-git";
@@ -5,17 +6,16 @@ import webHttp from "isomorphic-git/http/web";
 import * as v from "valibot";
 
 import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
+import type { DbConnection } from "#lib/server/db/index.ts";
 import { account, project, projectNode } from "#lib/server/db/schema.ts";
 import { MemoryFs } from "#lib/server/git/memory-fs.ts";
+import { sha256Hex } from "#lib/server/projects/access.ts";
 import {
   deleteProjectNode,
   listProjectNodes,
   type ProjectNodeWithPath,
-  sha256Hex,
   writeProjectFileByPath,
-} from "#lib/server/projects.ts";
-
-export { MemoryFs };
+} from "#lib/server/projects/tree.ts";
 
 function detectKind(filename: string): "text" | "binary" {
   return /\.(png|jpe?g|gif|webp|pdf|eps|ttf|otf|woff2?|zip|tar|gz)$/i.test(
@@ -78,7 +78,7 @@ export function parseGitRemote(value: string) {
 }
 
 export async function gitRemoteAuth(
-  db: App.Locals["db"],
+  db: DbConnection,
   userId: string | undefined,
   remoteUrl: string,
 ) {
@@ -92,7 +92,7 @@ export async function gitRemoteAuth(
   if (!connected) return {};
   const { createAuth } = await import("#lib/server/auth.ts");
   try {
-    const credentials = await createAuth(db).api.getAccessToken({
+    const credentials = await createAuth(db, privateEnv).api.getAccessToken({
       body: {
         accountId: connected.id,
         userId,
@@ -156,7 +156,7 @@ async function saveGitFs(
 }
 
 async function writeProjectWorktreeToFs(
-  db: App.Locals["db"],
+  db: DbConnection,
   sources: App.Locals["sources"],
   projectId: string,
   fs: MemoryFs,
@@ -179,7 +179,7 @@ async function writeProjectWorktreeToFs(
 }
 
 export async function syncWorktreeToProject(
-  db: App.Locals["db"],
+  db: DbConnection,
   sources: App.Locals["sources"],
   projectId: string,
   files: Map<string, Uint8Array>,
@@ -309,7 +309,7 @@ export interface GitOperation {
 }
 
 export async function runGitOperation(
-  db: App.Locals["db"],
+  db: DbConnection,
   sources: App.Locals["sources"],
   opts: GitOperation,
 ): Promise<Record<string, unknown>> {
@@ -321,12 +321,7 @@ export async function runGitOperation(
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${`git:${opts.projectId}`}, 0))`,
     );
-    return executeGitOperation(
-      tx as unknown as App.Locals["db"],
-      sources,
-      opts,
-      updates,
-    );
+    return executeGitOperation(tx, sources, opts, updates);
   });
   await Promise.all(
     updates.map(({ nodeId, text }) =>
@@ -342,7 +337,7 @@ export async function runGitOperation(
 }
 
 async function executeGitOperation(
-  db: App.Locals["db"],
+  db: DbConnection,
   sources: App.Locals["sources"],
   opts: GitOperation,
   updates: { nodeId: string; text: string }[] = [],
@@ -768,7 +763,7 @@ async function requireCleanWorktree(opts: { fs: MemoryFs; dir: string }) {
 }
 
 export async function cloneRemoteIntoProject(
-  db: App.Locals["db"],
+  db: DbConnection,
   sources: App.Locals["sources"],
   opts: {
     projectId: string;

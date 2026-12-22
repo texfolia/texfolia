@@ -1,23 +1,34 @@
-export interface CompileDiagnostic {
-  file?: string;
-  line?: number;
-  severity: "error" | "warning" | "info";
-  message: string;
-}
+import * as v from "valibot";
 
-export interface CompileTiming {
-  engineStartedAt?: number;
-  compileMs?: number;
-  inputPrepMs?: number;
-  outputMs?: number;
-  logParseMs?: number;
-  preambleBuildMs?: number;
-  bootMs?: number;
-  needsConvergence?: boolean;
-}
+export const diagnosticSchema = v.array(
+  v.object({
+    file: v.optional(v.string()),
+    line: v.optional(v.number()),
+    severity: v.picklist(["error", "warning", "info"]),
+    message: v.string(),
+  }),
+);
+export type CompileDiagnostic = v.InferOutput<typeof diagnosticSchema>[number];
+
+const timingSchema = v.object({
+  compileMs: v.optional(v.pipe(v.number(), v.minValue(0))),
+  engineStartedAt: v.optional(v.number()),
+});
+const placementSchema = v.object({
+  waitMs: v.optional(v.pipe(v.number(), v.minValue(0))),
+});
+const errorSchema = v.object({ error: v.string() });
+const resultSchema = v.object({
+  log: v.string(),
+  diagnostics: diagnosticSchema,
+  pdf: v.optional(v.string()),
+  files: v.array(v.object({ path: v.string(), key: v.string() })),
+  error: v.optional(v.string()),
+  timing: v.optional(timingSchema),
+  needsConvergence: v.optional(v.boolean()),
+});
 
 export interface ParsedCompilerResponse {
-  status: number;
   succeeded: boolean;
   billable: boolean;
   outcome:
@@ -31,17 +42,16 @@ export interface ParsedCompilerResponse {
   compileMs: number;
   queueWaitMs: number;
   engineStartedAt?: number;
-  exitCode?: number;
   needsConvergence?: boolean;
-  pdfBytes?: Uint8Array;
-  synctexBytes?: Uint8Array;
+  pdfPath?: string;
+  pdfSize?: number;
   log: string;
   diagnostics: CompileDiagnostic[];
   error?: string;
-  files?: { path?: string; key?: string }[];
+  files?: { path: string; key: string }[];
 }
 
-export function readTarEntries(buffer: Uint8Array): Map<string, Uint8Array> {
+function readTarEntries(buffer: Uint8Array): Map<string, Uint8Array> {
   const entries = new Map<string, Uint8Array>();
   const decoder = new TextDecoder();
   let offset = 0;
@@ -61,7 +71,13 @@ export function readTarEntries(buffer: Uint8Array): Map<string, Uint8Array> {
       .decode(header.subarray(124, 136))
       .replace(/\0.*$/, "")
       .trim();
-    const size = Number.parseInt(sizeStr, 8) || 0;
+    const size = Number.parseInt(sizeStr, 8);
+    if (
+      !Number.isSafeInteger(size) ||
+      size < 0 ||
+      offset + 512 + size > buffer.length
+    )
+      break;
     const typeFlag = header[156];
 
     offset += 512;
@@ -69,28 +85,23 @@ export function readTarEntries(buffer: Uint8Array): Map<string, Uint8Array> {
     offset += Math.ceil(size / 512) * 512;
 
     if (name && (typeFlag === 0 || typeFlag === 48)) {
-      entries.set(name.replace(/^\.\//, ""), data.slice());
+      entries.set(name.replace(/^\.\//, ""), data);
     }
   }
 
   return entries;
 }
 
-function parseJsonHeader<T>(raw: string | null): T | null {
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return null;
+function parseJson(text: string | null): unknown {
+  if (text) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return undefined;
+    }
   }
 }
 
-/**
- * Classifies whether a compiler response represents billable compiler execution
- * time. Bills user-caused LaTeX failures (422), compile timeouts (408),
- * output-too-large (413), and cancellations (409) after execution started
- * (`compileMs > 0`). Excludes queue wait and Texfolia infrastructure failures.
- */
 export function classifyCompileOutcome(
   status: number,
   compileMs: number,
@@ -107,140 +118,72 @@ export function classifyCompileOutcome(
   return { outcome: "infra_error", billable: false };
 }
 
-/**
- * Parses both tar responses (`200`, `408`, `413`, `422`) and JSON/text error
- * responses (`409`, `500`, `503`) from `apps/compiler`, extracting actual
- * `compileMs` and excluding queue wait (`X-Compile-Placement.waitMs`).
- */
 export async function parseCompilerResponse(
   res: Response,
-  fallbackElapsedMs: number,
 ): Promise<ParsedCompilerResponse> {
-  const contentType = res.headers.get("content-type") ?? "";
-  const headerTiming = parseJsonHeader<CompileTiming>(
-    res.headers.get("x-compile-timing"),
+  const timing = v.safeParse(
+    timingSchema,
+    parseJson(res.headers.get("x-compile-timing")),
   );
-  const placement = parseJsonHeader<{ waitMs?: number }>(
-    res.headers.get("x-compile-placement"),
+  const placement = v.safeParse(
+    placementSchema,
+    parseJson(res.headers.get("x-compile-placement")),
   );
-  const queueWaitMs = Math.max(0, Math.round(placement?.waitMs ?? 0));
+  const queueWaitMs = placement.success
+    ? Math.round(placement.output.waitMs ?? 0)
+    : 0;
+  const headerTiming = timing.success ? timing.output : undefined;
 
-  const isTar =
-    contentType.includes("application/x-tar") ||
-    res.status === 200 ||
-    res.status === 422 ||
-    res.status === 408 ||
-    res.status === 413;
+  if (res.headers.get("content-type")?.includes("application/x-tar")) {
+    const entries = readTarEntries(new Uint8Array(await res.arrayBuffer()));
+    const raw = entries.get("result.json");
+    const result = v.safeParse(
+      resultSchema,
+      raw ? parseJson(new TextDecoder().decode(raw)) : undefined,
+    );
+    if (!result.success)
+      throw new Error("Compiler returned an invalid result archive");
 
-  if (isTar && !contentType.includes("application/json")) {
-    const rawBytes = new Uint8Array(await res.arrayBuffer());
-    const entries = readTarEntries(rawBytes);
-    const resultRaw = entries.get("result.json");
-    if (resultRaw) {
-      const parsed = JSON.parse(new TextDecoder().decode(resultRaw)) as {
-        ok?: boolean;
-        log?: string;
-        diagnostics?: CompileDiagnostic[];
-        error?: string;
-        exitCode?: number;
-        timing?: CompileTiming;
-        needsConvergence?: boolean;
-        files?: { path?: string; key?: string }[];
-      };
-
-      const pdfBytes = entries.get("output.pdf") ?? entries.get("document.pdf");
-      const synctexBytes =
-        entries.get("output.synctex.gz") ??
-        entries.get("output.synctex") ??
-        entries.get("document.synctex.gz");
-
-      const reportedCompileMs =
-        parsed.timing?.compileMs ?? headerTiming?.compileMs;
-      const compileMs = Math.max(
-        0,
-        Math.round(
-          reportedCompileMs !== undefined
-            ? reportedCompileMs
-            : Math.max(0, fallbackElapsedMs - queueWaitMs),
-        ),
-      );
-      const { outcome, billable } = classifyCompileOutcome(
-        res.status,
-        compileMs,
-      );
-      const succeeded = Boolean(res.ok && pdfBytes && pdfBytes.byteLength > 0);
-      const diagnostics = Array.isArray(parsed.diagnostics)
-        ? parsed.diagnostics
-        : [];
-      const log = parsed.log ?? "";
-      const error = succeeded
-        ? undefined
-        : parsed.error ||
-          diagnostics.find((d) => d.severity === "error")?.message ||
-          `Compilation failed (HTTP ${res.status})`;
-
-      return {
-        status: res.status,
-        succeeded,
-        billable,
-        outcome,
-        compileMs,
-        queueWaitMs,
-        engineStartedAt:
-          parsed.timing?.engineStartedAt ?? headerTiming?.engineStartedAt,
-        exitCode: parsed.exitCode,
-        needsConvergence:
-          parsed.needsConvergence ??
-          parsed.timing?.needsConvergence ??
-          headerTiming?.needsConvergence,
-        pdfBytes,
-        synctexBytes,
-        log,
-        diagnostics,
-        error,
-        files: parsed.files,
-      };
-    }
-
-    const fallbackText = new TextDecoder()
-      .decode(rawBytes)
-      .replaceAll("\0", "")
-      .trim();
-    const compileMs = Math.max(0, Math.round(headerTiming?.compileMs ?? 0));
-    const { outcome, billable } = classifyCompileOutcome(res.status, compileMs);
-    const message = fallbackText || `Compiler returned HTTP ${res.status}`;
+    const { pdf, files, diagnostics, log, needsConvergence } = result.output;
+    const pdfSize = entries.get("output.pdf")?.byteLength;
+    const succeeded =
+      res.ok &&
+      Boolean(pdfSize && pdf && files.some(({ path }) => path === pdf));
+    if (res.ok && !succeeded)
+      throw new Error("Compiler did not save the requested PDF");
+    const compileMs = Math.round(
+      result.output.timing?.compileMs ?? headerTiming?.compileMs ?? 0,
+    );
     return {
-      status: res.status,
-      succeeded: false,
-      billable,
-      outcome,
+      ...classifyCompileOutcome(res.status, compileMs),
+      succeeded,
       compileMs,
       queueWaitMs,
-      log: message,
-      diagnostics: [{ severity: "error", message }],
-      error: message,
+      engineStartedAt:
+        result.output.timing?.engineStartedAt ?? headerTiming?.engineStartedAt,
+      needsConvergence,
+      pdfPath: pdf,
+      pdfSize,
+      files,
+      diagnostics,
+      log,
+      error: succeeded
+        ? undefined
+        : (result.output.error ??
+          diagnostics.find(({ severity }) => severity === "error")?.message ??
+          `Compilation failed (HTTP ${res.status})`),
     };
   }
 
-  const text = await res
-    .text()
-    .catch(() => `Compiler returned HTTP ${res.status}`);
-  let message =
-    text.replaceAll("\0", "").trim() || `Compiler returned HTTP ${res.status}`;
-  try {
-    const parsed = JSON.parse(text) as { error?: string; message?: string };
-    message = parsed.error ?? parsed.message ?? message;
-  } catch {
-    // plain text
-  }
-
-  const compileMs = Math.max(0, Math.round(headerTiming?.compileMs ?? 0));
-  const { outcome, billable } = classifyCompileOutcome(res.status, compileMs);
+  const text = (await res.text()).trim();
+  const result = v.safeParse(errorSchema, parseJson(text));
+  const message =
+    (result.success ? result.output.error : text) ||
+    `Compiler returned HTTP ${res.status}`;
+  const compileMs = Math.round(headerTiming?.compileMs ?? 0);
   return {
-    status: res.status,
+    ...classifyCompileOutcome(res.ok ? 500 : res.status, compileMs),
     succeeded: false,
-    billable,
-    outcome,
     compileMs,
     queueWaitMs,
     log: message,

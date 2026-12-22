@@ -1,8 +1,15 @@
 import { type CompileEngineName, CONFIG_FILENAME } from "@texfolia/latex";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
-import type { Db } from "#lib/server/db/index.ts";
-import { project, projectTag, tag } from "#lib/server/db/schema.ts";
+import { lockOrganizationWallet } from "#lib/server/billing/ledger.ts";
+import { accountForStorage } from "#lib/server/billing/storage.ts";
+import type { Db, DbConnection } from "#lib/server/db/index.ts";
+import {
+  project,
+  projectNode,
+  projectTag,
+  tag,
+} from "#lib/server/db/schema.ts";
 import {
   canManage,
   resolveProjectAccess,
@@ -148,49 +155,54 @@ export async function createProjectWithFiles(
     gitBranch?: string;
   },
 ) {
-  const [created] = await db
-    .insert(project)
-    .values({
-      organizationId: opts.organizationId,
-      name: opts.name.trim() || "Untitled Project",
-      gitUrl: opts.gitUrl ?? null,
-      gitObjectKey: opts.gitObjectKey ?? null,
-      gitBranch: opts.gitBranch ?? null,
-    })
-    .returning();
+  return db.transaction(async (tx) => {
+    await lockOrganizationWallet(tx, opts.organizationId);
+    const [created] = await tx
+      .insert(project)
+      .values({
+        organizationId: opts.organizationId,
+        name: opts.name.trim() || "Untitled Project",
+        gitUrl: opts.gitUrl ?? null,
+        gitObjectKey: opts.gitObjectKey ?? null,
+        gitBranch: opts.gitBranch ?? null,
+      })
+      .returning();
 
-  const hasToml = opts.files.some(
-    (f) => f.path.replace(/^\/+/, "") === CONFIG_FILENAME,
-  );
-
-  for (const file of opts.files) {
-    await writeProjectFileByPath(
-      db,
-      sources,
-      created.id,
-      file.path,
-      file.content,
-      {
-        kind: file.kind,
-        contentType: file.contentType,
-      },
+    const hasToml = opts.files.some(
+      (f) => f.path.replace(/^\/+/, "") === CONFIG_FILENAME,
     );
-  }
 
-  if (!hasToml && (opts.engine || opts.mainFile)) {
-    const lines = ["[compile]"];
-    if (opts.mainFile) lines.push(`main = ${JSON.stringify(opts.mainFile)}`);
-    if (opts.engine) lines.push(`engine = ${JSON.stringify(opts.engine)}`);
-    await writeProjectFileByPath(
-      db,
-      sources,
-      created.id,
-      CONFIG_FILENAME,
-      `${lines.join("\n")}\n`,
-    );
-  }
+    for (const file of opts.files) {
+      const saved = await writeProjectFileByPath(
+        tx,
+        sources,
+        created.id,
+        file.path,
+        file.content,
+        {
+          kind: file.kind,
+          contentType: file.contentType,
+        },
+      );
+      if (!saved.ok) throw new Error(saved.error);
+    }
 
-  return created;
+    if (!hasToml && (opts.engine || opts.mainFile)) {
+      const lines = ["[compile]"];
+      if (opts.mainFile) lines.push(`main = ${JSON.stringify(opts.mainFile)}`);
+      if (opts.engine) lines.push(`engine = ${JSON.stringify(opts.engine)}`);
+      const saved = await writeProjectFileByPath(
+        tx,
+        sources,
+        created.id,
+        CONFIG_FILENAME,
+        `${lines.join("\n")}\n`,
+      );
+      if (!saved.ok) throw new Error(saved.error);
+    }
+
+    return created;
+  });
 }
 
 export async function duplicateProject(
@@ -257,6 +269,18 @@ export async function renameProject(
   return { ok: true };
 }
 
+async function projectStorageBytes(db: DbConnection, projectId: string) {
+  const [row] = await db
+    .select({
+      bytes: sql<string>`coalesce(sum(${projectNode.sizeBytes}), 0)`,
+    })
+    .from(projectNode)
+    .where(
+      and(eq(projectNode.projectId, projectId), isNull(projectNode.deletedAt)),
+    );
+  return BigInt(row?.bytes ?? 0);
+}
+
 export async function trashProject(
   db: Db,
   projectId: string,
@@ -266,10 +290,16 @@ export async function trashProject(
   if (!access || !canManage(access.role)) {
     return { ok: false, status: 403, error: "Forbidden" };
   }
-  await db
-    .update(project)
-    .set({ deletedAt: new Date() })
-    .where(eq(project.id, projectId));
+  await db.transaction(async (tx) => {
+    const organizationId = access.project.organizationId;
+    await lockOrganizationWallet(tx, organizationId);
+    const [updated] = await tx
+      .update(project)
+      .set({ deletedAt: new Date() })
+      .where(and(eq(project.id, projectId), isNull(project.deletedAt)))
+      .returning({ id: project.id });
+    if (updated) await accountForStorage(tx, organizationId);
+  });
   return { ok: true };
 }
 
@@ -284,11 +314,28 @@ export async function restoreProject(
   if (!access || !canManage(access.role)) {
     return { ok: false, status: 403, error: "Forbidden" };
   }
-  await db
-    .update(project)
-    .set({ deletedAt: null, updatedAt: new Date() })
-    .where(eq(project.id, projectId));
-  return { ok: true };
+  return db.transaction(async (tx) => {
+    const organizationId = access.project.organizationId;
+    await lockOrganizationWallet(tx, organizationId);
+    const [deleted] = await tx
+      .select({ deletedAt: project.deletedAt })
+      .from(project)
+      .where(eq(project.id, projectId));
+    if (!deleted) return { ok: false, status: 404, error: "Project not found" };
+    if (!deleted.deletedAt) return { ok: true };
+
+    const storage = await accountForStorage(
+      tx,
+      organizationId,
+      await projectStorageBytes(tx, projectId),
+    );
+    if (!storage.ok) return storage;
+    await tx
+      .update(project)
+      .set({ deletedAt: null, updatedAt: new Date() })
+      .where(eq(project.id, projectId));
+    return { ok: true };
+  });
 }
 
 export async function permanentlyDeleteProject(
@@ -302,7 +349,12 @@ export async function permanentlyDeleteProject(
   if (!access || !canManage(access.role)) {
     return { ok: false, status: 403, error: "Forbidden" };
   }
-  await db.delete(project).where(eq(project.id, projectId));
+  await db.transaction(async (tx) => {
+    const organizationId = access.project.organizationId;
+    await lockOrganizationWallet(tx, organizationId);
+    await tx.delete(project).where(eq(project.id, projectId));
+    await accountForStorage(tx, organizationId);
+  });
   return { ok: true };
 }
 

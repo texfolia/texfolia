@@ -10,7 +10,6 @@
   import { Separator } from "#lib/components/ui/separator/index.ts";
   import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
   import UsageMeters from "#lib/components/usage-meters.svelte";
-  import { getInitials } from "#lib/format.ts";
   import type { UsageMeterSummary } from "#lib/usage-summary.ts";
 
   import styles from "./app-shell.module.css";
@@ -34,7 +33,15 @@
     },
   });
 
-  const initials = $derived(getInitials(userName));
+  const initials = $derived(
+    userName
+      ?.trim()
+      .match(/(?:^|\s)\S/g)
+      ?.slice(0, 2)
+      .join("")
+      .replace(/\s/g, "")
+      .toUpperCase() || "U",
+  );
 
   const isProjectsIndex = $derived(page.url.pathname === "/projects");
   const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
@@ -66,45 +73,34 @@
   icon: Snippet;
   labelClass?: string;
 })}
-  {#if opts.railTooltip && mode === "rail"}
-    <Tooltip.Root>
-      <Tooltip.Trigger>
-        {#snippet render({ props })}
-          <a
-            {...props}
-            href={opts.href}
-            data-slot="sidebar-link"
-            data-current={opts.current ? "" : undefined}
-            aria-current={opts.current ? "page" : undefined}
-            aria-label={opts.label}
-            onclick={() => {
-              mobileOpen = false;
-            }}
-          >
-            {@render opts.icon()}
-            <span data-slot="sidebar-label" class={opts.labelClass}>
-              {opts.label}
-            </span>
-          </a>
-        {/snippet}
-      </Tooltip.Trigger>
-      <Tooltip.Content side="right">{opts.label}</Tooltip.Content>
-    </Tooltip.Root>
-  {:else}
+  {#snippet anchor(trigger?: Record<string, unknown>)}
     <a
+      {...trigger}
       href={opts.href}
       data-slot="sidebar-link"
       data-current={opts.current ? "" : undefined}
       aria-current={opts.current ? "page" : undefined}
-      onclick={() => {
-        mobileOpen = false;
-      }}
+      aria-label={trigger ? opts.label : undefined}
+      onclick={() => (mobileOpen = false)}
     >
       {@render opts.icon()}
       <span data-slot="sidebar-label" class={opts.labelClass}>
         {opts.label}
       </span>
     </a>
+  {/snippet}
+
+  {#if opts.railTooltip && mode === "rail"}
+    <Tooltip.Root>
+      <Tooltip.Trigger>
+        {#snippet render({ props })}
+          {@render anchor(props)}
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content side="right">{opts.label}</Tooltip.Content>
+    </Tooltip.Root>
+  {:else}
+    {@render anchor()}
   {/if}
 {/snippet}
 

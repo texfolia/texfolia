@@ -1,29 +1,82 @@
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
-import Stripe from "stripe";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import * as v from "valibot";
 
-import type { Db } from "#lib/server/db/index.ts";
+import {
+  compileNanosPerHour,
+  includedLimits,
+  type PlanTier,
+} from "#lib/server/billing/pricing.ts";
+import type { RefillClient } from "#lib/server/billing/stripe.ts";
+import type { DbConnection } from "#lib/server/db/index.ts";
 import {
   creditEntry,
   organization,
+  project,
+  projectNode,
   subscription,
-  user,
 } from "#lib/server/db/schema.ts";
 import { parseOrganizationMetadata } from "#lib/server/organizations.ts";
-import { PLAN_LIMITS, type PlanTier } from "#lib/usage-summary.ts";
+
+type BillingDb = Pick<DbConnection, "execute" | "select" | "insert" | "update">;
+
+const meterLimit = v.optional(
+  v.nullable(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
+);
+export const meterSettingsSchema = v.object({
+  aiNanos: meterLimit,
+  compileSeconds: meterLimit,
+  storageBytes: meterLimit,
+});
+
+export async function getMeterSettings(db: BillingDb, organizationId: string) {
+  const [org] = await db
+    .select({ settings: organization.settings })
+    .from(organization)
+    .where(eq(organization.id, organizationId));
+  const parsed = v.safeParse(meterSettingsSchema, org?.settings);
+  return parsed.success ? parsed.output : {};
+}
+
+export async function lockOrganizationWallet(
+  db: BillingDb,
+  organizationId: string,
+) {
+  await db.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))`,
+  );
+}
+
+export async function getOrganizationStorageBytes(
+  db: BillingDb,
+  organizationId: string,
+) {
+  const [row] = await db
+    .select({ bytes: sql<string>`coalesce(sum(${projectNode.sizeBytes}), 0)` })
+    .from(projectNode)
+    .innerJoin(project, eq(project.id, projectNode.projectId))
+    .where(
+      and(
+        eq(project.organizationId, organizationId),
+        isNull(project.deletedAt),
+        isNull(projectNode.deletedAt),
+      ),
+    );
+  return BigInt(row?.bytes ?? 0);
+}
 
 export const NANOS_PER_CENT = 10_000_000n;
-/** $0.10 per compile hour = 100,000,000 nanos per 3,600 seconds. */
-export const COMPILE_NANOS_PER_HOUR = 100_000_000n;
 export const TOP_UP_METADATA_KEY = "texfolia_prepaid_top_up";
 export const ENTITLED_STATUSES = ["active", "trialing"] as const;
 
-export interface AutoRefillConfig {
-  enabled: boolean;
-  thresholdCents: number;
-  amountCents: number;
-  paymentMethod?: string | null;
-  lastError?: string | null;
-}
+const cents = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+const autoRefillSchema = v.object({
+  enabled: v.optional(v.boolean(), false),
+  thresholdCents: v.optional(cents, 500),
+  amountCents: v.optional(v.pipe(cents, v.minValue(1)), 2000),
+  paymentMethod: v.optional(v.nullable(v.string()), null),
+  lastError: v.optional(v.nullable(v.string()), null),
+});
+export type AutoRefillConfig = v.InferOutput<typeof autoRefillSchema>;
 
 export interface TopUpDetails {
   amountCents: number;
@@ -41,23 +94,26 @@ export function startOfCurrentBillingMonth(now = new Date()): Date {
 
 export function compileOverageNanos(overageSeconds: number): bigint {
   if (overageSeconds <= 0) return 0n;
-  return (BigInt(overageSeconds) * COMPILE_NANOS_PER_HOUR + 3599n) / 3600n;
+  return (BigInt(overageSeconds) * compileNanosPerHour + 3599n) / 3600n;
 }
 
 export async function getOrganizationPlanTier(
-  db: Db,
+  db: BillingDb,
   organizationId: string,
 ): Promise<PlanTier> {
   const subs = await db
     .select({ plan: subscription.plan, status: subscription.status })
     .from(subscription)
-    .where(eq(subscription.referenceId, organizationId))
+    .where(
+      and(
+        eq(subscription.referenceId, organizationId),
+        inArray(subscription.status, [...ENTITLED_STATUSES]),
+      ),
+    )
     .orderBy(desc(subscription.periodEnd))
-    .limit(5);
+    .limit(1);
 
-  const active = subs.find(
-    (s) => s.status === "active" || s.status === "trialing",
-  );
+  const [active] = subs;
   if (active?.plan === "team") return "team";
   if (active?.plan === "pro") return "pro";
   return "free";
@@ -67,18 +123,21 @@ export async function getOrganizationPlanTier(
  * Returns the settled prepaid credit balance (in nanos) for an organization.
  */
 export async function getPrepaidBalanceNanos(
-  db: Db,
+  db: DbConnection,
   organizationId: string,
 ): Promise<bigint> {
-  const rows = await db
-    .select({ amountNanos: creditEntry.amountNanos, state: creditEntry.state })
+  const [row] = await db
+    .select({
+      balance: sql<string>`coalesce(sum(${creditEntry.amountNanos}), 0)`,
+    })
     .from(creditEntry)
-    .where(eq(creditEntry.accountId, organizationId));
-  let total = 0n;
-  for (const r of rows) {
-    if (r.state === "settled") total += r.amountNanos;
-  }
-  return total;
+    .where(
+      and(
+        eq(creditEntry.accountId, organizationId),
+        eq(creditEntry.state, "settled"),
+      ),
+    );
+  return BigInt(row?.balance ?? 0);
 }
 
 /**
@@ -87,58 +146,45 @@ export async function getPrepaidBalanceNanos(
  * overspend.
  */
 export async function getAvailablePrepaidBalanceNanos(
-  db: Db,
+  db: BillingDb,
   organizationId: string,
   now = new Date(),
 ): Promise<bigint> {
-  const rows = await db
+  const [row] = await db
     .select({
-      kind: creditEntry.kind,
-      state: creditEntry.state,
-      amountNanos: creditEntry.amountNanos,
-      holdUntil: creditEntry.holdUntil,
+      balance: sql<string>`coalesce(sum(${creditEntry.amountNanos}), 0)`,
     })
     .from(creditEntry)
-    .where(eq(creditEntry.accountId, organizationId));
-
-  let total = 0n;
-  for (const r of rows) {
-    if (r.state === "settled") {
-      total += r.amountNanos;
-    } else if (
-      r.kind === "usage" &&
-      r.state === "pending" &&
-      (!r.holdUntil || r.holdUntil.getTime() > now.getTime())
-    ) {
-      total += r.amountNanos; // negative reservation amount
-    }
-  }
-  return total;
+    .where(
+      and(
+        eq(creditEntry.accountId, organizationId),
+        sql`(${creditEntry.state} = 'settled' or (
+        ${creditEntry.kind} = 'usage' and ${creditEntry.state} = 'pending' and
+        (${creditEntry.holdUntil} is null or ${creditEntry.holdUntil} > ${now.toISOString()}::timestamptz)
+      ))`,
+      ),
+    );
+  return BigInt(row?.balance ?? 0);
 }
 
 export async function readAutoRefillConfig(
-  db: Db,
+  db: DbConnection,
   organizationId: string,
 ): Promise<AutoRefillConfig> {
-  const defaults: AutoRefillConfig = {
-    enabled: false,
-    thresholdCents: 500,
-    amountCents: 2000,
-    paymentMethod: null,
-    lastError: null,
-  };
   const [org] = await db
     .select({ metadata: organization.metadata })
     .from(organization)
     .where(eq(organization.id, organizationId))
     .limit(1);
   const meta = parseOrganizationMetadata(org?.metadata);
-  const saved = meta.autoRefill as Partial<AutoRefillConfig> | undefined;
-  return { ...defaults, ...saved };
+  return v.parse(
+    v.fallback(autoRefillSchema, v.parse(autoRefillSchema, {})),
+    meta.autoRefill,
+  );
 }
 
 export async function saveAutoRefillConfig(
-  db: Db,
+  db: DbConnection,
   organizationId: string,
   patch: Partial<AutoRefillConfig>,
 ): Promise<AutoRefillConfig> {
@@ -159,7 +205,7 @@ export async function saveAutoRefillConfig(
 }
 
 export async function reservePrepaidTopUp(
-  db: Db,
+  db: DbConnection,
   opts: {
     id?: string;
     organizationId: string;
@@ -186,23 +232,22 @@ export async function reservePrepaidTopUp(
       kind: "top_up",
       state: "pending",
       amountNanos: 0n,
-      details: details as unknown as Record<string, unknown>,
+      details: { ...details },
     })
     .returning();
   return { entry, details };
 }
 
 async function getMonthCompileSecondsUsed(
-  db: Db,
+  db: BillingDb,
   organizationId: string,
   periodStart: Date,
   now = new Date(),
-): Promise<number> {
-  const rows = await db
+) {
+  const [row] = await db
     .select({
-      units: creditEntry.units,
-      state: creditEntry.state,
-      holdUntil: creditEntry.holdUntil,
+      used: sql<string>`coalesce(sum(${creditEntry.units}), 0)`,
+      included: sql<string>`coalesce(sum(${creditEntry.includedUnits}), 0)`,
     })
     .from(creditEntry)
     .where(
@@ -210,22 +255,11 @@ async function getMonthCompileSecondsUsed(
         eq(creditEntry.accountId, organizationId),
         eq(creditEntry.kind, "usage"),
         eq(creditEntry.meter, "compile"),
-        gte(creditEntry.periodStart, periodStart),
+        eq(creditEntry.periodStart, periodStart),
+        sql`(${creditEntry.state} = 'settled' or (${creditEntry.state} = 'pending' and ${creditEntry.holdUntil} > ${now.toISOString()}::timestamptz))`,
       ),
     );
-
-  let used = 0;
-  for (const r of rows) {
-    if (r.state === "settled") {
-      used += Number(r.units ?? 0n);
-    } else if (
-      r.state === "pending" &&
-      (!r.holdUntil || r.holdUntil.getTime() > now.getTime())
-    ) {
-      used += Number(r.units ?? 0n);
-    }
-  }
-  return used;
+  return { used: Number(row?.used ?? 0), included: Number(row?.included ?? 0) };
 }
 
 /**
@@ -233,7 +267,7 @@ async function getMonthCompileSecondsUsed(
  * compiler. Prevents concurrent overspend when the organization is in overage.
  */
 export async function reserveCompileBudget(
-  db: Db,
+  db: DbConnection,
   opts: {
     reservationId: string;
     organizationId: string;
@@ -246,69 +280,97 @@ export async function reserveCompileBudget(
   | { ok: true; reservationId: string; plan: PlanTier; reservedNanos: bigint }
   | { ok: false; status: number; error: string }
 > {
-  const now = new Date();
-  const periodStart = startOfCurrentBillingMonth(now);
-  const plan = await getOrganizationPlanTier(db, opts.organizationId);
-  const includedLimitSeconds = PLAN_LIMITS[plan].compileSeconds;
-  const usedSeconds = await getMonthCompileSecondsUsed(
-    db,
-    opts.organizationId,
-    periodStart,
-    now,
-  );
-
-  const maxSeconds = Math.max(1, Math.ceil(opts.maxDurationMs / 1000));
-  const remainingIncluded = Math.max(0, includedLimitSeconds - usedSeconds);
-  const expectedIncluded = Math.min(maxSeconds, remainingIncluded);
-  const expectedOverage = Math.max(0, maxSeconds - expectedIncluded);
-  const reservedNanos = compileOverageNanos(expectedOverage);
-
-  if (reservedNanos > 0n) {
-    const available = await getAvailablePrepaidBalanceNanos(
-      db,
+  return db.transaction(async (tx) => {
+    await lockOrganizationWallet(tx, opts.organizationId);
+    const [existing] = await tx
+      .select({ id: creditEntry.id })
+      .from(creditEntry)
+      .where(
+        and(
+          eq(creditEntry.id, opts.reservationId),
+          eq(creditEntry.accountId, opts.organizationId),
+        ),
+      );
+    if (existing) {
+      return {
+        ok: false,
+        status: 409,
+        error: "This compile already has a billing reservation.",
+      };
+    }
+    const now = new Date();
+    const periodStart = startOfCurrentBillingMonth(now);
+    const plan = await getOrganizationPlanTier(tx, opts.organizationId);
+    const includedLimitSeconds = includedLimits(plan).compileSeconds;
+    const { used, included } = await getMonthCompileSecondsUsed(
+      tx,
       opts.organizationId,
+      periodStart,
       now,
     );
-    if (available < reservedNanos) {
+
+    const maxSeconds = Math.max(1, Math.ceil(opts.maxDurationMs / 1000));
+    const cap = (await getMeterSettings(tx, opts.organizationId))
+      .compileSeconds;
+    if (cap != null && used + maxSeconds > cap) {
       return {
         ok: false,
         status: 402,
-        error:
-          "Compile allowance exhausted and prepaid credit balance is insufficient. Add prepaid credits in Billing settings.",
+        error: "Organization compile limit reached.",
       };
     }
-  }
+    const remainingIncluded = Math.max(0, includedLimitSeconds - included);
+    const expectedIncluded = Math.min(maxSeconds, remainingIncluded);
+    const expectedOverage = Math.max(0, maxSeconds - expectedIncluded);
+    const reservedNanos = compileOverageNanos(expectedOverage);
 
-  const holdUntil = new Date(
-    now.getTime() +
-      (opts.holdMs ?? Math.max(opts.maxDurationMs + 30_000, 120_000)),
-  );
+    if (reservedNanos > 0n) {
+      const available = await getAvailablePrepaidBalanceNanos(
+        tx,
+        opts.organizationId,
+        now,
+      );
+      if (available < reservedNanos) {
+        return {
+          ok: false,
+          status: 402,
+          error:
+            "Compile allowance exhausted and prepaid credit balance is insufficient. Add prepaid credits in Billing settings.",
+        };
+      }
+    }
 
-  await db
-    .insert(creditEntry)
-    .values({
-      id: opts.reservationId,
-      accountId: opts.organizationId,
-      kind: "usage",
-      state: "pending",
-      amountNanos: -reservedNanos,
-      meter: "compile",
-      units: BigInt(maxSeconds),
-      includedUnits: BigInt(expectedIncluded),
-      quotedNanos: reservedNanos,
-      periodStart,
-      holdUntil,
-      userId: opts.userId ?? null,
-      projectId: opts.projectId ?? null,
-    })
-    .onConflictDoNothing();
+    const holdUntil = new Date(
+      now.getTime() +
+        (opts.holdMs ?? Math.max(opts.maxDurationMs + 30_000, 120_000)),
+    );
 
-  return {
-    ok: true,
-    reservationId: opts.reservationId,
-    plan,
-    reservedNanos,
-  };
+    await tx
+      .insert(creditEntry)
+      .values({
+        id: opts.reservationId,
+        accountId: opts.organizationId,
+        kind: "usage",
+        state: "pending",
+        amountNanos: -reservedNanos,
+        meter: "compile",
+        units: BigInt(maxSeconds),
+        includedUnits: BigInt(expectedIncluded),
+        quotedNanos: reservedNanos,
+        periodStart,
+        holdUntil,
+        userId: opts.userId ?? null,
+        projectId: opts.projectId ?? null,
+      })
+      .onConflictDoNothing();
+
+    return {
+      ok: true,
+      reservationId: opts.reservationId,
+      plan,
+      reservedNanos,
+    };
+  });
 }
 
 /**
@@ -316,7 +378,7 @@ export async function reserveCompileBudget(
  * execution time (`compileMs`). Excludes queue wait and Texfolia infra failures.
  */
 export async function settleCompileReservation(
-  db: Db,
+  db: DbConnection,
   opts: {
     reservationId: string;
     organizationId: string;
@@ -324,8 +386,7 @@ export async function settleCompileReservation(
     billable: boolean;
     outcome: string;
     queueWaitMs?: number;
-    stripeClient?: Pick<Stripe, "paymentIntents">;
-    stripeKey?: string;
+    stripeClient?: RefillClient;
   },
 ): Promise<{
   settled: boolean;
@@ -333,202 +394,132 @@ export async function settleCompileReservation(
   chargedNanos: bigint;
   autoRefillTriggered: boolean;
 }> {
-  const [existing] = await db
-    .select()
-    .from(creditEntry)
-    .where(eq(creditEntry.id, opts.reservationId))
-    .limit(1);
-
-  if (!existing || existing.state !== "pending") {
-    return {
-      settled: false,
-      billableSeconds: 0,
-      chargedNanos: 0n,
-      autoRefillTriggered: false,
-    };
-  }
-
-  if (!opts.billable || opts.compileMs <= 0) {
-    await db
-      .update(creditEntry)
-      .set({
-        state: "failed",
-        amountNanos: 0n,
-        units: 0n,
-        includedUnits: 0n,
-        quotedNanos: 0n,
-        holdUntil: null,
-        details: {
-          outcome: opts.outcome,
-          compileMs: Math.max(0, Math.round(opts.compileMs)),
-          queueWaitMs: opts.queueWaitMs ?? 0,
-          billable: false,
-        },
-      })
-      .where(
-        and(
-          eq(creditEntry.id, opts.reservationId),
-          eq(creditEntry.state, "pending"),
-        ),
-      );
-    return {
-      settled: true,
-      billableSeconds: 0,
-      chargedNanos: 0n,
-      autoRefillTriggered: false,
-    };
-  }
-
-  const billableSeconds = Math.max(1, Math.ceil(opts.compileMs / 1000));
-  const periodStart = existing.periodStart ?? startOfCurrentBillingMonth();
-  const plan = await getOrganizationPlanTier(db, opts.organizationId);
-  const includedLimitSeconds = PLAN_LIMITS[plan].compileSeconds;
-
-  // Count already-settled compile seconds in this billing period (excluding this pending row).
-  const settledRows = await db
-    .select({ units: creditEntry.units })
-    .from(creditEntry)
-    .where(
-      and(
-        eq(creditEntry.accountId, opts.organizationId),
-        eq(creditEntry.kind, "usage"),
-        eq(creditEntry.meter, "compile"),
-        eq(creditEntry.state, "settled"),
-        gte(creditEntry.periodStart, periodStart),
-      ),
-    );
-  const settledUsedSeconds = settledRows.reduce(
-    (sum, r) => sum + Number(r.units ?? 0n),
-    0,
-  );
-  const remainingIncluded = Math.max(
-    0,
-    includedLimitSeconds - settledUsedSeconds,
-  );
-  const includedSeconds = Math.min(billableSeconds, remainingIncluded);
-  const overageSeconds = Math.max(0, billableSeconds - includedSeconds);
-  const chargedNanos = compileOverageNanos(overageSeconds);
-
-  const updated = await db
-    .update(creditEntry)
-    .set({
-      state: "settled",
-      amountNanos: -chargedNanos,
-      units: BigInt(billableSeconds),
-      includedUnits: BigInt(includedSeconds),
-      quotedNanos: chargedNanos,
-      holdUntil: null,
-      details: {
-        outcome: opts.outcome,
-        compileMs: Math.round(opts.compileMs),
-        queueWaitMs: opts.queueWaitMs ?? 0,
-        billable: true,
-      },
-    })
-    .where(
-      and(
-        eq(creditEntry.id, opts.reservationId),
-        eq(creditEntry.state, "pending"),
-      ),
-    )
-    .returning({ id: creditEntry.id });
-
-  if (updated.length === 0) {
-    return {
-      settled: false,
-      billableSeconds: 0,
-      chargedNanos: 0n,
-      autoRefillTriggered: false,
-    };
-  }
-
-  let autoRefillTriggered = false;
-  if (chargedNanos > 0n) {
-    const stripe =
-      opts.stripeClient ??
-      (opts.stripeKey ? new Stripe(opts.stripeKey) : undefined);
-    if (stripe) {
-      const [org] = await db
-        .select({ stripeCustomerId: organization.stripeCustomerId })
-        .from(organization)
-        .where(eq(organization.id, opts.organizationId))
+  const { settled, billableSeconds, chargedNanos } = await db.transaction(
+    async (tx) => {
+      await lockOrganizationWallet(tx, opts.organizationId);
+      const [existing] = await tx
+        .select()
+        .from(creditEntry)
+        .where(
+          and(
+            eq(creditEntry.id, opts.reservationId),
+            eq(creditEntry.accountId, opts.organizationId),
+            eq(creditEntry.meter, "compile"),
+          ),
+        )
         .limit(1);
-      if (org?.stripeCustomerId) {
-        const { runAutoRefillIfDue } =
-          await import("#lib/server/billing/stripe.ts");
-        const refill = await runAutoRefillIfDue(db, stripe, {
-          organizationId: opts.organizationId,
-          stripeCustomerId: org.stripeCustomerId,
-        }).catch(() => ({ triggered: false }));
-        autoRefillTriggered = refill.triggered;
-      }
-    }
-  }
 
-  return {
-    settled: true,
-    billableSeconds,
-    chargedNanos,
-    autoRefillTriggered,
-  };
+      if (!existing || existing.state !== "pending") {
+        return {
+          settled: false,
+          billableSeconds: 0,
+          chargedNanos: 0n,
+        };
+      }
+
+      if (!opts.billable || opts.compileMs <= 0) {
+        await tx
+          .update(creditEntry)
+          .set({
+            state: "failed",
+            amountNanos: 0n,
+            units: 0n,
+            includedUnits: 0n,
+            quotedNanos: 0n,
+            holdUntil: null,
+            details: {
+              outcome: opts.outcome,
+              compileMs: Math.max(0, Math.round(opts.compileMs)),
+              queueWaitMs: opts.queueWaitMs ?? 0,
+              billable: false,
+            },
+          })
+          .where(
+            and(
+              eq(creditEntry.id, opts.reservationId),
+              eq(creditEntry.state, "pending"),
+            ),
+          );
+        return {
+          settled: true,
+          billableSeconds: 0,
+          chargedNanos: 0n,
+        };
+      }
+
+      const billableSeconds = Math.max(1, Math.ceil(opts.compileMs / 1000));
+      const includedSeconds = Math.min(
+        billableSeconds,
+        Number(existing.includedUnits ?? 0n),
+      );
+      const overageSeconds = Math.max(0, billableSeconds - includedSeconds);
+      const chargedNanos = compileOverageNanos(overageSeconds);
+
+      const updated = await tx
+        .update(creditEntry)
+        .set({
+          state: "settled",
+          amountNanos: -chargedNanos,
+          units: BigInt(billableSeconds),
+          includedUnits: BigInt(includedSeconds),
+          quotedNanos: chargedNanos,
+          holdUntil: null,
+          details: {
+            outcome: opts.outcome,
+            compileMs: Math.round(opts.compileMs),
+            queueWaitMs: opts.queueWaitMs ?? 0,
+            billable: true,
+          },
+        })
+        .where(
+          and(
+            eq(creditEntry.id, opts.reservationId),
+            eq(creditEntry.state, "pending"),
+          ),
+        )
+        .returning({ id: creditEntry.id });
+
+      if (updated.length === 0) {
+        return {
+          settled: false,
+          billableSeconds: 0,
+          chargedNanos: 0n,
+        };
+      }
+
+      return { settled: true, billableSeconds, chargedNanos };
+    },
+  );
+  const autoRefillTriggered =
+    chargedNanos > 0n
+      ? await refillWallet(db, opts.organizationId, opts.stripeClient).catch(
+          () => false,
+        )
+      : false;
+  return { settled, billableSeconds, chargedNanos, autoRefillTriggered };
 }
 
-export async function recordUsageAndMaybeAutoRefill(
-  db: Db,
-  opts: {
-    organizationId: string;
-    meter: "compile" | "ai" | "storage";
-    costNanos: bigint;
-    units?: bigint;
-    includedUnits?: bigint;
-    userId?: string;
-    projectId?: string;
-    stripeClient?: Pick<Stripe, "paymentIntents">;
-    stripeKey?: string;
-  },
-): Promise<{ usageEntryId: string; autoRefillTriggered: boolean }> {
-  const usageEntryId = `usage:${opts.meter}:${crypto.randomUUID()}`;
-  const periodStart = startOfCurrentBillingMonth();
-  const absCost = opts.costNanos >= 0n ? opts.costNanos : -opts.costNanos;
-  await db.insert(creditEntry).values({
-    id: usageEntryId,
-    accountId: opts.organizationId,
-    kind: "usage",
-    state: "settled",
-    amountNanos: -absCost,
-    meter: opts.meter,
-    units: opts.units ?? 1n,
-    includedUnits: opts.includedUnits ?? 0n,
-    quotedNanos: absCost,
-    periodStart,
-    userId: opts.userId ?? null,
-    projectId: opts.projectId ?? null,
-  });
-
-  const stripe =
-    opts.stripeClient ??
-    (opts.stripeKey ? new Stripe(opts.stripeKey) : undefined);
-  if (!stripe) return { usageEntryId, autoRefillTriggered: false };
-
+export async function refillWallet(
+  db: DbConnection,
+  organizationId: string,
+  stripeClient?: RefillClient,
+) {
+  if (!stripeClient) return false;
   const [org] = await db
     .select({ stripeCustomerId: organization.stripeCustomerId })
     .from(organization)
-    .where(eq(organization.id, opts.organizationId))
-    .limit(1);
-  if (!org?.stripeCustomerId) {
-    return { usageEntryId, autoRefillTriggered: false };
-  }
-
+    .where(eq(organization.id, organizationId));
+  if (!org?.stripeCustomerId) return false;
   const { runAutoRefillIfDue } = await import("#lib/server/billing/stripe.ts");
-  const refill = await runAutoRefillIfDue(db, stripe, {
-    organizationId: opts.organizationId,
+  const refill = await runAutoRefillIfDue(db, stripeClient, {
+    organizationId,
     stripeCustomerId: org.stripeCustomerId,
   });
-  return { usageEntryId, autoRefillTriggered: refill.triggered };
+  return refill.triggered;
 }
 
 export async function hasInFlightAutoRefill(
-  db: Db,
+  db: DbConnection,
   organizationId: string,
 ): Promise<boolean> {
   const rows = await db
@@ -541,13 +532,11 @@ export async function hasInFlightAutoRefill(
         inArray(creditEntry.state, ["pending", "review"]),
       ),
     );
-  return rows.some(
-    (r) => (r.details as { auto?: unknown } | null)?.auto === true,
-  );
+  return rows.some((r) => r.details?.auto === true);
 }
 
 export async function reserveAgentBudget(
-  db: Db,
+  db: DbConnection,
   opts: {
     organizationId: string;
     userId: string;
@@ -557,19 +546,14 @@ export async function reserveAgentBudget(
   },
 ) {
   return db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`ai:${opts.organizationId}`}, 0))`,
-    );
+    await lockOrganizationWallet(tx, opts.organizationId);
     const now = new Date();
     const periodStart = startOfCurrentBillingMonth(now);
-    const plan = await getOrganizationPlanTier(
-      tx as unknown as Db,
-      opts.organizationId,
-    );
+    const plan = await getOrganizationPlanTier(tx, opts.organizationId);
     const [accountUsage] = await tx
       .select({
-        nanos: sql<string>`coalesce(sum(coalesce(${creditEntry.quotedNanos}, -${creditEntry.amountNanos})), 0)`,
-        memberNanos: sql<string>`coalesce(sum(coalesce(${creditEntry.quotedNanos}, -${creditEntry.amountNanos})) filter (where ${creditEntry.userId} = ${opts.userId}), 0)`,
+        total: sql<string>`coalesce(sum(${creditEntry.quotedNanos}), 0)`,
+        included: sql<string>`coalesce(sum(${creditEntry.quotedNanos} + ${creditEntry.amountNanos}), 0)`,
       })
       .from(creditEntry)
       .where(
@@ -580,20 +564,21 @@ export async function reserveAgentBudget(
           sql`(${creditEntry.state} = 'settled' or (${creditEntry.state} = 'pending' and ${creditEntry.holdUntil} > ${now.toISOString()}::timestamptz))`,
         ),
       );
-    const maxNanos = BigInt(PLAN_LIMITS[plan].aiNanos);
-    if (BigInt(accountUsage?.nanos ?? 0) + opts.maximumNanos > maxNanos)
-      return false;
-    const [memberSettings] = await tx
-      .select({ settings: user.settings })
-      .from(user)
-      .where(eq(user.id, opts.userId));
-    const cap = (memberSettings?.settings as { aiCapNanos?: unknown } | null)
-      ?.aiCapNanos;
+    const cap = (await getMeterSettings(tx, opts.organizationId)).aiNanos;
     if (
-      typeof cap === "number" &&
-      Number.isSafeInteger(cap) &&
-      cap >= 0 &&
-      BigInt(accountUsage?.memberNanos ?? 0) + opts.maximumNanos > BigInt(cap)
+      cap != null &&
+      BigInt(accountUsage?.total ?? 0) + opts.maximumNanos > BigInt(cap)
+    )
+      return false;
+    const included =
+      BigInt(includedLimits(plan).aiNanos) -
+      BigInt(accountUsage?.included ?? 0);
+    const overage = opts.maximumNanos - (included > 0n ? included : 0n);
+    const reserved = overage > 0n ? overage : 0n;
+    if (
+      reserved > 0n &&
+      (await getAvailablePrepaidBalanceNanos(tx, opts.organizationId, now)) <
+        reserved
     )
       return false;
     await tx.insert(creditEntry).values({
@@ -602,7 +587,7 @@ export async function reserveAgentBudget(
       kind: "usage",
       state: "pending",
       meter: "ai",
-      amountNanos: 0n,
+      amountNanos: -reserved,
       quotedNanos: opts.maximumNanos,
       periodStart,
       holdUntil: new Date(now.getTime() + 180_000),
@@ -617,7 +602,8 @@ export async function reserveAgentBudget(
 }
 
 export async function settleAgentBudget(
-  db: Db,
+  db: DbConnection,
+  organizationId: string,
   turnId: string,
   usage: {
     inputTokens: number;
@@ -625,22 +611,42 @@ export async function settleAgentBudget(
     costNanos: bigint;
     reported: boolean;
   },
+  stripeClient?: RefillClient,
 ) {
-  await db
-    .update(creditEntry)
-    .set({
-      state: usage.reported ? "settled" : "failed",
-      amountNanos: 0n,
-      quotedNanos: usage.costNanos,
-      includedUnits: BigInt(usage.inputTokens + usage.outputTokens),
-      units: BigInt(usage.inputTokens + usage.outputTokens),
-      holdUntil: null,
-      details: {
-        inputTokens: usage.inputTokens,
-        outputTokens: usage.outputTokens,
-      },
-    })
-    .where(
-      and(eq(creditEntry.id, `ai:${turnId}`), eq(creditEntry.state, "pending")),
-    );
+  const chargedNanos = await db.transaction(async (tx) => {
+    await lockOrganizationWallet(tx, organizationId);
+    const id = `ai:${turnId}`;
+    const [hold] = await tx
+      .select()
+      .from(creditEntry)
+      .where(
+        and(
+          eq(creditEntry.id, id),
+          eq(creditEntry.accountId, organizationId),
+          eq(creditEntry.state, "pending"),
+        ),
+      );
+    if (!hold) return 0n;
+    const included = (hold.quotedNanos ?? 0n) + hold.amountNanos;
+    const excess = usage.costNanos - included;
+    const charge = usage.reported && excess > 0n ? excess : 0n;
+    await tx
+      .update(creditEntry)
+      .set({
+        state: usage.reported ? "settled" : "failed",
+        amountNanos: -charge,
+        quotedNanos: usage.reported ? usage.costNanos : 0n,
+        units: BigInt(usage.inputTokens + usage.outputTokens),
+        includedUnits: 0n,
+        holdUntil: null,
+        details: {
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+        },
+      })
+      .where(eq(creditEntry.id, id));
+    return charge;
+  });
+  if (chargedNanos > 0n)
+    await refillWallet(db, organizationId, stripeClient).catch(() => false);
 }

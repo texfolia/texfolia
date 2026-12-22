@@ -1,6 +1,6 @@
 import { redirect } from "@sveltejs/kit";
 
-import { listRecentProjects } from "#lib/server/projects.ts";
+import { listRecentProjects } from "#lib/server/projects/access.ts";
 import { loadUserUsageMeters } from "#lib/server/usage.ts";
 
 import type { LayoutServerLoad } from "./$types";

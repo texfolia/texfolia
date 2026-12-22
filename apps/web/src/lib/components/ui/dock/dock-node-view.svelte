@@ -22,7 +22,6 @@
   let panelToolsHost: HTMLDivElement | null = $state(null);
 
   const layout = $derived(ctx.getLayout());
-  const stacked = $derived(ctx.getStacked());
 
   const activeGroupPanel = $derived.by((): DockPanel | null => {
     if (node.type !== "group" || !node.activeTab) return null;
@@ -100,9 +99,8 @@
 {/snippet}
 
 {#if node.type === "split"}
-  {const orientation = $derived(stacked ? "vertical" : node.orientation)}
   <Resizable
-    {orientation}
+    orientation={node.orientation}
     layout={node.sizes}
     onLayoutChange={(sizes) => ctx.handle.api.resizeSplit(node.id, sizes)}
     class={styles.split}
@@ -110,7 +108,7 @@
     {#each node.children as child, i (child.id)}
       {#if i > 0}
         <ResizableHandle
-          aria-label={orientation === "horizontal"
+          aria-label={node.orientation === "horizontal"
             ? "Resize columns"
             : "Resize rows"}
           class={styles.splitHandle}

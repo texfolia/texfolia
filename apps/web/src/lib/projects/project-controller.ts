@@ -1,11 +1,7 @@
 import { invalidateAll } from "$app/navigation";
 
 import type { ReviewItem } from "#lib/components/project/review-panel.svelte";
-import {
-  loadSyncTex,
-  pdfToSource,
-  sourceToPdf,
-} from "#lib/editor/latex/synctex.ts";
+import { loadSyncTex } from "#lib/editor/latex/synctex.ts";
 import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
 export interface SaveResult {
@@ -239,56 +235,47 @@ export function createProjectController(
     }
   }
 
-  async function locateSourceInPdf(path: string, line: number) {
+  async function readPreviewSyncTex() {
     const build = workspace.previewBuild;
     if (!build) return;
+    const response = await fetch(
+      `/api/synctex/${workspace.projectId}/${build.id}`,
+    );
+    if (!response.ok) return;
+    const paths = workspace.nodes
+      .filter((node) => node.kind !== "folder")
+      .map((node) => node.path);
+    return loadSyncTex(response, paths);
+  }
+
+  async function locateSourceInPdf(path: string, line: number) {
     try {
-      const res = await fetch(
-        `/api/synctex/${workspace.projectId}/${build.id}`,
+      const synctex = await readPreviewSyncTex();
+      const hit = synctex?.forward(path, line)[0];
+      if (!hit) return;
+      workspace.synctexTarget = {
+        page: hit.page,
+        x: hit.x,
+        y: hit.y,
+        width: hit.width,
+        height: hit.height,
+      };
+      workspace.openOutput(
+        workspace.mainFile.replace(/\.tex$/i, ".pdf"),
+        false,
       );
-      if (!res.ok) return;
-      const projectPaths = workspace.nodes
-        .filter((n) => n.kind !== "folder")
-        .map((n) => n.path);
-      const st = await loadSyncTex(res, projectPaths);
-      const hit = sourceToPdf(st, path, line);
-      if (hit) {
-        workspace.synctexTarget = {
-          page: hit.page,
-          x: hit.x,
-          y: hit.y,
-          width: hit.width,
-          height: hit.height,
-        };
-        const pdfName = workspace.mainFile.replace(/\.tex$/i, ".pdf");
-        workspace.openOutput(pdfName, false);
-      }
     } catch {
-      // SyncTeX artifact may be absent for builds without SyncTeX
+      // A build may have no usable SyncTeX data.
     }
   }
 
   async function locatePdfInSource(page: number, x: number, y: number) {
-    const build = workspace.previewBuild;
-    if (!build) return;
     try {
-      const res = await fetch(
-        `/api/synctex/${workspace.projectId}/${build.id}`,
-      );
-      if (!res.ok) return;
-      const projectPaths = workspace.nodes
-        .filter((n) => n.kind !== "folder")
-        .map((n) => n.path);
-      const st = await loadSyncTex(res, projectPaths);
-      const hit = pdfToSource(st, page, x, y);
-      if (hit?.path && hit.line) {
-        const match = workspace.nodes.find(
-          (n) => n.path === hit.path || hit.path.endsWith(`/${n.path}`),
-        );
-        if (match) workspace.revealSource(match.path, hit.line);
-      }
+      const synctex = await readPreviewSyncTex();
+      const hit = synctex?.inverse(page, x, y, { maxDistance: 24 });
+      if (hit?.path && hit.line) workspace.revealSource(hit.path, hit.line);
     } catch {
-      // SyncTeX artifact may be absent for builds without SyncTeX
+      // A build may have no usable SyncTeX data.
     }
   }
 
@@ -302,18 +289,17 @@ export function createProjectController(
   async function postFormActionResult(
     action: string,
     fields: Record<string, string>,
-  ): Promise<{ ok: boolean; data?: Record<string, unknown> }> {
+  ): Promise<{ ok: boolean }> {
     const body = new FormData();
     for (const [k, v] of Object.entries(fields)) body.append(k, v);
     const res = await fetch(`?/${action}`, { method: "POST", body });
-    const payload = (await res.json().catch(() => null)) as {
-      type?: string;
-      data?: Record<string, unknown>;
-    } | null;
+    const payload: unknown = await res.json().catch(() => null);
+    const type =
+      payload && typeof payload === "object" && "type" in payload
+        ? payload.type
+        : null;
     await invalidateAll();
-    const ok =
-      res.ok && payload?.type !== "failure" && payload?.type !== "error";
-    return { ok, data: payload?.data };
+    return { ok: res.ok && type !== "failure" && type !== "error" };
   }
 
   async function createReview(payload: {

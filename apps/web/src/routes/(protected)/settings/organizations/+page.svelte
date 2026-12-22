@@ -427,8 +427,13 @@
                                 />
                                 <input
                                   type="hidden"
-                                  name="teamMemberId"
-                                  value={tm.id}
+                                  name="teamId"
+                                  value={t.id}
+                                />
+                                <input
+                                  type="hidden"
+                                  name="userId"
+                                  value={tm.userId}
                                 />
                                 <span>{tm.email}</span>
                                 {#if org.role === "owner" || org.role === "admin"}

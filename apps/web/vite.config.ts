@@ -8,8 +8,6 @@ import tailwindcss from "@tailwindcss/vite";
 import { mdsvex } from "mdsvex";
 import { build, defineConfig, searchForWorkspaceRoot } from "vite";
 
-import { OAUTH_CLIENT_POST_PATHS } from "./src/lib/server/mcp/oauth-paths.ts";
-
 const cloudflare = adapter({ remoteBindings: process.env.CI !== "true" });
 const workerBundle = new URL(
   "./.cloudflare/output/v1/workers/default/bundle/",
@@ -42,8 +40,6 @@ export default defineConfig({
         ...cloudflare,
         async adapt(builder) {
           await cloudflare.adapt(builder);
-          // Compile the room separately so SvelteKit's Node route analysis
-          // never needs to instantiate Cloudflare's DurableObject base class.
           await build({
             configFile: false,
             root: import.meta.dirname,
@@ -52,38 +48,42 @@ export default defineConfig({
               resolve: { conditions: ["workerd", "worker", "module"] },
             },
             build: {
-              ssr: "src/lib/server/collaboration/room.ts",
+              ssr: true,
               outDir: fileURLToPath(workerBundle),
               emptyOutDir: false,
               rolldownOptions: {
+                input: {
+                  collaboration: "src/lib/server/collaboration/room.ts",
+                  "oauth-client": "src/lib/server/mcp/oauth-worker.ts",
+                  "storage-billing": "src/lib/server/billing/storage-worker.ts",
+                },
                 platform: "neutral",
                 external: ["cloudflare:workers"],
-                output: { entryFileNames: "collaboration.js" },
+                output: {
+                  entryFileNames: "[name].js",
+                  // pg requires Node built-ins from CommonJS, and Worker modules have no file URL.
+                  banner:
+                    'import { createRequire } from "node:module"; const require = createRequire("/");',
+                },
               },
             },
           });
           const entry = new URL("index.js", workerBundle);
           await rename(entry, new URL("sveltekit.js", workerBundle));
-          // SvelteKit checks form origins before hooks, including OAuth client requests without browser cookies.
           await writeFile(
             entry,
             `
 import worker from "./sveltekit.js";
+import { handleOAuthClientRequest } from "./oauth-client.js";
+import { settleStorageUsage } from "./storage-billing.js";
 export { ProjectCollaboration } from "./collaboration.js";
-
-const oauthClientPosts = new Set(${JSON.stringify(OAUTH_CLIENT_POST_PATHS)});
 
 export default {
   ...worker,
-  fetch(request, env, context) {
-    const url = new URL(request.url);
-    if (request.method === "POST" && oauthClientPosts.has(url.pathname) &&
-        !request.headers.has("origin") && !request.headers.has("cookie")) {
-      const headers = new Headers(request.headers);
-      headers.set("Origin", url.origin);
-      request = new Request(request, { headers });
-    }
-    return worker.fetch(request, env, context);
+  scheduled: settleStorageUsage,
+  async fetch(request, env, context) {
+    // SvelteKit requires Origin on form POSTs before invoking its hooks.
+    return (await handleOAuthClientRequest(request, env)) ?? worker.fetch(request, env, context);
   }
 };
 `,

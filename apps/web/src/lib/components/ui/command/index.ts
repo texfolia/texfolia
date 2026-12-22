@@ -10,21 +10,13 @@ import Root from "./command.svelte";
 
 export {
   Empty,
-  Empty as CommandEmpty,
   Group,
-  Group as CommandGroup,
   GroupLabel,
-  GroupLabel as CommandGroupLabel,
   Input,
-  Input as CommandInput,
   Item,
-  Item as CommandItem,
   List,
-  List as CommandList,
   Root,
   Root as Command,
   Separator,
-  Separator as CommandSeparator,
   Shortcut,
-  Shortcut as CommandShortcut,
 };

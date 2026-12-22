@@ -6,7 +6,7 @@ import {
   canManage,
   canWrite,
   resolveProjectAccess,
-} from "#lib/server/projects.ts";
+} from "#lib/server/projects/access.ts";
 
 import type { RequestHandler } from "./$types";
 

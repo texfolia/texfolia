@@ -41,18 +41,6 @@ const spellingSettingsSchema = v.object({
   grammar: v.optional(v.boolean(), true),
 });
 
-export function personalWord(word: string) {
-  const normalized = word.normalize("NFC").trim();
-  return personalWordPattern.test(normalized) ? normalized : undefined;
-}
-
-export function addPersonalWord(words: readonly string[], word: string) {
-  const next = personalWord(word);
-  if (!next || words.includes(next) || words.length >= maxPersonalWords)
-    return [...words];
-  return [...words, next].sort((a, b) => a.localeCompare(b));
-}
-
 export const settingsSchema = v.object({
   editor: editorSettingsSchema,
   compile: compileSettingsSchema,
@@ -62,6 +50,7 @@ export const settingsSchema = v.object({
     grammar: true,
   }),
   appearance: v.optional(appearanceSchema, defaultAppearance),
+  ai: v.optional(v.object({ defaultModel: v.string() }), { defaultModel: "" }),
 });
 
 export type Settings = v.InferOutput<typeof settingsSchema>;
@@ -77,78 +66,31 @@ export const defaultSettings: Settings = {
   compile: { onSave: true, fastPreview: true, afterIdle: 0 },
   spelling: { words: [], language: "en-US", grammar: true },
   appearance: defaultAppearance,
+  ai: { defaultModel: "" },
 };
 
-function asObject(value: unknown): Record<string, unknown> {
-  if (typeof value === "string") {
-    try {
-      const parsed = JSON.parse(value);
-      return parsed && typeof parsed === "object"
-        ? (parsed as Record<string, unknown>)
-        : {};
-    } catch {
-      return {};
-    }
-  }
-  return value && typeof value === "object"
-    ? (value as Record<string, unknown>)
-    : {};
-}
+const recordSchema = v.record(v.string(), v.unknown());
 
 export function parseSettings(raw: unknown): Settings {
-  const obj = asObject(raw);
-  const editor = asObject(obj.editor);
-  const compile = asObject(obj.compile);
-  const spelling = asObject(obj.spelling);
-  const appearance = asObject(obj.appearance);
-
-  const merged = {
-    editor: {
-      ...defaultSettings.editor,
-      ...editor,
-      ...(typeof editor.fontSize === "number"
-        ? { fontSize: Math.round(editor.fontSize) }
-        : {}),
-    },
-    compile: {
-      ...defaultSettings.compile,
-      ...compile,
-    },
-    spelling: {
-      ...defaultSettings.spelling,
-      ...spelling,
-    },
-    appearance: {
-      ...defaultSettings.appearance,
-      ...appearance,
-    },
+  const parsed = v.safeParse(recordSchema, raw);
+  const settings = parsed.success ? parsed.output : {};
+  const section = <Key extends keyof Settings>(
+    key: Key,
+    schema: v.GenericSchema<unknown, Settings[Key]>,
+  ): Settings[Key] => {
+    const data = v.safeParse(recordSchema, settings[key]);
+    const result = v.safeParse(schema, {
+      ...defaultSettings[key],
+      ...(data.success ? data.output : {}),
+    });
+    return result.success ? result.output : defaultSettings[key];
   };
-
-  const parsed = v.safeParse(settingsSchema, merged);
-  if (parsed.success) return parsed.output;
-
-  const editorParsed = v.safeParse(editorSettingsSchema, merged.editor);
-  const compileParsed = v.safeParse(compileSettingsSchema, merged.compile);
-  const spellingParsed = v.safeParse(spellingSettingsSchema, merged.spelling);
-  const appearanceParsed = v.safeParse(appearanceSchema, merged.appearance);
 
   return {
-    editor: editorParsed.success ? editorParsed.output : defaultSettings.editor,
-    compile: compileParsed.success
-      ? compileParsed.output
-      : defaultSettings.compile,
-    spelling: spellingParsed.success
-      ? spellingParsed.output
-      : defaultSettings.spelling,
-    appearance: appearanceParsed.success
-      ? appearanceParsed.output
-      : defaultSettings.appearance,
+    editor: section("editor", editorSettingsSchema),
+    compile: section("compile", compileSettingsSchema),
+    spelling: section("spelling", spellingSettingsSchema),
+    appearance: section("appearance", appearanceSchema),
+    ai: section("ai", settingsSchema.entries.ai),
   };
-}
-
-export function personalDictionaryHas(
-  words: ReadonlySet<string>,
-  word: string,
-) {
-  return words.has(word) || words.has(word.toLowerCase());
 }

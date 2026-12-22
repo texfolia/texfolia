@@ -1,4 +1,4 @@
-import type { Session, User } from "better-auth";
+import type { User } from "better-auth";
 
 import type { Auth } from "#lib/server/auth.ts";
 import type { Db } from "#lib/server/db/index.ts";
@@ -30,7 +30,6 @@ declare global {
       db: Db;
       auth: Auth;
       user?: User;
-      session?: Session;
       sources: ObjectBucket;
       artifacts: ObjectBucket;
     }

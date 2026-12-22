@@ -5,7 +5,6 @@ import Root from "./scroll-area.svelte";
 
 export {
   Content,
-  Content as ScrollAreaContent,
   Root,
   Root as ScrollArea,
   Scrollbar,

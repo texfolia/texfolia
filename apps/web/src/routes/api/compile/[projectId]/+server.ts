@@ -3,7 +3,7 @@ import { compileEngines } from "@texfolia/latex";
 import * as v from "valibot";
 
 import { compileProject, CompileRevisionChanged } from "#lib/server/compile.ts";
-import { canWrite, resolveProjectAccess } from "#lib/server/projects.ts";
+import { canWrite, resolveProjectAccess } from "#lib/server/projects/access.ts";
 
 import type { RequestHandler } from "./$types";
 
@@ -42,7 +42,6 @@ export const POST: RequestHandler = async ({
   const result = await compileProject({
     db: locals.db,
     sources: locals.sources,
-    artifacts: locals.artifacts,
     projectId: params.projectId,
     userId: locals.user?.id,
     engine: parsed.output.engine,

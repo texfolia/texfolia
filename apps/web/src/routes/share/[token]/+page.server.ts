@@ -5,7 +5,7 @@ import {
   projectCollaborator,
   projectShareLink,
 } from "#lib/server/db/schema.ts";
-import { sha256Hex } from "#lib/server/projects.ts";
+import { sha256Hex } from "#lib/server/projects/access.ts";
 
 import type { PageServerLoad } from "./$types";
 

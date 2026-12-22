@@ -24,7 +24,11 @@ describe("usage summary helpers", () => {
 
   test("builds storage, AI, and compile meters with clamped percentages and settings links", () => {
     const meters = buildUsageMeters({
-      plan: "free",
+      limits: {
+        storageBytes: 500 * 1024 * 1024,
+        aiNanos: 2_000_000_000,
+        compileSeconds: 3_600,
+      },
       storageBytes: 250 * 1024 * 1024,
       aiSpentNanos: 2_500_000_000,
       compileSeconds: 900,
@@ -41,10 +45,13 @@ describe("usage summary helpers", () => {
 
   test("respects custom AI monthly cap when provided", () => {
     const meters = buildUsageMeters({
-      plan: "pro",
+      limits: {
+        storageBytes: 1024,
+        aiNanos: 10_000_000_000,
+        compileSeconds: 3_600,
+      },
       storageBytes: 0,
       aiSpentNanos: 5_000_000_000,
-      aiCapNanos: 10_000_000_000,
       compileSeconds: 0,
     });
 

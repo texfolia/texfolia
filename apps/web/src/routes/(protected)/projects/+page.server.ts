@@ -8,17 +8,17 @@ import {
   parseGitRemote,
 } from "#lib/server/git.ts";
 import { resolveUserOrganization } from "#lib/server/organizations.ts";
+import { listUserProjects } from "#lib/server/projects/access.ts";
 import {
   createProjectWithFiles,
   duplicateProject,
-  listUserProjects,
   permanentlyDeleteProject,
   renameProject,
   restoreProject,
   setProjectTags,
   STARTER_TEMPLATES,
   trashProject,
-} from "#lib/server/projects.ts";
+} from "#lib/server/projects/lifecycle.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 

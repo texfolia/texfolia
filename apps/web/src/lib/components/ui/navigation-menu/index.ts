@@ -11,20 +11,13 @@ import Root from "./navigation-menu.svelte";
 
 export {
   Content,
-  Content as NavigationMenuContent,
   createNavigationMenuController,
   Indicator,
-  Indicator as NavigationMenuIndicator,
   Item,
-  Item as NavigationMenuItem,
   Link,
-  Link as NavigationMenuLink,
   List,
-  List as NavigationMenuList,
   Root,
   Root as NavigationMenu,
   Trigger,
-  Trigger as NavigationMenuTrigger,
   Viewport,
-  Viewport as NavigationMenuViewport,
 };

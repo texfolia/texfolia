@@ -13,25 +13,30 @@ import {
   user,
 } from "#lib/server/db/schema.ts";
 import {
-  acceptTypedSuggestion,
   canComment,
   canManage,
   canWrite,
-  createReviewDiscussion,
-  createTypedSuggestion,
-  deleteReviewThread,
-  listProjectNodes,
-  listProjectReviews,
   listRecentProjects,
-  loadProjectConfig,
-  pickMainFile,
-  readNodeText,
-  replyToReviewThread,
   resolveProjectAccess,
   sha256Hex,
+} from "#lib/server/projects/access.ts";
+import {
+  loadProjectConfig,
   updateProjectConfig,
+} from "#lib/server/projects/config.ts";
+import {
+  acceptTypedSuggestion,
+  createReviewThread,
+  deleteReviewThread,
+  listProjectReviews,
+  replyToReviewThread,
   updateReviewThreadStatus,
-} from "#lib/server/projects.ts";
+} from "#lib/server/projects/reviews.ts";
+import {
+  listProjectNodes,
+  pickMainFile,
+  readNodeText,
+} from "#lib/server/projects/tree.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -138,6 +143,46 @@ export const load: PageServerLoad = async ({
     threads,
   };
 };
+
+async function addReviewThread(
+  { params, request, locals, cookies }: Parameters<Actions[string]>[0],
+  kind: "comment" | "suggestion",
+) {
+  const access = await resolveProjectAccess(
+    locals.db,
+    params.projectId,
+    locals.user?.id ?? null,
+    cookies.get("texfolia_share"),
+  );
+  if (!access) return fail(404, { error: "Project not found" });
+  const form = await request.formData();
+  const quote = String(form.get("quote") ?? "");
+  const startLine = optionalInt(form.get("startLine"));
+  const result = await createReviewThread(
+    locals.db,
+    access,
+    {
+      id: locals.user?.id ?? null,
+      name: locals.user?.name ?? "Guest",
+    },
+    {
+      kind,
+      nodeId: form.get("nodeId"),
+      body: form.get("body") ?? "",
+      quote: kind === "comment" ? quote.trim() || null : quote,
+      suggestedText: form.get("suggestedText") ?? "",
+      contextBefore: form.get("contextBefore"),
+      contextAfter: form.get("contextAfter"),
+      fromOffset: optionalInt(form.get("fromOffset")),
+      toOffset: optionalInt(form.get("toOffset")),
+      startLine,
+      endLine: optionalInt(form.get("endLine")) ?? startLine,
+    },
+  );
+  if (!result.ok) return fail(result.status, { error: result.error });
+  await notifyProjectReviewsChanged(locals.bindings, params.projectId);
+  return result;
+}
 
 export const actions: Actions = {
   updateConfig: async ({ params, request, locals, cookies }) => {
@@ -317,70 +362,8 @@ export const actions: Actions = {
     return { ok: true };
   },
 
-  addComment: async ({ params, request, locals, cookies }) => {
-    const access = await resolveProjectAccess(
-      locals.db,
-      params.projectId,
-      locals.user?.id ?? null,
-      cookies.get("texfolia_share"),
-    );
-    if (!access) return fail(404, { error: "Project not found" });
-
-    const form = await request.formData();
-    const actor = {
-      id: locals.user?.id ?? null,
-      name: locals.user?.name ?? "Guest",
-    };
-    const res = await createReviewDiscussion(locals.db, access, actor, {
-      nodeId: String(form.get("nodeId") || ""),
-      body: String(form.get("body") || ""),
-      quote: String(form.get("quote") || "").trim() || null,
-      contextBefore: (form.get("contextBefore") as string | null) ?? null,
-      contextAfter: (form.get("contextAfter") as string | null) ?? null,
-      fromOffset: optionalInt(form.get("fromOffset")),
-      toOffset: optionalInt(form.get("toOffset")),
-      startLine: optionalInt(form.get("startLine") ?? form.get("line")),
-      endLine: optionalInt(
-        form.get("endLine") ?? form.get("startLine") ?? form.get("line"),
-      ),
-    });
-    if (!res.ok) return fail(res.status, { error: res.error });
-    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
-    return { ok: true, threadId: res.threadId };
-  },
-
-  addSuggestion: async ({ params, request, locals, cookies }) => {
-    const access = await resolveProjectAccess(
-      locals.db,
-      params.projectId,
-      locals.user?.id ?? null,
-      cookies.get("texfolia_share"),
-    );
-    if (!access) return fail(404, { error: "Project not found" });
-
-    const form = await request.formData();
-    const actor = {
-      id: locals.user?.id ?? null,
-      name: locals.user?.name ?? "Guest",
-    };
-    const res = await createTypedSuggestion(locals.db, access, actor, {
-      nodeId: String(form.get("nodeId") || ""),
-      quote: String(form.get("quote") || ""),
-      suggestedText: String(form.get("suggestedText") ?? ""),
-      body: String(form.get("body") || ""),
-      contextBefore: (form.get("contextBefore") as string | null) ?? null,
-      contextAfter: (form.get("contextAfter") as string | null) ?? null,
-      fromOffset: optionalInt(form.get("fromOffset")),
-      toOffset: optionalInt(form.get("toOffset")),
-      startLine: optionalInt(form.get("startLine") ?? form.get("line")),
-      endLine: optionalInt(
-        form.get("endLine") ?? form.get("startLine") ?? form.get("line"),
-      ),
-    });
-    if (!res.ok) return fail(res.status, { error: res.error });
-    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
-    return { ok: true, threadId: res.threadId };
-  },
+  addComment: (event) => addReviewThread(event, "comment"),
+  addSuggestion: (event) => addReviewThread(event, "suggestion"),
 
   acceptSuggestion: async ({ params, request, locals, cookies }) => {
     const access = await resolveProjectAccess(

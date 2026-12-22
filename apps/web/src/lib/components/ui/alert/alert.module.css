@@ -20,10 +20,6 @@
       column-gap: 0.5rem;
     }
 
-    &:has(.action) {
-      padding-right: 4.5rem;
-    }
-
     & :global(> svg) {
       grid-row: span 2;
       width: 1rem;
@@ -93,11 +89,5 @@
     font-size: 0.875rem;
     color: var(--muted-foreground);
     text-wrap: pretty;
-  }
-
-  .action {
-    position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
   }
 }

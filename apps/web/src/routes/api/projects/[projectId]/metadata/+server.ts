@@ -1,12 +1,10 @@
 import { error, json } from "@sveltejs/kit";
 
 import { listCompileJobs } from "#lib/server/compile.ts";
-import {
-  listProjectNodes,
-  listProjectReviews,
-  loadProjectConfig,
-  resolveProjectAccess,
-} from "#lib/server/projects.ts";
+import { resolveProjectAccess } from "#lib/server/projects/access.ts";
+import { loadProjectConfig } from "#lib/server/projects/config.ts";
+import { listProjectReviews } from "#lib/server/projects/reviews.ts";
+import { listProjectNodes } from "#lib/server/projects/tree.ts";
 
 import type { RequestHandler } from "./$types";
 

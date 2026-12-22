@@ -1,124 +1,102 @@
-import {
-  BETTER_AUTH_SECRET,
-  GITHUB_CLIENT_ID,
-  GITHUB_CLIENT_SECRET,
-  GITLAB_CLIENT_ID,
-  GITLAB_CLIENT_SECRET,
-  GOOGLE_CLIENT_ID,
-  GOOGLE_CLIENT_SECRET,
-  MICROSOFT_CLIENT_ID,
-  MICROSOFT_CLIENT_SECRET,
-  ORIGIN,
-  STRIPE_PRO_PRICE_ID,
-  STRIPE_SECRET_KEY,
-  STRIPE_TEAM_PRICE_ID,
-  STRIPE_WEBHOOK_SECRET,
-} from "$app/env/private";
-import { getRequestEvent } from "$app/server";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { mcp } from "@better-auth/mcp";
 import { stripe as betterAuthStripe } from "@better-auth/stripe";
-import {
-  betterAuth,
-  type BetterAuthOptions,
-  type BetterAuthPlugin,
-} from "better-auth";
+import { betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { jwt } from "better-auth/plugins/jwt";
 import { organization } from "better-auth/plugins/organization";
-import { sveltekitCookies } from "better-auth/svelte-kit";
-import Stripe from "stripe";
+import type { sveltekitCookies } from "better-auth/svelte-kit";
 
+import { proPlan, teamPlan } from "#lib/server/billing/pricing.ts";
 import {
   assertBillingScope,
+  createStripeClient,
   handleStripeCreditEvent,
-} from "#lib/server/billing.ts";
-import type { Db } from "#lib/server/db/index.ts";
+} from "#lib/server/billing/stripe.ts";
+import type { DbConnection } from "#lib/server/db/index.ts";
 import * as schema from "#lib/server/db/schema.ts";
-import {
-  ensurePersonalOrganization,
-  isOrganizationAdmin,
-  resolveUserOrganization,
-} from "#lib/server/organizations.ts";
+import { isOrganizationAdmin } from "#lib/server/organizations.ts";
 
-async function sendEmailFallback(
+async function sendAuthEmail(
   platformEnv: App.Platform["env"] | undefined,
   to: string,
   subject: string,
   text: string,
 ) {
-  if (platformEnv?.EMAIL) {
-    await platformEnv.EMAIL.send({
-      from: "Texfolia <noreply@texfolia.com>",
-      to,
-      subject,
-      text,
-    });
-    return;
-  }
-  console.info(
-    `[texfolia-mail] to=${to} subject=${JSON.stringify(subject)}\n${text}`,
-  );
+  if (!platformEnv?.EMAIL) throw new Error("Email delivery is unavailable.");
+  await platformEnv.EMAIL.send({
+    from: "Texfolia <noreply@texfolia.com>",
+    to,
+    subject,
+    text,
+  });
 }
 
-export function createAuth(db: Db, platformEnv?: App.Platform["env"]) {
-  const baseURL = ORIGIN;
-  const parsed = new URL(baseURL);
-  const alternate = new URL(baseURL);
-  if (parsed.hostname === "localhost") alternate.hostname = "127.0.0.1";
-  else if (parsed.hostname === "127.0.0.1") alternate.hostname = "localhost";
+export interface AuthEnvironment {
+  ORIGIN?: string;
+  BETTER_AUTH_SECRET?: string;
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GITLAB_CLIENT_ID?: string;
+  GITLAB_CLIENT_SECRET?: string;
+  MICROSOFT_CLIENT_ID?: string;
+  MICROSOFT_CLIENT_SECRET?: string;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  STRIPE_PRO_PRICE_ID?: string;
+  STRIPE_TEAM_PRICE_ID?: string;
+}
 
-  const socialProviders: NonNullable<BetterAuthOptions["socialProviders"]> = {};
-  for (const [name, clientId, clientSecret] of [
-    ["github", GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET],
-    ["google", GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET],
-    ["gitlab", GITLAB_CLIENT_ID, GITLAB_CLIENT_SECRET],
-    ["microsoft", MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET],
-  ] as const) {
-    if (clientId && clientSecret)
-      socialProviders[name] = { clientId, clientSecret };
-  }
-
-  const stripeClient = new Stripe(STRIPE_SECRET_KEY || "sk_test_placeholder");
-
-  return betterAuth({
+export function createAuth(
+  db: DbConnection,
+  {
+    ORIGIN,
+    BETTER_AUTH_SECRET,
+    GITHUB_CLIENT_ID,
+    GITHUB_CLIENT_SECRET,
+    GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET,
+    GITLAB_CLIENT_ID,
+    GITLAB_CLIENT_SECRET,
+    MICROSOFT_CLIENT_ID,
+    MICROSOFT_CLIENT_SECRET,
+    STRIPE_SECRET_KEY,
+    STRIPE_WEBHOOK_SECRET,
+    STRIPE_PRO_PRICE_ID,
+    STRIPE_TEAM_PRICE_ID,
+  }: AuthEnvironment,
+  platformEnv?: App.Platform["env"],
+  cookies?: ReturnType<typeof sveltekitCookies>,
+) {
+  const stripeClient = createStripeClient(
+    STRIPE_SECRET_KEY,
+    STRIPE_WEBHOOK_SECRET,
+  );
+  const auth = betterAuth({
     appName: "Texfolia",
-    baseURL,
+    baseURL: ORIGIN,
     secret: BETTER_AUTH_SECRET,
-    trustedOrigins:
-      alternate.origin !== parsed.origin ? [alternate.origin] : undefined,
     database: drizzleAdapter(db, {
       provider: "pg",
       schema,
-    }) as BetterAuthOptions["database"],
+    }),
     databaseHooks: {
       user: {
         create: {
-          after: async (createdUser) => {
-            await ensurePersonalOrganization(db, {
-              id: createdUser.id,
-              name: createdUser.name,
-              email: createdUser.email,
-            });
-          },
-        },
-      },
-      session: {
-        create: {
-          before: async (session) => {
-            const activeOrgId = (
-              session as { activeOrganizationId?: string | null }
-            ).activeOrganizationId;
-            if (activeOrgId) return { data: session };
-            const org = await resolveUserOrganization(db, session.userId);
-            if (!org) return { data: session };
-            return {
-              data: {
-                ...session,
-                activeOrganizationId: org.id,
+          async after(user): Promise<void> {
+            const name = user.name.trim() || user.email.split("@")[0];
+            await auth.api.createOrganization({
+              body: {
+                userId: user.id,
+                name: `${name}'s Workspace`,
+                slug: `personal-${crypto.randomUUID()}`,
+                metadata: { personal: true, ownerUserId: user.id },
+                keepCurrentActiveOrganization: true,
               },
-            };
+            });
           },
         },
       },
@@ -131,19 +109,12 @@ export function createAuth(db: Db, platformEnv?: App.Platform["env"]) {
         assertBillingScope(ctx);
       }),
     },
-    emailAndPassword: { enabled: false },
+    disabledPaths: ["/token"],
     user: {
-      additionalFields: {
-        settings: {
-          type: "string",
-          required: false,
-          input: false,
-        },
-      },
       changeEmail: {
         enabled: true,
         async sendChangeEmailConfirmation({ user, newEmail, url }) {
-          await sendEmailFallback(
+          await sendAuthEmail(
             platformEnv,
             user.email,
             "Confirm your new Texfolia email",
@@ -154,7 +125,7 @@ export function createAuth(db: Db, platformEnv?: App.Platform["env"]) {
       deleteUser: {
         enabled: true,
         async sendDeleteAccountVerification({ user, url }) {
-          await sendEmailFallback(
+          await sendAuthEmail(
             platformEnv,
             user.email,
             "Confirm deleting your Texfolia account",
@@ -163,13 +134,33 @@ export function createAuth(db: Db, platformEnv?: App.Platform["env"]) {
         },
       },
     },
-    socialProviders,
+    socialProviders: {
+      github:
+        GITHUB_CLIENT_ID && GITHUB_CLIENT_SECRET
+          ? { clientId: GITHUB_CLIENT_ID, clientSecret: GITHUB_CLIENT_SECRET }
+          : undefined,
+      google:
+        GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET
+          ? { clientId: GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET }
+          : undefined,
+      gitlab:
+        GITLAB_CLIENT_ID && GITLAB_CLIENT_SECRET
+          ? { clientId: GITLAB_CLIENT_ID, clientSecret: GITLAB_CLIENT_SECRET }
+          : undefined,
+      microsoft:
+        MICROSOFT_CLIENT_ID && MICROSOFT_CLIENT_SECRET
+          ? {
+              clientId: MICROSOFT_CLIENT_ID,
+              clientSecret: MICROSOFT_CLIENT_SECRET,
+            }
+          : undefined,
+    },
     plugins: [
       organization({
         teams: { enabled: true },
         async sendInvitationEmail(data) {
-          const inviteUrl = `${baseURL}/accept-invitation/${data.id}`;
-          await sendEmailFallback(
+          const inviteUrl = `${ORIGIN}/accept-invitation/${data.id}`;
+          await sendAuthEmail(
             platformEnv,
             data.email,
             `You've been invited to ${data.organization.name} on Texfolia`,
@@ -181,10 +172,10 @@ export function createAuth(db: Db, platformEnv?: App.Platform["env"]) {
         storeOTP: "hashed",
         async sendVerificationOTP({ email, otp, type }) {
           if (type !== "sign-in") return;
-          await sendEmailFallback(
+          await sendAuthEmail(
             platformEnv,
             email,
-            `Your Texfolia sign-in code: ${otp}`,
+            "Your Texfolia sign-in code",
             `Enter this 6-digit code to sign in to Texfolia: ${otp}`,
           );
         },
@@ -193,7 +184,7 @@ export function createAuth(db: Db, platformEnv?: App.Platform["env"]) {
       mcp({
         loginPage: "/login",
         consentPage: "/consent",
-        resource: `${baseURL}/mcp`,
+        resource: `${ORIGIN}/mcp`,
         scopes: [
           "openid",
           "profile",
@@ -204,45 +195,51 @@ export function createAuth(db: Db, platformEnv?: App.Platform["env"]) {
         ],
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
-      }) as unknown as BetterAuthPlugin,
-      betterAuthStripe({
-        stripeClient,
-        stripeWebhookSecret: STRIPE_WEBHOOK_SECRET || "whsec_placeholder",
-        createCustomerOnSignUp: false,
-        organization: { enabled: true },
-        onEvent: (event) => handleStripeCreditEvent(db, event),
-        subscription: {
-          enabled: true,
-          authorizeReference: async ({ user: u, referenceId }) => {
-            return isOrganizationAdmin(db, referenceId, u.id);
-          },
-          plans: [
-            { name: "pro", priceId: STRIPE_PRO_PRICE_ID },
-            {
-              name: "team",
-              priceId: STRIPE_TEAM_PRICE_ID,
-              seatPriceId: STRIPE_TEAM_PRICE_ID,
-            },
-          ],
-          getCheckoutSessionParams: ({ subscription: sub }) => ({
-            params: {
-              automatic_tax: { enabled: true },
-              billing_address_collection: "required",
-              tax_id_collection: { enabled: true },
-              ...(sub.stripeCustomerId
-                ? { customer_update: { name: "auto", address: "auto" } }
-                : {}),
-            },
-          }),
-        },
-      }) as unknown as BetterAuthPlugin,
-      sveltekitCookies(getRequestEvent),
+      }),
+      ...(stripeClient && STRIPE_WEBHOOK_SECRET
+        ? [
+            betterAuthStripe({
+              stripeClient,
+              stripeWebhookSecret: STRIPE_WEBHOOK_SECRET,
+              createCustomerOnSignUp: false,
+              organization: { enabled: true },
+              onEvent: (event) => handleStripeCreditEvent(db, event),
+              subscription: {
+                enabled: true,
+                authorizeReference: async ({ user: u, referenceId }) => {
+                  return isOrganizationAdmin(db, referenceId, u.id);
+                },
+                plans: [
+                  { ...proPlan, priceId: STRIPE_PRO_PRICE_ID },
+                  {
+                    ...teamPlan,
+                    priceId: STRIPE_TEAM_PRICE_ID,
+                    seatPriceId: STRIPE_TEAM_PRICE_ID,
+                  },
+                ],
+                getCheckoutSessionParams: ({ subscription: sub }) => ({
+                  params: {
+                    automatic_tax: { enabled: true },
+                    billing_address_collection: "required",
+                    tax_id_collection: { enabled: true },
+                    ...(sub.stripeCustomerId
+                      ? { customer_update: { name: "auto", address: "auto" } }
+                      : {}),
+                  },
+                }),
+              },
+            }),
+          ]
+        : []),
+      ...(cookies ? [cookies] : []),
     ],
     advanced: {
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
       database: { joins: true },
     },
   });
+
+  return auth;
 }
 
 export type Auth = ReturnType<typeof createAuth>;

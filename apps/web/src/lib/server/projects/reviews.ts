@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { Db } from "#lib/server/db/index.ts";
+import type { Db, DbConnection } from "#lib/server/db/index.ts";
 import {
   projectComment,
   projectCommentThread,
@@ -78,7 +78,7 @@ export interface ReviewActor {
   agent?: boolean;
 }
 
-const optionalAnchorFields = {
+export const optionalAnchorFields = {
   quote: v.optional(v.nullable(v.string())),
   contextBefore: v.optional(v.nullable(v.string())),
   contextAfter: v.optional(v.nullable(v.string())),
@@ -88,32 +88,31 @@ const optionalAnchorFields = {
   endLine: v.optional(v.nullable(v.number())),
 };
 
-export const createDiscussionSchema = v.object({
-  nodeId: v.pipe(v.string(), v.minLength(1)),
-  body: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(10_000)),
-  ...optionalAnchorFields,
-});
-
-export const createSuggestionSchema = v.object({
-  nodeId: v.pipe(v.string(), v.minLength(1)),
-  quote: v.pipe(v.string(), v.minLength(1)),
-  suggestedText: v.string(),
-  body: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(10_000))),
-  contextBefore: v.optional(v.nullable(v.string())),
-  contextAfter: v.optional(v.nullable(v.string())),
-  fromOffset: v.optional(v.nullable(v.number())),
-  toOffset: v.optional(v.nullable(v.number())),
-  startLine: v.optional(v.nullable(v.number())),
-  endLine: v.optional(v.nullable(v.number())),
-});
-
-export const replyReviewSchema = v.object({
-  threadId: v.pipe(v.string(), v.minLength(1)),
-  body: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(10_000)),
+const body = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(10_000));
+const nodeId = v.pipe(v.string(), v.uuid());
+const newThreadSchema = v.variant("kind", [
+  v.object({
+    ...optionalAnchorFields,
+    kind: v.literal("comment"),
+    nodeId,
+    body,
+  }),
+  v.object({
+    ...optionalAnchorFields,
+    kind: v.literal("suggestion"),
+    nodeId,
+    quote: v.pipe(v.string(), v.minLength(1)),
+    suggestedText: v.string(),
+    body: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(10_000))),
+  }),
+]);
+const replyReviewSchema = v.object({
+  threadId: v.pipe(v.string(), v.uuid()),
+  body,
 });
 
 async function assertTextNodeInProject(
-  db: Db,
+  db: DbConnection,
   projectId: string,
   nodeId: string,
 ) {
@@ -132,11 +131,7 @@ async function assertTextNodeInProject(
   return node;
 }
 
-/**
- * Creates a review discussion thread (`kind = "comment"`). Kept strictly
- * separate from typed suggestions (`kind = "suggestion"`).
- */
-export async function createReviewDiscussion(
+export async function createReviewThread(
   db: Db,
   access: ProjectAccess,
   actor: ReviewActor,
@@ -145,124 +140,35 @@ export async function createReviewDiscussion(
   { ok: true; threadId: string } | { ok: false; status: number; error: string }
 > {
   if (!canComment(access.role)) {
-    return { ok: false, status: 403, error: "Commenting is not allowed" };
+    return { ok: false, status: 403, error: "Review access required" };
   }
-  const parsed = v.safeParse(createDiscussionSchema, rawInput);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      status: 400,
-      error: parsed.issues[0]?.message ?? "Invalid discussion payload",
-    };
-  }
-  const input = parsed.output;
-  const node = await assertTextNodeInProject(
-    db,
-    access.project.id,
-    input.nodeId,
-  );
-  if (!node) {
-    return { ok: false, status: 404, error: "Target file not found" };
-  }
-
-  const [thread] = await db
-    .insert(projectCommentThread)
-    .values({
-      projectId: access.project.id,
-      nodeId: input.nodeId,
-      kind: "comment",
-      status: "open",
-      quote: input.quote ?? null,
-      contextBefore: input.contextBefore ?? null,
-      contextAfter: input.contextAfter ?? null,
-      fromOffset: input.fromOffset ?? null,
-      toOffset: input.toOffset ?? null,
-      startLine: input.startLine ?? null,
-      endLine: input.endLine ?? null,
-      suggestedText: null,
-      authorId: actor.id,
-      authorName: actor.name,
-      createdByAgent: actor.agent ?? false,
-    })
-    .returning();
-
-  await db.insert(projectComment).values({
-    threadId: thread.id,
-    projectId: access.project.id,
-    body: input.body,
+  const parsed = v.safeParse(newThreadSchema, rawInput);
+  if (!parsed.success)
+    return { ok: false, status: 400, error: parsed.issues[0].message };
+  const { body, ...input } = parsed.output;
+  const projectId = access.project.id;
+  const author = {
     authorId: actor.id,
     authorName: actor.name,
     createdByAgent: actor.agent ?? false,
+  };
+
+  return db.transaction(async (tx) => {
+    if (!(await assertTextNodeInProject(tx, projectId, input.nodeId))) {
+      return { ok: false, status: 404, error: "Target file not found" };
+    }
+    const [thread] = await tx
+      .insert(projectCommentThread)
+      .values({ ...input, ...author, projectId, status: "open" })
+      .returning({ id: projectCommentThread.id });
+    await tx.insert(projectComment).values({
+      ...author,
+      projectId,
+      threadId: thread.id,
+      body: body || "Suggested edit",
+    });
+    return { ok: true, threadId: thread.id };
   });
-
-  return { ok: true, threadId: thread.id };
-}
-
-/**
- * Creates a typed suggestion thread (`kind = "suggestion"`) with required
- * quote + `suggestedText` so it can be applied via a checked write.
- */
-export async function createTypedSuggestion(
-  db: Db,
-  access: ProjectAccess,
-  actor: ReviewActor,
-  rawInput: unknown,
-): Promise<
-  { ok: true; threadId: string } | { ok: false; status: number; error: string }
-> {
-  if (!canComment(access.role)) {
-    return { ok: false, status: 403, error: "Suggesting edits is not allowed" };
-  }
-  const parsed = v.safeParse(createSuggestionSchema, rawInput);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      status: 400,
-      error: parsed.issues[0]?.message ?? "Invalid suggestion payload",
-    };
-  }
-  const input = parsed.output;
-  const node = await assertTextNodeInProject(
-    db,
-    access.project.id,
-    input.nodeId,
-  );
-  if (!node) {
-    return { ok: false, status: 404, error: "Target file not found" };
-  }
-
-  const [thread] = await db
-    .insert(projectCommentThread)
-    .values({
-      projectId: access.project.id,
-      nodeId: input.nodeId,
-      kind: "suggestion",
-      status: "open",
-      quote: input.quote,
-      contextBefore: input.contextBefore ?? null,
-      contextAfter: input.contextAfter ?? null,
-      fromOffset: input.fromOffset ?? null,
-      toOffset: input.toOffset ?? null,
-      startLine: input.startLine ?? null,
-      endLine: input.endLine ?? null,
-      suggestedText: input.suggestedText,
-      authorId: actor.id,
-      authorName: actor.name,
-      createdByAgent: actor.agent ?? false,
-    })
-    .returning();
-
-  const note = input.body?.trim() || "Suggested edit";
-  await db.insert(projectComment).values({
-    threadId: thread.id,
-    projectId: access.project.id,
-    body: note,
-    authorId: actor.id,
-    authorName: actor.name,
-    createdByAgent: actor.agent ?? false,
-  });
-
-  return { ok: true, threadId: thread.id };
 }
 
 export async function replyToReviewThread(
@@ -474,7 +380,7 @@ export async function acceptTypedSuggestion(
     }
 
     const node = await assertTextNodeInProject(
-      tx as unknown as Db,
+      tx,
       access.project.id,
       thread.nodeId,
     );
@@ -512,7 +418,7 @@ export async function acceptTypedSuggestion(
     }
 
     const writeResult = await saveNodeContent(
-      tx as unknown as Db,
+      tx,
       sources,
       access.project.id,
       node.id,

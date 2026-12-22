@@ -1,15 +1,14 @@
 import { error, json } from "@sveltejs/kit";
 import * as v from "valibot";
 
+import { canWrite, resolveProjectAccess } from "#lib/server/projects/access.ts";
 import {
-  canWrite,
   createNodeSchema,
   createProjectNode,
   deleteProjectNode,
   listProjectNodes,
   renameOrMoveProjectNode,
-  resolveProjectAccess,
-} from "#lib/server/projects.ts";
+} from "#lib/server/projects/tree.ts";
 
 import type { RequestHandler } from "./$types";
 

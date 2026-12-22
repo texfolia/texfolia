@@ -15,6 +15,10 @@
   import * as Card from "#lib/components/ui/card/index.ts";
   import WorkspaceShowcase from "#lib/components/workspace-showcase.svelte";
 
+  import type { PageData } from "./$types";
+
+  let { data }: { data: PageData } = $props();
+
   const workspaceCapabilities = [
     {
       icon: Keyboard,
@@ -38,7 +42,7 @@
     },
   ] as const;
 
-  const compilerSpecs = [
+  const compilerSpecs = $derived([
     {
       value: "3 engines",
       label: "pdfLaTeX, XeLaTeX, LuaLaTeX",
@@ -58,12 +62,12 @@
         "Keep chapters, high-resolution figures, custom class files, and bibliographies in one repository.",
     },
     {
-      value: "$0.10/hr",
+      value: `${data.compileOverageRate}/hr`,
       label: "Extra compile time",
       detail:
         "Every plan includes compile time. Extra time comes out of your prepaid credit.",
     },
-  ] as const;
+  ]);
 </script>
 
 <svelte:head>
@@ -104,26 +108,42 @@
   </div>
 </section>
 
+{#snippet sectionHeading(
+  title: string,
+  description: string,
+  href: string,
+  label: string,
+  Icon: typeof ArrowRight,
+)}
+  <header
+    class="mb-10 flex flex-col justify-between gap-4 lg:flex-row lg:items-end"
+  >
+    <div>
+      <h2
+        class="text-[clamp(1.5rem,2.5vw,2rem)] leading-tight font-semibold tracking-tight"
+      >
+        {title}
+      </h2>
+      <p class="text-muted-foreground mt-2 max-w-xl text-[0.9375rem]">
+        {description}
+      </p>
+    </div>
+    <Button {href} variant="ghost" size="sm">
+      <span>{label}</span>
+      <Icon aria-hidden="true" />
+    </Button>
+  </header>
+{/snippet}
+
 <section id="agent" class="border-border border-t py-18 lg:py-24">
   <div class="mx-auto w-full max-w-6xl px-5">
-    <header
-      class="mb-10 flex flex-col justify-between gap-4 lg:flex-row lg:items-end"
-    >
-      <div>
-        <h2
-          class="text-[clamp(1.5rem,2.5vw,2rem)] leading-tight font-semibold tracking-tight"
-        >
-          Review edits in the source.
-        </h2>
-        <p class="text-muted-foreground mt-2 max-w-xl text-[0.9375rem]">
-          Read proposed LaTeX and approve what belongs in your paper.
-        </p>
-      </div>
-      <Button href="/projects" variant="ghost" size="sm">
-        <span>Try the AI agent</span>
-        <ArrowRight aria-hidden="true" />
-      </Button>
-    </header>
+    {@render sectionHeading(
+      "Review edits in the source.",
+      "Read proposed LaTeX and approve what belongs in your paper.",
+      "/projects",
+      "Try the AI agent",
+      ArrowRight,
+    )}
 
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Card.Root
@@ -157,24 +177,13 @@
 
 <section id="collaboration" class="border-border border-t py-18 lg:py-24">
   <div class="mx-auto w-full max-w-6xl px-5">
-    <header
-      class="mb-10 flex flex-col justify-between gap-4 lg:flex-row lg:items-end"
-    >
-      <div>
-        <h2
-          class="text-[clamp(1.5rem,2.5vw,2rem)] leading-tight font-semibold tracking-tight"
-        >
-          Two ways to write together.
-        </h2>
-        <p class="text-muted-foreground mt-2 max-w-xl text-[0.9375rem]">
-          Edit live in the browser, or sync locally with GitHub and GitLab.
-        </p>
-      </div>
-      <Button href="/projects" variant="ghost" size="sm">
-        <span>Start collaborating</span>
-        <ArrowRight aria-hidden="true" />
-      </Button>
-    </header>
+    {@render sectionHeading(
+      "Two ways to write together.",
+      "Edit live in the browser, or sync locally with GitHub and GitLab.",
+      "/projects",
+      "Start collaborating",
+      ArrowRight,
+    )}
 
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Card.Root
@@ -231,28 +240,13 @@
 
 <section id="compiler" class="border-border border-t py-18 lg:py-24">
   <div class="mx-auto w-full max-w-6xl px-5">
-    <header
-      class="mb-10 flex flex-col justify-between gap-4 lg:flex-row lg:items-end"
-    >
-      <div>
-        <h2
-          class="text-[clamp(1.5rem,2.5vw,2rem)] leading-tight font-semibold tracking-tight"
-        >
-          Compile without installing TeX.
-        </h2>
-        <p class="text-muted-foreground mt-2 max-w-xl text-[0.9375rem]">
-          Managed TeX Live builds beside your source, ready in seconds.
-        </p>
-      </div>
-      <Button
-        href="https://docs.texfolia.com/compiling/"
-        variant="ghost"
-        size="sm"
-      >
-        <span>Cloud compilation docs</span>
-        <ArrowUpRight aria-hidden="true" />
-      </Button>
-    </header>
+    {@render sectionHeading(
+      "Compile without installing TeX.",
+      "Managed TeX Live builds beside your source, ready in seconds.",
+      "https://docs.texfolia.com/compiling/",
+      "Cloud compilation docs",
+      ArrowUpRight,
+    )}
 
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {#each compilerSpecs as spec (spec.value)}

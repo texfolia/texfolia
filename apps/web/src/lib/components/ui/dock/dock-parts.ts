@@ -7,7 +7,6 @@ import type { dock, DockPanel } from "./index.ts";
 export type DockRenderContext = {
   handle: PrimitiveHandle<typeof dock>;
   getLayout: () => ReturnType<PrimitiveHandle<typeof dock>["api"]["getLayout"]>;
-  getStacked: () => boolean;
   getRenderPanel: () => Snippet<[DockPanel]>;
   getRenderTabIcon: () => Snippet<[DockPanel]> | undefined;
   getRenderNewMenu: () => Snippet<[string | undefined]> | undefined;
