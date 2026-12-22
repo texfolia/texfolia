@@ -9,13 +9,24 @@
   let busy = $state(false);
   let error = $state("");
 
-  async function respond(accept: boolean) {
+  const scopes = $derived(data.scope.split(/\s+/));
+  const canLimitWrite = $derived(
+    scopes.includes("mcp:read") && scopes.includes("mcp:write"),
+  );
+
+  async function respond(accept: boolean, limitWrite = false) {
     busy = true;
     error = "";
     const res = await fetch("/api/auth/oauth2/consent", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ accept, consent_code: data.consentCode }),
+      body: JSON.stringify({
+        accept,
+        oauth_query: data.oauthQuery,
+        scope: limitWrite
+          ? scopes.filter((scope) => scope !== "mcp:write").join(" ")
+          : undefined,
+      }),
     });
     if (!res.ok) {
       error = "Could not complete authorization.";
@@ -23,9 +34,14 @@
       return;
     }
     const payload = (await res.json().catch(() => ({}))) as {
-      redirectURI?: string;
+      url?: string;
     };
-    window.location.assign(payload.redirectURI || "/projects");
+    if (!payload.url) {
+      error = "Authorization did not return a redirect.";
+      busy = false;
+      return;
+    }
+    window.location.assign(payload.url);
   }
 </script>
 
@@ -75,6 +91,16 @@
           >
             Deny
           </Button>
+          {#if canLimitWrite}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onclick={() => respond(true, true)}
+            >
+              Allow read only
+            </Button>
+          {/if}
           <Button size="sm" loading={busy} onclick={() => respond(true)}>
             Allow
           </Button>

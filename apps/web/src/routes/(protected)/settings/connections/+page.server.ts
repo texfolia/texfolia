@@ -5,6 +5,7 @@ import {
   oauthAccessToken,
   oauthClient,
   oauthConsent,
+  oauthRefreshToken,
 } from "#lib/server/db/auth-schema.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
@@ -56,22 +57,32 @@ export const actions: Actions = {
     const clientId = String(fd.get("clientId") ?? "");
     const userId = locals.user!.id;
     if (!clientId) return { ok: false };
-    await locals.db
-      .delete(oauthAccessToken)
-      .where(
-        and(
-          eq(oauthAccessToken.clientId, clientId),
-          eq(oauthAccessToken.userId, userId),
-        ),
-      );
-    await locals.db
-      .delete(oauthConsent)
-      .where(
-        and(
-          eq(oauthConsent.clientId, clientId),
-          eq(oauthConsent.userId, userId),
-        ),
-      );
+    await locals.db.transaction(async (tx) => {
+      await tx
+        .delete(oauthAccessToken)
+        .where(
+          and(
+            eq(oauthAccessToken.clientId, clientId),
+            eq(oauthAccessToken.userId, userId),
+          ),
+        );
+      await tx
+        .delete(oauthConsent)
+        .where(
+          and(
+            eq(oauthConsent.clientId, clientId),
+            eq(oauthConsent.userId, userId),
+          ),
+        );
+      await tx
+        .delete(oauthRefreshToken)
+        .where(
+          and(
+            eq(oauthRefreshToken.clientId, clientId),
+            eq(oauthRefreshToken.userId, userId),
+          ),
+        );
+    });
     return { ok: true };
   },
 };

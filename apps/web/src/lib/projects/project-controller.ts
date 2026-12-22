@@ -58,7 +58,10 @@ export function createProjectController(
             {
               method: "PUT",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify({ content: text }),
+              body: JSON.stringify({
+                content: text,
+                expectedObjectKey: workspace.revisions[nodeId],
+              }),
             },
           );
           if (!res.ok) {
@@ -72,8 +75,15 @@ export function createProjectController(
               `Save failed (HTTP ${res.status})`;
             continue;
           }
+          const saved = (await res.json()) as { objectKey: string };
+          workspace.revisions = {
+            ...workspace.revisions,
+            [nodeId]: saved.objectKey,
+          };
           savedCount++;
-          workspace.dirtyIds = { ...workspace.dirtyIds, [nodeId]: false };
+          if (workspace.contents[nodeId] === text) {
+            workspace.dirtyIds = { ...workspace.dirtyIds, [nodeId]: false };
+          }
         }
 
         if (firstError) {
@@ -99,24 +109,47 @@ export function createProjectController(
   async function compileProject(): Promise<boolean> {
     if (workspace.compiling) return false;
 
-    const saveResult = await saveAllDirty();
-    if (!saveResult.ok) {
-      // Do NOT compile from an uncommitted revision; keep the last good PDF.
-      workspace.statusText =
-        saveResult.error || "Save failed — fix save error before compiling";
-      return false;
-    }
-
     workspace.compiling = true;
+    try {
+      const saveResult = await saveAllDirty();
+      if (!saveResult.ok) return false;
+      if (Object.values(workspace.dirtyIds).some(Boolean)) {
+        workspace.statusText = "New edits are waiting to be saved";
+        return false;
+      }
+
+      const options = {
+        engine: workspace.engine,
+        mainFile: workspace.mainFile,
+      };
+      const result = await runCompile(options, opts.getFastPreview());
+      if (result.needsConvergence && result.sourceRevision) {
+        return (await runCompile(options, false, result.sourceRevision)).ok;
+      }
+      return result.ok;
+    } finally {
+      workspace.compiling = false;
+    }
+  }
+
+  async function runCompile(
+    options: Pick<ProjectWorkspaceState, "engine" | "mainFile">,
+    fast: boolean,
+    expectedSourceRevision?: string,
+  ): Promise<{
+    ok: boolean;
+    needsConvergence?: boolean;
+    sourceRevision?: string;
+  }> {
     workspace.statusText = "Compiling…";
     try {
       const res = await fetch(`/api/compile/${workspace.projectId}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          engine: workspace.engine,
-          mainFile: workspace.mainFile,
-          fast: opts.getFastPreview(),
+          ...options,
+          fast,
+          expectedSourceRevision,
         }),
       });
       const result = (await res.json().catch(() => ({}))) as {
@@ -124,6 +157,8 @@ export function createProjectController(
         message?: string;
         jobId?: string;
         status?: string;
+        needsConvergence?: boolean;
+        sourceRevision?: string;
         durationMs?: number | null;
         log?: string | null;
         job?: {
@@ -151,7 +186,7 @@ export function createProjectController(
           : null);
 
       if (res.ok && job) {
-        const pdfName = workspace.mainFile.replace(/\.tex$/i, ".pdf");
+        const pdfName = options.mainFile.replace(/\.tex$/i, ".pdf");
         const build = {
           id: job.id,
           status: job.status,
@@ -168,21 +203,23 @@ export function createProjectController(
         if (job.status === "succeeded") {
           workspace.statusText = "Compilation complete.";
           workspace.openOutput(pdfName, false);
-          return true;
+          return {
+            ok: true,
+            needsConvergence: fast && result.needsConvergence,
+            sourceRevision: result.sourceRevision,
+          };
         }
         workspace.statusText = result.error || "Compile failed";
         workspace.openBottomPanel("output");
-        return false;
+        return { ok: false };
       }
 
       workspace.statusText = result.error || result.message || "Compile failed";
       workspace.openBottomPanel("output");
-      return false;
+      return { ok: false };
     } catch {
       workspace.statusText = "Compile failed";
-      return false;
-    } finally {
-      workspace.compiling = false;
+      return { ok: false };
     }
   }
 
@@ -318,11 +355,18 @@ export function createProjectController(
       `/api/sources/${workspace.projectId}/${item.nodeId}`,
     );
     if (srcRes.ok) {
-      const d = (await srcRes.json()) as { content?: string };
-      if (typeof d.content === "string") {
+      const d = (await srcRes.json()) as {
+        content?: string;
+        objectKey: string | null;
+      };
+      if (typeof d.content === "string" && !workspace.dirtyIds[item.nodeId]) {
         workspace.contents = {
           ...workspace.contents,
           [item.nodeId]: d.content,
+        };
+        workspace.revisions = {
+          ...workspace.revisions,
+          [item.nodeId]: d.objectKey,
         };
         workspace.dirtyIds = { ...workspace.dirtyIds, [item.nodeId]: false };
       }

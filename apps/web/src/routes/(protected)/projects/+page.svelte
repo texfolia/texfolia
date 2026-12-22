@@ -42,6 +42,16 @@
 
   let search = $state("");
   let ownerFilter = $state("all");
+  let tagFilter = $state<string | null>(null);
+  const tagOptions = $derived([
+    { value: "all", label: "All tags" },
+    ...[...new Set(data.projects.flatMap((p) => p.tags.map((tag) => tag.name)))]
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => ({ value: `tag:${name}`, label: name })),
+  ]);
+  const selectedTag = $derived(
+    tagOptions.some(({ value }) => value === tagFilter) ? tagFilter : "all",
+  );
   let sort = $state<string | null>("modified");
   let layoutView = $state<"list" | "grid">("grid");
   let newDialogOpen = $state(false);
@@ -81,6 +91,11 @@
     const list = data.projects.filter((p) => {
       if (ownerFilter === "mine" && p.role !== "owner") return false;
       if (ownerFilter === "shared" && p.role === "owner") return false;
+      if (
+        selectedTag !== "all" &&
+        !p.tags.some(({ name }) => `tag:${name}` === selectedTag)
+      )
+        return false;
       if (q && !p.name.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -289,12 +304,31 @@
             </SegmentedControl.Item>
           </SegmentedControl.Root>
 
-          {#if ownerFilter !== "all" || search}
+          {#if tagOptions.length > 1}
+            <Select.Root
+              items={tagOptions}
+              bind:value={() => selectedTag, (value) => (tagFilter = value)}
+            >
+              <Select.Trigger size="sm" aria-label="Filter by tag">
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                {#each tagOptions as option (option.value)}
+                  <Select.Item value={option.value} label={option.label}>
+                    {option.label}
+                  </Select.Item>
+                {/each}
+              </Select.Content>
+            </Select.Root>
+          {/if}
+
+          {#if ownerFilter !== "all" || selectedTag !== "all" || search}
             <Button
               variant="ghost"
               size="sm"
               onclick={() => {
                 ownerFilter = "all";
+                tagFilter = null;
                 search = "";
               }}
             >

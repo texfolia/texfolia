@@ -10,6 +10,8 @@ interface RateLimitBinding {
 
 export interface CloudflareBindings {
   DATABASE_URL?: string;
+  AI?: Ai;
+  AI_FIXTURE_URL?: string;
   HYPERDRIVE?: { connectionString: string };
   SOURCES?: R2Bucket;
   BUILD_ARTIFACTS?: R2Bucket;

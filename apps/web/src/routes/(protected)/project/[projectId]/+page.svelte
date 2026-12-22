@@ -5,6 +5,7 @@
     ResizableHandle,
     ResizablePanel,
   } from "@ui-sdk/svelte/resizable";
+  import ReconnectingWebSocket from "partysocket/ws";
   import { onMount, untrack } from "svelte";
 
   import type {
@@ -22,6 +23,11 @@
   import type { AgentThreadSummary } from "#lib/components/project/project-threads-panel.svelte";
   import type { ReviewItem } from "#lib/components/project/review-panel.svelte";
   import ShareDialog from "#lib/components/project/share-dialog.svelte";
+  import type {
+    AgentChatSettings,
+    AgentFilePolicy,
+  } from "#lib/projects/agent-settings.ts";
+  import { readAgentEvents } from "#lib/projects/agent-stream.ts";
   import {
     COMMAND_HOTKEYS,
     createWorkspaceCommands,
@@ -71,6 +77,7 @@
           path: n.path,
           kind: n.kind as "folder" | "text" | "binary",
           sizeBytes: n.sizeBytes ?? 0,
+          objectKey: n.objectKey,
         })),
         contents: initialContents,
         builds: data.jobs.map((j) => ({
@@ -117,10 +124,33 @@
   let agentThreadTitle = $state("New chat");
   let agentStreaming = $state(false);
   let agentError = $state("");
-  let agentAbort: AbortController | null = null;
+  let agentConnection: AbortController | null = null;
+  let activeClientRunId: string | undefined;
+  let transcriptRefresh: ReturnType<typeof setTimeout> | undefined;
 
+  type AgentTurn = {
+    id: string;
+    clientRunId: string;
+    owned: boolean;
+    prompt: string;
+    reply?: {
+      text?: string;
+      proposals?: AgentProposal[];
+      tools?: AgentMessage["tools"];
+      error?: string;
+    };
+    status: "running" | "succeeded" | "failed" | "aborted";
+  };
+
+  let liveReviews = $state.raw<{
+    initial: typeof data.threads;
+    threads: typeof data.threads;
+  }>();
   const reviewThreads = $derived<ReviewItem[]>(
-    data.threads.map((t) => {
+    (liveReviews?.initial === data.threads
+      ? liveReviews.threads
+      : data.threads
+    ).map((t) => {
       const node = workspace.filesById.get(t.nodeId);
       return {
         id: t.id,
@@ -161,6 +191,7 @@
       path: n.path,
       kind: n.kind as "folder" | "text" | "binary",
       sizeBytes: n.sizeBytes ?? 0,
+      objectKey: n.objectKey,
     }));
   });
 
@@ -168,13 +199,17 @@
     const projectId = workspace.projectId;
     if (!projectId || typeof window === "undefined") return;
     let active = true;
+    let pending = false;
     async function syncMetadata() {
-      if (!active || document.visibilityState === "hidden") return;
+      if (!active || pending || workspace.compiling) return;
+      const initialReviews = data.threads;
+      pending = true;
       try {
         const res = await fetch(`/api/projects/${projectId}/metadata`);
         if (!res.ok || !active) return;
         const payload = (await res.json()) as {
           files?: WorkspaceNode[];
+          threads?: typeof data.threads;
           builds?: {
             id: string;
             status: string;
@@ -183,18 +218,32 @@
             createdAt: string;
           }[];
         };
+        if (!active) return;
+        if (payload.threads && initialReviews === data.threads) {
+          liveReviews = { initial: initialReviews, threads: payload.threads };
+        }
         if (payload.files) {
           const prevSig = workspace.nodes
-            .map((n) => `${n.id}:${n.parentId ?? ""}:${n.path}`)
+            .map(
+              (n) =>
+                `${n.id}:${n.parentId ?? ""}:${n.path}:${n.objectKey ?? ""}`,
+            )
             .sort()
             .join("|");
           const nextSig = payload.files
-            .map((n) => `${n.id}:${n.parentId ?? ""}:${n.path}`)
+            .map(
+              (n) =>
+                `${n.id}:${n.parentId ?? ""}:${n.path}:${n.objectKey ?? ""}`,
+            )
             .sort()
             .join("|");
           if (prevSig !== nextSig) workspace.nodes = payload.files;
         }
-        if (payload.builds && payload.builds.length > 0) {
+        if (
+          !workspace.compiling &&
+          payload.builds &&
+          payload.builds.length > 0
+        ) {
           const latest = payload.builds[0]!;
           const current = workspace.builds[0];
           if (
@@ -216,37 +265,106 @@
             if (!workspace.activeBuildId) workspace.activeBuildId = latest.id;
           }
         }
-      } catch {}
+      } catch {
+        // Retry on the next interval or when the tab returns to the foreground.
+      } finally {
+        pending = false;
+      }
     }
+    const socketUrl = new URL(
+      `/api/collaboration/${projectId}/reviews`,
+      window.location.href,
+    );
+    socketUrl.protocol = socketUrl.protocol === "https:" ? "wss:" : "ws:";
+    const connection = data.collabEnabled
+      ? new ReconnectingWebSocket(socketUrl.href)
+      : null;
+    connection?.addEventListener("open", syncMetadata);
+    connection?.addEventListener("message", syncMetadata);
     const timer = window.setInterval(syncMetadata, 1500);
+    document.addEventListener("visibilitychange", syncMetadata);
     return () => {
       active = false;
       window.clearInterval(timer);
+      connection?.close();
+      document.removeEventListener("visibilitychange", syncMetadata);
     };
   });
 
   $effect(() => {
     const active = workspace.activeFileNode;
-    if (!active || active.kind !== "text") return;
-    if (workspace.contents[active.id] !== undefined) return;
-    fetch(`/api/sources/${workspace.projectId}/${active.id}`)
+    if (
+      !active ||
+      active.kind !== "text" ||
+      workspace.saving ||
+      workspace.dirtyIds[active.id]
+    )
+      return;
+    if (
+      workspace.contents[active.id] !== undefined &&
+      (active.objectKey === undefined ||
+        workspace.revisions[active.id] === active.objectKey)
+    )
+      return;
+    const controller = new AbortController();
+    void fetch(`/api/sources/${workspace.projectId}/${active.id}`, {
+      signal: controller.signal,
+    })
       .then(async (res) => {
-        if (!res.ok) return "";
-        const d = (await res.json()) as { content?: string };
-        return typeof d.content === "string" ? d.content : "";
-      })
-      .then((text) => {
-        workspace.contents = { ...workspace.contents, [active.id]: text };
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          content: string;
+          objectKey: string | null;
+        };
+        if (
+          controller.signal.aborted ||
+          workspace.dirtyIds[active.id] ||
+          workspace.saving
+        )
+          return;
+        workspace.contents = {
+          ...workspace.contents,
+          [active.id]: data.content,
+        };
+        workspace.revisions = {
+          ...workspace.revisions,
+          [active.id]: data.objectKey,
+        };
+        workspace.nodes = workspace.nodes.map((node) =>
+          node.id === active.id ? { ...node, objectKey: data.objectKey } : node,
+        );
       })
       .catch(() => {});
+    return () => controller.abort();
   });
 
   const controller = createProjectController(workspace, {
     getFastPreview: () => userSettings.compile.fastPreview,
   });
 
+  let idleCompileEdit = $state(0);
+  let idleCompileAttempt = 0;
   const saveAllDirty = controller.saveAllDirty;
   const compileProject = controller.compileProject;
+  $effect(() => {
+    const seconds = userSettings.compile.afterIdle;
+    if (
+      !seconds ||
+      !workspace.canWrite ||
+      workspace.compiling ||
+      workspace.saving
+    )
+      return;
+    if (!Object.values(workspace.dirtyIds).some(Boolean)) return;
+    const edit = idleCompileEdit;
+    if (edit === idleCompileAttempt) return;
+    const pending = window.setTimeout(() => {
+      idleCompileAttempt = edit;
+      void compileProject();
+    }, seconds * 1000);
+    return () => window.clearTimeout(pending);
+  });
+
   const handleForwardSync = controller.locateSourceInPdf;
   const handleInverseSync = controller.locatePdfInSource;
   const postFormAction = controller.postFormAction;
@@ -382,9 +500,15 @@
     isEscapeEnabled: () => Boolean(workspace.followingName),
   });
 
-  function handleEditorContentChange(nodeId: string, content: string) {
+  function handleEditorContentChange(
+    nodeId: string,
+    content: string,
+    isLocal = true,
+  ) {
     workspace.contents = { ...workspace.contents, [nodeId]: content };
+    if (!isLocal) return;
     workspace.dirtyIds = { ...workspace.dirtyIds, [nodeId]: true };
+    idleCompileEdit++;
   }
 
   async function handleCreateNode(
@@ -440,11 +564,26 @@
     const formData = new FormData();
     for (const file of Array.from(files)) formData.append("files", file);
     if (parentId) formData.append("parentId", parentId);
-    await fetch(`/api/projects/${workspace.projectId}/nodes`, {
-      method: "POST",
-      body: formData,
-    });
-    await invalidateAll();
+    try {
+      const response = await fetch(
+        `/api/projects/${workspace.projectId}/nodes`,
+        {
+          method: "POST",
+          body: formData,
+        },
+      );
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as {
+          message?: string;
+        } | null;
+        workspace.statusText = payload?.message ?? "Upload failed";
+      } else {
+        workspace.statusText = "Upload complete";
+      }
+      await invalidateAll();
+    } catch {
+      workspace.statusText = "Upload failed";
+    }
   }
 
   async function handleDuplicateNode(node: WorkspaceNode) {
@@ -474,131 +613,241 @@
     handleEditorContentChange(active.id, `${text}${command}`);
   }
 
-  async function loadAgentThreads() {
-    try {
-      const res = await fetch(`/api/ai/${workspace.projectId}`);
-      if (res.ok) {
-        const payload = (await res.json()) as {
-          threads?: AgentThreadSummary[];
-        };
-        if (Array.isArray(payload.threads)) agentThreads = payload.threads;
-      }
-    } catch {}
+  function agentThreadStorageKey() {
+    return `texfolia:agent-thread:${workspace.userId}:${workspace.projectId}`;
   }
 
-  async function handleSendAgentMessage(message: string, model: string) {
+  function rememberAgentThread(threadId: string | null) {
+    if (threadId) localStorage.setItem(agentThreadStorageKey(), threadId);
+    else localStorage.removeItem(agentThreadStorageKey());
+  }
+
+  function agentUrl(threadId?: string | null) {
+    const base = `/api/ai/${workspace.projectId}`;
+    return threadId ? `${base}?threadId=${encodeURIComponent(threadId)}` : base;
+  }
+
+  async function loadAgentThreads(threadId: string | null) {
+    clearTimeout(transcriptRefresh);
+    try {
+      const res = await fetch(agentUrl(threadId));
+      if (!res.ok) {
+        if (
+          res.status === 404 &&
+          threadId &&
+          workspace.activeAgentThreadId === threadId
+        ) {
+          selectAgentThread(null);
+        }
+        return;
+      }
+      const payload = (await res.json()) as {
+        threads: AgentThreadSummary[];
+        activeThreadId: string | null;
+        turns: AgentTurn[];
+      };
+      if (workspace.activeAgentThreadId !== threadId) return;
+      agentThreads = payload.threads;
+      if (!threadId) return;
+      agentThreadTitle =
+        agentThreads.find((item) => item.id === threadId)?.title ?? "Chat";
+      agentMessages = payload.turns.flatMap((turn) => [
+        { id: `${turn.id}:user`, role: "user" as const, content: turn.prompt },
+        {
+          id: turn.id,
+          role: "assistant" as const,
+          content:
+            turn.reply?.text ||
+            (turn.status === "aborted"
+              ? "Run stopped."
+              : (turn.reply?.error ?? "")),
+          proposals: turn.reply?.proposals,
+          tools: turn.reply?.tools,
+        },
+      ]);
+      const running = payload.turns.findLast(
+        (turn) => turn.status === "running",
+      );
+      agentStreaming = Boolean(running);
+      activeClientRunId = running?.owned ? running.clientRunId : undefined;
+      if (running)
+        transcriptRefresh = setTimeout(
+          () => void loadAgentThreads(threadId),
+          1000,
+        );
+    } catch {
+      if (threadId && workspace.activeAgentThreadId === threadId) {
+        transcriptRefresh = setTimeout(
+          () => void loadAgentThreads(threadId),
+          2000,
+        );
+      }
+    }
+  }
+
+  function selectAgentThread(threadId: string | null) {
+    agentConnection?.abort();
+    agentConnection = null;
+    workspace.activeAgentThreadId = threadId;
+    rememberAgentThread(threadId);
+    agentThreadTitle = threadId
+      ? (agentThreads.find((item) => item.id === threadId)?.title ?? "Chat")
+      : "New chat";
+    agentMessages = [];
+    agentError = "";
+    agentStreaming = false;
+    activeClientRunId = undefined;
+    void loadAgentThreads(threadId);
+  }
+
+  async function handleSendAgentMessage(
+    prompt: string,
+    editPolicy: AgentFilePolicy,
+    settings: AgentChatSettings,
+  ) {
+    clearTimeout(transcriptRefresh);
     agentError = "";
     agentStreaming = true;
-    const userMsg: AgentMessage = {
-      id: crypto.randomUUID(),
-      role: "user",
-      content: message,
-    };
+    const clientRunId = crypto.randomUUID();
+    activeClientRunId = clientRunId;
     const assistantId = crypto.randomUUID();
     agentMessages = [
       ...agentMessages,
-      userMsg,
-      { id: assistantId, role: "assistant", content: "", proposals: [] },
+      { id: clientRunId, role: "user", content: prompt },
+      { id: assistantId, role: "assistant", content: "" },
     ];
-
-    agentAbort = new AbortController();
+    const connection = new AbortController();
+    agentConnection = connection;
     try {
-      const res = await fetch(`/api/ai/${workspace.projectId}`, {
+      const res = await fetch(agentUrl(), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        signal: agentAbort.signal,
+        signal: connection.signal,
         body: JSON.stringify({
+          ...settings,
           threadId: workspace.activeAgentThreadId,
-          message,
-          model,
+          prompt,
+          clientRunId,
+          editPolicy,
           activePath: workspace.activeFileNode?.path,
         }),
       });
       if (!res.ok || !res.body) {
-        agentError = "Agent request failed.";
+        agentError =
+          ((await res.json().catch(() => null)) as { message?: string } | null)
+            ?.message ?? "Agent request failed.";
         return;
       }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        const lines = buf.split("\n");
-        buf = lines.pop() ?? "";
-        for (const line of lines) {
-          if (!line.startsWith("data:")) continue;
-          const raw = line.slice(5).trim();
-          if (!raw || raw === "[DONE]") continue;
-          try {
-            const evt = JSON.parse(raw);
-            if (evt.threadId) workspace.activeAgentThreadId = evt.threadId;
-            if (evt.type === "delta" && typeof evt.text === "string") {
-              agentMessages = agentMessages.map((m) =>
-                m.id === assistantId
-                  ? { ...m, content: m.content + evt.text }
-                  : m,
-              );
-            } else if (evt.type === "proposal" && evt.proposal) {
-              agentMessages = agentMessages.map((m) =>
-                m.id === assistantId
-                  ? {
-                      ...m,
-                      proposals: [
-                        ...(m.proposals ?? []),
-                        {
-                          id: crypto.randomUUID(),
-                          path: evt.proposal.path,
-                          summary: evt.proposal.summary,
-                          content: evt.proposal.content,
-                          status: "pending",
-                        },
-                      ],
-                    }
-                  : m,
-              );
-            }
-          } catch {}
+      for await (const evt of readAgentEvents<{
+        type: string;
+        threadId?: string;
+        text?: string;
+        proposal?: AgentProposal;
+        tools?: AgentMessage["tools"];
+        message?: string;
+      }>(res.body)) {
+        if (agentConnection !== connection) break;
+        if (evt.threadId) {
+          workspace.activeAgentThreadId = evt.threadId;
+          rememberAgentThread(evt.threadId);
+          agentThreadTitle = settings.title ?? prompt.slice(0, 60);
         }
+        if (evt.type === "error")
+          agentError = evt.message ?? "Agent request failed.";
+        agentMessages = agentMessages.map((message) => {
+          if (message.id !== assistantId) return message;
+          if (evt.type === "delta")
+            return {
+              ...message,
+              content: message.content + (evt.text ?? ""),
+            };
+          if (evt.type === "proposal" && evt.proposal)
+            return {
+              ...message,
+              proposals: [...(message.proposals ?? []), evt.proposal],
+            };
+          if (evt.type === "progress") return { ...message, tools: evt.tools };
+          return message;
+        });
       }
-      await loadAgentThreads();
-    } catch (err) {
-      if ((err as Error).name !== "AbortError")
-        agentError = "Streaming interrupted.";
+    } catch {
+      if (!connection.signal.aborted)
+        agentError = "Connection interrupted. Reconnecting to the transcript.";
     } finally {
-      agentStreaming = false;
-      agentAbort = null;
+      if (agentConnection === connection) {
+        agentConnection = null;
+        agentStreaming = false;
+        await loadAgentThreads(workspace.activeAgentThreadId);
+      }
+    }
+  }
+
+  async function updateAgent(body: Record<string, unknown>) {
+    const threadId = workspace.activeAgentThreadId;
+    if (!threadId) return;
+    try {
+      const res = await fetch(agentUrl(), {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...body, threadId }),
+      });
+      if (!res.ok) {
+        agentError =
+          ((await res.json().catch(() => null)) as { message?: string } | null)
+            ?.message ?? "Agent update failed.";
+        return;
+      }
+      if (body.action === "cancel") agentConnection?.abort();
+      await loadAgentThreads(threadId);
+    } catch {
+      agentError = "Agent update failed.";
     }
   }
 
   function handleApproveProposal(proposal: AgentProposal) {
-    const node = workspace.nodes.find((n) => n.path === proposal.path);
-    if (node) {
-      handleEditorContentChange(node.id, proposal.content);
-      workspace.openFile(node.id, true);
+    const node = workspace.nodes.find((item) => item.path === proposal.path);
+    if (node && workspace.dirtyIds[node.id]) {
+      agentError = "Save your changes before approving this proposal.";
+      return;
     }
-    agentMessages = agentMessages.map((m) => ({
-      ...m,
-      proposals: m.proposals?.map((p) =>
-        p.id === proposal.id ? { ...p, status: "accepted" } : p,
-      ),
-    }));
+    void updateAgent({
+      action: "proposal",
+      proposalId: proposal.id,
+      accept: true,
+    });
   }
 
   function handleRejectProposal(proposal: AgentProposal) {
-    agentMessages = agentMessages.map((m) => ({
-      ...m,
-      proposals: m.proposals?.map((p) =>
-        p.id === proposal.id ? { ...p, status: "rejected" } : p,
-      ),
-    }));
+    void updateAgent({
+      action: "proposal",
+      proposalId: proposal.id,
+      accept: false,
+    });
+  }
+
+  function stopAgent() {
+    if (activeClientRunId)
+      void updateAgent({ action: "cancel", clientRunId: activeClientRunId });
+  }
+
+  async function deleteAgentThread() {
+    const threadId = workspace.activeAgentThreadId;
+    if (!threadId) return;
+    const res = await fetch(agentUrl(threadId), { method: "DELETE" });
+    if (res.ok) selectAgentThread(null);
+    else
+      agentError =
+        ((await res.json().catch(() => null)) as { message?: string } | null)
+          ?.message ?? "Could not delete the chat.";
   }
 
   onMount(() => {
     const cleanupDock = workspace.hydrateBrowser();
-    loadAgentThreads();
+    selectAgentThread(localStorage.getItem(agentThreadStorageKey()));
     return () => {
+      agentConnection?.abort();
+      agentConnection = null;
+      clearTimeout(transcriptRefresh);
       cleanupDock();
     };
   });
@@ -659,30 +908,13 @@
             postFormAction("deleteComment", { threadId: id })}
           onReplyThread={(id, body) =>
             postFormAction("replyComment", { threadId: id, body })}
-          onNewChat={() => {
-            workspace.activeAgentThreadId = null;
-            agentThreadTitle = "New chat";
-            agentMessages = [];
-          }}
-          onSelectThread={(threadId) => {
-            workspace.activeAgentThreadId = threadId;
-            const found = agentThreads.find((t) => t.id === threadId);
-            agentThreadTitle = found?.title ?? "Chat";
-          }}
+          onNewChat={() => selectAgentThread(null)}
+          onSelectThread={selectAgentThread}
           onSendMessage={handleSendAgentMessage}
-          onStopReply={() => {
-            agentAbort?.abort();
-          }}
-          onDeleteAgentThread={async () => {
-            if (!workspace.activeAgentThreadId) return;
-            await fetch(
-              `/api/ai/${workspace.projectId}?threadId=${workspace.activeAgentThreadId}`,
-              { method: "DELETE" },
-            );
-            workspace.activeAgentThreadId = null;
-            agentMessages = [];
-            await loadAgentThreads();
-          }}
+          onUpdateAgentSettings={(settings) =>
+            void updateAgent({ action: "settings", ...settings })}
+          onStopReply={stopAgent}
+          onDeleteAgentThread={deleteAgentThread}
           onApproveProposal={handleApproveProposal}
           onRejectProposal={handleRejectProposal}
         />
@@ -728,31 +960,13 @@
                 postFormAction("deleteComment", { threadId: id })}
               onReplyThread={(id, body) =>
                 postFormAction("replyComment", { threadId: id, body })}
-              onNewChat={() => {
-                workspace.activeAgentThreadId = null;
-                agentThreadTitle = "New chat";
-                agentMessages = [];
-                workspace.openToolPanel("agent");
-              }}
-              onSelectThread={(threadId) => {
-                workspace.activeAgentThreadId = threadId;
-                const found = agentThreads.find((t) => t.id === threadId);
-                agentThreadTitle = found?.title ?? "Chat";
-              }}
+              onNewChat={() => selectAgentThread(null)}
+              onSelectThread={selectAgentThread}
               onSendMessage={handleSendAgentMessage}
-              onStopReply={() => {
-                agentAbort?.abort();
-              }}
-              onDeleteAgentThread={async () => {
-                if (!workspace.activeAgentThreadId) return;
-                await fetch(
-                  `/api/ai/${workspace.projectId}?threadId=${workspace.activeAgentThreadId}`,
-                  { method: "DELETE" },
-                );
-                workspace.activeAgentThreadId = null;
-                agentMessages = [];
-                await loadAgentThreads();
-              }}
+              onUpdateAgentSettings={(settings) =>
+                void updateAgent({ action: "settings", ...settings })}
+              onStopReply={stopAgent}
+              onDeleteAgentThread={deleteAgentThread}
               onApproveProposal={handleApproveProposal}
               onRejectProposal={handleRejectProposal}
             />

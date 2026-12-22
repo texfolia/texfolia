@@ -1,13 +1,14 @@
 import { error, fail, redirect } from "@sveltejs/kit";
-import { and, desc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
+import {
+  notifyCollaborationExternalWrite,
+  notifyProjectReviewsChanged,
+} from "#lib/server/collaboration.ts";
 import { listCompileJobs } from "#lib/server/compile.ts";
 import {
   projectCollaborator,
-  projectComment,
-  projectCommentThread,
   projectShareLink,
   user,
 } from "#lib/server/db/schema.ts";
@@ -20,6 +21,7 @@ import {
   createTypedSuggestion,
   deleteReviewThread,
   listProjectNodes,
+  listProjectReviews,
   listRecentProjects,
   loadProjectConfig,
   pickMainFile,
@@ -65,36 +67,27 @@ export const load: PageServerLoad = async ({
     throw error(404, "Project not found");
   }
 
-  const [nodes, jobs, collaborators, shareLinks, threads, comments] =
-    await Promise.all([
-      listProjectNodes(locals.db, params.projectId),
-      listCompileJobs(locals.db, params.projectId, 10),
-      locals.db
-        .select({
-          userId: projectCollaborator.userId,
-          role: projectCollaborator.role,
-          name: user.name,
-          email: user.email,
-        })
-        .from(projectCollaborator)
-        .innerJoin(user, eq(user.id, projectCollaborator.userId))
-        .where(eq(projectCollaborator.projectId, params.projectId)),
-      canManage(access.role)
-        ? locals.db
-            .select()
-            .from(projectShareLink)
-            .where(eq(projectShareLink.projectId, params.projectId))
-        : Promise.resolve([]),
-      locals.db
-        .select()
-        .from(projectCommentThread)
-        .where(eq(projectCommentThread.projectId, params.projectId))
-        .orderBy(desc(projectCommentThread.updatedAt)),
-      locals.db
-        .select()
-        .from(projectComment)
-        .where(eq(projectComment.projectId, params.projectId)),
-    ]);
+  const [nodes, jobs, collaborators, shareLinks, threads] = await Promise.all([
+    listProjectNodes(locals.db, params.projectId),
+    listCompileJobs(locals.db, params.projectId, 10),
+    locals.db
+      .select({
+        userId: projectCollaborator.userId,
+        role: projectCollaborator.role,
+        name: user.name,
+        email: user.email,
+      })
+      .from(projectCollaborator)
+      .innerJoin(user, eq(user.id, projectCollaborator.userId))
+      .where(eq(projectCollaborator.projectId, params.projectId)),
+    canManage(access.role)
+      ? locals.db
+          .select()
+          .from(projectShareLink)
+          .where(eq(projectShareLink.projectId, params.projectId))
+      : Promise.resolve([]),
+    listProjectReviews(locals.db, params.projectId),
+  ]);
 
   const resolvedConfig = await loadProjectConfig(
     locals.db,
@@ -106,21 +99,6 @@ export const load: PageServerLoad = async ({
   const initialContent = mainNode
     ? await readNodeText(locals.sources, mainNode.objectKey)
     : "";
-
-  const commentsByThread = new Map<
-    string,
-    { id: string; authorName: string; body: string; createdAt: string }[]
-  >();
-  for (const c of comments) {
-    const list = commentsByThread.get(c.threadId) ?? [];
-    list.push({
-      id: c.id,
-      authorName: c.authorName,
-      body: c.body,
-      createdAt: c.createdAt.toISOString(),
-    });
-    commentsByThread.set(c.threadId, list);
-  }
 
   const recentProjects = locals.user
     ? (await listRecentProjects(locals.db, locals.user.id, 10)).map((p) => ({
@@ -157,23 +135,7 @@ export const load: PageServerLoad = async ({
       role: l.role,
       createdAt: l.createdAt.toISOString(),
     })),
-    threads: threads.map((t) => ({
-      id: t.id,
-      nodeId: t.nodeId,
-      kind: t.kind,
-      status: t.status,
-      quote: t.quote,
-      suggestedText: t.suggestedText,
-      contextBefore: t.contextBefore,
-      contextAfter: t.contextAfter,
-      fromOffset: t.fromOffset,
-      toOffset: t.toOffset,
-      startLine: t.startLine,
-      endLine: t.endLine,
-      authorName: t.authorName,
-      createdAt: t.createdAt.toISOString(),
-      comments: commentsByThread.get(t.id) ?? [],
-    })),
+    threads,
   };
 };
 
@@ -383,6 +345,7 @@ export const actions: Actions = {
       ),
     });
     if (!res.ok) return fail(res.status, { error: res.error });
+    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
     return { ok: true, threadId: res.threadId };
   },
 
@@ -415,6 +378,7 @@ export const actions: Actions = {
       ),
     });
     if (!res.ok) return fail(res.status, { error: res.error });
+    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
     return { ok: true, threadId: res.threadId };
   },
 
@@ -453,6 +417,7 @@ export const actions: Actions = {
     );
     if (!res.ok)
       return fail(res.status, { error: res.error, reason: res.reason });
+    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
     return {
       ok: true,
       nodeId: res.nodeId,
@@ -478,6 +443,7 @@ export const actions: Actions = {
       "resolved",
     );
     if (!res.ok) return fail(res.status, { error: res.error });
+    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
     return { ok: true };
   },
 
@@ -498,6 +464,7 @@ export const actions: Actions = {
       "rejected",
     );
     if (!res.ok) return fail(res.status, { error: res.error });
+    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
     return { ok: true };
   },
 
@@ -517,6 +484,7 @@ export const actions: Actions = {
       String(form.get("threadId") || ""),
     );
     if (!res.ok) return fail(res.status, { error: res.error });
+    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
     return { ok: true };
   },
 
@@ -537,6 +505,7 @@ export const actions: Actions = {
       "open",
     );
     if (!res.ok) return fail(res.status, { error: res.error });
+    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
     return { ok: true };
   },
 
@@ -559,6 +528,7 @@ export const actions: Actions = {
       },
     );
     if (!res.ok) return fail(res.status, { error: res.error });
+    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
     return { ok: true };
   },
 };

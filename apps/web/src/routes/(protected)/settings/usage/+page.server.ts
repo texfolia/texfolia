@@ -56,7 +56,13 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       kind: r.kind,
       meter: r.meter,
       state: r.state,
-      amountUsd: (Number(r.amountNanos) / 1e9).toFixed(4),
+      amountUsd: (
+        Number(
+          r.meter === "ai" && r.quotedNanos !== null
+            ? -r.quotedNanos
+            : r.amountNanos,
+        ) / 1e9
+      ).toFixed(4),
       createdAt: r.createdAt.toISOString(),
     })),
   };

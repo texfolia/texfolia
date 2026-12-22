@@ -8,6 +8,6 @@ export const load: PageServerLoad = async ({ url, parent }) => {
       url.searchParams.get("client_id") ||
       "External App",
     scope: url.searchParams.get("scope") || "openid",
-    consentCode: url.searchParams.get("consent_code") || "",
+    oauthQuery: url.searchParams.toString(),
   };
 };

@@ -56,7 +56,7 @@
     projectAnalysis?: LatexAnalysis | null;
     projectDiagnostics?: FileDiagnostic[];
     reveal?: { line: number; seq: number } | null;
-    onChange?: (content: string) => void;
+    onChange?: (content: string, isLocal?: boolean) => void;
     onDiagnostics?: (diagnostics: EditorDiagnostic[]) => void;
     onCursorChange?: (line: number, col: number) => void;
     onCollaboratorsChange?: (

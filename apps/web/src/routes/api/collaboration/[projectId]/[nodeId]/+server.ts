@@ -1,6 +1,5 @@
 import { error } from "@sveltejs/kit";
 import { and, eq, isNull } from "drizzle-orm";
-import { getServerByName } from "partyserver";
 
 import { collaborationRoomName } from "#lib/server/collaboration.ts";
 import { projectNode } from "#lib/server/db/schema.ts";
@@ -22,19 +21,24 @@ export const GET: RequestHandler = async ({
   );
   if (!access) throw error(401, "Unauthorized");
 
-  const [node] = await locals.db
-    .select({ kind: projectNode.kind, objectKey: projectNode.objectKey })
-    .from(projectNode)
-    .where(
-      and(
-        eq(projectNode.id, params.nodeId),
-        eq(projectNode.projectId, params.projectId),
-        isNull(projectNode.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!node || node.kind !== "text") {
-    throw error(404, "File not found");
+  const reviews = params.nodeId === "reviews";
+  let objectKey: string | null = null;
+  if (!reviews) {
+    const [node] = await locals.db
+      .select({ kind: projectNode.kind, objectKey: projectNode.objectKey })
+      .from(projectNode)
+      .where(
+        and(
+          eq(projectNode.id, params.nodeId),
+          eq(projectNode.projectId, params.projectId),
+          isNull(projectNode.deletedAt),
+        ),
+      )
+      .limit(1);
+    if (!node || node.kind !== "text") {
+      throw error(404, "File not found");
+    }
+    objectKey = node.objectKey;
   }
 
   const ns = locals.bindings?.COLLABORATION;
@@ -52,15 +56,17 @@ export const GET: RequestHandler = async ({
   const userName = (locals.user?.name ?? "Guest").slice(0, 64);
   const readOnly = !canWrite(access.role);
 
+  const { getServerByName } = await import("partyserver");
   const room = collaborationRoomName(params.projectId, params.nodeId);
   const stub = await getServerByName(
     ns as unknown as Parameters<typeof getServerByName>[0],
     room,
-    { props: { objectKey: node.objectKey } },
+    { props: { objectKey } },
   );
 
   const headers = new Headers(request.headers);
-  headers.set("X-Collaboration-ReadOnly", String(readOnly));
+  headers.set("X-Collaboration-ReadOnly", String(readOnly || reviews));
+  headers.set("X-Collaboration-Reviews", String(reviews));
   headers.set("X-Collaboration-User-Id", userId);
   headers.set("X-Collaboration-User-Name", userName);
 

@@ -67,6 +67,7 @@ export async function loadOrganizationUsageMeters(
       .select({
         meter: creditEntry.meter,
         amountNanos: creditEntry.amountNanos,
+        quotedNanos: creditEntry.quotedNanos,
         units: creditEntry.units,
       })
       .from(creditEntry)
@@ -84,7 +85,7 @@ export async function loadOrganizationUsageMeters(
   let compileSeconds = 0;
   for (const row of usageRows) {
     if (row.meter === "ai") {
-      aiSpentNanos += Math.abs(Number(row.amountNanos));
+      aiSpentNanos += Math.abs(Number(row.quotedNanos ?? row.amountNanos));
     } else if (row.meter === "compile") {
       compileSeconds += Math.max(0, Number(row.units ?? 0));
     }

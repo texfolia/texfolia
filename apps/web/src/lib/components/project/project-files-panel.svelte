@@ -191,6 +191,40 @@
     }
   }
 
+  function handleFileDragOver(event: DragEvent) {
+    const transfer = event.dataTransfer;
+    if (!transfer?.types.includes("Files")) return;
+    event.preventDefault();
+    transfer.dropEffect = workspace.canWrite ? "copy" : "none";
+    if (workspace.canWrite) {
+      dropFolderId = folderIdAtPoint(event.clientX, event.clientY);
+    }
+  }
+
+  function handleFileDragLeave(event: DragEvent) {
+    if (
+      event.currentTarget instanceof Element &&
+      event.relatedTarget instanceof Node &&
+      event.currentTarget.contains(event.relatedTarget)
+    )
+      return;
+    if (event.dataTransfer?.types.includes("Files")) dropFolderId = null;
+  }
+
+  async function handleFileDrop(event: DragEvent) {
+    const transfer = event.dataTransfer;
+    if (!transfer?.types.includes("Files")) return;
+    event.preventDefault();
+    const parentId = folderIdAtPoint(event.clientX, event.clientY);
+    dropFolderId = null;
+    if (workspace.canWrite && transfer.files.length) {
+      await onUploadFiles(transfer.files, parentId);
+      if (parentId && !expandedFolders.includes(parentId)) {
+        expandedFolders = [...expandedFolders, parentId];
+      }
+    }
+  }
+
   function copyText(text: string) {
     navigator.clipboard?.writeText(text).catch(() => {});
   }
@@ -428,6 +462,9 @@
   aria-label="Project files"
   onkeydown={handleTreeKeyDown}
   onpointerdown={handleTreePointerDown}
+  ondragover={handleFileDragOver}
+  ondragleave={handleFileDragLeave}
+  ondrop={handleFileDrop}
 >
   <input
     bind:this={uploadInput}

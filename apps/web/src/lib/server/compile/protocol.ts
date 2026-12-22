@@ -12,6 +12,7 @@ export interface CompileTiming {
   logParseMs?: number;
   preambleBuildMs?: number;
   bootMs?: number;
+  needsConvergence?: boolean;
 }
 
 export interface ParsedCompilerResponse {
@@ -29,6 +30,7 @@ export interface ParsedCompilerResponse {
   compileMs: number;
   queueWaitMs: number;
   exitCode?: number;
+  needsConvergence?: boolean;
   pdfBytes?: Uint8Array;
   synctexBytes?: Uint8Array;
   log: string;
@@ -140,6 +142,7 @@ export async function parseCompilerResponse(
         error?: string;
         exitCode?: number;
         timing?: CompileTiming;
+        needsConvergence?: boolean;
         files?: { path?: string; key?: string }[];
       };
 
@@ -182,6 +185,10 @@ export async function parseCompilerResponse(
         compileMs,
         queueWaitMs,
         exitCode: parsed.exitCode,
+        needsConvergence:
+          parsed.needsConvergence ??
+          parsed.timing?.needsConvergence ??
+          headerTiming?.needsConvergence,
         pdfBytes,
         synctexBytes,
         log,

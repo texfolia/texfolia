@@ -2,7 +2,11 @@ import { fail, redirect } from "@sveltejs/kit";
 import { eq } from "drizzle-orm";
 
 import { project } from "#lib/server/db/schema.ts";
-import { cloneRemoteIntoProject, gitBundleObjectKey } from "#lib/server/git.ts";
+import {
+  cloneRemoteIntoProject,
+  gitBundleObjectKey,
+  parseGitRemote,
+} from "#lib/server/git.ts";
 import { resolveUserOrganization } from "#lib/server/organizations.ts";
 import {
   createProjectWithFiles,
@@ -181,7 +185,14 @@ export const actions: Actions = {
   importGit: async ({ request, locals }) => {
     if (!locals.user) return fail(401, { error: "Unauthorized" });
     const form = await request.formData();
-    const remoteUrl = String(form.get("gitUrl") || "").trim();
+    let remoteUrl: string;
+    try {
+      remoteUrl = parseGitRemote(String(form.get("gitUrl") || "").trim()).url;
+    } catch (err) {
+      return fail(400, {
+        error: err instanceof Error ? err.message : "Invalid Git remote.",
+      });
+    }
     const branch = String(form.get("gitBranch") || "").trim() || undefined;
     const name =
       String(form.get("name") || "").trim() ||
@@ -215,6 +226,7 @@ export const actions: Actions = {
         projectId: created.id,
         remoteUrl,
         branch,
+        userId: locals.user.id,
       });
     } catch (err) {
       await locals.db
