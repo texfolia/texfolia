@@ -13,7 +13,7 @@ import {
   includedLimits,
   storageNanosPerGbMonth,
 } from "#lib/server/billing/pricing.ts";
-import type { DbConnection } from "#lib/server/db/index.ts";
+import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { creditEntry } from "#lib/server/db/schema.ts";
 
 const checkpointSchema = v.object({
@@ -38,7 +38,7 @@ function excess(bytes: bigint, included: bigint) {
 
 // Call inside the same transaction and organization wallet lock as the storage change.
 export async function accountForStorage(
-  db: DbConnection,
+  db: Db | Transaction,
   organizationId: string,
   changeBytes = 0n,
   now = new Date(),
@@ -174,7 +174,7 @@ export async function accountForStorage(
 
 // Scan organizations with paid storage or a hold to settle, including inactive accounts.
 export async function listStorageAccounts(
-  db: DbConnection,
+  db: Db,
   after: string,
   limit: number,
 ) {

@@ -1,6 +1,9 @@
 import { eq } from "drizzle-orm";
 
-import { initialAppearance } from "#lib/editor/themes/theme-cookie.ts";
+import {
+  initialAppearance,
+  themeCookie,
+} from "#lib/editor/themes/theme-cookie.ts";
 import { user } from "#lib/server/db/schema.ts";
 import {
   defaultSettings,
@@ -9,10 +12,9 @@ import {
 
 import type { LayoutServerLoad } from "./$types";
 
-export const load: LayoutServerLoad = async ({ locals, request }) => {
-  const cookieAppearance = initialAppearance(
-    request.headers.get("cookie") ?? "",
-  );
+export const load: LayoutServerLoad = async ({ locals, cookies, depends }) => {
+  depends("app:settings");
+  const cookieAppearance = initialAppearance(cookies.get(themeCookie));
 
   if (!locals.user) {
     return {

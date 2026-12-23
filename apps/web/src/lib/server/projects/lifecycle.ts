@@ -1,9 +1,10 @@
+import type { S3Client } from "@aws-sdk/client-s3";
 import { type CompileEngineName, CONFIG_FILENAME } from "@texfolia/latex";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { lockOrganizationWallet } from "#lib/server/billing/ledger.ts";
 import { accountForStorage } from "#lib/server/billing/storage.ts";
-import type { Db, DbConnection } from "#lib/server/db/index.ts";
+import type { Db, Transaction } from "#lib/server/db/index.ts";
 import {
   project,
   projectNode,
@@ -20,7 +21,6 @@ import {
   readNodeText,
   writeProjectFileByPath,
 } from "#lib/server/projects/tree.ts";
-import type { ObjectBucket } from "#lib/server/storage.ts";
 
 export interface StarterFile {
   path: string;
@@ -143,7 +143,7 @@ See~\\cite{knuth1984} for the foundations of \\TeX.
 
 export async function createProjectWithFiles(
   db: Db,
-  sources: ObjectBucket,
+  sources: S3Client,
   opts: {
     organizationId: string;
     name: string;
@@ -207,7 +207,7 @@ export async function createProjectWithFiles(
 
 export async function duplicateProject(
   db: Db,
-  sources: ObjectBucket,
+  sources: S3Client,
   sourceProjectId: string,
   userId: string,
   targetOrganizationId: string,
@@ -269,7 +269,7 @@ export async function renameProject(
   return { ok: true };
 }
 
-async function projectStorageBytes(db: DbConnection, projectId: string) {
+async function projectStorageBytes(db: Db | Transaction, projectId: string) {
   const [row] = await db
     .select({
       bytes: sql<string>`coalesce(sum(${projectNode.sizeBytes}), 0)`,

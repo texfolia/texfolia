@@ -60,7 +60,7 @@ export const actions: Actions = {
     if (!org) return fail(403, { error: "Organization access required" });
 
     const template = STARTER_TEMPLATES[templateId] ?? STARTER_TEMPLATES.blank!;
-    const created = await createProjectWithFiles(locals.db, locals.sources, {
+    const created = await createProjectWithFiles(locals.db, locals.s3, {
       organizationId: org.id,
       name,
       files: template.files,
@@ -87,7 +87,7 @@ export const actions: Actions = {
 
     const res = await duplicateProject(
       locals.db,
-      locals.sources,
+      locals.s3,
       projectId,
       locals.user.id,
       org.id,
@@ -174,7 +174,7 @@ export const actions: Actions = {
       }),
     );
 
-    const created = await createProjectWithFiles(locals.db, locals.sources, {
+    const created = await createProjectWithFiles(locals.db, locals.s3, {
       organizationId: org.id,
       name,
       files,
@@ -222,7 +222,7 @@ export const actions: Actions = {
       .returning();
 
     try {
-      await cloneRemoteIntoProject(locals.db, locals.sources, {
+      await cloneRemoteIntoProject(locals, {
         projectId: created.id,
         remoteUrl,
         branch,

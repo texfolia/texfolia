@@ -25,7 +25,7 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies }) => {
   }
 
   const [shellRecentProjects, usageMeters] = await Promise.all([
-    listRecentProjects(locals.db, locals.user.id, 8),
+    listRecentProjects(locals.db, locals.user.id, 10),
     loadUserUsageMeters(locals.db, locals.user.id),
   ]);
 

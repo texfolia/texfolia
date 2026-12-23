@@ -26,7 +26,7 @@
   } = $props();
 
   let canvas: HTMLCanvasElement | undefined = $state();
-  let pageNum = $state(1);
+  let pageNum = $derived(target?.page ?? 1);
   let pdfDoc = $state.raw<import("pdfjs-dist").PDFDocumentProxy | null>(null);
   const pageCount = $derived(pdfDoc?.numPages ?? 0);
   let error = $state("");
@@ -59,12 +59,6 @@
       cancelled = true;
       void task?.destroy().catch(() => {});
     };
-  });
-
-  $effect(() => {
-    if (target && target.page >= 1 && target.page <= pageCount) {
-      pageNum = target.page;
-    }
   });
 
   $effect(() => {

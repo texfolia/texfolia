@@ -1,3 +1,4 @@
+import { diff3Merge, merge } from "node-diff3";
 import type * as Y from "yjs";
 
 export function collaborationRoomName(
@@ -54,4 +55,32 @@ export function applyExternalTextToYDoc(doc: Y.Doc, nextText: string): boolean {
   }, "external-write");
 
   return true;
+}
+
+/** Merge an external revision against the saved ancestor of the live draft. */
+export function mergeExternalDraft(
+  live: string,
+  saved: string,
+  incoming: string,
+): string | null {
+  if (live === incoming || incoming === saved) return live;
+  if (live === saved) return incoming;
+
+  const merged: string[] = [];
+  for (const region of diff3Merge(
+    live.split(/(?<=\n)/),
+    saved.split(/(?<=\n)/),
+    incoming.split(/(?<=\n)/),
+  )) {
+    if (region.ok) {
+      merged.push(region.ok.join(""));
+      continue;
+    }
+
+    const { a, o, b } = region.conflict;
+    const refined = merge([...a.join("")], [...o.join("")], [...b.join("")]);
+    if (refined.conflict) return null;
+    merged.push(refined.result.join(""));
+  }
+  return merged.join("");
 }

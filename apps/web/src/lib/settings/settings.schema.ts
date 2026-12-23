@@ -41,6 +41,8 @@ const spellingSettingsSchema = v.object({
   grammar: v.optional(v.boolean(), true),
 });
 
+const aiSettingsSchema = v.object({ defaultModel: v.string() });
+
 export const settingsSchema = v.object({
   editor: editorSettingsSchema,
   compile: compileSettingsSchema,
@@ -50,7 +52,17 @@ export const settingsSchema = v.object({
     grammar: true,
   }),
   appearance: v.optional(appearanceSchema, defaultAppearance),
-  ai: v.optional(v.object({ defaultModel: v.string() }), { defaultModel: "" }),
+  ai: v.optional(aiSettingsSchema, { defaultModel: "" }),
+});
+
+export const settingsPatchSchema = v.strictObject({
+  editor: v.optional(v.partial(v.strictObject(editorSettingsSchema.entries))),
+  compile: v.optional(v.partial(v.strictObject(compileSettingsSchema.entries))),
+  spelling: v.optional(
+    v.partial(v.strictObject(spellingSettingsSchema.entries)),
+  ),
+  appearance: v.optional(appearanceSchema),
+  ai: v.optional(v.strictObject(aiSettingsSchema.entries)),
 });
 
 export type Settings = v.InferOutput<typeof settingsSchema>;

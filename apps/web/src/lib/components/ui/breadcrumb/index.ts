@@ -5,4 +5,4 @@ import Page from "./breadcrumb-page.svelte";
 import Separator from "./breadcrumb-separator.svelte";
 import Root from "./breadcrumb.svelte";
 
-export { Item, Link, List, Page, Root, Root as Breadcrumb, Separator };
+export { Item, Link, List, Page, Root, Separator };

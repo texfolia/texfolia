@@ -18,6 +18,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import type { AgentPrompt, AgentReply } from "#lib/server/agent/run.ts";
 import type { CompileDiagnostic } from "#lib/server/compile/protocol.ts";
 
 import * as authSchema from "./auth-schema";
@@ -137,8 +138,8 @@ export const aiTurn = pgTable(
     clientRunId: text("client_run_id").notNull(),
     status: aiTurnStatus("status").notNull().default("running"),
     model: text("model").notNull(),
-    prompt: jsonb("prompt").$type<unknown>().notNull(),
-    reply: jsonb("reply").$type<unknown>(),
+    prompt: jsonb("prompt").$type<AgentPrompt>().notNull(),
+    reply: jsonb("reply").$type<AgentReply>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

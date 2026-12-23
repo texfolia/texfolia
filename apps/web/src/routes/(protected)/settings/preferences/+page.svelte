@@ -26,4 +26,4 @@
 
 <svelte:head><title>{title} | Texfolia</title></svelte:head>
 
-<PreferencesSettings {section} initialSettings={data.settings} />
+<PreferencesSettings {section} settings={data.settings} />

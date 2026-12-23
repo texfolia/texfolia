@@ -1,12 +1,18 @@
 import { COMPILER_TOKEN, COMPILER_URL } from "$app/env/private";
+import { GetObjectCommand, NoSuchKey, type S3Client } from "@aws-sdk/client-s3";
 import type { CompileEngineName } from "@texfolia/latex";
+import { env } from "cloudflare:workers";
 import { and, desc, eq } from "drizzle-orm";
 
 import {
   reserveCompileBudget,
-  settleCompileReservation,
+  settleUsage,
 } from "#lib/server/billing/ledger.ts";
 import { stripeClient } from "#lib/server/billing/stripe-client.ts";
+import {
+  checkpointProjectDrafts,
+  notifyProjectChanged,
+} from "#lib/server/collaboration.ts";
 import {
   type CompileDiagnostic,
   parseCompilerResponse,
@@ -17,7 +23,6 @@ import { project, projectJob } from "#lib/server/db/schema.ts";
 import { sha256Hex } from "#lib/server/projects/access.ts";
 import { loadProjectConfig } from "#lib/server/projects/config.ts";
 import { listProjectNodes, pickMainFile } from "#lib/server/projects/tree.ts";
-import type { ObjectBucket } from "#lib/server/storage.ts";
 
 export type CompileEngine = CompileEngineName;
 
@@ -28,12 +33,8 @@ export class CompileRevisionChanged extends Error {
 }
 
 export function compilerConfig() {
-  const url = (COMPILER_URL || "http://localhost:8080")
-    .split(",")[0]!
-    .trim()
-    .replace(/\/+$/, "");
-  const token = COMPILER_TOKEN || "local_compiler_token";
-  return { url, token };
+  const url = COMPILER_URL.split(",")[0]!.trim().replace(/\/+$/, "");
+  return { url, token: COMPILER_TOKEN };
 }
 
 export interface CompileResult {
@@ -110,17 +111,19 @@ async function executeBilledCompile(opts: {
     const wallMs = Math.round(performance.now() - startedMs);
     const parsed = await parseCompilerResponse(res);
 
-    await settleCompileReservation(opts.db, {
+    await settleUsage(
+      opts.db,
       reservationId,
-      organizationId: opts.organizationId,
-      compileMs: parsed.compileMs,
-      billable: parsed.billable,
-      outcome: parsed.outcome,
-      queueWaitMs: parsed.queueWaitMs,
+      opts.organizationId,
+      {
+        meter: "compile",
+        compileMs: parsed.compileMs,
+        billable: parsed.billable,
+        outcome: parsed.outcome,
+        queueWaitMs: parsed.queueWaitMs,
+      },
       stripeClient,
-    }).catch((err) => {
-      console.warn("[compile] reservation settlement failed:", err);
-    });
+    );
 
     return { ok: true, response: parsed, wallMs };
   } catch (err) {
@@ -129,13 +132,12 @@ async function executeBilledCompile(opts: {
 
     // Network/infra failures and pre-response aborts do not bill unless the
     // compiler reported execution time.
-    await settleCompileReservation(opts.db, {
-      reservationId,
-      organizationId: opts.organizationId,
+    await settleUsage(opts.db, reservationId, opts.organizationId, {
+      meter: "compile",
       compileMs: 0,
       billable: false,
       outcome: isAbort ? "cancelled" : "infra_error",
-    }).catch(() => {});
+    });
 
     return {
       ok: true,
@@ -173,8 +175,9 @@ function compileSources(paths: Awaited<ReturnType<typeof listProjectNodes>>) {
 
 export async function compileProject(opts: {
   db: Db;
-  sources: ObjectBucket;
+  sources: S3Client;
   projectId: string;
+  bindings?: App.Locals["bindings"];
   userId?: string;
   engine?: CompileEngine;
   mainFile?: string;
@@ -184,6 +187,12 @@ export async function compileProject(opts: {
   signal?: AbortSignal;
 }): Promise<CompileResult> {
   const startedAt = new Date();
+  await checkpointProjectDrafts({
+    bindings: opts.bindings,
+    db: opts.db,
+    sources: opts.sources,
+    projectId: opts.projectId,
+  });
   const [[projRow], paths] = await Promise.all([
     opts.db
       .select({ organizationId: project.organizationId })
@@ -226,6 +235,7 @@ export async function compileProject(opts: {
       startedAt,
     })
     .returning();
+  await notifyProjectChanged(opts.bindings, opts.projectId);
 
   const exec = await executeBilledCompile({
     db: opts.db,
@@ -257,6 +267,7 @@ export async function compileProject(opts: {
         durationMs: 0,
       })
       .where(eq(projectJob.id, job.id));
+    await notifyProjectChanged(opts.bindings, opts.projectId);
     return {
       jobId: job.id,
       status: "failed",
@@ -309,6 +320,7 @@ export async function compileProject(opts: {
       durationMs,
     })
     .where(eq(projectJob.id, job.id));
+  await notifyProjectChanged(opts.bindings, opts.projectId);
 
   return {
     jobId: job.id,
@@ -341,7 +353,7 @@ export async function getCompileJob(db: Db, projectId: string, jobId: string) {
 
 export async function getCompileArtifact(
   db: Db,
-  artifacts: ObjectBucket,
+  artifacts: S3Client,
   projectId: string,
   jobId: string,
   kind: "pdf" | "synctex",
@@ -357,7 +369,16 @@ export async function getCompileArtifact(
     .limit(1);
   if (!job || job.status !== "succeeded") return null;
   const key = kind === "pdf" ? job.objectKey : job.timeline?.synctexKey;
-  return key ? artifacts.get(key) : null;
+  if (!key) return null;
+  try {
+    const { Body } = await artifacts.send(
+      new GetObjectCommand({ Bucket: env.ARTIFACTS_BUCKET, Key: key }),
+    );
+    return Body ?? null;
+  } catch (error) {
+    if (error instanceof NoSuchKey) return null;
+    throw error;
+  }
 }
 
 export async function listCompileJobs(db: Db, projectId: string, limit = 15) {

@@ -35,7 +35,6 @@
   let email = $state("");
   let destination = $state("");
   let otp = $state("");
-  let submittedOtp = $state("");
   let busy = $state(false);
   let verifying = $state(false);
   let error = $state("");
@@ -79,7 +78,6 @@
       }
       destination = trimmed;
       otp = "";
-      submittedOtp = "";
       resendIn = 30;
     } catch {
       error = "Could not connect. Check your connection and try again.";
@@ -95,7 +93,6 @@
 
   async function verifyCode(code: string) {
     if (!destination || code.length < 6 || verifying) return;
-    submittedOtp = code;
     verifying = true;
     busy = true;
     error = "";
@@ -140,12 +137,6 @@
       busy = false;
     }
   }
-
-  $effect(() => {
-    if (otp.length === 6 && otp !== submittedOtp) {
-      void verifyCode(otp);
-    }
-  });
 </script>
 
 <svelte:head>
@@ -205,7 +196,11 @@
                 <Field.Root>
                   <Field.Label class="sr-only">Verification code</Field.Label>
                   <div class="flex justify-center">
-                    <OtpInput.Root maxLength={6} bind:value={otp}>
+                    <OtpInput.Root
+                      maxLength={6}
+                      bind:value={otp}
+                      onValueCommit={verifyCode}
+                    >
                       <OtpInput.Group>
                         <OtpInput.Slot index={0} />
                         <OtpInput.Slot index={1} />

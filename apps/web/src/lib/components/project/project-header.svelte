@@ -24,7 +24,7 @@
   interface Props {
     workspace: ProjectWorkspaceState;
     commands: WorkspaceCommandRegistry;
-    recentProjects?: { id: string; title: string }[];
+    recentProjects?: readonly { id: string; name: string }[];
   }
 
   let { workspace, commands, recentProjects = [] }: Props = $props();
@@ -33,9 +33,7 @@
     recentProjects.filter((p) => p.id !== workspace.projectId),
   );
   const canSave = $derived(
-    workspace.canWrite &&
-      !workspace.saving &&
-      Object.values(workspace.dirtyIds).some(Boolean),
+    workspace.canWrite && !workspace.saving && workspace.hasUnsavedEdits,
   );
 </script>
 
@@ -73,7 +71,7 @@
                       window.location.href = `/project/${item.id}`;
                     }}
                   >
-                    <span class={styles.truncate}>{item.title}</span>
+                    <span class={styles.truncate}>{item.name}</span>
                   </Menu.Item>
                 {/each}
               {:else}

@@ -1,3 +1,20 @@
+import {
+  BETTER_AUTH_SECRET,
+  GITHUB_CLIENT_ID,
+  GITHUB_CLIENT_SECRET,
+  GITLAB_CLIENT_ID,
+  GITLAB_CLIENT_SECRET,
+  GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET,
+  MICROSOFT_CLIENT_ID,
+  MICROSOFT_CLIENT_SECRET,
+  ORIGIN,
+  STRIPE_PRO_PRICE_ID,
+  STRIPE_SECRET_KEY,
+  STRIPE_TEAM_PRICE_ID,
+  STRIPE_WEBHOOK_SECRET,
+} from "$app/env/private";
+import { getRequestEvent } from "$app/server";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { mcp } from "@better-auth/mcp";
 import { stripe as betterAuthStripe } from "@better-auth/stripe";
@@ -6,7 +23,8 @@ import { createAuthMiddleware } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { jwt } from "better-auth/plugins/jwt";
 import { organization } from "better-auth/plugins/organization";
-import type { sveltekitCookies } from "better-auth/svelte-kit";
+import { sveltekitCookies } from "better-auth/svelte-kit";
+import { env } from "cloudflare:workers";
 
 import { proPlan, teamPlan } from "#lib/server/billing/pricing.ts";
 import {
@@ -14,18 +32,13 @@ import {
   createStripeClient,
   handleStripeCreditEvent,
 } from "#lib/server/billing/stripe.ts";
-import type { DbConnection } from "#lib/server/db/index.ts";
+import type { Db } from "#lib/server/db/index.ts";
 import * as schema from "#lib/server/db/schema.ts";
 import { isOrganizationAdmin } from "#lib/server/organizations.ts";
 
-async function sendAuthEmail(
-  platformEnv: App.Platform["env"] | undefined,
-  to: string,
-  subject: string,
-  text: string,
-) {
-  if (!platformEnv?.EMAIL) throw new Error("Email delivery is unavailable.");
-  await platformEnv.EMAIL.send({
+async function sendAuthEmail(to: string, subject: string, text: string) {
+  if (!env.EMAIL) throw new Error("Email delivery is unavailable.");
+  await env.EMAIL.send({
     from: "Texfolia <noreply@texfolia.com>",
     to,
     subject,
@@ -33,44 +46,7 @@ async function sendAuthEmail(
   });
 }
 
-export interface AuthEnvironment {
-  ORIGIN?: string;
-  BETTER_AUTH_SECRET?: string;
-  GITHUB_CLIENT_ID?: string;
-  GITHUB_CLIENT_SECRET?: string;
-  GOOGLE_CLIENT_ID?: string;
-  GOOGLE_CLIENT_SECRET?: string;
-  GITLAB_CLIENT_ID?: string;
-  GITLAB_CLIENT_SECRET?: string;
-  MICROSOFT_CLIENT_ID?: string;
-  MICROSOFT_CLIENT_SECRET?: string;
-  STRIPE_SECRET_KEY?: string;
-  STRIPE_WEBHOOK_SECRET?: string;
-  STRIPE_PRO_PRICE_ID?: string;
-  STRIPE_TEAM_PRICE_ID?: string;
-}
-
-export function createAuth(
-  db: DbConnection,
-  {
-    ORIGIN,
-    BETTER_AUTH_SECRET,
-    GITHUB_CLIENT_ID,
-    GITHUB_CLIENT_SECRET,
-    GOOGLE_CLIENT_ID,
-    GOOGLE_CLIENT_SECRET,
-    GITLAB_CLIENT_ID,
-    GITLAB_CLIENT_SECRET,
-    MICROSOFT_CLIENT_ID,
-    MICROSOFT_CLIENT_SECRET,
-    STRIPE_SECRET_KEY,
-    STRIPE_WEBHOOK_SECRET,
-    STRIPE_PRO_PRICE_ID,
-    STRIPE_TEAM_PRICE_ID,
-  }: AuthEnvironment,
-  platformEnv?: App.Platform["env"],
-  cookies?: ReturnType<typeof sveltekitCookies>,
-) {
+export function createAuth(db: Db) {
   const stripeClient = createStripeClient(
     STRIPE_SECRET_KEY,
     STRIPE_WEBHOOK_SECRET,
@@ -115,7 +91,6 @@ export function createAuth(
         enabled: true,
         async sendChangeEmailConfirmation({ user, newEmail, url }) {
           await sendAuthEmail(
-            platformEnv,
             user.email,
             "Confirm your new Texfolia email",
             `Confirm changing your email to ${newEmail}: ${url}`,
@@ -126,7 +101,6 @@ export function createAuth(
         enabled: true,
         async sendDeleteAccountVerification({ user, url }) {
           await sendAuthEmail(
-            platformEnv,
             user.email,
             "Confirm deleting your Texfolia account",
             `Confirm account deletion: ${url}`,
@@ -161,7 +135,6 @@ export function createAuth(
         async sendInvitationEmail(data) {
           const inviteUrl = `${ORIGIN}/accept-invitation/${data.id}`;
           await sendAuthEmail(
-            platformEnv,
             data.email,
             `You've been invited to ${data.organization.name} on Texfolia`,
             `Accept your invitation: ${inviteUrl}`,
@@ -173,7 +146,6 @@ export function createAuth(
         async sendVerificationOTP({ email, otp, type }) {
           if (type !== "sign-in") return;
           await sendAuthEmail(
-            platformEnv,
             email,
             "Your Texfolia sign-in code",
             `Enter this 6-digit code to sign in to Texfolia: ${otp}`,
@@ -231,7 +203,7 @@ export function createAuth(
             }),
           ]
         : []),
-      ...(cookies ? [cookies] : []),
+      sveltekitCookies(getRequestEvent),
     ],
     advanced: {
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },

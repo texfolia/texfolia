@@ -1,25 +1,12 @@
-import { building } from "$app/env";
-import * as privateEnv from "$app/env/private";
-import {
-  ARTIFACTS_BUCKET,
-  DATABASE_URL,
-  R2_ACCESS_KEY_ID,
-  R2_ACCOUNT_ID,
-  R2_SECRET_ACCESS_KEY,
-  SOURCES_BUCKET,
-} from "$app/env/private";
-import { getRequestEvent } from "$app/server";
+import { building, dev } from "$app/env";
+import { DATABASE_URL } from "$app/env/private";
 import type { Handle } from "@sveltejs/kit/hooks";
-import {
-  isAuthPath,
-  sveltekitCookies,
-  svelteKitHandler,
-} from "better-auth/svelte-kit";
+import { isAuthPath, svelteKitHandler } from "better-auth/svelte-kit";
 import { env } from "cloudflare:workers";
 
 import { createAuth } from "#lib/server/auth.ts";
 import { createDb } from "#lib/server/db/index.ts";
-import { resolveBuckets } from "#lib/server/storage.ts";
+import { createS3Client } from "#lib/server/storage.ts";
 
 const OAUTH_WELL_KNOWN_PATHS = new Set([
   "/.well-known/oauth-authorization-server/api/auth",
@@ -29,37 +16,21 @@ const OAUTH_WELL_KNOWN_PATHS = new Set([
 ]);
 
 export const handle: Handle = async ({ event, resolve }) => {
-  const bindings = building ? undefined : env;
-  event.locals.bindings = bindings;
-  const connectionString =
-    bindings?.HYPERDRIVE?.connectionString ?? DATABASE_URL;
-  const db = createDb(connectionString);
-  const auth = createAuth(
-    db,
-    privateEnv,
-    bindings,
-    sveltekitCookies(getRequestEvent),
-  );
-  const { sources, artifacts } = resolveBuckets(bindings, {
-    ARTIFACTS_BUCKET,
-    R2_ACCESS_KEY_ID,
-    R2_ACCOUNT_ID,
-    R2_SECRET_ACCESS_KEY,
-    SOURCES_BUCKET,
-  });
-
+  const connectionString = env.HYPERDRIVE?.connectionString ?? DATABASE_URL;
+  if (!connectionString) throw new Error("Database connection is unavailable");
+  event.locals.s3 = createS3Client();
+  const db = await createDb(connectionString);
+  const auth = createAuth(db);
+  event.locals.bindings = env;
   event.locals.db = db;
   event.locals.auth = auth;
-  event.locals.sources = sources;
-  event.locals.artifacts = artifacts;
 
-  let streamOwnsConnection = false;
   try {
-    if (!building && OAUTH_WELL_KNOWN_PATHS.has(event.url.pathname)) {
+    if (OAUTH_WELL_KNOWN_PATHS.has(event.url.pathname)) {
       return await auth.handler(event.request);
     }
 
-    if (!building && !isAuthPath(event.url.href, auth.options)) {
+    if (!isAuthPath(event.url.href, auth.options)) {
       const session = await auth.api.getSession({
         headers: event.request.headers,
       });
@@ -71,21 +42,9 @@ export const handle: Handle = async ({ event, resolve }) => {
     response.headers.set("X-Content-Type-Options", "nosniff");
     response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     response.headers.set("X-Frame-Options", "SAMEORIGIN");
-    if (
-      response.body &&
-      response.headers.get("content-type")?.startsWith("text/event-stream")
-    ) {
-      const stream = new TransformStream<Uint8Array, Uint8Array>();
-      const done = response.body
-        .pipeTo(stream.writable)
-        .catch(() => {})
-        .finally(() => db.$client.end());
-      streamOwnsConnection = true;
-      event.platform?.ctx?.waitUntil(done);
-      return new Response(stream.readable, response);
-    }
     return response;
   } finally {
-    if (!streamOwnsConnection) await db.$client.end();
+    // Workers close the connection with the invocation. Vite's Node server has no equivalent.
+    if (dev) await db.$client.end();
   }
 };

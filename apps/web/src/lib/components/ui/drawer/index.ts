@@ -8,14 +8,4 @@ import Header from "./drawer-header.svelte";
 import Title from "./drawer-title.svelte";
 import Trigger from "./drawer-trigger.svelte";
 
-export {
-  Backdrop,
-  Body,
-  Close,
-  Content,
-  Header,
-  Root,
-  Root as Drawer,
-  Title,
-  Trigger,
-};
+export { Backdrop, Body, Close, Content, Header, Root, Title, Trigger };

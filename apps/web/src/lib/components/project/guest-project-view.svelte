@@ -1,53 +1,46 @@
 <script lang="ts">
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
-  import type { WorkspaceNode } from "#lib/projects/workspace-state.svelte.ts";
+  import { projectSource } from "#lib/projects/sources.remote.ts";
+  import type { WorkspaceData } from "#lib/projects/workspace-state.svelte.ts";
 
   import styles from "./project-panels.module.css";
 
-  interface Props {
-    projectId: string;
-    projectName: string;
-    nodes: WorkspaceNode[];
-    contents: Record<string, string>;
-  }
+  let {
+    projectId,
+    workspace,
+  }: { projectId: string; workspace: WorkspaceData["workspace"] } = $props();
 
-  let { projectId, projectName, nodes, contents }: Props = $props();
-
-  const files = $derived(nodes.filter((n) => n.kind !== "folder"));
+  const files = $derived(workspace.nodes.filter((n) => n.kind !== "folder"));
   let selectedId = $state<string | null>(null);
-  let loadedContents = $state<Record<string, string>>({});
   const active = $derived(
-    files.find((f) => f.id === selectedId) ?? files[0] ?? null,
+    files.find((f) => f.id === selectedId) ??
+      files.find((f) => f.path === workspace.mainFile) ??
+      files[0],
   );
-
-  $effect(() => {
-    const file = active;
-    if (!file || file.kind !== "text") return;
-    if (
-      contents[file.id] !== undefined ||
-      loadedContents[file.id] !== undefined
-    )
-      return;
-    fetch(`/api/sources/${projectId}/${file.id}`)
-      .then(async (res) => {
-        if (!res.ok) return "";
-        const data = (await res.json()) as { content?: string };
-        return typeof data.content === "string" ? data.content : "";
-      })
-      .then((text) => {
-        loadedContents = { ...loadedContents, [file.id]: text };
-      })
-      .catch(() => {});
-  });
+  const source = $derived(
+    active?.kind === "text" && active.objectKey
+      ? projectSource({
+          projectId,
+          nodeId: active.id,
+          objectKey: active.objectKey,
+        })
+      : undefined,
+  );
 </script>
+
+<svelte:head>
+  <title>{workspace.projectName} | Texfolia</title>
+</svelte:head>
 
 <div class={styles.panel} style="height: 100dvh">
   <header
     class={styles.panelHeader}
     style="height: 2.75rem; padding-inline: 1rem"
   >
-    <h1 style="font-size: 0.875rem; font-weight: 600">{projectName}</h1>
+    <h1 style="font-size: 0.875rem; font-weight: 600">
+      {workspace.projectName}
+    </h1>
     <Badge variant="secondary">View-only access</Badge>
   </header>
 
@@ -79,10 +72,9 @@
     >
       {#if active}
         {#if active.kind === "text"}
-          <pre class={styles.preLog}>{loadedContents[active.id] ??
-              contents[active.id] ??
-              active.content ??
-              ""}</pre>
+          <pre class={styles.preLog}>{source
+              ? (source.current ?? "Loading…")
+              : ""}</pre>
         {:else}
           <Button
             href="/api/sources/{projectId}/{active.id}"

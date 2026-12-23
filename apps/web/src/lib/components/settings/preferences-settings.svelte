@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { invalidate } from "$app/navigation";
+
   import * as Field from "#lib/components/ui/field/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
@@ -11,6 +13,7 @@
     spellingLanguageLabels,
     spellingLanguages,
   } from "#lib/editor/spelling/languages.ts";
+  import { updateSettings } from "#lib/settings/settings.remote.ts";
   import {
     autoCompileDelays,
     editorFontSizes,
@@ -20,23 +23,13 @@
 
   let {
     section = "editor",
-    initialSettings,
-    onSettingsChange,
+    settings,
   }: {
     section?: "editor" | "compile" | "spelling";
-    initialSettings: Settings;
-    onSettingsChange?: (next: Settings) => void;
+    settings: Settings;
   } = $props();
 
-  let localOverride = $state.raw<Settings | undefined>(undefined);
   let error = $state("");
-
-  const settings = $derived(localOverride ?? initialSettings);
-
-  $effect(() => {
-    void initialSettings;
-    localOverride = undefined;
-  });
 
   const title = $derived(
     section === "compile"
@@ -74,37 +67,17 @@
     label: value === "off" ? "Off" : spellingLanguageLabels[value],
   }));
 
-  async function savePatch(patch: Partial<Settings>) {
-    error = "";
-    try {
-      const res = await fetch("/api/account/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      if (!res.ok) {
-        error = "Could not save your settings. Check your connection.";
-        return;
-      }
-      const payload = (await res.json()) as { settings?: Settings };
-      if (payload.settings) {
-        localOverride = payload.settings;
-        onSettingsChange?.(payload.settings);
-      }
-    } catch {
-      error = "Could not save your settings. Check your connection.";
-    }
-  }
-
-  function updateSection<K extends "editor" | "compile" | "spelling">(
+  async function updateSection<K extends "editor" | "compile" | "spelling">(
     key: K,
     patch: Partial<Settings[K]>,
   ) {
-    const next = { ...settings[key], ...patch };
-    const updated = { ...settings, [key]: next };
-    localOverride = updated;
-    onSettingsChange?.(updated);
-    void savePatch({ [key]: next });
+    error = "";
+    try {
+      await updateSettings({ [key]: patch });
+      await invalidate("app:settings");
+    } catch {
+      error = "Could not save your settings. Check your connection.";
+    }
   }
 </script>
 

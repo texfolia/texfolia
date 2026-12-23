@@ -1,3 +1,4 @@
+import type { S3Client } from "@aws-sdk/client-s3";
 import {
   applyConfigEdit,
   compileEngines,
@@ -19,9 +20,8 @@ import {
   readNodeText,
   writeProjectFileByPath,
 } from "#lib/server/projects/tree.ts";
-import type { ObjectBucket } from "#lib/server/storage.ts";
 
-const projectConfigPatchSchema = v.object({
+export const projectConfigPatchSchema = v.object({
   name: v.optional(
     v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(160)),
   ),
@@ -38,7 +38,7 @@ export async function parseProjectConfigText(text: string) {
 
 export async function loadProjectConfig(
   db: Db,
-  sources: ObjectBucket,
+  sources: S3Client,
   projectId: string,
   preloadedNodes?: ProjectNodeWithPath[],
 ) {
@@ -63,27 +63,17 @@ export async function loadProjectConfig(
 
 export async function updateProjectConfig(
   db: Db,
-  sources: ObjectBucket,
+  sources: S3Client,
   projectId: string,
-  rawPatch: unknown,
+  patch: v.InferOutput<typeof projectConfigPatchSchema>,
   opts: {
     canRename?: boolean;
-    onExternalWrite?: (nodeId: string, text: string) => void;
+    onExternalWrite?: (nodeId: string, text: string) => Promise<void>;
   } = {},
 ): Promise<
   | { ok: true; config: Awaited<ReturnType<typeof loadProjectConfig>> }
   | { ok: false; status: number; error: string }
 > {
-  const parsedPatch = v.safeParse(projectConfigPatchSchema, rawPatch);
-  if (!parsedPatch.success) {
-    return {
-      ok: false,
-      status: 400,
-      error: parsedPatch.issues[0]?.message ?? "Invalid project configuration",
-    };
-  }
-  const patch = parsedPatch.output;
-
   if (patch.name !== undefined && opts.canRename === false) {
     return {
       ok: false,

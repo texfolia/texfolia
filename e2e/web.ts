@@ -1,18 +1,25 @@
 /// <reference lib="dom" />
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import { type Browser, chromium, type Page } from "playwright";
+
+import { promptCharge, serveWorkersAi, slowChunks } from "./workers-ai.ts";
 
 const origin = new URL(process.env.TEXFOLIA_E2E_URL ?? "http://localhost:3000");
 // Miniflare writes each sent email's text part under
 // miniflare-<id>/email-text/. The body doesn't name the recipient, so the
 // suite reads the newest one sent after it asked for a code.
 const emailDir =
-  process.env.TEXFOLIA_E2E_EMAIL_DIR ?? "apps/web/.cloudflare/tmp/email";
+  process.env.TEXFOLIA_E2E_EMAIL_DIR ??
+  "apps/web/.cloudflare/.wrangler/tmp/email";
 
 async function newestEmailSince(since: number) {
   const files = await readdir(emailDir, { recursive: true }).catch(
@@ -220,11 +227,11 @@ async function signIn(page: Page) {
   return email;
 }
 
-async function saveAppearance(page: Page, action: () => Promise<void>) {
+async function saveSettings(page: Page, action: () => Promise<void>) {
   const saved = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/api/account/settings") &&
-      response.request().method() === "PUT",
+      new URL(response.url()).pathname.startsWith("/_app/remote/") &&
+      response.request().method() === "POST",
   );
   await action();
   assert.ok((await saved).ok());
@@ -254,7 +261,7 @@ async function chooseAppTheme(page: Page) {
     "Color schemes fit in one row without overlapping",
   );
   await page.setViewportSize(desktop);
-  await saveAppearance(page, () => darkScheme.click());
+  await saveSettings(page, () => darkScheme.click());
   const darkTheme = page.getByRole("combobox", {
     name: "Dark theme",
     exact: true,
@@ -263,7 +270,7 @@ async function chooseAppTheme(page: Page) {
     await darkTheme.click();
     await page.getByLabel("Search dark themes", { exact: true }).fill(name);
     const option = page.getByRole("option", { name, exact: true });
-    await saveAppearance(page, () => option.click());
+    await saveSettings(page, () => option.click());
   }
   await chooseDarkTheme("Catppuccin Mocha");
   await page.reload();
@@ -357,12 +364,15 @@ async function verifyLiveReview(page: Page, browser: Browser) {
   try {
     const peer = await context.newPage();
     const email = await signIn(peer);
-    const invited = await page.request.post(`${page.url()}?/addCollaborator`, {
-      headers: { origin: origin.origin },
-      form: { email, role: "reviewer" },
-    });
-    assert.ok(invited.ok());
-    await peer.goto(page.url());
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Share this project" });
+    await dialog.getByLabel("Collaborator email").fill(email);
+    await dialog.getByLabel("Collaborator role").click();
+    await page.getByRole("option", { name: "Reviewer", exact: true }).click();
+    await dialog.getByRole("button", { name: "Invite", exact: true }).click();
+    await dialog.getByText(email, { exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await peer.goto(page.url(), { waitUntil: "networkidle" });
     await observeLiveReview(page, peer);
   } finally {
     await context.close();
@@ -370,71 +380,33 @@ async function verifyLiveReview(page: Page, browser: Browser) {
 }
 
 async function observeLiveReview(page: Page, peer: Page) {
-  const projectId = new URL(page.url()).pathname.split("/").at(-1);
-  const metadata = await page.request.get(
-    new URL(`/api/projects/${projectId}/metadata`, origin).href,
-  );
-  assert.ok(metadata.ok());
-  const snapshot = (await metadata.json()) as {
-    files: { id: string; path: string }[];
-    threads: { id: string; comments: { body: string }[] }[];
-  };
-  const main = snapshot.files.find((file) => file.path === "main.tex");
-  assert.ok(main);
   await peer
     .getByRole("toolbar", { name: "Workspace panels", exact: true })
     .getByRole("button", { name: "Review", exact: true })
     .click();
   await peer.getByText("No review items", { exact: true }).waitFor();
+
+  await page.getByRole("tab", { name: "main.tex", exact: true }).click();
+  const editor = page.getByLabel("Source for main.tex");
+  await editor.getByText("Solid Worker says hello.", { exact: true }).click();
+  await page.getByRole("button", { name: "Command palette" }).click();
+  await page.getByRole("option", { name: /Add review comment/ }).click();
   const note = "Check this sentence before submitting.";
-  const posted = await page.request.post(`${page.url()}?/addComment`, {
-    headers: { origin: origin.origin },
-    form: {
-      nodeId: main.id,
-      body: note,
-      quote: "Solid Worker says hello.",
-      startLine: "3",
-    },
-  });
-  assert.ok(posted.ok());
+  await page.getByPlaceholder("Write a comment…").fill(note);
+  await page.getByRole("button", { name: "Post", exact: true }).click();
   await peer.getByText(note, { exact: true }).waitFor();
-  const updated = (await (
-    await page.request.get(
-      new URL(`/api/projects/${projectId}/metadata`, origin).href,
-    )
-  ).json()) as typeof snapshot;
-  const thread = updated.threads.find(
-    (entry) => entry.comments[0]?.body === note,
-  );
-  assert.ok(thread);
+
   const reply = "I checked the wording.";
-  assert.ok(
-    (
-      await page.request.post(`${page.url()}?/replyComment`, {
-        headers: { origin: origin.origin },
-        form: { threadId: thread.id, body: reply },
-      })
-    ).ok(),
-  );
+  await page.getByLabel("Reply to thread").fill(reply);
+  await page.getByRole("button", { name: "Reply", exact: true }).click();
   await peer.getByText(reply, { exact: false }).waitFor();
-  assert.ok(
-    (
-      await page.request.post(`${page.url()}?/resolveComment`, {
-        headers: { origin: origin.origin },
-        form: { threadId: thread.id },
-      })
-    ).ok(),
-  );
+
+  await page.getByRole("button", { name: "Resolve", exact: true }).click();
   await peer.getByText(note, { exact: true }).waitFor({ state: "hidden" });
-  assert.ok(
-    (
-      await page.request.post(`${page.url()}?/reopenComment`, {
-        headers: { origin: origin.origin },
-        form: { threadId: thread.id },
-      })
-    ).ok(),
-  );
+  await page.getByText("Closed", { exact: true }).click();
+  await page.getByRole("button", { name: "Reopen", exact: true }).click();
   await peer.getByText(note, { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Close Review", exact: true }).click();
   await peer.getByRole("button", { name: "Close Review", exact: true }).click();
   console.log(
     "A second open workspace saw comments, replies, resolution, and reopening.",
@@ -480,26 +452,47 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   await page.setViewportSize(desktop);
   await verifyEditorTheme(page);
   const peer = await page.context().newPage();
-  let sawRunningBuild = false;
-  await peer.route("**/api/projects/*/metadata", async (route) => {
-    if (sawRunningBuild) return route.continue();
-    const response = await route.fetch();
-    if (!response.ok()) return route.fulfill({ response });
-
-    const metadata = (await response.json()) as {
-      builds: { status: string }[];
-    };
-    const [latest] = metadata.builds;
-    if (!latest) return route.fulfill({ response });
-
-    // Make the peer observe both states of the same build even on a fast runner.
-    sawRunningBuild = true;
-    latest.status = "running";
-    return route.fulfill({ response, json: metadata });
-  });
+  const initialSync = Promise.withResolvers<void>();
+  await peer.routeWebSocket(
+    /\/api\/collaboration\/[^/]+\/[0-9a-f-]+(?:\?|$)/i,
+    (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        void initialSync.promise.then(() => socket.send(message));
+      });
+    },
+  );
+  let projectChanges = 0;
+  await peer.routeWebSocket(
+    /\/api\/collaboration\/[^/]+\/reviews(?:\?|$)/,
+    (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        if (message === "project-changed") projectChanges++;
+        socket.send(message);
+      });
+    },
+  );
   await peer.goto(page.url());
   const peerEditor = peer.getByLabel("Source for main.tex");
+  try {
+    await peer.getByText("Connecting to the collaborative editor…").waitFor();
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    assert.equal(
+      await peerEditor.count(),
+      0,
+      "An unsynced snapshot stays read-only",
+    );
+  } finally {
+    initialSync.resolve();
+  }
   await peerEditor.waitFor({ timeout: 15000 });
+  const initialSource = await editor.innerText();
+  assert.equal(
+    await peerEditor.innerText(),
+    initialSource,
+    "Sync seeds the source exactly once",
+  );
 
   await editor.fill(String.raw`\documentclass{article}
   \begin{document}
@@ -508,6 +501,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   await peerEditor
     .getByText("Solid Worker says hello.", { exact: true })
     .waitFor({ timeout: 15000 });
+  const changesBeforeCompile = projectChanges;
   await page.getByRole("button", { name: "Compile" }).click();
   await page.getByLabel("PDF page 1").waitFor({ timeout: 60000 });
   await page
@@ -546,8 +540,12 @@ async function verifyWorkspace(page: Page, browser: Browser) {
     await page
       .getByRole("button", { name: "Close Search", exact: true })
       .click();
+    await verifyGitPersistence(page);
     await verifyPdfNavigation(page, peer);
-    assert.ok(sawRunningBuild, "The peer observed a running build");
+    assert.ok(
+      projectChanges > changesBeforeCompile,
+      "The peer received a project change during compile",
+    );
     await editor.click();
     await editor.press("ControlOrMeta+f");
     const mainRegion = page.getByRole("region", { name: "File main.tex" });
@@ -604,6 +602,58 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   await cards.waitFor();
   console.log(
     "Project creation, collaborative edits, compilation, and PDF preview passed.",
+  );
+}
+
+async function verifyGitPersistence(page: Page) {
+  const navigation = page.getByRole("navigation", {
+    name: "Project navigation",
+  });
+  await navigation.getByRole("button", { name: /^(Worktree|main)$/ }).click();
+  const git = page.getByRole("region", { name: "Git repository" });
+  await git.getByRole("tab", { name: /^Changes\b/ }).click();
+  const source = git.getByRole("listitem").filter({ hasText: "main.tex" });
+  await source.getByRole("button", { name: "Stage", exact: true }).click();
+  await source.getByRole("button", { name: "Unstage" }).click();
+  await source.getByRole("button", { name: "Stage", exact: true }).click();
+  await source.getByRole("button", { name: "Unstage" }).waitFor();
+  const untracked = await git
+    .getByRole("listitem")
+    .filter({
+      has: page.getByRole("button", { name: "Stage", exact: true }),
+    })
+    .allTextContents();
+  for (const line of untracked) {
+    const row = git.getByRole("listitem").filter({ hasText: line.trim() });
+    await row.getByRole("button", { name: "Stage", exact: true }).click();
+  }
+  const message = "Persist a local commit";
+  await git.getByPlaceholder("Describe your changes…").fill(message);
+  await git.getByRole("button", { name: "Commit changes" }).click();
+  await git.getByRole("tab", { name: /^History\b/ }).click();
+  await git.getByText(message, { exact: true }).waitFor();
+  await git.getByRole("tab", { name: /^Changes\b/ }).click();
+  await git
+    .getByRole("textbox", { name: "New branch name" })
+    .fill("review-edits");
+  await git.getByRole("button", { name: "Create", exact: true }).click();
+  await navigation
+    .getByRole("button", { name: "review-edits", exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Close Git", exact: true }).click();
+  await navigation
+    .getByRole("button", { name: "review-edits", exact: true })
+    .click();
+  await git.getByRole("tab", { name: /^History\b/ }).click();
+  await git.getByText(message, { exact: true }).waitFor();
+  await git.getByRole("tab", { name: /^Changes\b/ }).click();
+  await git.getByLabel("Switch branch").click();
+  await page.getByRole("option", { name: "main", exact: true }).click();
+  await git.getByRole("button", { name: "Checkout", exact: true }).click();
+  await navigation.getByRole("button", { name: "main", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Close Git", exact: true }).click();
+  console.log(
+    "Git staging, local commits, and branch switching persisted across requests.",
   );
 }
 
@@ -814,6 +864,7 @@ async function verifyGuestSharing(page: Page, browser: Browser) {
     "input",
     "The share dialog starts in the invite field",
   );
+  await page.requestGC();
   await dialog.getByRole("button", { name: "Copy link" }).click();
   const output = dialog.getByLabel("New share link");
   await output.waitFor();
@@ -921,16 +972,20 @@ async function verifyImportAndTags(page: Page) {
 }
 
 async function verifyIdleCompilation(page: Page) {
-  const settings = new URL("/api/account/settings", origin).href;
-  const response = await page.request.patch(settings, {
-    data: { compile: { afterIdle: 1 } },
-  });
-  assert.ok(response.ok());
+  const projectHref = await projectRow(page, "Imported Solid project")
+    .getByRole("link", { name: "Imported Solid project" })
+    .getAttribute("href");
+  assert.ok(projectHref);
+  async function setIdleDelay(label: string) {
+    await page.goto(new URL("/settings/preferences", origin).href);
+    await page.getByRole("link", { name: "Compile", exact: true }).click();
+    await page.getByLabel("Compile after inactivity", { exact: true }).click();
+    await saveSettings(page, () =>
+      page.getByRole("option", { name: label, exact: true }).click(),
+    );
+  }
+  await setIdleDelay("1 s");
   try {
-    const projectHref = await projectRow(page, "Imported Solid project")
-      .getByRole("link", { name: "Imported Solid project" })
-      .getAttribute("href");
-    assert.ok(projectHref);
     await page.goto(new URL(projectHref, origin).href, {
       waitUntil: "networkidle",
     });
@@ -939,7 +994,7 @@ async function verifyIdleCompilation(page: Page) {
     const automatic = page.waitForResponse(
       (res) =>
         res.request().method() === "POST" &&
-        new URL(res.url()).pathname.startsWith("/api/compile/"),
+        new URL(res.url()).pathname.endsWith("/compileSources"),
     );
     await editor.fill(String.raw`\documentclass{article}
 \begin{document}
@@ -947,14 +1002,203 @@ This build started after the editor was idle.
 \end{document}`);
     const result = await automatic;
     assert.ok(result.ok());
-    assert.equal((await result.json()).status, "succeeded");
     await page.getByLabel("PDF page 1").waitFor();
     console.log(
       "Idle compilation saved the edited source and displayed its PDF.",
     );
   } finally {
-    await page.request.patch(settings, { data: { compile: { afterIdle: 0 } } });
+    await setIdleDelay("Off");
     await page.goto(new URL("/projects", origin).href);
+  }
+}
+
+async function verifyDraftCheckpoint(page: Page) {
+  const opened = page.waitForEvent("websocket", (socket) =>
+    /\/api\/collaboration\/[^/]+\/[0-9a-f-]+$/i.test(
+      new URL(socket.url()).pathname,
+    ),
+  );
+  await projectRow(page, "Imported Solid project")
+    .getByRole("link", { name: "Imported Solid project" })
+    .click();
+  await page.waitForURL(/\/project\/[0-9a-f-]+$/);
+  const projectId = new URL(page.url()).pathname.split("/").at(-1);
+  assert.ok(projectId);
+  const nodeId = new URL((await opened).url()).pathname.split("/").at(-1);
+  assert.ok(nodeId);
+  const sourceUrl = new URL(`/api/sources/${projectId}/${nodeId}`, origin).href;
+  const savedText = async () => (await page.request.get(sourceUrl)).text();
+  const original = await savedText();
+  const { resource, access_token } = await authorizeMcp(page, "Allow");
+  const client = await connectMcp(resource, access_token);
+  const writeExternally = async (content: string) => {
+    const result = await client.callTool({
+      name: "write_files",
+      arguments: { projectId, files: [{ path: "imported.tex", content }] },
+    });
+    assert.ok(!result.isError, JSON.stringify(result.content));
+  };
+  const compile = page.getByRole("button", { name: "Compile", exact: true });
+  const editor = page.getByLabel("Source for imported.tex");
+  const peer = await page.context().newPage();
+  try {
+    await peer.goto(page.url());
+    const peerEditor = peer.getByLabel("Source for imported.tex");
+    await peerEditor.waitFor();
+    const draft = String.raw`\documentclass{article}
+\begin{document}
+Checkpoint the synchronized draft.
+\end{document}`;
+    await editor.fill(draft);
+    await peerEditor.getByText("Checkpoint the synchronized draft.").waitFor();
+    assert.equal(await savedText(), original);
+    await compile.click();
+    await page.getByText("Compilation complete.", { exact: true }).waitFor();
+    assert.equal(await savedText(), draft);
+
+    await editor.fill(
+      draft.replace("Checkpoint the synchronized draft.", "Live edit."),
+    );
+    await peerEditor.getByText("Live edit.", { exact: true }).waitFor();
+    await writeExternally(draft.replace("{article}", "[11pt]{article}"));
+    await peerEditor
+      .getByText(String.raw`\documentclass[11pt]{article}`, { exact: true })
+      .waitFor();
+    await peerEditor.getByText("Live edit.", { exact: true }).waitFor();
+
+    await editor.fill("Unsaved collaborator text.");
+    await peerEditor.getByText("Unsaved collaborator text.").waitFor();
+    await writeExternally("External text.");
+    await editor.getByText("Unsaved collaborator text.").waitFor();
+    const conflict = page
+      .getByRole("alert")
+      .filter({ hasText: "The saved revision changed" });
+    const peerConflict = peer
+      .getByRole("alert")
+      .filter({ hasText: "The saved revision changed" });
+    await conflict.waitFor();
+    await compile.click();
+    await page.getByText(/conflicts with its saved revision/).waitFor();
+    assert.equal(await savedText(), "External text.");
+    await peer.reload();
+    await peerConflict.waitFor();
+    await conflict.getByRole("button", { name: "Keep live draft" }).click();
+    await conflict.waitFor({ state: "hidden" });
+    await peerConflict.waitFor({ state: "hidden" });
+    await page.getByText("Saved", { exact: true }).waitFor();
+    assert.equal(await savedText(), "Unsaved collaborator text.");
+
+    await editor.fill("Abandoned collaborator text.");
+    await peerEditor.getByText("Abandoned collaborator text.").waitFor();
+    await writeExternally("Replacement text.");
+    await conflict.getByRole("button", { name: "Use saved revision" }).click();
+    await editor.getByText("Replacement text.", { exact: true }).waitFor();
+    await peerEditor.getByText("Replacement text.").waitFor();
+    await conflict.waitFor({ state: "hidden" });
+    assert.equal(await savedText(), "Replacement text.");
+    console.log(
+      "Compile checkpointed the synchronized draft. External edits merged, and both conflict choices saved.",
+    );
+  } finally {
+    await client.close();
+    await peer.close();
+    await page.goto(new URL("/projects", origin).href);
+  }
+}
+
+async function verifyAgent(page: Page) {
+  const fixture = serveWorkersAi(
+    Number(process.env.TEXFOLIA_E2E_AI_PORT ?? 8799),
+  );
+  try {
+    await page.goto(new URL("/projects", origin).href, {
+      waitUntil: "networkidle",
+    });
+    await page.getByRole("button", { name: "New project" }).click();
+    const dialog = page.getByRole("dialog", { name: "New project" });
+    await dialog.getByLabel("Project name").fill("Agent project");
+    await dialog.getByRole("button", { name: "Create project" }).click();
+    await page.waitForURL(/\/project\/[0-9a-f-]+$/);
+    const editor = page.getByLabel("Source for main.tex");
+    await editor.fill(String.raw`\documentclass{article}
+\begin{document}
+Agent target.
+\end{document}`);
+    await page.getByRole("button", { name: "Compile", exact: true }).click();
+    await page.getByText("Compilation complete.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Agent", exact: true }).click();
+    const message = page.getByLabel("Message", { exact: true });
+    const chat = page.getByRole("list", { name: "Chat messages" });
+    const send = async (prompt: string) => {
+      await message.fill(prompt);
+      await page.getByRole("button", { name: "Send message" }).click();
+    };
+
+    await send("Revise the target sentence.");
+    await chat.getByText("I handled the target sentence.").waitFor();
+    assert.equal(fixture.requests.length, 3);
+    await chat
+      .getByText("Revise the target sentence", { exact: true })
+      .waitFor();
+    await editor.getByText("Agent target.", { exact: true }).waitFor();
+    await page.reload();
+    await chat.getByRole("button", { name: "Approve" }).click();
+    await chat.getByText("Applied", { exact: true }).waitFor();
+    await editor.getByText("Agent revision.", { exact: true }).waitFor();
+    assert.equal(fixture.requests.length, 3, "Approval does not call a model");
+
+    await send("Answer slowly.");
+    await chat.getByText(/part 2 /).waitFor();
+    await page.reload();
+    await chat.getByText(new RegExp(`part ${slowChunks} `)).waitFor();
+    assert.equal(await chat.getByText(/part 1 part 2 /).count(), 1);
+    assert.equal(fixture.requests.length, 4, "Reconnecting reuses the run");
+    await page.getByRole("button", { name: "Send message" }).waitFor();
+
+    await send("Answer slowly again.");
+    await chat
+      .getByText(/part 2 /)
+      .last()
+      .waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Send message" }).waitFor();
+    await page.reload();
+    await chat.getByText("Answer slowly again.").waitFor();
+    await page.waitForTimeout(3000);
+    assert.equal(
+      await chat.getByText(new RegExp(`part ${slowChunks} `)).count(),
+      1,
+      "The stopped run did not finish",
+    );
+    assert.equal(fixture.requests.length, 5);
+
+    await page
+      .getByRole("navigation", { name: "Project navigation" })
+      .getByRole("button", { name: /^(Worktree|main)$/ })
+      .click();
+    const git = page.getByRole("region", { name: "Git repository" });
+    await git.getByRole("tab", { name: /^Changes\b/ }).click();
+    await git.getByRole("button", { name: "Suggest message" }).click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector<HTMLTextAreaElement>(
+          '[placeholder="Describe your changes…"]',
+        )?.value === "Revise the target sentence",
+    );
+
+    await page.goto(new URL("/settings/usage", origin).href);
+    const charge = (prompts: number) =>
+      page.getByRole("cell", {
+        name: `$-${(prompts * promptCharge).toFixed(4)}`,
+      });
+    await charge(3).waitFor();
+    await charge(1).first().waitFor();
+    console.log(
+      "The agent proposed an edit, resumed after a reload, stopped on request, suggested a commit message, and recorded usage.",
+    );
+    await page.goto(new URL("/projects", origin).href);
+  } finally {
+    await fixture.stop();
   }
 }
 
@@ -1022,8 +1266,14 @@ async function verifySettings(page: Page) {
   const text = await label.boundingBox();
   const box = await compileOnSave.boundingBox();
   assert.ok(text && box && box.x > text.x + text.width);
-  await saveAppearance(page, () => label.click());
-  assert.equal(await compileOnSave.isChecked(), !enabled);
+  await saveSettings(page, () => label.click());
+  await page.waitForFunction(
+    (checked) =>
+      document
+        .querySelector('[aria-label="Compile on save"]')
+        ?.getAttribute("aria-checked") === String(checked),
+    !enabled,
+  );
   await page.reload();
   assert.equal(
     await page.getByRole("tablist", { name: "User settings" }).count(),
@@ -1128,6 +1378,180 @@ async function verifyOrganization(page: Page) {
   console.log("Organization creation and team management passed.");
 }
 
+async function authorizeMcp(page: Page, consent: string) {
+  const discovered = await fetch(
+    new URL("/.well-known/oauth-protected-resource/mcp", origin),
+  );
+  assert.ok(discovered.ok);
+  const resourceMetadata = await discovered.json();
+  const resource = new URL("/mcp", origin).href;
+  assert.equal(resourceMetadata.resource, resource);
+  assert.deepEqual(resourceMetadata.authorization_servers, [
+    new URL("/api/auth", origin).href,
+  ]);
+
+  const issuer = await fetch(
+    new URL("/.well-known/oauth-authorization-server/api/auth", origin),
+  );
+  assert.ok(issuer.ok);
+  const endpoints = await issuer.json();
+  for (const key of [
+    "registration_endpoint",
+    "authorization_endpoint",
+    "token_endpoint",
+    "revocation_endpoint",
+  ]) {
+    assert.equal(new URL(endpoints[key]).origin, origin.origin);
+  }
+
+  const callback = new URL("/mcp-client-callback", origin);
+  callback.hostname = "127.0.0.1";
+  const scope = "openid offline_access mcp:read mcp:write";
+  const registered = await fetch(endpoints.registration_endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_name: "Texfolia browser regression client",
+      application_type: "native",
+      redirect_uris: [callback.href],
+      token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      scope,
+    }),
+  });
+  assert.equal(registered.status, 201, "Dynamic registration succeeded");
+  const { client_id } = await registered.json();
+  assert.ok(typeof client_id === "string" && client_id);
+
+  const verifier = randomBytes(32).toString("base64url");
+  const state = randomUUID();
+  const authorization = new URL(endpoints.authorization_endpoint);
+  authorization.search = new URLSearchParams({
+    client_id,
+    response_type: "code",
+    redirect_uri: callback.href,
+    resource,
+    scope,
+    state,
+    code_challenge_method: "S256",
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+  }).toString();
+  const consentPage = await page.context().newPage();
+  let code: string | null;
+  try {
+    await consentPage.route(`${callback.href}?*`, (route) =>
+      route.fulfill({ body: "OAuth callback received" }),
+    );
+    await consentPage.goto(authorization.href, { waitUntil: "networkidle" });
+    await consentPage
+      .getByRole("button", { name: consent, exact: true })
+      .click();
+    await consentPage.waitForURL((url) => url.pathname === callback.pathname);
+    const parameters = new URL(consentPage.url()).searchParams;
+    assert.equal(parameters.get("state"), state);
+    code = parameters.get("code");
+  } finally {
+    await consentPage.close();
+  }
+  assert.ok(code, "The registered redirect URI received a code");
+
+  function postForm(url: string, fields: Record<string, string>) {
+    return fetch(url, {
+      method: "POST",
+      body: new URLSearchParams({ ...fields, client_id }),
+    });
+  }
+  const exchanged = await postForm(endpoints.token_endpoint, {
+    grant_type: "authorization_code",
+    code,
+    code_verifier: verifier,
+    redirect_uri: callback.href,
+    resource,
+  });
+  assert.ok(exchanged.ok, `Code exchange returned ${exchanged.status}`);
+  const { access_token, refresh_token, scope: grant } = await exchanged.json();
+  assert.ok(
+    typeof access_token === "string" && typeof refresh_token === "string",
+  );
+  return {
+    endpoints,
+    resource,
+    postForm,
+    access_token,
+    refresh_token,
+    scopes: grant.split(" "),
+  };
+}
+
+async function connectMcp(resource: string, token: string) {
+  const client = new Client({
+    name: "texfolia-browser-regression",
+    version: "1.0.0",
+  });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(resource), {
+      authProvider: { token: async () => token },
+    }),
+  );
+  return client;
+}
+
+async function verifyMcpOAuth(page: Page) {
+  const { endpoints, resource, postForm, access_token, refresh_token, scopes } =
+    await authorizeMcp(page, "Allow read only");
+  assert.ok(scopes.includes("mcp:read"));
+  assert.ok(!scopes.includes("mcp:write"));
+
+  const client = await connectMcp(resource, access_token);
+  try {
+    assert.ok(
+      (await client.listTools()).tools.some(
+        (tool) => tool.name === "list_projects",
+      ),
+    );
+    const read = await client.callTool({
+      name: "list_projects",
+      arguments: {},
+    });
+    assert.ok(!read.isError);
+    const write = await client.callTool({
+      name: "create_project",
+      arguments: {
+        name: "Forbidden project",
+        files: [{ path: "main.tex", content: "Hello." }],
+      },
+    });
+    assert.equal(write.isError, true);
+  } finally {
+    await client.close();
+  }
+
+  const refreshed = await postForm(endpoints.token_endpoint, {
+    grant_type: "refresh_token",
+    refresh_token,
+    resource,
+  });
+  assert.ok(refreshed.ok, `Token refresh returned ${refreshed.status}`);
+  const rotated = await refreshed.json();
+  assert.ok(typeof rotated.refresh_token === "string");
+  const revoked = await postForm(endpoints.revocation_endpoint, {
+    token: rotated.refresh_token,
+    token_type_hint: "refresh_token",
+  });
+  assert.ok(revoked.ok);
+  const denied = await postForm(endpoints.token_endpoint, {
+    grant_type: "refresh_token",
+    refresh_token: rotated.refresh_token,
+    resource,
+  });
+  assert.equal(denied.status, 400);
+  assert.equal((await denied.json()).error, "invalid_grant");
+  console.log(
+    "MCP OAuth discovery, consent, code exchange, read scope, refresh, and revocation passed.",
+  );
+}
+
 const browser = await chromium.launch();
 try {
   const context = await browser.newContext();
@@ -1150,6 +1574,9 @@ try {
   await verifyImportAndTags(page);
   await verifyIdleCompilation(page);
   await verifySettings(page);
+  await verifyDraftCheckpoint(page);
+  await verifyMcpOAuth(page);
+  await verifyAgent(page);
   await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   await page.getByRole("button", { name: /@example\.com$/ }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();

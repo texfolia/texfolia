@@ -10,66 +10,17 @@
   import * as SegmentedControl from "#lib/components/ui/segmented-control/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
   import { Toggle } from "#lib/components/ui/toggle/index.ts";
+  import { saveProject } from "#lib/projects/build.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
-  import type { StoredAnchor } from "#lib/review/anchor.ts";
+  import { remoteErrorMessage } from "#lib/remote-error.ts";
+  import { projectReviews, updateReview } from "#lib/review/reviews.remote.ts";
 
   import styles from "./project-panels.module.css";
 
-  export type ReviewItem = StoredAnchor & {
-    id: string;
-    nodeId: string;
-    path: string;
-    kind: "comment" | "suggestion";
-    status: "open" | "resolved" | "accepted" | "rejected";
-    startLine: number;
-    endLine?: number | null;
-    quote?: string | null;
-    replacement?: string | null;
-    body: string;
-    authorName: string;
-    createdAt: string | Date;
-    replies?: {
-      id: string;
-      body: string;
-      authorName: string;
-      createdAt: string | Date;
-    }[];
-  };
+  let { workspace }: { workspace: ProjectWorkspaceState } = $props();
 
-  interface Props {
-    workspace: ProjectWorkspaceState;
-    threads?: ReviewItem[];
-    onCreateReview: (payload: {
-      nodeId: string;
-      kind: "comment" | "suggestion";
-      startLine: number;
-      endLine: number;
-      quote: string;
-      fromOffset: number;
-      toOffset: number;
-      replacement?: string;
-      body: string;
-    }) => Promise<void>;
-    onResolveThread: (id: string) => Promise<void>;
-    onReopenThread: (id: string) => Promise<void>;
-    onAcceptSuggestion: (item: ReviewItem) => Promise<void>;
-    onRejectSuggestion: (id: string) => Promise<void>;
-    onDeleteThread: (id: string) => Promise<void>;
-    onReplyThread?: (id: string, body: string) => Promise<void>;
-  }
-
-  let {
-    workspace,
-    threads = [],
-    onCreateReview,
-    onResolveThread,
-    onReopenThread,
-    onAcceptSuggestion,
-    onRejectSuggestion,
-    onDeleteThread,
-    onReplyThread,
-  }: Props = $props();
-
+  const reviews = $derived(projectReviews(workspace.projectId));
+  const threads = $derived(reviews.current ?? []);
   let statusFilter = $state("open");
   let thisFileOnly = $state(false);
   let draftBody = $state("");
@@ -99,25 +50,70 @@
     }),
   );
 
-  async function submitDraft(e: SubmitEvent) {
-    e.preventDefault();
-    const draft = workspace.draftReview;
+  async function change(operation: Parameters<typeof updateReview>[0]) {
+    try {
+      await updateReview(operation);
+      workspace.statusText = "";
+      return true;
+    } catch (cause) {
+      workspace.statusText = remoteErrorMessage(
+        cause,
+        "Could not update the review",
+      );
+      return false;
+    }
+  }
+
+  function decide(
+    threadId: string,
+    action: "resolve" | "reject" | "reopen" | "delete",
+  ) {
+    return change({ projectId: workspace.projectId, threadId, action });
+  }
+
+  async function accept(thread: (typeof threads)[number]) {
+    // The server checks the suggestion against the saved revision.
+    if (
+      workspace.buffers[thread.nodeId]?.dirty &&
+      !(await saveProject(workspace))
+    )
+      return;
+    const { projectId } = workspace;
+    if (await change({ projectId, threadId: thread.id, action: "accept" }))
+      workspace.statusText = "Suggestion applied";
+  }
+
+  async function submitDraft(event: SubmitEvent) {
+    event.preventDefault();
+    const { draftReview: draft, projectId } = workspace;
     if (!draft) return;
-    if (draft.kind === "comment" && !draftBody.trim()) return;
-    await onCreateReview({
-      nodeId: draft.nodeId,
-      kind: draft.kind,
-      startLine: draft.line,
-      endLine: draft.endLine,
-      quote: draft.quote,
-      fromOffset: draft.from,
-      toOffset: draft.to,
-      replacement: draft.kind === "suggestion" ? draftReplacement : undefined,
-      body: draftBody.trim() || "Suggested edit",
-    });
+    const { kind, ...anchor } = draft;
+    const body = draftBody.trim();
+    if (kind === "comment" && !body) return;
+    const saved = await change(
+      kind === "comment"
+        ? { ...anchor, projectId, action: "comment", body }
+        : {
+            ...anchor,
+            projectId,
+            action: "suggest",
+            body: body || "Suggested edit",
+            suggestedText: draftReplacement,
+          },
+    );
+    if (!saved) return;
     draftBody = "";
     draftReplacement = "";
     workspace.draftReview = null;
+  }
+
+  async function submitReply(event: SubmitEvent, threadId: string) {
+    event.preventDefault();
+    const body = (replyDrafts[threadId] ?? "").trim();
+    if (!body) return;
+    const { projectId } = workspace;
+    if (await change({ projectId, threadId, action: "reply", body }))
+      replyDrafts = { ...replyDrafts, [threadId]: "" };
   }
 </script>
 
@@ -236,6 +232,11 @@
             </Empty.Root>
           {:else}
             {#each filtered as item (item.id)}
+              {const path = $derived(
+                workspace.filesById.get(item.nodeId)?.path ?? "Deleted file",
+              )}
+              {const line = $derived(item.startLine ?? 1)}
+              {const [comment, ...replies] = $derived(item.comments)}
               <article
                 style="border: 1px solid var(--border); border-radius: var(--radius-xl); background-color: var(--card); padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem"
               >
@@ -246,12 +247,11 @@
                     type="button"
                     class={styles.rowButton}
                     style="padding: 0; width: auto"
-                    onclick={() =>
-                      workspace.revealSource(item.path, item.startLine)}
+                    onclick={() => workspace.revealSource(path, line)}
                   >
                     <span style="font-weight: 600">{item.authorName}</span>
                     <Badge variant="secondary" size="sm">
-                      {item.path}:{item.startLine}
+                      {path}:{line}
                     </Badge>
                   </button>
                   <Badge
@@ -274,14 +274,14 @@
                 <p
                   style="font-size: 0.8125rem; line-height: 1.5; white-space: pre-wrap"
                 >
-                  {item.body}
+                  {comment?.body}
                 </p>
 
-                {#if item.replies && item.replies.length > 0}
+                {#if replies.length > 0}
                   <div
                     style="border-top: 1px solid var(--border); padding-top: 0.5rem; display: flex; flex-direction: column; gap: 0.375rem"
                   >
-                    {#each item.replies as rep (rep.id)}
+                    {#each replies as rep (rep.id)}
                       <div style="font-size: 0.75rem">
                         <strong>{rep.authorName}</strong>: {rep.body}
                       </div>
@@ -297,7 +297,7 @@
                       <Button
                         type="button"
                         size="xs"
-                        onclick={() => onAcceptSuggestion(item)}
+                        onclick={() => accept(item)}
                       >
                         <Check aria-hidden="true" />
                         <span>Accept</span>
@@ -306,7 +306,7 @@
                         type="button"
                         size="xs"
                         variant="outline"
-                        onclick={() => onRejectSuggestion(item.id)}
+                        onclick={() => decide(item.id, "reject")}
                       >
                         <X aria-hidden="true" />
                         <span>Reject</span>
@@ -316,7 +316,7 @@
                         type="button"
                         size="xs"
                         variant="outline"
-                        onclick={() => onResolveThread(item.id)}
+                        onclick={() => decide(item.id, "resolve")}
                       >
                         <Check aria-hidden="true" />
                         <span>Resolve</span>
@@ -327,7 +327,7 @@
                       type="button"
                       size="xs"
                       variant="outline"
-                      onclick={() => onReopenThread(item.id)}
+                      onclick={() => decide(item.id, "reopen")}
                     >
                       <RotateCcw aria-hidden="true" />
                       <span>Reopen</span>
@@ -338,22 +338,16 @@
                     size="icon-xs"
                     variant="ghost"
                     aria-label="Delete thread"
-                    onclick={() => onDeleteThread(item.id)}
+                    onclick={() => decide(item.id, "delete")}
                   >
                     <Trash2 aria-hidden="true" />
                   </Button>
                 </div>
 
-                {#if onReplyThread && item.status === "open"}
+                {#if item.status === "open"}
                   <form
                     style="display: flex; gap: 0.375rem"
-                    onsubmit={async (e) => {
-                      e.preventDefault();
-                      const body = (replyDrafts[item.id] ?? "").trim();
-                      if (!body) return;
-                      replyDrafts = { ...replyDrafts, [item.id]: "" };
-                      await onReplyThread(item.id, body);
-                    }}
+                    onsubmit={(event) => submitReply(event, item.id)}
                   >
                     <Input
                       size="sm"

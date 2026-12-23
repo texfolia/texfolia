@@ -5,6 +5,7 @@
   } from "@ui-sdk/svelte/segmented-control";
   import { onMount } from "svelte";
 
+  import { Button } from "#lib/components/ui/button/index.ts";
   import {
     type CollabSession,
     createCollabSession,
@@ -32,6 +33,7 @@
     nodeId,
     filename,
     content = "",
+    collaborative,
     readOnly = false,
     vimMode = false,
     fontSize = 13.5,
@@ -52,11 +54,13 @@
     onLocate,
     onReview,
     onRegisterActions,
+    onResolveDraft,
   }: {
     projectId: string;
     nodeId: string;
     filename: string;
     content?: string;
+    collaborative: boolean;
     readOnly?: boolean;
     vimMode?: boolean;
     fontSize?: number;
@@ -82,6 +86,7 @@
       range: SourceSelectionRange,
     ) => void;
     onRegisterActions?: (handlers: EditorActions | null) => void;
+    onResolveDraft?: (keep: "draft" | "saved") => void;
   } = $props();
 
   const visualMode = $derived(visualModeFor(filename));
@@ -89,6 +94,8 @@
   let codeEditor: CodeEditor | undefined = $state();
   let visualEditor: VisualEditor | undefined = $state();
   let session: CollabSession | undefined = $state.raw();
+  let synchronized = $state(false);
+  let draftConflict = $state(false);
   let initialSelection = $state.raw<{ anchor: number; head: number }>();
   let lastContent: string;
 
@@ -98,9 +105,16 @@
       projectId,
       nodeId,
       initialContent: content,
+      collaborative,
+      onReady: () => {
+        synchronized = true;
+      },
       userId: userName,
       userName,
       color: userColor,
+      onDraftConflict: (conflicted) => {
+        draftConflict = conflicted;
+      },
       onTextChange: (next, local) => onChange?.(next, local),
       onPeersChange: (peers) => onCollaboratorsChange?.(peers),
     });
@@ -110,10 +124,10 @@
 
   $effect(() => {
     const next = content;
-    if (!session || next === lastContent) return;
+    if (collaborative || !session || next === lastContent) return;
     lastContent = next;
     const current = session.ytext.toString();
-    if (current === next || session.provider.synced) return;
+    if (current === next) return;
     const file = session;
     file.doc.transact(() => {
       applyTextChanges(file.ytext, textChanges(current, next));
@@ -138,7 +152,30 @@
 <div
   class="group/editor relative flex h-full min-h-0 w-full flex-col overflow-hidden"
 >
-  {#if session && viewMode === "visual" && visualMode}
+  {#if draftConflict}
+    <div
+      class="text-foreground flex shrink-0 flex-wrap items-center gap-2 px-4 py-2 text-sm"
+      role="alert"
+    >
+      <p class="min-w-0 flex-1">
+        The saved revision changed while this file had unsaved edits. Your live
+        draft is still open.
+      </p>
+      {#if !readOnly && onResolveDraft}
+        <Button size="sm" onclick={() => onResolveDraft("draft")}>
+          Keep live draft
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onclick={() => onResolveDraft("saved")}
+        >
+          Use saved revision
+        </Button>
+      {/if}
+    </div>
+  {/if}
+  {#if session && synchronized && viewMode === "visual" && visualMode}
     <VisualEditor
       mode={visualMode}
       bind:this={visualEditor}
@@ -164,7 +201,7 @@
       {onReview}
       {onRegisterActions}
     />
-  {:else if session}
+  {:else if session && synchronized}
     <CodeEditor
       bind:this={codeEditor}
       {session}
@@ -186,6 +223,16 @@
       {onReview}
       {onRegisterActions}
     />
+  {:else}
+    <div
+      class="text-muted-foreground flex h-full min-h-0 flex-col gap-2 p-4"
+      aria-busy="true"
+    >
+      <p class="text-sm" role="status">
+        Connecting to the collaborative editor…
+      </p>
+      <pre class="overflow-auto text-xs">{content}</pre>
+    </div>
   {/if}
 
   {#if visualMode}

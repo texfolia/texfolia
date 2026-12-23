@@ -4,17 +4,23 @@
   import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { searchLatexSymbols } from "#lib/editor/symbols/catalog.ts";
+  import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
   import styles from "./project-panels.module.css";
 
-  interface Props {
-    onInsertSymbol: (command: string, pkg?: string) => void;
-  }
-
-  let { onInsertSymbol }: Props = $props();
+  let { workspace }: { workspace: ProjectWorkspaceState } = $props();
 
   let query = $state("");
   const matches = $derived(searchLatexSymbols(query).slice(0, 120));
+
+  function insert(command: string) {
+    if (!workspace.editorActions?.insertText) {
+      workspace.statusText = "Open a text file to insert symbols.";
+      return;
+    }
+    workspace.editorActions.insertText(command);
+    workspace.mobilePage = "editor";
+  }
 </script>
 
 <section aria-label="Symbols" class={styles.panel}>
@@ -42,8 +48,7 @@
           <button
             type="button"
             class={styles.rowButton}
-            onclick={() =>
-              onInsertSymbol(sym.command, sym.package ?? undefined)}
+            onclick={() => insert(sym.command)}
           >
             <span class={styles.truncate}>{sym.name}</span>
             <Badge variant="secondary" size="sm">{sym.command}</Badge>

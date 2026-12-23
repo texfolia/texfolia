@@ -10,7 +10,14 @@
     <script>
       (() => {
         try {
-          const s = localStorage.getItem("texfolia-theme");
+          const theme = document.cookie
+            .split(/;\s*/)
+            .find((cookie) => cookie.startsWith("texfolia-theme="));
+          const s = theme
+            ? JSON.parse(
+                decodeURIComponent(theme.slice("texfolia-theme=".length)),
+              ).scheme
+            : "system";
           const dark =
             s === "dark" ||
             ((!s || s === "system") &&

@@ -1,9 +1,4 @@
-import {
-  bindings,
-  defineConfig,
-  exports as workerExports,
-  triggers,
-} from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 
 export default defineConfig(({ mode }) => {
   const isStaging = mode === "staging";
@@ -16,20 +11,11 @@ export default defineConfig(({ mode }) => {
       name,
       ...(hasWorkerBundle && {
         triggers: [triggers.scheduled({ schedule: "0 * * * *" })],
-        exports: {
-          ProjectCollaboration: workerExports.durableObject({
-            storage: "sqlite",
-          }),
-        },
       }),
       compatibilityDate: "2026-10-31",
       compatibilityFlags: ["nodejs_compat"],
       env: {
         ...(hasWorkerBundle && { AI: bindings.ai({ dev: { remote: false } }) }),
-        ...(isLocal &&
-          process.env.AI_BASE_URL && {
-            AI_FIXTURE_URL: bindings.text(process.env.AI_BASE_URL),
-          }),
         ORIGIN: bindings.secret(),
         BETTER_AUTH_SECRET: bindings.secret(),
         DATABASE_URL: bindings.secret(),
@@ -40,18 +26,13 @@ export default defineConfig(({ mode }) => {
         R2_SECRET_ACCESS_KEY: bindings.secret(),
         SOURCES_BUCKET: bindings.secret(),
         ARTIFACTS_BUCKET: bindings.secret(),
-        SOURCES: bindings.r2({
-          name: isLocal ? "texfolia-sources-local" : "texfolia-sources",
-        }),
-        BUILD_ARTIFACTS: bindings.r2({
-          name: isLocal
-            ? "texfolia-compilations-local"
-            : "texfolia-compilations",
-        }),
         ...(hasWorkerBundle && {
           COLLABORATION: bindings.durableObject({
             exportName: "ProjectCollaboration",
-            worker: name,
+            worker: `${name}-collaboration`,
+          }),
+          DURABLE_STREAMS: bindings.worker({
+            worker: `${name}-streams`,
           }),
         }),
         HYPERDRIVE: bindings.hyperdrive({
@@ -65,14 +46,6 @@ export default defineConfig(({ mode }) => {
           },
         }),
         EMAIL: bindings.sendEmail(),
-        REFERENCE_LOOKUPS: bindings.rateLimit({
-          namespace: "1001",
-          simple: { limit: 30, period: 60 },
-        }),
-        SHARING_EMAILS: bindings.rateLimit({
-          namespace: isLocal ? "1003" : "1002",
-          simple: { limit: 10, period: 60 },
-        }),
         COMPILE_LIMIT: bindings.rateLimit({
           namespace: isLocal ? "244" : "243",
           simple: { limit: 2, period: 10 },

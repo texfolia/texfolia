@@ -1,8 +1,12 @@
 <script lang="ts">
+  import { invalidate } from "$app/navigation";
+
   import * as Alert from "#lib/components/ui/alert/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Frame from "#lib/components/ui/frame/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
+  import { agentModels } from "#lib/projects/agent.remote.ts";
+  import { updateSettings } from "#lib/settings/settings.remote.ts";
 
   import type { PageData } from "./$types";
 
@@ -18,26 +22,21 @@
   let saving = $state(false);
   let status = $state<{ ok: boolean; text: string } | null>(null);
 
-  const models = [
+  const catalog = agentModels();
+  const models = $derived([
     { value: "", label: "Use the agent default" },
-    { value: "claude-sonnet-4-5", label: "Claude Sonnet 4.5" },
-    { value: "gpt-4.1", label: "GPT-4.1" },
-    { value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
-  ] as const;
+    ...(catalog.current ?? []),
+  ]);
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
     saving = true;
     status = null;
     try {
-      const res = await fetch("/api/account/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ai: { defaultModel: defaultModel ?? "" } }),
-      });
-      status = res.ok
-        ? { ok: true, text: "AI preferences saved." }
-        : { ok: false, text: "Could not save AI preferences." };
+      await updateSettings({ ai: { defaultModel: defaultModel ?? "" } });
+      await invalidate("app:settings");
+      defaultModelOverride = undefined;
+      status = { ok: true, text: "AI preferences saved." };
     } catch {
       status = { ok: false, text: "Could not save AI preferences." };
     } finally {
@@ -73,6 +72,7 @@
           </div>
           <Select.Root
             value={defaultModel}
+            disabled={catalog.loading || Boolean(catalog.error)}
             onValueChange={(next) => {
               defaultModelOverride = typeof next === "string" ? next : null;
             }}
@@ -91,6 +91,14 @@
         </div>
       </Frame.Panel>
     </Frame.Root>
+
+    {#if catalog.error || (catalog.ready && !catalog.current?.length)}
+      <Alert.Root variant="error">
+        <Alert.Description
+          >No compatible Workers AI models are available.</Alert.Description
+        >
+      </Alert.Root>
+    {/if}
 
     {#if status}
       <Alert.Root variant={status.ok ? "success" : "error"}>

@@ -16,10 +16,13 @@ import {
   saveAutoRefillConfig,
   settleAgentBudget,
   settleCompileReservation,
+  settleOutstandingUsage,
+  settleUsage,
   startOfCurrentBillingMonth,
   TOP_UP_METADATA_KEY,
 } from "./billing/ledger";
 import {
+  agentCostNanos,
   bytesPerGb,
   freeLimits,
   storageNanosPerGbMonth,
@@ -111,6 +114,7 @@ describe.skipIf(!runDbTests)(
   "Stripe billing, org credit ledger, compile settlement, and seat sync",
   () => {
     let db: Db;
+    let concurrentDb: Db;
     const testUserId = `billing-test-user-${crypto.randomUUID()}`;
     const extraMember1 = `billing-test-m1-${crypto.randomUUID()}`;
     const extraMember2 = `billing-test-m2-${crypto.randomUUID()}`;
@@ -119,7 +123,8 @@ describe.skipIf(!runDbTests)(
     const stripeCustomerId = `cus_test_${crypto.randomUUID().slice(0, 8)}`;
 
     beforeAll(async () => {
-      db = createDb(DATABASE_URL);
+      db = await createDb(DATABASE_URL);
+      concurrentDb = await createDb(DATABASE_URL);
       const now = new Date();
       await db.insert(user).values([
         {
@@ -470,6 +475,37 @@ describe.skipIf(!runDbTests)(
       ).toBeGreaterThanOrEqual(0n);
     });
 
+    test("charges usage once after its first settlement fails", async () => {
+      const id = `compile:test-${crypto.randomUUID()}`;
+      await reserveCompileBudget(db, {
+        reservationId: id,
+        organizationId: personalOrgId,
+        maxDurationMs: 60_000,
+      });
+      const failing: Db = Object.create(db, {
+        transaction: {
+          value: () => Promise.reject(new Error("Connection lost")),
+        },
+      });
+      await settleUsage(failing, id, personalOrgId, {
+        meter: "compile",
+        compileMs: 7000,
+        billable: true,
+        outcome: "succeeded",
+      });
+      const hold = () =>
+        db
+          .select({ state: creditEntry.state, units: creditEntry.units })
+          .from(creditEntry)
+          .where(eq(creditEntry.id, id));
+      expect(await hold()).toMatchObject([{ state: "pending" }]);
+
+      await settleOutstandingUsage(db);
+      expect(await hold()).toEqual([{ state: "settled", units: 7n }]);
+      await settleOutstandingUsage(db);
+      expect(await hold()).toEqual([{ state: "settled", units: 7n }]);
+    });
+
     test("reserves paid storage from the shared wallet and settles only elapsed usage once", async () => {
       const organizationId = crypto.randomUUID();
       await db.insert(organization).values({
@@ -558,6 +594,56 @@ describe.skipIf(!runDbTests)(
       }
     });
 
+    test("records effective AI rates through idempotent settlement", async () => {
+      const [workspace] = await db
+        .insert(project)
+        .values({
+          organizationId: personalOrgId,
+          name: "Agent pricing",
+        })
+        .returning();
+      const turnId = crypto.randomUUID();
+      const rates = {
+        inputNanosPerMillion: 420_000_000,
+        outputNanosPerMillion: 900_000_000,
+      };
+      try {
+        expect(
+          await reserveAgentBudget(db, {
+            organizationId: personalOrgId,
+            userId: testUserId,
+            projectId: workspace.id,
+            turnId,
+            maximumNanos: agentCostNanos(rates, 5000, 1000),
+            rates,
+          }),
+        ).toBe(true);
+        const usage = {
+          inputTokens: 1111,
+          outputTokens: 20,
+          costNanos: agentCostNanos(rates, 1111, 20),
+          reported: true,
+        };
+        expect(usage.costNanos).toBe(484_620n);
+        await settleAgentBudget(db, personalOrgId, turnId, usage);
+        await settleAgentBudget(db, personalOrgId, turnId, usage);
+        const [entry] = await db
+          .select()
+          .from(creditEntry)
+          .where(eq(creditEntry.id, `ai:${turnId}`));
+        expect(entry.quotedNanos).toBe(484_620n);
+        expect(entry.amountNanos).toBe(0n);
+        expect(entry.details).toEqual({
+          ...rates,
+          inputTokens: 1111,
+          outputTokens: 20,
+        });
+      } finally {
+        await db.delete(creditEntry).where(eq(creditEntry.id, `ai:${turnId}`));
+        await db.delete(project).where(eq(project.id, workspace.id));
+      }
+    });
+
     test("AI and compile reservations cannot spend the same wallet balance", async () => {
       const organizationId = crypto.randomUUID();
       await db.insert(organization).values({
@@ -605,8 +691,12 @@ describe.skipIf(!runDbTests)(
             projectId: crypto.randomUUID(),
             turnId,
             maximumNanos: NANOS_PER_CENT,
+            rates: {
+              inputNanosPerMillion: 420_000_000,
+              outputNanosPerMillion: 900_000_000,
+            },
           }),
-          reserveCompileBudget(db, {
+          reserveCompileBudget(concurrentDb, {
             reservationId,
             organizationId,
             maxDurationMs: 360_000,

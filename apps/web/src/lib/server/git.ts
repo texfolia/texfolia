@@ -1,14 +1,37 @@
-import * as privateEnv from "$app/env/private";
+import fs from "node:fs";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+
+import {
+  GetObjectCommand,
+  NoSuchKey,
+  PutObjectCommand,
+  type S3Client,
+} from "@aws-sdk/client-s3";
+import { env } from "cloudflare:workers";
 import { createTwoFilesPatch } from "diff";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import git from "isomorphic-git";
 import webHttp from "isomorphic-git/http/web";
 import * as v from "valibot";
 
-import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
-import type { DbConnection } from "#lib/server/db/index.ts";
+import type { Auth } from "#lib/server/auth.ts";
+import {
+  checkpointProjectDrafts,
+  notifyCollaborationExternalWrite,
+  notifyProjectChanged,
+} from "#lib/server/collaboration.ts";
+import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { account, project, projectNode } from "#lib/server/db/schema.ts";
-import { MemoryFs } from "#lib/server/git/memory-fs.ts";
 import { sha256Hex } from "#lib/server/projects/access.ts";
 import {
   deleteProjectNode,
@@ -40,7 +63,9 @@ const http: typeof webHttp = {
   },
 };
 
-const REPO_DIR = "/repo";
+const bundleRoot = "/repo/";
+const mergeState = ".git/texfolia-merge.json";
+const bundleSchema = v.record(v.string(), v.pipe(v.string(), v.base64()));
 
 export function gitBundleObjectKey(projectId: string): string {
   return `projects/${projectId}/git/bundle.json`;
@@ -77,8 +102,9 @@ export function parseGitRemote(value: string) {
   return { provider, url: `https://${url.hostname}/${parts.join("/")}` };
 }
 
-export async function gitRemoteAuth(
-  db: DbConnection,
+async function gitRemoteAuth(
+  db: Db | Transaction,
+  auth: Auth,
   userId: string | undefined,
   remoteUrl: string,
 ) {
@@ -90,9 +116,8 @@ export async function gitRemoteAuth(
     .where(and(eq(account.userId, userId), eq(account.providerId, provider)))
     .limit(1);
   if (!connected) return {};
-  const { createAuth } = await import("#lib/server/auth.ts");
   try {
-    const credentials = await createAuth(db, privateEnv).api.getAccessToken({
+    const credentials = await auth.api.getAccessToken({
       body: {
         accountId: connected.id,
         userId,
@@ -112,75 +137,134 @@ export async function gitRemoteAuth(
   }
 }
 
+async function listFiles(dir: string, { worktree = false } = {}) {
+  const files = new Map<string, Uint8Array>();
+  const directories = [dir];
+  for (const directory of directories) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (worktree && directory === dir && entry.name === ".git") continue;
+      const path = join(directory, entry.name);
+      if (entry.isSymbolicLink()) {
+        throw new Error("Symbolic links are unsupported in project files.");
+      }
+      if (entry.isDirectory()) directories.push(path);
+      if (entry.isFile()) files.set(relative(dir, path), await readFile(path));
+    }
+  }
+  return files;
+}
+
 async function loadGitFs(
-  sources: App.Locals["sources"],
+  sources: S3Client,
+  dir: string,
   projectId: string,
   defaultBranch: string,
   linkedKey: string | null,
-): Promise<MemoryFs> {
+) {
   const key = gitBundleObjectKey(projectId);
   if (linkedKey && linkedKey !== key) {
     throw new Error(
       "This project uses a Git archive format this workspace cannot open.",
     );
   }
-  const obj = await sources.get(key);
-  if (obj) {
+  const response = await sources
+    .send(new GetObjectCommand({ Bucket: env.SOURCES_BUCKET, Key: key }))
+    .catch((error: unknown) => {
+      if (error instanceof NoSuchKey) return null;
+      throw error;
+    });
+  if (response?.Body) {
     try {
-      const fs = MemoryFs.deserialize(
-        JSON.parse(await obj.text()) as Record<string, string>,
+      const bundle = v.parse(
+        bundleSchema,
+        JSON.parse(await response.Body.transformToString()),
       );
-      await fs.promises.readFile(`${REPO_DIR}/.git/HEAD`);
-      return fs;
+      for (const [key, value] of Object.entries(bundle)) {
+        if (!key.startsWith(bundleRoot))
+          throw new Error("Invalid Git bundle path");
+        const path = key.slice(bundleRoot.length);
+        if (
+          path
+            .split("/")
+            .some(
+              (part) =>
+                !part ||
+                part === "." ||
+                part === ".." ||
+                part.includes("\\") ||
+                part.includes("\0"),
+            )
+        ) {
+          throw new Error("Invalid Git bundle path");
+        }
+        if (!path.startsWith(".git/")) continue;
+        const target = join(dir, path);
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, Buffer.from(value, "base64"));
+      }
+      await readFile(join(dir, ".git", "HEAD"));
+      return;
     } catch {
       throw new Error("This project’s Git working copy could not be read.");
     }
   }
   if (linkedKey) throw new Error("This project’s Git working copy is missing.");
-  const fs = new MemoryFs();
-  await fs.promises.mkdir(REPO_DIR);
-  await git.init({ fs, dir: REPO_DIR, defaultBranch: defaultBranch || "main" });
-  return fs;
+  await git.init({ fs, dir, defaultBranch });
 }
 
-async function saveGitFs(
-  sources: App.Locals["sources"],
-  projectId: string,
-  fs: MemoryFs,
-) {
-  await sources.put(
-    gitBundleObjectKey(projectId),
-    JSON.stringify(fs.serialize()),
-    { contentType: "application/json" },
+async function saveGitFs(sources: S3Client, projectId: string, dir: string) {
+  const files = await listFiles(join(dir, ".git"));
+  const bundle = Object.fromEntries(
+    Array.from(files, ([path, bytes]) => [
+      `${bundleRoot}.git/${path}`,
+      Buffer.from(bytes).toString("base64"),
+    ]),
+  );
+  await sources.send(
+    new PutObjectCommand({
+      Bucket: env.SOURCES_BUCKET,
+      Key: gitBundleObjectKey(projectId),
+      Body: JSON.stringify(bundle),
+      ContentType: "application/json",
+    }),
   );
 }
 
 async function writeProjectWorktreeToFs(
-  db: DbConnection,
-  sources: App.Locals["sources"],
+  db: Db | Transaction,
+  sources: S3Client,
   projectId: string,
-  fs: MemoryFs,
+  dir: string,
 ) {
-  for (const rel of fs.listWorktreeFiles(REPO_DIR).keys()) {
-    await fs.promises.unlink(`${REPO_DIR}/${rel}`).catch(() => {});
-  }
   const nodes = await listProjectNodes(db, projectId);
-  const files = nodes.filter((n) => n.kind !== "folder");
-  for (const f of files) {
-    let bytes = new Uint8Array(0);
-    if (f.objectKey) {
-      const obj = await sources.get(f.objectKey);
-      if (!obj) throw new Error(`Saved source missing: ${f.path}`);
-      bytes = new Uint8Array(await obj.arrayBuffer());
+  for (const file of nodes) {
+    if (file.kind === "folder") continue;
+    if (
+      file.path.split("/").some((segment) => segment.toLowerCase() === ".git")
+    ) {
+      throw new Error("Project paths cannot contain .git when using Git.");
     }
-    await fs.promises.writeFile(`${REPO_DIR}/${f.path}`, bytes);
+    const target = join(dir, file.path);
+    await mkdir(dirname(target), { recursive: true });
+    if (file.objectKey) {
+      const { Body } = await sources.send(
+        new GetObjectCommand({
+          Bucket: env.SOURCES_BUCKET,
+          Key: file.objectKey,
+        }),
+      );
+      if (!Body) throw new Error(`Saved source missing: ${file.path}`);
+      await writeFile(target, await Body.transformToByteArray());
+    } else {
+      await writeFile(target, "");
+    }
   }
   return nodes;
 }
 
 export async function syncWorktreeToProject(
-  db: DbConnection,
-  sources: App.Locals["sources"],
+  db: Db | Transaction,
+  sources: S3Client,
   projectId: string,
   files: Map<string, Uint8Array>,
   snapshot?: ProjectNodeWithPath[],
@@ -261,7 +345,7 @@ export async function syncWorktreeToProject(
   return changes;
 }
 
-export const gitOperationFields = {
+export const gitOperationSchema = v.object({
   action: v.picklist([
     "diff",
     "stage",
@@ -275,70 +359,67 @@ export const gitOperationFields = {
     "pull",
     "push",
   ]),
-  message: v.optional(v.string()),
-  path: v.optional(v.string()),
+  message: v.optional(v.pipe(v.string(), v.maxLength(2000))),
+  path: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(1024))),
   staged: v.optional(v.boolean()),
-  remoteUrl: v.optional(v.string()),
-  branch: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1))),
-};
+  remoteUrl: v.optional(v.pipe(v.string(), v.maxLength(2048))),
+  branch: v.optional(v.pipe(v.string(), v.regex(/\S/), v.maxLength(255))),
+});
 
-export interface GitOperation {
+type GitOperation = Omit<v.InferOutput<typeof gitOperationSchema>, "action"> & {
   projectId: string;
-  action:
-    | "status"
-    | "diff"
-    | "stage"
-    | "unstage"
-    | "commit"
-    | "createBranch"
-    | "switchBranch"
-    | "fetch"
-    | "pull"
-    | "push"
-    | "link"
-    | "unlink";
-  branch?: string;
-  message?: string;
-  path?: string;
-  staged?: boolean;
-  remoteUrl?: string;
+  action: v.InferOutput<typeof gitOperationSchema>["action"] | "status";
   userId?: string;
   authorName?: string;
   authorEmail?: string;
-  bindings?: App.Platform["env"];
-}
+};
 
 export async function runGitOperation(
-  db: DbConnection,
-  sources: App.Locals["sources"],
+  {
+    db,
+    auth,
+    s3: sources,
+    bindings,
+  }: Pick<App.Locals, "db" | "auth" | "s3" | "bindings">,
   opts: GitOperation,
-): Promise<Record<string, unknown>> {
-  if (opts.action === "status" || opts.action === "diff") {
-    return executeGitOperation(db, sources, opts);
+) {
+  if (opts.action !== "status" && opts.action !== "diff") {
+    await checkpointProjectDrafts({
+      bindings,
+      db,
+      sources,
+      projectId: opts.projectId,
+    });
   }
+  const dir = await mkdtemp(join(tmpdir(), "texfolia-git-"));
   const updates: { nodeId: string; text: string }[] = [];
-  const result = await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`git:${opts.projectId}`}, 0))`,
-    );
-    return executeGitOperation(tx, sources, opts, updates);
-  });
+  const result = await (async () => {
+    if (opts.action === "status" || opts.action === "diff") {
+      return executeGitOperation(db, auth, sources, dir, opts, updates);
+    }
+    return db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`git:${opts.projectId}`}, 0))`,
+      );
+      return executeGitOperation(tx, auth, sources, dir, opts, updates);
+    });
+  })().finally(() => rm(dir, { recursive: true, force: true }));
   await Promise.all(
     updates.map(({ nodeId, text }) =>
-      notifyCollaborationExternalWrite(
-        opts.bindings,
-        opts.projectId,
-        nodeId,
-        text,
-      ),
+      notifyCollaborationExternalWrite(bindings, opts.projectId, nodeId, text),
     ),
   );
+  if (opts.action !== "status" && opts.action !== "diff") {
+    await notifyProjectChanged(bindings, opts.projectId);
+  }
   return result;
 }
 
 async function executeGitOperation(
-  db: DbConnection,
-  sources: App.Locals["sources"],
+  db: Db | Transaction,
+  auth: Auth,
+  sources: S3Client,
+  dir: string,
   opts: GitOperation,
   updates: { nodeId: string; text: string }[] = [],
 ) {
@@ -352,14 +433,15 @@ async function executeGitOperation(
     .where(eq(project.id, opts.projectId));
   if (!repo) throw new Error("Project not found.");
   const defaultBranch = repo.gitBranch || "main";
-  const fs = await loadGitFs(
+  await loadGitFs(
     sources,
+    dir,
     opts.projectId,
     defaultBranch,
     repo.gitObjectKey,
   );
   const remoteUrl = repo.gitUrl;
-  const gitOptions = { fs, dir: REPO_DIR };
+  const gitOptions = { fs, dir };
   const author = {
     name: opts.authorName || "Texfolia User",
     email: opts.authorEmail || "user@texfolia.com",
@@ -367,17 +449,22 @@ async function executeGitOperation(
   if (opts.action === "link") {
     if (remoteUrl) throw new Error("Unlink the current remote first.");
     const { url } = parseGitRemote(opts.remoteUrl ?? "");
-    const auth = await gitRemoteAuth(db, opts.userId, url);
+    const credentials = await gitRemoteAuth(db, auth, opts.userId, url);
     await git.addRemote({ ...gitOptions, remote: "origin", url, force: true });
     const refs = await git.listServerRefs({
       http,
       url,
       prefix: "refs/heads/",
-      ...auth,
+      ...credentials,
     });
     if (refs.length)
-      await git.fetch({ ...gitOptions, http, remote: "origin", ...auth });
-    await saveGitFs(sources, opts.projectId, fs);
+      await git.fetch({
+        ...gitOptions,
+        http,
+        remote: "origin",
+        ...credentials,
+      });
+    await saveGitFs(sources, opts.projectId, dir);
     await db
       .update(project)
       .set({ gitUrl: url, gitObjectKey: gitBundleObjectKey(opts.projectId) })
@@ -388,7 +475,7 @@ async function executeGitOperation(
   if (opts.action === "unlink") {
     if (remoteUrl) {
       await git.deleteRemote({ ...gitOptions, remote: "origin" });
-      await saveGitFs(sources, opts.projectId, fs);
+      await saveGitFs(sources, opts.projectId, dir);
       await db
         .update(project)
         .set({ gitUrl: null, gitObjectKey: null })
@@ -404,17 +491,16 @@ async function executeGitOperation(
   }
 
   if (opts.action === "status" || opts.action === "diff") {
-    await writeProjectWorktreeToFs(db, sources, opts.projectId, fs);
-    const branch =
-      (await git.currentBranch({ fs, dir: REPO_DIR })) || defaultBranch;
-    const branches = await git.listBranches({ fs, dir: REPO_DIR });
+    await writeProjectWorktreeToFs(db, sources, opts.projectId, dir);
+    const branch = (await git.currentBranch({ fs, dir })) || defaultBranch;
+    const branches = await git.listBranches({ fs, dir });
     if (!branches.includes(branch)) branches.push(branch);
     const remoteBranches = remoteUrl
       ? (await git.listBranches({ ...gitOptions, remote: "origin" })).filter(
           (name) => name !== "HEAD" && !branches.includes(name),
         )
       : [];
-    const matrix = await git.statusMatrix({ fs, dir: REPO_DIR });
+    const matrix = await git.statusMatrix({ fs, dir });
     const changes = matrix.flatMap(([path, head, workdir, stage]) => {
       const staged = stage !== head;
       const unstaged = stage !== workdir;
@@ -429,7 +515,7 @@ async function executeGitOperation(
       ];
     });
     if (opts.action === "diff") {
-      const worktree = fs.listWorktreeFiles(REPO_DIR);
+      const worktree = await listFiles(dir, { worktree: true });
       const decoder = new TextDecoder();
       const patches: string[] = [];
       for (const [path, head, workdir, stage] of matrix) {
@@ -474,14 +560,14 @@ async function executeGitOperation(
       }
       return { ok: true, diff: patches.join("\n") };
     }
-    const log = await git.log({ fs, dir: REPO_DIR, depth: 20 }).catch(() => []);
+    const log = await git.log({ fs, dir, depth: 20 }).catch(() => []);
     return {
       ok: true,
       branch,
       branches,
       remoteBranches,
       remoteUrl,
-      merge: await readMerge(fs),
+      merge: await readMerge(dir),
       changes,
       commits: log.map((c) => ({
         oid: c.oid,
@@ -498,7 +584,7 @@ async function executeGitOperation(
     opts.action === "unstage" ||
     opts.action === "commit"
   ) {
-    await writeProjectWorktreeToFs(db, sources, opts.projectId, fs);
+    await writeProjectWorktreeToFs(db, sources, opts.projectId, dir);
     const matrix = await git.statusMatrix(gitOptions);
     if (opts.action !== "commit") {
       const row = matrix.find(([filepath]) => filepath === opts.path);
@@ -511,13 +597,13 @@ async function executeGitOperation(
       } else {
         await git.add({ ...gitOptions, filepath });
       }
-      const merge = await readMerge(fs);
+      const merge = await readMerge(dir);
       if (merge && opts.action === "unstage") {
         throw new Error("Finish the merge before unstaging files.");
       }
       if (merge?.paths.includes(filepath)) {
         if (workdir) {
-          const bytes = fs.listWorktreeFiles(REPO_DIR).get(filepath);
+          const bytes = await readFile(join(dir, filepath));
           if (
             bytes &&
             /^(<{7}|={7}|>{7})(?: |$)/m.test(new TextDecoder().decode(bytes))
@@ -528,12 +614,12 @@ async function executeGitOperation(
           }
         }
         merge.paths = merge.paths.filter((path) => path !== filepath);
-        await fs.promises.writeFile(MERGE_STATE, JSON.stringify(merge));
+        await writeFile(join(dir, mergeState), JSON.stringify(merge));
       }
-      await saveGitFs(sources, opts.projectId, fs);
+      await saveGitFs(sources, opts.projectId, dir);
       return { ok: true };
     }
-    const merge = await readMerge(fs);
+    const merge = await readMerge(dir);
     if (merge?.paths.length)
       throw new Error(
         "Resolve and stage each conflicted file before committing.",
@@ -543,37 +629,35 @@ async function executeGitOperation(
     }
     const sha = await git.commit({
       fs,
-      dir: REPO_DIR,
+      dir,
       message: opts.message?.trim() || "Update project files",
       author,
       parent: merge?.parents,
     });
-    if (merge) await fs.promises.unlink(MERGE_STATE);
-    const branch =
-      (await git.currentBranch({ fs, dir: REPO_DIR })) || defaultBranch;
-    await saveGitFs(sources, opts.projectId, fs);
+    if (merge) await unlink(join(dir, mergeState));
+    const branch = (await git.currentBranch({ fs, dir })) || defaultBranch;
+    await saveGitFs(sources, opts.projectId, dir);
     return { ok: true, sha: sha.slice(0, 10), branch };
   }
 
   if (opts.action === "createBranch") {
-    if (await readMerge(fs))
+    if (await readMerge(dir))
       throw new Error("Finish the merge before changing branches.");
     const next = opts.branch?.trim();
     if (!next || !validBranchName(next)) throw new Error("Invalid branch name");
     const hasCommits =
-      (await git.log({ fs, dir: REPO_DIR, depth: 1 }).catch(() => [])).length >
-      0;
+      (await git.log({ fs, dir, depth: 1 }).catch(() => [])).length > 0;
     if (hasCommits) {
-      await git.branch({ fs, dir: REPO_DIR, ref: next, checkout: true });
+      await git.branch({ fs, dir, ref: next, checkout: true });
     } else {
-      await git.init({ fs, dir: REPO_DIR, defaultBranch: next });
+      await git.init({ fs, dir, defaultBranch: next });
     }
-    await saveGitFs(sources, opts.projectId, fs);
+    await saveGitFs(sources, opts.projectId, dir);
     await db
       .update(project)
       .set({ gitBranch: next })
       .where(eq(project.id, opts.projectId));
-    const branches = await git.listBranches({ fs, dir: REPO_DIR });
+    const branches = await git.listBranches({ fs, dir });
     if (!branches.includes(next)) branches.push(next);
     return { ok: true, branch: next, branches };
   }
@@ -585,7 +669,7 @@ async function executeGitOperation(
       db,
       sources,
       opts.projectId,
-      fs,
+      dir,
     );
     await requireCleanWorktree(gitOptions);
     await git.checkout({ ...gitOptions, ref: next });
@@ -594,11 +678,11 @@ async function executeGitOperation(
         db,
         sources,
         opts.projectId,
-        fs.listWorktreeFiles(REPO_DIR),
+        await listFiles(dir, { worktree: true }),
         snapshot,
       )),
     );
-    await saveGitFs(sources, opts.projectId, fs);
+    await saveGitFs(sources, opts.projectId, dir);
     await db
       .update(project)
       .set({ gitBranch: next })
@@ -607,19 +691,19 @@ async function executeGitOperation(
   }
 
   if (opts.action === "fetch" && remoteUrl) {
-    const auth = await gitRemoteAuth(db, opts.userId, remoteUrl);
-    await git.fetch({ ...gitOptions, http, remote: "origin", ...auth });
-    await saveGitFs(sources, opts.projectId, fs);
+    const credentials = await gitRemoteAuth(db, auth, opts.userId, remoteUrl);
+    await git.fetch({ ...gitOptions, http, remote: "origin", ...credentials });
+    await saveGitFs(sources, opts.projectId, dir);
     return { ok: true, message: "Fetched origin." };
   }
 
   if (opts.action === "pull" && remoteUrl) {
-    const auth = await gitRemoteAuth(db, opts.userId, remoteUrl);
+    const credentials = await gitRemoteAuth(db, auth, opts.userId, remoteUrl);
     const snapshot = await writeProjectWorktreeToFs(
       db,
       sources,
       opts.projectId,
-      fs,
+      dir,
     );
     await requireCleanWorktree(gitOptions);
     const branch = (await git.currentBranch(gitOptions)) || defaultBranch;
@@ -628,7 +712,7 @@ async function executeGitOperation(
       http,
       ref: branch,
       remote: "origin",
-      ...auth,
+      ...credentials,
     });
     if (!fetched.fetchHead)
       throw new Error(`No origin branch named ${branch}.`);
@@ -661,7 +745,7 @@ async function executeGitOperation(
           parents: [head, fetched.fetchHead],
           paths: err.data.filepaths,
         };
-        await fs.promises.writeFile(MERGE_STATE, JSON.stringify(merge));
+        await writeFile(join(dir, mergeState), JSON.stringify(merge));
       }
     }
     updates.push(
@@ -669,11 +753,11 @@ async function executeGitOperation(
         db,
         sources,
         opts.projectId,
-        fs.listWorktreeFiles(REPO_DIR),
+        await listFiles(dir, { worktree: true }),
         snapshot,
       )),
     );
-    await saveGitFs(sources, opts.projectId, fs);
+    await saveGitFs(sources, opts.projectId, dir);
     return {
       ok: true,
       branch,
@@ -685,17 +769,16 @@ async function executeGitOperation(
   }
 
   if (opts.action === "push" && remoteUrl) {
-    const auth = await gitRemoteAuth(db, opts.userId, remoteUrl);
-    const branch =
-      (await git.currentBranch({ fs, dir: REPO_DIR })) || defaultBranch;
+    const credentials = await gitRemoteAuth(db, auth, opts.userId, remoteUrl);
+    const branch = (await git.currentBranch({ fs, dir })) || defaultBranch;
     try {
       const result = await git.push({
         fs,
         http,
-        dir: REPO_DIR,
+        dir,
         remote: "origin",
         ref: branch,
-        ...auth,
+        ...credentials,
       });
       return {
         ok: result.ok !== false,
@@ -736,19 +819,17 @@ function validBranchName(name: string) {
   );
 }
 
-const MERGE_STATE = `${REPO_DIR}/.git/texfolia-merge.json`;
-
 async function readMerge(
-  fs: MemoryFs,
+  dir: string,
 ): Promise<{ paths: string[]; parents: string[] } | null> {
-  const payload = await fs.promises
-    .readFile(MERGE_STATE, "utf8")
-    .catch(() => null);
-  return payload ? JSON.parse(String(payload)) : null;
+  const payload = await readFile(join(dir, mergeState), "utf8").catch(
+    () => null,
+  );
+  return payload ? JSON.parse(payload) : null;
 }
 
-async function requireCleanWorktree(opts: { fs: MemoryFs; dir: string }) {
-  if (await readMerge(opts.fs))
+async function requireCleanWorktree(opts: { fs: typeof fs; dir: string }) {
+  if (await readMerge(opts.dir))
     throw new Error("Finish the merge before changing the working tree.");
   const matrix = await git.statusMatrix(opts);
   if (
@@ -763,8 +844,7 @@ async function requireCleanWorktree(opts: { fs: MemoryFs; dir: string }) {
 }
 
 export async function cloneRemoteIntoProject(
-  db: DbConnection,
-  sources: App.Locals["sources"],
+  { db, auth, s3: sources }: Pick<App.Locals, "db" | "auth" | "s3">,
   opts: {
     projectId: string;
     remoteUrl: string;
@@ -774,24 +854,27 @@ export async function cloneRemoteIntoProject(
 ) {
   if (opts.branch && !validBranchName(opts.branch))
     throw new Error("Invalid branch name");
-  const fs = new MemoryFs();
-  await fs.promises.mkdir(REPO_DIR);
-  await git.clone({
-    fs,
-    http,
-    dir: REPO_DIR,
-    url: parseGitRemote(opts.remoteUrl).url,
-    ...(opts.branch ? { ref: opts.branch } : {}),
-    ...(await gitRemoteAuth(db, opts.userId, opts.remoteUrl)),
-  });
-  const branch =
-    (await git.currentBranch({ fs, dir: REPO_DIR })) || opts.branch || "main";
-  const files = fs.listWorktreeFiles(REPO_DIR);
-  await syncWorktreeToProject(db, sources, opts.projectId, files);
-  await saveGitFs(sources, opts.projectId, fs);
-  await db
-    .update(project)
-    .set({ gitUrl: opts.remoteUrl, gitBranch: branch })
-    .where(eq(project.id, opts.projectId));
-  return { branch, fileCount: files.size };
+  const dir = await mkdtemp(join(tmpdir(), "texfolia-git-"));
+  try {
+    await git.clone({
+      fs,
+      http,
+      dir,
+      url: parseGitRemote(opts.remoteUrl).url,
+      ...(opts.branch ? { ref: opts.branch } : {}),
+      ...(await gitRemoteAuth(db, auth, opts.userId, opts.remoteUrl)),
+    });
+    const branch =
+      (await git.currentBranch({ fs, dir })) || opts.branch || "main";
+    const files = await listFiles(dir, { worktree: true });
+    await syncWorktreeToProject(db, sources, opts.projectId, files);
+    await saveGitFs(sources, opts.projectId, dir);
+    await db
+      .update(project)
+      .set({ gitUrl: opts.remoteUrl, gitBranch: branch })
+      .where(eq(project.id, opts.projectId));
+    return { branch, fileCount: files.size };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }

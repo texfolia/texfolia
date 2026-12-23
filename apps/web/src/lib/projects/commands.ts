@@ -7,20 +7,22 @@ import {
 
 import type { ToolPanelId } from "./dock-layout.ts";
 
-export type EditorActionId =
-  | "find"
-  | "format"
-  | "locate"
-  | "comment"
-  | "suggest"
-  | "bold"
-  | "italic"
-  | "code"
-  | "paragraph"
-  | "section"
-  | "subsection"
-  | "bullets"
-  | "numbering";
+export const editorActionLabels = {
+  find: "Find in file",
+  format: "Format document",
+  locate: "Show in PDF",
+  comment: "Add review comment",
+  suggest: "Propose text suggestion",
+  bold: "Bold",
+  italic: "Italic",
+  code: "Code",
+  paragraph: "Paragraph",
+  section: "Section",
+  subsection: "Subsection",
+  bullets: "Bulleted list",
+  numbering: "Numbered list",
+};
+export type EditorActionId = keyof typeof editorActionLabels;
 
 export type WorkspaceCommandScope = "workspace" | "editor";
 export type WorkspaceCommandGroup = "file" | "view" | "editor";
@@ -32,8 +34,7 @@ export type WorkspaceCommandId =
   | "view.toggleBottom"
   | "panel.problems"
   | "panel.output"
-  | "panel.settings"
-  | `panel.${Exclude<ToolPanelId, "settings">}`
+  | `panel.${ToolPanelId}`
   | `editor.${EditorActionId}`;
 
 export interface WorkspaceCommand {
@@ -77,10 +78,6 @@ export const COMMAND_HOTKEYS = {
   "editor.bullets": "Mod+Alt+8",
   "editor.numbering": "Mod+Alt+7",
 } as const satisfies Partial<Record<WorkspaceCommandId, Hotkey>>;
-
-export function panelCommandId(id: ToolPanelId): WorkspaceCommandId {
-  return `panel.${id}` as WorkspaceCommandId;
-}
 
 export function formatCommandShortcut(hotkey: Hotkey | undefined): string {
   if (!hotkey) return "";

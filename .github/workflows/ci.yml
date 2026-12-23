@@ -93,6 +93,7 @@ jobs:
           TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha }}
           FULL_RUN: ${{ fromJSON(needs.select.outputs.plan).full }}
         run: |
+          cp apps/web/.env.example apps/web/.env
           flags=(--filter='!go-workspace')
           if [[ "$FULL_RUN" == false ]]; then flags+=(--affected); fi
           bun run --silent turbo run build "${flags[@]}"
@@ -297,9 +298,10 @@ jobs:
           cp apps/web/.env.example apps/web/.env
           cp apps/web/.env.example apps/web/.dev.vars
           printf '\nORIGIN=http://localhost:3000\nCOMPILER_URL=%s\n' "$COMPILER_URL" >> apps/web/.dev.vars
+          printf 'CLOUDFLARE_ACCOUNT_ID=fixture\nCLOUDFLARE_AI_API_TOKEN=fixture\nCLOUDFLARE_API_URL=http://localhost:8799\n' >> apps/web/.dev.vars
           bun check e2e/web.ts
           bun run --cwd apps/web vite build
-          bun run --cwd apps/web preview --host localhost --port 3000 --strictPort > "$RUNNER_TEMP/web-preview.log" 2>&1 &
+          bun run --cwd apps/web preview --ip localhost --port 3000 > "$RUNNER_TEMP/web-preview.log" 2>&1 &
           preview=$!
           trap 'kill "$preview" 2>/dev/null || true' EXIT
           if ! timeout 30 sh -c 'until curl -fsS http://localhost:3000/api/health >/dev/null 2>&1; do sleep 1; done' ||

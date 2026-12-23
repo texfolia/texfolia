@@ -1,12 +1,17 @@
+import {
+  GetObjectCommand,
+  NoSuchKey,
+  PutObjectCommand,
+  type S3Client,
+} from "@aws-sdk/client-s3";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
 import { lockOrganizationWallet } from "#lib/server/billing/ledger.ts";
 import { accountForStorage } from "#lib/server/billing/storage.ts";
-import type { DbConnection } from "#lib/server/db/index.ts";
+import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { project, projectNode } from "#lib/server/db/schema.ts";
 import { sha256Hex } from "#lib/server/projects/access.ts";
-import type { ObjectBucket } from "#lib/server/storage.ts";
 
 export interface ProjectNodeRow {
   id: string;
@@ -105,7 +110,7 @@ export function pickMainFile(
 }
 
 export async function listProjectNodes(
-  db: DbConnection,
+  db: Db | Transaction,
   projectId: string,
 ): Promise<ProjectNodeWithPath[]> {
   const rows = await db
@@ -118,24 +123,40 @@ export async function listProjectNodes(
 }
 
 export async function readNodeText(
-  sources: ObjectBucket,
+  sources: S3Client,
   objectKey: string | null,
 ): Promise<string> {
   if (!objectKey) return "";
-  const obj = await sources.get(objectKey);
-  return obj ? obj.text() : "";
+  try {
+    const { env } = await import("cloudflare:workers");
+    const { Body } = await sources.send(
+      new GetObjectCommand({ Bucket: env.SOURCES_BUCKET, Key: objectKey }),
+    );
+    return (await Body?.transformToString()) ?? "";
+  } catch (error) {
+    if (error instanceof NoSuchKey) return "";
+    throw error;
+  }
 }
 
 export async function readNodeBytes(
-  sources: ObjectBucket,
+  sources: S3Client,
   objectKey: string | null,
 ): Promise<Uint8Array> {
   if (!objectKey) return new Uint8Array();
-  const obj = await sources.get(objectKey);
-  return obj ? new Uint8Array(await obj.arrayBuffer()) : new Uint8Array();
+  try {
+    const { env } = await import("cloudflare:workers");
+    const { Body } = await sources.send(
+      new GetObjectCommand({ Bucket: env.SOURCES_BUCKET, Key: objectKey }),
+    );
+    return (await Body?.transformToByteArray()) ?? new Uint8Array();
+  } catch (error) {
+    if (error instanceof NoSuchKey) return new Uint8Array();
+    throw error;
+  }
 }
 
-async function lockProjectStorage(db: DbConnection, projectId: string) {
+async function lockProjectStorage(db: Db | Transaction, projectId: string) {
   const [row] = await db
     .select({ organizationId: project.organizationId })
     .from(project)
@@ -150,15 +171,15 @@ async function lockProjectStorage(db: DbConnection, projectId: string) {
 }
 
 export async function saveNodeContent(
-  db: DbConnection,
-  sources: ObjectBucket,
+  db: Db | Transaction,
+  sources: S3Client,
   projectId: string,
   nodeId: string,
   content: string | Uint8Array,
   contentType = "text/plain; charset=utf-8",
   opts: {
     expectedObjectKey?: string | null;
-    onExternalWrite?: (nodeId: string, text: string) => void;
+    onExternalWrite?: (nodeId: string, text: string) => Promise<void>;
   } = {},
 ): Promise<
   | { ok: true; objectKey: string; sizeBytes: number; updatedAt: Date }
@@ -218,7 +239,15 @@ export async function saveNodeContent(
 
     const hash = await sha256Hex(bytes);
     const objectKey = `projects/${projectId}/sources/${hash}`;
-    await sources.put(objectKey, bytes, { contentType });
+    const { env } = await import("cloudflare:workers");
+    await sources.send(
+      new PutObjectCommand({
+        Bucket: env.SOURCES_BUCKET,
+        Key: objectKey,
+        Body: bytes,
+        ContentType: contentType,
+      }),
+    );
 
     const now = new Date();
     const [updated] = await tx
@@ -264,13 +293,13 @@ export async function saveNodeContent(
     } as const;
   });
   if (saved.ok && saved.kind === "text" && typeof content === "string") {
-    opts.onExternalWrite?.(nodeId, content);
+    await opts.onExternalWrite?.(nodeId, content);
   }
   return saved;
 }
 
 async function assertValidParentFolder(
-  db: DbConnection,
+  db: Db | Transaction,
   projectId: string,
   parentId: string | null,
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
@@ -296,7 +325,7 @@ async function assertValidParentFolder(
 }
 
 export async function ensureFolderPath(
-  db: DbConnection,
+  db: Db | Transaction,
   projectId: string,
   dirPath: string,
 ): Promise<string | null> {
@@ -342,13 +371,13 @@ export async function ensureFolderPath(
 export const createNodeSchema = v.object({
   name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(255)),
   kind: v.optional(v.picklist(["folder", "text", "binary"]), "text"),
-  parentId: v.optional(v.nullable(v.string()), null),
+  parentId: v.optional(v.nullable(v.pipe(v.string(), v.uuid())), null),
   content: v.optional(v.string(), ""),
 });
 
 export async function createProjectNode(
-  db: DbConnection,
-  sources: ObjectBucket,
+  db: Db | Transaction,
+  sources: S3Client,
   projectId: string,
   input: {
     name: string;
@@ -356,7 +385,7 @@ export async function createProjectNode(
     parentId?: string | null;
     content?: string | Uint8Array;
     contentType?: string;
-    onExternalWrite?: (nodeId: string, text: string) => void;
+    onExternalWrite?: (nodeId: string, text: string) => Promise<void>;
   },
 ): Promise<
   | {
@@ -402,13 +431,19 @@ export async function createProjectNode(
       if (!storage.ok) return storage;
       const hash = await sha256Hex(bytes);
       objectKey = `projects/${projectId}/sources/${hash}`;
-      await sources.put(objectKey, bytes, {
-        contentType:
-          input.contentType ??
-          (kind === "text"
-            ? "text/plain; charset=utf-8"
-            : "application/octet-stream"),
-      });
+      const { env } = await import("cloudflare:workers");
+      await sources.send(
+        new PutObjectCommand({
+          Bucket: env.SOURCES_BUCKET,
+          Key: objectKey,
+          Body: bytes,
+          ContentType:
+            input.contentType ??
+            (kind === "text"
+              ? "text/plain; charset=utf-8"
+              : "application/octet-stream"),
+        }),
+      );
     }
 
     const [node] = await tx
@@ -432,14 +467,14 @@ export async function createProjectNode(
     return { ok: true, node, nodes } as const;
   });
   if (created.ok && kind === "text" && typeof input.content === "string") {
-    input.onExternalWrite?.(created.node.id, input.content);
+    await input.onExternalWrite?.(created.node.id, input.content);
   }
   return created;
 }
 
 export async function writeProjectFileByPath(
-  db: DbConnection,
-  sources: ObjectBucket,
+  db: Db | Transaction,
+  sources: S3Client,
   projectId: string,
   rawPath: string,
   content: string | Uint8Array,
@@ -447,7 +482,7 @@ export async function writeProjectFileByPath(
     kind?: "text" | "binary";
     contentType?: string;
     expectedObjectKey?: string | null;
-    onExternalWrite?: (nodeId: string, text: string) => void;
+    onExternalWrite?: (nodeId: string, text: string) => Promise<void>;
   } = {},
 ): Promise<
   | {
@@ -540,31 +575,21 @@ export async function writeProjectFileByPath(
 }
 
 export const renameMoveNodeSchema = v.object({
-  nodeId: v.pipe(v.string(), v.minLength(1)),
+  nodeId: v.pipe(v.string(), v.uuid()),
   name: v.optional(
     v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(255)),
   ),
-  parentId: v.optional(v.nullable(v.string())),
+  parentId: v.optional(v.nullable(v.pipe(v.string(), v.uuid()))),
 });
 
 export async function renameOrMoveProjectNode(
-  db: DbConnection,
+  db: Db | Transaction,
   projectId: string,
-  rawInput: unknown,
+  { nodeId, name, parentId }: v.InferOutput<typeof renameMoveNodeSchema>,
 ): Promise<
   | { ok: true; nodes: ProjectNodeWithPath[] }
   | { ok: false; status: number; error: string }
 > {
-  const parsed = v.safeParse(renameMoveNodeSchema, rawInput);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      status: 400,
-      error: parsed.issues[0]?.message ?? "Invalid rename/move request",
-    };
-  }
-  const { nodeId, name, parentId } = parsed.output;
-
   const nodes = await listProjectNodes(db, projectId);
   const target = nodes.find((n) => n.id === nodeId);
   if (!target) {
@@ -626,7 +651,7 @@ export async function renameOrMoveProjectNode(
  * descendants so children are never orphaned at the project root.
  */
 export async function deleteProjectNode(
-  db: DbConnection,
+  db: Db | Transaction,
   projectId: string,
   nodeId: string,
 ): Promise<
@@ -692,7 +717,7 @@ export async function deleteProjectNode(
 }
 
 export async function deleteProjectFileByPath(
-  db: DbConnection,
+  db: Db | Transaction,
   projectId: string,
   rawPath: string,
 ): Promise<
@@ -712,8 +737,8 @@ export async function deleteProjectFileByPath(
 }
 
 export async function searchProjectFiles(
-  db: DbConnection,
-  sources: ObjectBucket,
+  db: Db,
+  sources: S3Client,
   projectId: string,
   opts: { query: string; prefix: string; signal?: AbortSignal },
 ) {

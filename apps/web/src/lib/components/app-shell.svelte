@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { FolderKanban, Settings, Trash2 } from "@lucide/svelte";
-  import type { Snippet } from "svelte";
+  import { onMount, type Snippet } from "svelte";
 
   import { setAppShellContext } from "#lib/components/app-shell-context.ts";
   import LogoMark from "#lib/components/icons/logo-mark.svelte";
@@ -26,6 +26,14 @@
     $props();
 
   let mobileOpen = $state(false);
+  onMount(() => {
+    const desktop = window.matchMedia("(min-width: 48rem)");
+    const close = () => {
+      if (desktop.matches) mobileOpen = false;
+    };
+    desktop.addEventListener("change", close);
+    return () => desktop.removeEventListener("change", close);
+  });
 
   setAppShellContext({
     openMobileNav: () => {
@@ -54,15 +62,6 @@
       ? page.url.pathname.slice("/project/".length).split("/")[0]
       : null,
   );
-
-  $effect(() => {
-    const mq = window.matchMedia("(min-width: 48rem)");
-    const sync = () => {
-      if (mq.matches && mobileOpen) mobileOpen = false;
-    };
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  });
 </script>
 
 {#snippet navLink(opts: {

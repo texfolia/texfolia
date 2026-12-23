@@ -4,10 +4,7 @@
   import { Toolbar } from "@ui-sdk/svelte/toolbar";
 
   import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
-  import {
-    panelCommandId,
-    type WorkspaceCommandRegistry,
-  } from "#lib/projects/commands.ts";
+  import { type WorkspaceCommandRegistry } from "#lib/projects/commands.ts";
   import { type ToolPanelId, toolPanels } from "#lib/projects/dock-layout.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
@@ -72,7 +69,7 @@
       {#each leftPanelLaunchers as id (id)}
         {const Icon = $derived(toolIcons[id])}
         {const title = $derived(toolPanels[id].title)}
-        {const cmdId = $derived(panelCommandId(id))}
+        {const cmdId = $derived(`panel.${id}` as const)}
         {const shortcut = $derived(commands.shortcut(cmdId))}
         {const open = $derived(workspace.isToolPanelOpen(id))}
         {const active = $derived(workspace.isToolPanelActive(id))}

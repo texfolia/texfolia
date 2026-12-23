@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { invalidateAll } from "$app/navigation";
   import {
     CodeXml,
     FolderCog,
@@ -17,7 +16,9 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
   import * as Tabs from "#lib/components/ui/tabs/index.ts";
+  import { changeProjectConfig } from "#lib/projects/config.remote.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
+  import { remoteErrorMessage } from "#lib/remote-error.ts";
   import type { Settings } from "#lib/settings/settings.schema.ts";
 
   import styles from "./project-panels.module.css";
@@ -25,24 +26,17 @@
   interface Props {
     workspace: ProjectWorkspaceState;
     settings: Settings;
-    onSettingsChange: (next: Settings) => void;
   }
 
-  let { workspace, settings, onSettingsChange }: Props = $props();
+  let { workspace, settings }: Props = $props();
 
   let activeSection = $state<string | null>("editor");
-  let projectNameDraft = $state("");
-  let mainFileDraft = $state<string | null>("");
-  let engineDraft = $state<string | null>("pdflatex");
+  let projectNameDraft = $derived(workspace.projectName);
+  let mainFileDraft = $derived<string | null>(workspace.mainFile);
+  let engineDraft = $derived<string | null>(workspace.engine);
   let projectSaving = $state(false);
   let projectSaved = $state(false);
   let projectError = $state("");
-
-  $effect(() => {
-    projectNameDraft = workspace.projectName;
-    mainFileDraft = workspace.mainFile;
-    engineDraft = workspace.engine;
-  });
 
   const texFileOptions = $derived(
     workspace.nodes
@@ -67,23 +61,28 @@
   async function saveProjectSettings(event: SubmitEvent) {
     event.preventDefault();
     if (projectSaving) return;
-    const form = event.currentTarget as HTMLFormElement;
     projectSaving = true;
     projectSaved = false;
     projectError = "";
     try {
-      const res = await fetch("?/updateConfig", {
-        method: "POST",
-        body: new FormData(form),
+      await changeProjectConfig({
+        projectId: workspace.projectId,
+        patch: {
+          name:
+            workspace.canManage && projectNameDraft !== workspace.projectName
+              ? projectNameDraft
+              : undefined,
+          mainFile: mainFileDraft ?? undefined,
+          engine: engineOptions.find(({ value }) => value === engineDraft)
+            ?.value,
+        },
       });
-      if (res.ok) {
-        await invalidateAll();
-        projectSaved = true;
-      } else {
-        projectError = "Could not save project settings.";
-      }
-    } catch {
-      projectError = "Could not save project settings.";
+      projectSaved = true;
+    } catch (cause) {
+      projectError = remoteErrorMessage(
+        cause,
+        "Could not save project settings.",
+      );
     } finally {
       projectSaving = false;
     }
@@ -119,8 +118,6 @@
 
         <Tabs.Panel value="project" style="padding-top: 1rem">
           <form
-            method="POST"
-            action="?/updateConfig"
             onsubmit={saveProjectSettings}
             class={styles.stack}
             style="gap: 1rem; max-width: 32rem"
@@ -128,9 +125,8 @@
             <Field.Root>
               <Field.Label>Project name</Field.Label>
               <Input
-                name="name"
                 bind:value={projectNameDraft}
-                disabled={!workspace.canWrite}
+                disabled={!workspace.canManage}
               />
               <Field.Description>
                 Display name shown in the workspace and project list.
@@ -139,11 +135,6 @@
 
             <Field.Root>
               <Field.Label>Main document</Field.Label>
-              <input
-                type="hidden"
-                name="mainFile"
-                value={mainFileDraft ?? ""}
-              />
               <Select.Root
                 bind:value={mainFileDraft}
                 disabled={!workspace.canWrite}
@@ -164,11 +155,6 @@
 
             <Field.Root>
               <Field.Label>Engine</Field.Label>
-              <input
-                type="hidden"
-                name="engine"
-                value={engineDraft ?? "pdflatex"}
-              />
               <Select.Root
                 bind:value={engineDraft}
                 disabled={!workspace.canWrite}
@@ -212,11 +198,7 @@
         </Tabs.Panel>
 
         <Tabs.Panel value="editor" style="padding-top: 1rem">
-          <PreferencesSettings
-            section="editor"
-            initialSettings={settings}
-            {onSettingsChange}
-          />
+          <PreferencesSettings section="editor" {settings} />
         </Tabs.Panel>
 
         <Tabs.Panel value="appearance" style="padding-top: 1rem">
@@ -224,19 +206,11 @@
         </Tabs.Panel>
 
         <Tabs.Panel value="compile" style="padding-top: 1rem">
-          <PreferencesSettings
-            section="compile"
-            initialSettings={settings}
-            {onSettingsChange}
-          />
+          <PreferencesSettings section="compile" {settings} />
         </Tabs.Panel>
 
         <Tabs.Panel value="spelling" style="padding-top: 1rem">
-          <PreferencesSettings
-            section="spelling"
-            initialSettings={settings}
-            {onSettingsChange}
-          />
+          <PreferencesSettings section="spelling" {settings} />
         </Tabs.Panel>
       </Tabs.Root>
     </Dialog.Body>

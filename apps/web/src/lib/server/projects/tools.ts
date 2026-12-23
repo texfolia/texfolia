@@ -3,8 +3,12 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
 import { getCompileJob, listCompileJobs } from "#lib/server/compile.ts";
-import { runGitOperation } from "#lib/server/git.ts";
-import { resolveProjectAccess } from "#lib/server/projects/access.ts";
+import { gitOperationSchema, runGitOperation } from "#lib/server/git.ts";
+import {
+  canManage,
+  canWrite,
+  resolveProjectAccess,
+} from "#lib/server/projects/access.ts";
 import { listProjectReviews } from "#lib/server/projects/reviews.ts";
 import {
   listProjectNodes,
@@ -98,10 +102,10 @@ export function projectInspectionTools(
       if (!node) throw new Error(`File not found: ${input.path}`);
       const binary = node.kind === "binary";
       const content = binary
-        ? Buffer.from(
-            await readNodeBytes(locals.sources, node.objectKey),
-          ).toString("base64")
-        : await readNodeText(locals.sources, node.objectKey);
+        ? Buffer.from(await readNodeBytes(locals.s3, node.objectKey)).toString(
+            "base64",
+          )
+        : await readNodeText(locals.s3, node.objectKey);
       if (!boundProjectId)
         return {
           path: node.path,
@@ -170,7 +174,7 @@ export function projectInspectionTools(
             }),
       ),
     }).server(async (input) =>
-      runGitOperation(locals.db, locals.sources, {
+      runGitOperation(locals, {
         projectId: await resolve(input),
         action: "diff" in input && input.diff === true ? "diff" : "status",
         path:
@@ -199,11 +203,75 @@ export function projectInspectionTools(
       ),
     }).server(async ({ query, prefix = "", ...input }, ctx) => {
       const projectId = await resolve(input);
-      return searchProjectFiles(locals.db, locals.sources, projectId, {
+      return searchProjectFiles(locals.db, locals.s3, projectId, {
         query,
         prefix,
         signal: ctx?.abortSignal,
       });
     }),
   ];
+}
+
+export function projectGitActionTool(opts: {
+  locals: App.Locals;
+  userId: string;
+  boundProjectId?: string;
+  enabled?: boolean;
+  authorName?: string;
+  authorEmail?: string;
+  requireWriteScope?: () => void;
+}) {
+  const projectFields = opts.boundProjectId
+    ? gitOperationSchema
+    : v.object({
+        projectId: projectIdField,
+        ...gitOperationSchema.entries,
+      });
+  return toolDefinition({
+    name: "git_action",
+    description: opts.boundProjectId
+      ? "Use Git on the current project. Stage files before committing. Push and pull contact the linked repository."
+      : "Manage the local Git working copy and its GitHub or GitLab remote. Commit and push are separate actions.",
+    inputSchema: toStandardJsonSchema(projectFields),
+  }).server(async (input, ctx) => {
+    ctx?.abortSignal?.throwIfAborted();
+    opts.requireWriteScope?.();
+    const projectId =
+      opts.boundProjectId ??
+      ("projectId" in input && typeof input.projectId === "string"
+        ? input.projectId
+        : undefined);
+    const access = projectId
+      ? await resolveProjectAccess(opts.locals.db, projectId, opts.userId)
+      : null;
+    const deny = (message: string) => {
+      if (opts.requireWriteScope) throw new Error(message);
+      return { error: message };
+    };
+    if (opts.enabled === false || !access || !canWrite(access.role)) {
+      return deny("Git write access required.");
+    }
+    const { action } = input;
+    if ((action === "link" || action === "unlink") && !canManage(access.role)) {
+      return deny("Project manage access required.");
+    }
+    const { projectId: _projectId, ...operation } = input as typeof input & {
+      projectId?: string;
+    };
+    const author =
+      opts.authorName || opts.authorEmail
+        ? { name: opts.authorName, email: opts.authorEmail }
+        : {
+            name: opts.locals.user?.name,
+            email: opts.locals.user?.email,
+          };
+    return runGitOperation(opts.locals, {
+      ...operation,
+      action,
+      projectId: access.project.id,
+      userId: opts.userId,
+      authorName: author.name,
+      authorEmail: author.email,
+    });
+  });
 }

@@ -10,16 +10,11 @@ import Trigger from "./menu-trigger.svelte";
 
 export {
   Content,
-  Content as MenuContent,
   ContextTrigger,
   Group,
   GroupLabel,
   Item,
-  Item as MenuItem,
   Root,
-  Root as Menu,
   Separator,
-  Separator as MenuSeparator,
   Trigger,
-  Trigger as MenuTrigger,
 };

@@ -3,22 +3,16 @@
   import * as Dialog from "#lib/components/ui/dialog/index.ts";
   import * as Field from "#lib/components/ui/field/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
+  import { changeProjectNode } from "#lib/projects/nodes.remote.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
+  import { remoteErrorMessage } from "#lib/remote-error.ts";
 
   import styles from "./project-panels.module.css";
 
-  interface Props {
-    workspace: ProjectWorkspaceState;
-    onCreate: (
-      kind: "text" | "folder",
-      name: string,
-      groupId?: string,
-    ) => Promise<void>;
-  }
-
-  let { workspace, onCreate }: Props = $props();
+  let { workspace }: { workspace: ProjectWorkspaceState } = $props();
 
   let name = $state("");
+  let error = $state("");
   let submitting = $state(false);
 
   const req = $derived(workspace.createEntryRequest);
@@ -28,9 +22,18 @@
     if (!req || !name.trim() || submitting) return;
     submitting = true;
     try {
-      await onCreate(req.kind, name.trim(), req.groupId);
+      const nodeId = await changeProjectNode({
+        projectId: workspace.projectId,
+        action: "create",
+        kind: req.kind,
+        name: name.trim(),
+      });
+      if (nodeId) workspace.openFile(nodeId, true, req.groupId);
       name = "";
+      error = "";
       workspace.createEntryRequest = null;
+    } catch (cause) {
+      error = remoteErrorMessage(cause, "Could not create it. Try again.");
     } finally {
       submitting = false;
     }
@@ -43,6 +46,7 @@
     if (!open) {
       workspace.createEntryRequest = null;
       name = "";
+      error = "";
     }
   }}
 >
@@ -69,6 +73,9 @@
             bind:value={name}
             placeholder={req?.kind === "folder" ? "chapters" : "section.tex"}
           />
+          {#if error}
+            <p class="text-destructive text-sm" role="alert">{error}</p>
+          {/if}
         </Field.Root>
       </form>
     </Dialog.Body>

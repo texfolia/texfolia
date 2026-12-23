@@ -5,4 +5,4 @@ import Media from "./empty-media.svelte";
 import Title from "./empty-title.svelte";
 import Root from "./empty.svelte";
 
-export { Content, Description, Header, Media, Root, Root as Empty, Title };
+export { Content, Description, Header, Media, Root, Title };
