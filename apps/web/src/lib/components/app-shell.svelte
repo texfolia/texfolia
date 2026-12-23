@@ -2,6 +2,7 @@
   import { page } from "$app/state";
   import { FolderKanban, Settings, Trash2 } from "@lucide/svelte";
   import type { Snippet } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
 
   import { setAppShellContext } from "#lib/components/app-shell-context.ts";
   import LogoMark from "#lib/components/icons/logo-mark.svelte";
@@ -25,7 +26,12 @@
   let { mode, userName, recentProjects, usageMeters, children }: Props =
     $props();
 
-  let mobileOpen = $state(false);
+  const desktop = new MediaQuery("min-width: 48rem");
+  /** Crossing the breakpoint closes the drawer. */
+  let mobileOpen = $derived.by((): boolean => {
+    void desktop.current;
+    return false;
+  });
 
   setAppShellContext({
     openMobileNav: () => {
@@ -54,15 +60,6 @@
       ? page.url.pathname.slice("/project/".length).split("/")[0]
       : null,
   );
-
-  $effect(() => {
-    const mq = window.matchMedia("(min-width: 48rem)");
-    const sync = () => {
-      if (mq.matches && mobileOpen) mobileOpen = false;
-    };
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  });
 </script>
 
 {#snippet navLink(opts: {

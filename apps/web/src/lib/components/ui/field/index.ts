@@ -3,12 +3,4 @@ import Error from "./field-error.svelte";
 import Label from "./field-label.svelte";
 import Root from "./field.svelte";
 
-export {
-  Description,
-  Description as FieldDescription,
-  Error,
-  Label,
-  Label as FieldLabel,
-  Root,
-  Root as Field,
-};
+export { Description, Error, Label, Root };

@@ -5,6 +5,7 @@
     SegmentedControl,
     SegmentedControlItem,
   } from "@ui-sdk/svelte/segmented-control";
+  import { onDestroy } from "svelte";
 
   import EditorPreview from "#lib/components/settings/editor-preview.svelte";
   import ThemeSelect from "#lib/components/settings/theme-select.svelte";
@@ -52,11 +53,7 @@
   );
   const darkResolved = $derived(resolveVariant(slotSource(appearance, "dark")));
 
-  $effect(() => {
-    return () => {
-      themeCtx.preview(undefined);
-    };
-  });
+  onDestroy(() => themeCtx.preview(undefined));
 
   async function updateAppearance(next: Appearance) {
     draftAppearance = next;

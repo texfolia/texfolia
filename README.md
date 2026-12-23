@@ -58,7 +58,7 @@ bun dev
 
 `bun dev` creates local `.env` files from the examples, starts Postgres,
 MinIO, and the compiler in Docker, applies the schema, and runs the
-apps. Sign in at [localhost:3000](http://localhost:3000) using an email code
+apps. Sign in at [localhost:5173](http://localhost:5173) using an email code
 from Wrangler's local email output, create a project, and press Cmd/Ctrl+S to
 save and compile.
 
@@ -85,61 +85,34 @@ and any value for `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN`.
 
 ## System design
 
-- **Browser:** a CodeMirror workspace, with workers for analysis, formatting, and spelling and an IndexedDB offline cache. The editor's wiring, spelling, themes and LaTeX libraries (analysis, tables, symbols, math, commands, keymaps) live in `#/lib/editor` (feature code is under `apps/web/src/lib`), and rich-text conversion in `#/lib/editor/rich-text`; custom UI SDK primitives live in `apps/web/src/primitives` and reusable components in `apps/web/src/components/ui`; source file contracts live in `#/lib/source-files` and R2 adapters in `#/server/storage`; the project aggregate (CRUD, file-tree nodes, paths, metadata, search, and owner/organization access) lives in `#/lib/projects`; the app's compile client (source deltas, the `/api/compile` handlers, build events, logs, and history) lives in `#/lib/compile`; Yjs collaboration (the room, protocol, browser cache, and drafts) lives in `#/lib/collaboration`; Git integrations (actions against a linked GitHub or GitLab remote, remote URL parsing, and the platform adapters) live in `#/lib/git`; Stripe billing (plans, checkout, the portal and webhooks, entitlements, and AI usage metering) lives in `#/lib/billing`.
-- **Collaboration:** edits merge through Yjs in a Durable Object per project, then persist to R2.
-- **Web app:** SolidJS 2 and UI SDK on Cloudflare Workers (`texfolia.com`). Serves the landing, templates, pricing, and policy pages alongside the authenticated workspace. PostgreSQL holds accounts, the file tree, and build records. Agent orchestration lives in `#/lib/agent`. The runtime selects tools based on project permissions and chat mode, executes tool calls, and returns their results to the model.
-- **Compiler:** a Go service in a container image that runs latexmk with TeX Live for pdfLaTeX, XeLaTeX or LuaLaTeX, as each project chooses. It runs several compiles at once, each in a slot that keeps one project's sources and cache and runs TeX as its own account. The PDF streams back to the preview.
-
-### Where editing and storage happen
+- **Web app:** SvelteKit and UI SDK on Cloudflare Workers (`texfolia.com`). It serves the public pages and the workspace. The workspace reads and changes projects through SvelteKit remote functions in `apps/web/src/lib/**/*.remote.ts`, which call the operations in `src/lib/server`. The agent and the MCP server call the same operations.
+- **Editor:** CodeMirror in `src/lib/editor`, with Web Workers for LaTeX linting and formatting.
+- **Collaboration:** each open file is a Yjs document in a `ProjectCollaboration` Durable Object, which holds the live draft. Saving, compiling, and Git first store the draft as a revision.
+- **Storage:** PostgreSQL holds accounts, the file tree, build records, conversations, and billing. R2 holds file revisions and compiled PDFs. Local development uses MinIO.
+- **Agent:** Workers AI models with TanStack AI. A Durable Streams Worker keeps a log of each run, so a reloaded page rejoins it.
+- **Compiler:** a Go service in a container image that runs latexmk with TeX Live for pdfLaTeX, XeLaTeX or LuaLaTeX, as each project chooses. It runs several compiles at once, each in a slot that keeps one project's sources and cache and runs TeX as its own account.
 
 ```mermaid
 flowchart TD
-    subgraph Browser["Browser"]
-        Editor["CodeMirror workspace"]
-        Drafts[("IndexedDB offline cache")]
-        Workers["Analysis and formatting workers"]
-        Editor <-->|Offline Yjs updates| Drafts
-        Editor <-->|Source, diagnostics, and edits| Workers
-    end
+    Browser["CodeMirror workspace"]
+    App["SvelteKit Worker"]
+    Room["ProjectCollaboration Durable Object"]
+    Streams["Durable Streams Worker"]
+    DB[("PostgreSQL")]
+    R2[("R2 sources and PDFs")]
+    Compiler["Go compiler with TeX Live"]
+    AI["Workers AI"]
 
-    Editor <-->|One authenticated WebSocket per tab: documents, presence, and project events| Collaboration["ProjectCollaboration Durable Object"]
-    Collaboration <-->|Yjs snapshots and update journal| SQLite[("DO SQLite")]
-    Collaboration -->|Persist merged text| R2[("Source R2 bucket")]
-    Editor <-->|Projects, file changes, job status, and PDFs| App["TanStack Start product app"]
-    App <-->|Read and write saved sources| R2
-    App <-->|Accounts, file tree, source versions, and compile records| DB[("PostgreSQL")]
-    App <-->|Optional social sign-in and billing| Services["OAuth providers and Stripe"]
-    Collaboration <-->|Compile requests, and build and file events| Builds["ProjectBuilds Durable Object"]
-    App <-->|Job status and PDFs| Builds
-    Builds <-->|Sources in, artifacts out| Compiler["Go compiler with TeX Live"]
-```
-
-### How a compile becomes a PDF
-
-```mermaid
-sequenceDiagram
-    participant B as Browser
-    participant W as Product app
-    participant C as Collaboration room
-    participant P as Project coordinator
-    participant T as Compiler
-    participant R as Artifact storage
-
-    B->>C: Open the project socket, after the app verifies access
-    C->>P: Ask for the latest build and file versions
-    P-->>B: Through the room: current revision and latest build
-    B->>C: Save and compile, in one message
-    C->>C: Save every unsaved document
-    C->>P: Build the saved sources
-    P->>P: Replace pending snapshot and debounce 300 ms
-    P->>T: Cancel superseded run and wait for exit
-    P->>T: Compile newest revision
-    T-->>P: Stream PDF, then logs and artifacts
-    P->>R: Stream each one to a new artifact generation
-    P-->>W: Progressive PDF stream
-    W-->>B: PDF bytes for the preview
-    P-->>B: Through the room: saved build and small finished PDFs
-    B->>W: Fetch job status or saved PDF
+    Browser <-->|Remote functions, files, and agent events| App
+    Browser <-->|One WebSocket per open file| Room
+    App <-->|Read drafts and send saved changes| Room
+    App <-->|Run logs| Streams
+    App <--> DB
+    App <--> R2
+    Room -->|Load the first revision| R2
+    App -->|Compile a saved revision| Compiler
+    Compiler <-->|Sources in, PDF out| R2
+    App <--> AI
 ```
 
 See the [contributing guide](.github/CONTRIBUTING.md) and the [compiler README](apps/compiler/README.md).
@@ -151,16 +124,13 @@ apps/
   compiler/            Compile service: Go, latexmk and TeX Live in one container image
   docs/                docs.texfolia.com: user guides and package docs (Next.js + Fumadocs)
   vscode/              VS Code extension and VSIX packaging
-  web/                 TanStack Start app: landing, pricing, policies, auth, projects, and the compile endpoint
-    src/components/ui/ Reusable UI components
-    src/layouts/       Page composition and workspace arrangements
-    src/server/        Backend application services
-    src/data/          Server functions, queries, and mutations
-    src/primitives/    Custom UI SDK behavior
-    src/components/    Composite and public site UI
-    src/lib/           Domain logic and shared utilities
+  web/                 SvelteKit app: public pages, auth, and the project workspace
+    src/routes/        Pages, form actions, and HTTP endpoints
+    src/lib/components/ Site, workspace, and reusable UI components
+    src/lib/projects/  Workspace state and project remote functions
+    src/lib/editor/    CodeMirror, LaTeX analysis, themes, and visual editing
+    src/lib/server/    Database, auth, billing, compile, Git, agent, and collaboration
   zed/                 Zed dev extension for the Texfolia language server
-docs/                  Contributor docs: development, architecture, features, operations, records
 packages/
   cli/                 The texfolia command: fmt and lint
   codemirror-lang-latex/ LaTeX and BibTeX language support for CodeMirror

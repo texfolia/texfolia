@@ -2,6 +2,7 @@
   import "./layout.css";
   import { page } from "$app/state";
   import type { Snippet } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
 
   import favicon from "#lib/assets/favicon.svg";
   import {
@@ -21,17 +22,7 @@
   let { data, children }: { data: LayoutData; children: Snippet } = $props();
 
   let previewAppearance = $state<Appearance | undefined>(undefined);
-  let systemDark = $state(false);
-
-  $effect(() => {
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const update = () => {
-      systemDark = query.matches;
-    };
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  });
+  const systemDark = new MediaQuery("prefers-color-scheme: dark", false);
 
   const shownAppearance = $derived(
     previewAppearance ?? data.settings.appearance,
@@ -44,7 +35,7 @@
     resolveVariant(slotSource(shownAppearance, "dark")),
   );
   const activeTheme = $derived(
-    activeMode(shownAppearance.scheme, systemDark) === "dark"
+    activeMode(shownAppearance.scheme, systemDark.current) === "dark"
       ? darkTheme
       : lightTheme,
   );
@@ -52,7 +43,7 @@
 
   setThemeContext({
     get dark() {
-      return systemDark;
+      return systemDark.current;
     },
     get theme() {
       return activeTheme;
@@ -67,7 +58,7 @@
 
   $effect(() => {
     const scheme = shownAppearance.scheme;
-    const dark = activeMode(scheme, systemDark) === "dark";
+    const dark = activeMode(scheme, systemDark.current) === "dark";
 
     if (isWorkspace) {
       document.documentElement.dataset.colorScheme = scheme;

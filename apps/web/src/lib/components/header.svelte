@@ -15,6 +15,7 @@
     DialogTitle,
     DialogTrigger,
   } from "@ui-sdk/svelte/dialog";
+  import { scrollY } from "svelte/reactivity/window";
 
   import LogoMark from "./icons/logo-mark.svelte";
   import { Button } from "./ui/button/index.ts";
@@ -23,18 +24,9 @@
 
   let { signedIn = false }: { signedIn?: boolean } = $props();
 
-  let scrolled = $state(false);
+  const scrolled = $derived((scrollY.current ?? 0) > 0);
   let mobileOpen = $state(false);
   const controller = NavigationMenu.createNavigationMenuController();
-
-  $effect(() => {
-    const update = () => {
-      scrolled = window.scrollY > 0;
-    };
-    update();
-    window.addEventListener("scroll", update, { passive: true });
-    return () => window.removeEventListener("scroll", update);
-  });
 
   type NavItem = { href: string; title: string; detail: string };
   type NavSection = { heading?: string; items: readonly NavItem[] };

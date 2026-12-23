@@ -16,7 +16,6 @@ export {
   Item,
   List,
   Root,
-  Root as Command,
   Separator,
   Shortcut,
 };

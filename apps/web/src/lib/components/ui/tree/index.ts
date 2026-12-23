@@ -4,4 +4,4 @@ import Label from "./tree-item-label.svelte";
 import Item from "./tree-item.svelte";
 import Root from "./tree.svelte";
 
-export { Group, Indicator, Item, Label, Root, Root as Tree };
+export { Group, Indicator, Item, Label, Root };

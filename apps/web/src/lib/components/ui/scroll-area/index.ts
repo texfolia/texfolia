@@ -3,12 +3,4 @@ import Scrollbar from "./scroll-area-scrollbar.svelte";
 import Viewport from "./scroll-area-viewport.svelte";
 import Root from "./scroll-area.svelte";
 
-export {
-  Content,
-  Root,
-  Root as ScrollArea,
-  Scrollbar,
-  Scrollbar as ScrollAreaScrollbar,
-  Viewport,
-  Viewport as ScrollAreaViewport,
-};
+export { Content, Root, Scrollbar, Viewport };

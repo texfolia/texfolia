@@ -6,4 +6,4 @@ import Description from "./popover-description.svelte";
 import Title from "./popover-title.svelte";
 import Trigger from "./popover-trigger.svelte";
 
-export { Close, Content, Description, Root, Root as Popover, Title, Trigger };
+export { Close, Content, Description, Root, Title, Trigger };

@@ -17,7 +17,6 @@ export {
   Link,
   List,
   Root,
-  Root as NavigationMenu,
   Trigger,
   Viewport,
 };

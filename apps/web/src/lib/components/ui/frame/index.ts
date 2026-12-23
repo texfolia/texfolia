@@ -4,4 +4,4 @@ import Panel from "./frame-panel.svelte";
 import Title from "./frame-title.svelte";
 import Root from "./frame.svelte";
 
-export { Description, Header, Panel, Root, Root as Frame, Title };
+export { Description, Header, Panel, Root, Title };

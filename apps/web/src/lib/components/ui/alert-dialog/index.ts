@@ -17,7 +17,6 @@ export {
   Footer,
   Header,
   Root,
-  Root as AlertDialog,
   Title,
   Trigger,
 };

@@ -9,7 +9,6 @@
   ],
   "type": "module",
   "scripts": {
-    "auth:schema": "bun run --cwd apps/web auth:schema",
     "build": "turbo run build",
     "changeset": "changeset",
     "check:repo": "bun run scripts/check-repo.mjs",

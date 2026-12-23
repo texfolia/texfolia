@@ -6,13 +6,4 @@ import Header from "./card-header.svelte";
 import Title from "./card-title.svelte";
 import Root from "./card.svelte";
 
-export {
-  Action,
-  Content,
-  Description,
-  Footer,
-  Header,
-  Root,
-  Root as Card,
-  Title,
-};
+export { Action, Content, Description, Footer, Header, Root, Title };
