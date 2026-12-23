@@ -170,7 +170,8 @@ export class ProjectWorkspaceState {
     groupId?: string;
   } | null>(null);
 
-  editorActions = $state<EditorActions | null>(null);
+  #actionsByFile = $state.raw<Record<string, EditorActions | null>>({});
+  #lastFileId = $state<string | null>(null);
   cursor = $state<{ line: number; col: number } | null>(null);
   fileSelection = $state<string[]>([]);
   diagnosticsByPath = $state<Record<string, EditorDiagnostic[]>>({});
@@ -319,6 +320,20 @@ export class ProjectWorkspaceState {
     return this.filesById.get(panel.id) ?? null;
   }
 
+  /**
+   * What commands do to the file being edited. A focused tool panel, such as
+   * Symbols, acts on the file that was active before it.
+   */
+  get editorActions(): EditorActions | null {
+    const id =
+      this.activeFileNode?.id ?? this.#lastFileId ?? this.mainNode?.id ?? "";
+    return this.#actionsByFile[id] ?? null;
+  }
+
+  registerEditorActions(nodeId: string, actions: EditorActions | null) {
+    this.#actionsByFile = { ...this.#actionsByFile, [nodeId]: actions };
+  }
+
   get activeBuild() {
     return this.builds.find(
       ({ stale, status }) =>
@@ -368,6 +383,7 @@ export class ProjectWorkspaceState {
   }
 
   setLayout(next: DockLayout) {
+    this.#lastFileId = this.activeFileNode?.id ?? this.#lastFileId;
     this.layout = next;
     this.#persistence.scheduleSave(next);
   }

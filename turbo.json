@@ -2,12 +2,11 @@
   "$schema": "https://v2-11-13.turborepo.dev/schema.json",
   "cacheMaxSize": "200MB",
   "futureFlags": {
-    "experimentalCargoWorkspaces": true,
     "experimentalGoWorkspaces": true,
     "experimentalTaskCommand": true
   },
-  "globalDependencies": ["tsconfig.json"],
-  "globalEnv": ["CI", "NODE_ENV", "TURBO_BUN_REVISION"],
+  "globalDependencies": ["package.json", "tsconfig.json"],
+  "globalEnv": ["CI", "NODE_ENV"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -96,7 +95,8 @@
         "--no-script",
         "--fix",
         "scripts",
-        "apps/compiler"
+        "apps/compiler",
+        "e2e"
       ],
       "cache": false
     },
@@ -117,21 +117,18 @@
       "dependsOn": ["transit"],
       "outputLogs": "new-only"
     },
-    "rust-workspace#format:check": {
-      "command": ["cargo", "fmt", "--all", "--", "--check"],
-      "inputs": [
-        "Cargo.toml",
-        "crates/**/*.rs",
-        "crates/*/Cargo.toml",
-        "rust-toolchain.toml",
-        "rustfmt.toml",
-        ".rustfmt.toml"
-      ]
+    // Rust tasks run Cargo's own commands for the whole workspace. Turbo skips
+    // them, and needs no toolchain, while these inputs are unchanged.
+    "//#format:rust": {
+      "command": ["cargo", "fmt", "--all"],
+      "cache": false
     },
-    // Turbo's built-in clippy, failing on warnings and covering tests too.
-    "rust-workspace#lint": {
-      // The workspace package's directory is the repo root.
-      "dependsOn": [],
+    "//#format:check:rust": {
+      "command": ["cargo", "fmt", "--all", "--check"],
+      "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
+      "outputLogs": "new-only"
+    },
+    "//#lint:rust": {
       "command": [
         "cargo",
         "clippy",
@@ -142,11 +139,12 @@
         "--",
         "-D",
         "warnings"
-      ]
+      ],
+      "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
+      "outputLogs": "new-only"
     },
     // Applies clippy's machine-applicable fixes, even with uncommitted changes.
-    "rust-workspace#lint:fix": {
-      "dependsOn": [],
+    "//#lint:fix:rust": {
       "command": [
         "cargo",
         "clippy",
@@ -157,16 +155,48 @@
         "--workspace",
         "--all-targets",
         "--all-features"
-      ]
+      ],
+      "cache": false
     },
-    "rust-workspace#test": {
-      "dependsOn": [],
-      "command": ["cargo", "test", "--locked", "--workspace", "--release"]
+    "//#test:rust": {
+      "command": ["cargo", "test", "--locked", "--workspace", "--release"],
+      "inputs": [
+        "Cargo.*",
+        "rust-toolchain.toml",
+        "crates/**",
+        "packages/latex/test/config/**"
+      ],
+      "outputLogs": "new-only"
+    },
+    "//#build:node-addon": {
+      "command": ["cargo", "build", "--locked", "--package=texfolia_node"],
+      "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
+      "cache": false
+    },
+    // The browser modules, for the parity check, the benchmark and the copies
+    // checked in to @texfolia/lint and @texfolia/fmt.
+    "//#build:lint-wasm": {
+      "command": [
+        "sh",
+        "-ec",
+        "cargo build --locked --package=texfolia_wasm --profile=wasm --target=wasm32-unknown-unknown; rm -rf target/texfolia-wasm; wasm-bindgen --target web --out-dir target/texfolia-wasm target/wasm32-unknown-unknown/wasm/texfolia_wasm.wasm"
+      ],
+      "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
+      "outputs": ["target/texfolia-wasm/**"]
+    },
+    "//#build:fmt-wasm": {
+      "command": [
+        "sh",
+        "-ec",
+        "cargo build --locked --package=texfolia_fmt_wasm --profile=wasm --target=wasm32-unknown-unknown; rm -rf target/texfolia-fmt-wasm; wasm-bindgen --target web --out-dir target/texfolia-fmt-wasm --out-name fmt target/wasm32-unknown-unknown/wasm/texfolia_fmt_wasm.wasm"
+      ],
+      "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
+      "outputs": ["target/texfolia-fmt-wasm/**"]
     },
     "//#latex-core:parity": {
       "dependsOn": [
-        "texfolia_node#build",
-        "texfolia_wasm#bindings",
+        "//#build:node-addon",
+        "//#build:lint-wasm",
         "@texfolia/latex#transit",
         "@texfolia/lint#transit"
       ],
@@ -178,7 +208,7 @@
       "outputLogs": "new-only"
     },
     "//#latex-core:bench": {
-      "dependsOn": ["texfolia_wasm#bindings"],
+      "dependsOn": ["//#build:lint-wasm"],
       "cache": false,
       "passThroughEnv": ["LD_LIBRARY_PATH", "PLAYWRIGHT_*"]
     }

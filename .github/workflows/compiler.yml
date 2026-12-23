@@ -1,0 +1,89 @@
+name: Compiler
+
+on:
+  pull_request:
+    paths: &paths
+      - "apps/compiler/**"
+      - "compose.yaml"
+      - "go.work*"
+      - ".github/workflows/compiler.yml"
+      - "!**/*.md"
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  unit:
+    name: Go tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/compiler/go.mod
+          cache-dependency-path: apps/compiler/go.sum
+      - run: go test -race ./...
+        working-directory: apps/compiler
+
+  integration:
+    name: Production image
+    runs-on: ubuntu-latest
+    # The publish step runs only on main. A fork's token stays read-only.
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Compose builds the image on the published TeX Live base, or builds TeX
+      # Live from source when a change to it isn't published yet.
+      - name: Find the TeX Live base
+        id: base
+        run: |
+          ref=ghcr.io/texfolia/texfolia-texlive:$(apps/compiler/scripts/texlive-base-tag.sh)
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          if docker manifest inspect "$ref" > /dev/null; then
+            echo "TEXLIVE_BASE=$ref" >> "$GITHUB_ENV"
+          else
+            echo "TEXLIVE_BASE=texlive-production" >> "$GITHUB_ENV"
+          fi
+      - name: Publish the TeX Live base
+        if: env.TEXLIVE_BASE == 'texlive-production' && github.ref == 'refs/heads/main'
+        run: |
+          docker build --file apps/compiler/Dockerfile --target texlive-production \
+            --label org.opencontainers.image.source=https://github.com/texfolia/texfolia \
+            --tag "$REF" --push .
+        env:
+          REF: ${{ steps.base.outputs.ref }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/compiler/go.mod
+          cache-dependency-path: apps/compiler/go.sum
+      # A compile is warm only on the slot that last built its project, so the
+      # compiler gets more slots than the parallel tests have projects.
+      - name: Build the image and the tests
+        run: |
+          echo COMPILE_SLOTS=16 > apps/compiler/.env
+          docker compose up --wait --quiet-pull storage compiler &
+          services=$!
+          (cd apps/compiler && go test -tags integration -c -o /dev/null .)
+          wait $services
+      - name: Compile real documents and attack the sandbox
+        working-directory: apps/compiler
+        run: go test -tags integration -run Integration -count=1 -v .
+      - name: Check that the image reaps its processes
+        run: |
+          ! docker compose exec -T compiler sh -c 'cat /proc/[0-9]*/status 2>/dev/null' | grep '^State:.Z'
+      - run: docker compose logs compiler
+        if: failure()

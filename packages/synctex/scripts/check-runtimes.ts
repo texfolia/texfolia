@@ -155,7 +155,7 @@ const worker :Workerd.Worker = (
   {
     name: "Chromium",
     run: async () => {
-      const path = resolve("playwright");
+      const path = resolve("@playwright/test");
       if (!path) return null;
       const { chromium } = await import(path);
       const browser = await chromium.launch().catch(() => null);

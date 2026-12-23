@@ -44,7 +44,7 @@ services:
       context: .
       dockerfile: apps/compiler/Dockerfile
       args:
-        TEXLIVE_BASE: texlive-development
+        TEXLIVE_BASE: ${TEXLIVE_BASE:-texlive-development}
     # The same bounded, in-memory compile directory as cloud-run.yaml. Biber
     # unpacks itself into the slot's TMPDIR and runs from there, so it needs exec.
     tmpfs:

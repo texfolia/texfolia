@@ -73,15 +73,24 @@ the parallel Bun unit suite, `bun run lint` for repository checks, and `bun fmt`
 for JavaScript and configuration formatting. For optional integrations, see the
 [web app configuration](apps/web/README.md#run-locally-for-free).
 
-With the web app running locally, run `bun run playwright install chromium`
-once, then `bun run test:e2e`. The [browser suite](e2e/web.ts) creates a fresh
-test account and exercises sign-in, collaboration, compilation, and account
-settings. Set `TEXFOLIA_E2E_URL` if the web app is running on a different local
-port.
+### Browser tests
 
-The suite also serves a local Workers AI catalog and model on port 8799 for the
-agent checks. Start the web app with `CLOUDFLARE_API_URL=http://localhost:8799`
-and any value for `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN`.
+The [browser tests](e2e) run the production build against the local services.
+Run `bun run playwright install chromium` once, then:
+
+```sh
+bun run dev:setup
+bun run build --filter=web
+bun run test:e2e
+```
+
+Playwright starts the app on port 3000 with the development defaults, whatever
+your `.env` holds. Each test creates its own account. To run one test, pass part
+of its name, such as `bun run test:e2e -g "view link"`. A failed test leaves a
+trace in `test-results`.
+
+The agent test serves a stand-in for the Workers AI catalog and model on port
+8799 and makes no requests to Cloudflare.
 
 ## System design
 

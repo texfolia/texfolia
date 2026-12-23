@@ -1,3 +1,7 @@
+import { createServer } from "node:http";
+import { json } from "node:stream/consumers";
+import { setTimeout as sleep } from "node:timers/promises";
+
 type ChatRequest = {
   messages: { role: string; content?: unknown }[];
 };
@@ -27,55 +31,58 @@ export const slowChunks = 24;
  * Serves the two Cloudflare API routes the agent calls. The Worker reaches it
  * through CLOUDFLARE_API_URL.
  */
-export function serveWorkersAi(port: number) {
+export async function serveWorkersAi(port: number) {
   const requests: ChatRequest[] = [];
-  const server = Bun.serve({
-    port,
-    hostname: "localhost",
-    idleTimeout: 60,
-    async fetch(request) {
-      const { pathname } = new URL(request.url);
-      if (pathname.endsWith("/ai/models"))
-        return Response.json({
+  const state = { requests, cancelled: 0 };
+  const server = createServer(async (request, response) => {
+    const { pathname } = new URL(request.url ?? "/", "http://localhost");
+    if (pathname.endsWith("/ai/models")) {
+      response.setHeader("Content-Type", "application/json");
+      response.end(
+        JSON.stringify({
           success: true,
           result: [model],
           result_info: { total_count: 1 },
-        });
-      if (!pathname.endsWith("/ai/v1/chat/completions"))
-        return new Response("Not found", { status: 404 });
-      const body: ChatRequest = await request.json();
-      requests.push(body);
-      const chunks = completion(body);
-      const stream = new ReadableStream<Uint8Array>({
-        async pull(controller) {
-          const { done, value } = await chunks.next();
-          if (done) controller.close();
-          else controller.enqueue(value);
-        },
-        async cancel() {
-          await chunks.return();
-        },
-      });
-      return new Response(stream, {
-        headers: { "Content-Type": "text/event-stream" },
-      });
+        }),
+      );
+      return;
+    }
+    if (!pathname.endsWith("/ai/v1/chat/completions")) {
+      response.writeHead(404).end();
+      return;
+    }
+    const body = (await json(request)) as ChatRequest;
+    requests.push(body);
+    response.setHeader("Content-Type", "text/event-stream");
+    for await (const chunk of completion(body)) {
+      if (response.destroyed) {
+        state.cancelled++;
+        return;
+      }
+      response.write(chunk);
+    }
+    response.end();
+  });
+  await new Promise<void>((resolve) =>
+    server.listen(port, "localhost", resolve),
+  );
+  return Object.assign(state, {
+    async [Symbol.asyncDispose]() {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
     },
   });
-  return { requests, stop: () => server.stop(true) };
 }
 
 async function* completion({ messages }: ChatRequest) {
-  const encoder = new TextEncoder();
   const chunk = (delta: object, finish: string | null = null) =>
-    encoder.encode(
-      `data: ${JSON.stringify({
-        id: "fixture",
-        object: "chat.completion.chunk",
-        created: 0,
-        model: model.model_id,
-        choices: [{ index: 0, delta, finish_reason: finish }],
-      })}\n\n`,
-    );
+    `data: ${JSON.stringify({
+      id: "fixture",
+      object: "chat.completion.chunk",
+      created: 0,
+      model: model.model_id,
+      choices: [{ index: 0, delta, finish_reason: finish }],
+    })}\n\n`;
   const call = (name: string, input: object) =>
     chunk({
       role: "assistant",
@@ -98,7 +105,7 @@ async function* completion({ messages }: ChatRequest) {
   } else if (prompt.includes("slowly")) {
     for (let index = 1; index <= slowChunks; index++) {
       yield chunk({ content: `part ${index} ` });
-      await Bun.sleep(400);
+      await sleep(400);
     }
   } else if (!results.length) {
     finish = "tool_calls";
@@ -116,17 +123,15 @@ async function* completion({ messages }: ChatRequest) {
     yield chunk({ content: "I handled the target sentence." });
   }
   yield chunk({}, finish);
-  yield encoder.encode(
-    `data: ${JSON.stringify({
-      id: "fixture",
-      object: "chat.completion.chunk",
-      created: 0,
-      model: model.model_id,
-      choices: [],
-      usage: {
-        ...usage,
-        total_tokens: usage.prompt_tokens + usage.completion_tokens,
-      },
-    })}\n\ndata: [DONE]\n\n`,
-  );
+  yield `data: ${JSON.stringify({
+    id: "fixture",
+    object: "chat.completion.chunk",
+    created: 0,
+    model: model.model_id,
+    choices: [],
+    usage: {
+      ...usage,
+      total_tokens: usage.prompt_tokens + usage.completion_tokens,
+    },
+  })}\n\ndata: [DONE]\n\n`;
 }

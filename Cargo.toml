@@ -2,9 +2,6 @@
 members = ["crates/*"]
 resolver = "3"
 
-[workspace.metadata]
-name = "rust-workspace"
-
 [workspace.package]
 version = "0.1.0-alpha.1"
 edition = "2024"

@@ -5,7 +5,7 @@ builds the Node-API addon and the browser module first, and skips what hasn't
 changed.
 
 ```sh
-bunx turbo run format:check lint test --filter=rust-workspace
+bunx turbo run format:check:rust lint:rust test:rust
 bunx turbo run latex-core:parity
 ```
 
@@ -33,12 +33,12 @@ tex-fmt thesis sources. The check reads every `.tex` file under that directory.
   theses in that repository. [tex-fmt v0.5.7 fixtures](https://github.com/WGUNDERWOOD/tex-fmt/tree/v0.5.7/tests), [MIT license](fixtures/LICENSE)
 
 Build the browser module and run the Chromium benchmark with the Playwright
-browser installed. `texfolia_wasm#bindings` writes the module to
+browser installed. The `build:lint-wasm` task writes the module to
 `target/texfolia-wasm`.
 
 ```sh
 cargo install --locked wasm-bindgen-cli --version 0.2.121
-bun run --cwd apps/web playwright install chromium
+bun run playwright install chromium
 bunx turbo run latex-core:bench
 ```
 

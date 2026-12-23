@@ -1,0 +1,27 @@
+name: Zed extension
+
+on:
+  pull_request:
+    paths: &paths
+      - "apps/zed/**"
+      - "rust-toolchain.toml"
+      - ".github/workflows/zed.yml"
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the Zed extension
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/zed
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup target add wasm32-wasip2
+      - run: cargo fmt --check
+      - run: cargo build --locked --release --target wasm32-wasip2
