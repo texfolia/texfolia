@@ -8,11 +8,12 @@ import { jwt } from "better-auth/plugins/jwt";
 import { organization } from "better-auth/plugins/organization";
 import { env } from "cloudflare:workers";
 
-import { proPlan, teamPlan } from "#lib/server/billing/pricing.ts";
+import { proPlan, teamPlan } from "#lib/billing/pricing.ts";
 import { getStripeClient } from "#lib/server/billing/stripe-client.ts";
 import {
   assertBillingScope,
   handleStripeCreditEvent,
+  syncOrganizationSeats,
 } from "#lib/server/billing/stripe.ts";
 import type { Db } from "#lib/server/db/index.ts";
 import * as schema from "#lib/server/db/schema.ts";
@@ -91,8 +92,17 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
         if (
           ctx.path === "/organization/leave" &&
           !(ctx.context.returned instanceof Error)
-        )
-          await organizationAccessChanged(db, ctx.body.organizationId);
+        ) {
+          const { organizationId } = ctx.body;
+          await organizationAccessChanged(db, organizationId);
+          if (stripeClient && STRIPE_TEAM_PRICE_ID)
+            await syncOrganizationSeats(
+              db,
+              stripeClient,
+              organizationId,
+              STRIPE_TEAM_PRICE_ID,
+            ).catch(console.error);
+        }
       }),
     },
     disabledPaths: ["/token"],

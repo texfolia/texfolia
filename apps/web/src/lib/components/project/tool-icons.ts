@@ -3,16 +3,17 @@ import {
   Files,
   GitBranch,
   ListTree,
+  type LucideIcon,
   MessageSquareText,
   MessagesSquare,
   Omega,
   Search,
   Settings,
-} from "@lucide/svelte";
+} from "lucide-react";
 
 import type { ToolPanelId } from "#lib/projects/dock-layout.ts";
 
-export const toolIcons: Record<ToolPanelId, typeof Files> = {
+export const toolIcons: Record<ToolPanelId, LucideIcon> = {
   chats: MessagesSquare,
   agent: Bot,
   search: Search,

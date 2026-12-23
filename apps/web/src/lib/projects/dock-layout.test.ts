@@ -1,14 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  createEmptyDockLayout,
+  listDockGroups,
+} from "../components/ui/dock/layout.ts";
+import {
   activateDockPanel,
   addDockPanel,
-  createEmptyDockLayout,
-  type DockLayout,
-  listDockGroups,
   resizeDockSplit,
   splitDockPanel,
-} from "../components/ui/dock/index.ts";
+} from "../components/ui/dock/operations.ts";
+import type { DockLayout } from "../components/ui/dock/types.ts";
+import {
+  createDockLayoutPersistence,
+  type DockLayoutStorage,
+  projectDockLayoutKey,
+  projectDockLayoutPrefix,
+} from "./dock-layout-storage.ts";
 import {
   defaultProjectDockLayout,
   type DockProjectFile,
@@ -18,13 +26,7 @@ import {
   restoreDockLayout,
   serializeDockLayout,
   toolPanel,
-} from "./dock-layout";
-import {
-  createDockLayoutPersistence,
-  type DockLayoutStorage,
-  projectDockLayoutKey,
-  projectDockLayoutPrefix,
-} from "./dock-layout-storage";
+} from "./dock-layout.ts";
 
 function memoryStorage() {
   const data = new Map<string, string>();

@@ -1,18 +1,15 @@
 import { and, eq, inArray, or } from "drizzle-orm";
 
-import type { AgentRuns } from "#lib/server/agent/agent-runs.ts";
 import type { Db } from "#lib/server/db/index.ts";
 import { aiRun, aiThread } from "#lib/server/db/schema.ts";
 
-/** Who asks for a run, as authenticated by the web Worker. */
+/** Who asks for a run, as authenticated by the request handler. */
 export type AgentIdentity = { projectId: string; userId: string };
 
-/** The object that runs the agent of a chat, in the runtime Worker. */
+/** The object that runs the agent of a chat. */
 export async function agentRuns(threadId: string) {
-  const { env } = await import("cloudflare:workers");
-  // The binding names a class in another Worker, so its type is not inferred.
-  const runs = env.AGENTS as unknown as DurableObjectNamespace<AgentRuns>;
-  return runs.get(runs.idFromName(threadId));
+  const { exports } = await import("cloudflare:workers");
+  return exports.AgentRuns.getByName(threadId);
 }
 
 export async function startAgentRun(
@@ -21,7 +18,7 @@ export async function startAgentRun(
   identity: AgentIdentity,
 ) {
   const response = await (await agentRuns(threadId)).start(request, identity);
-  // The hooks add headers, which this response does not allow.
+  // Middleware adds headers, which this response does not allow.
   return new Response(response.body, response);
 }
 

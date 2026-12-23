@@ -35,7 +35,7 @@ test("a chosen theme previews, persists and stays out of the marketing pages", a
   await expect(html).not.toHaveAttribute("data-theme");
   await page
     .getByRole("banner")
-    .getByRole("button", { name: "Projects" })
+    .getByRole("link", { name: "Projects" })
     .click();
   await expect(html).toHaveAttribute("data-theme", "midnight/dark");
   await page.goBack();
@@ -119,7 +119,7 @@ test("a new organization opens its billing and can add teams", async ({
     .click();
   await expect(page).toHaveURL(/\/settings\/billing\?organizationId=/);
   await expect(
-    page.getByRole("heading", { name: /Browser organization/ }),
+    page.getByRole("heading", { name: "Billing — Browser organization" }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Choose Team", exact: true }),

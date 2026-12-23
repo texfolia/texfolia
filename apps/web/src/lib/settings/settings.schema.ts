@@ -81,6 +81,8 @@ export const settingsPatchSchema = v.strictObject({
   ai: v.optional(v.partial(v.strictObject(aiSettingsSchema.entries))),
 });
 
+export type SettingsPatch = v.InferOutput<typeof settingsPatchSchema>;
+
 export type Settings = v.InferOutput<typeof settingsSchema>;
 
 export const defaultSettings: Settings = {

@@ -56,7 +56,7 @@ export function sourceExtensions(path: string, profile: FileProfile) {
         "&": { height: "100%" },
         ".cm-scroller": {
           overflow: "auto",
-          fontFamily: "var(--ui-font-mono)",
+          fontFamily: "var(--font-mono)",
           lineHeight: "1.6",
         },
         ".cm-content": { paddingBlock: "12px" },

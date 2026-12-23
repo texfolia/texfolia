@@ -226,13 +226,6 @@
     padding: 0;
   }
 
-  .tabIcon {
-    width: 0.875rem;
-    height: 0.875rem;
-    flex-shrink: 0;
-    opacity: 0.7;
-  }
-
   .tabTitle {
     overflow: hidden;
     text-overflow: ellipsis;

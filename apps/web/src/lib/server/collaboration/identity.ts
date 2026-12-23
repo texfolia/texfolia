@@ -4,5 +4,5 @@ export type CollaborationIdentity = {
   shareToken: string | null;
 };
 
-/** Carries the identity from the web Worker to the room it authorized. */
+/** Carries the identity from the request handler to the room it authorized. */
 export const IDENTITY_HEADER = "X-Collaboration-Identity";

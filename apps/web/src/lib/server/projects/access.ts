@@ -14,6 +14,9 @@ import {
   user,
 } from "#lib/server/db/schema.ts";
 
+/** Holds the token of the share link a guest opened. */
+export const SHARE_COOKIE = "texfolia_share";
+
 export type ProjectRole = "owner" | "editor" | "reviewer" | "viewer";
 
 const roleRank: Record<ProjectRole, number> = {

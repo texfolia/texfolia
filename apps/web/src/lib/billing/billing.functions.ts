@@ -1,0 +1,225 @@
+import { queryOptions } from "@tanstack/react-query";
+import { createServerFn } from "@tanstack/react-start";
+import { getRequestHeaders } from "@tanstack/react-start/server";
+import { isAPIError } from "better-auth/api";
+import { env } from "cloudflare:workers";
+import { desc, eq } from "drizzle-orm";
+import * as v from "valibot";
+
+import { RequestError } from "#lib/request-error.ts";
+import {
+  getPrepaidBalanceNanos,
+  readAutoRefillConfig,
+  saveAutoRefillConfig,
+} from "#lib/server/billing/ledger.ts";
+import { getStripeClient } from "#lib/server/billing/stripe-client.ts";
+import {
+  startPrepaidTopUpCheckout,
+  syncOrganizationSeats,
+} from "#lib/server/billing/stripe.ts";
+import { organization, subscription } from "#lib/server/db/schema.ts";
+import {
+  listUserOrganizations,
+  resolveUserOrganization,
+  type UserOrganization,
+} from "#lib/server/organizations.ts";
+import { requireUser } from "#lib/server/projects/request.ts";
+import type { RequestContext } from "#lib/server/services.ts";
+
+const manages = ({ role }: UserOrganization) =>
+  role === "owner" || role === "admin";
+
+const loadBilling = createServerFn()
+  .validator(v.optional(v.string()))
+  .handler(async ({ context, data: requestedId }) => {
+    const { db } = context;
+    const managed = (
+      await listUserOrganizations(db, requireUser(context).id)
+    ).filter(manages);
+    const active =
+      managed.find(({ id }) => id === requestedId) ??
+      managed.find(({ isPersonal }) => isPersonal) ??
+      managed[0];
+    if (!active) return null;
+
+    const [subscriptions, balanceNanos, autoRefill, [row]] = await Promise.all([
+      db
+        .select()
+        .from(subscription)
+        .where(eq(subscription.referenceId, active.id))
+        .orderBy(desc(subscription.periodEnd))
+        .limit(5),
+      getPrepaidBalanceNanos(db, active.id),
+      readAutoRefillConfig(db, active.id),
+      db
+        .select({ stripeCustomerId: organization.stripeCustomerId })
+        .from(organization)
+        .where(eq(organization.id, active.id)),
+    ]);
+    const current =
+      subscriptions.find(
+        ({ status }) => status === "active" || status === "trialing",
+      ) ?? subscriptions[0];
+
+    return {
+      organization: active,
+      organizations: managed.map(({ id, name, isPersonal }) => ({
+        id,
+        name: isPersonal ? "Personal" : name,
+      })),
+      plan: current?.plan ?? "free",
+      status: current?.status ?? "active",
+      seats: current?.seats ?? active.memberCount,
+      cancelAtPeriodEnd: Boolean(current?.cancelAtPeriodEnd),
+      isCustomer: Boolean(current?.stripeCustomerId ?? row?.stripeCustomerId),
+      balanceUsd: (Number(balanceNanos) / 1e9).toFixed(2),
+      autoRefill: {
+        enabled: autoRefill.enabled,
+        thresholdUsd: Math.round(autoRefill.thresholdCents / 100),
+        amountUsd: Math.round(autoRefill.amountCents / 100),
+        lastError: autoRefill.lastError,
+      },
+      stripeEnabled: Boolean(getStripeClient()),
+    };
+  });
+
+/** An organization's plan and credit, or the personal one's by default. */
+export const billingQuery = (organizationId?: string) =>
+  queryOptions({
+    queryKey: ["billing", organizationId ?? null],
+    queryFn: ({ signal }) => loadBilling({ data: organizationId, signal }),
+  });
+
+/** Resolves an organization whose billing the person can change. */
+async function requireBillingAdmin(
+  context: RequestContext,
+  organizationId: string,
+) {
+  const organization = await resolveUserOrganization(
+    context.db,
+    requireUser(context).id,
+    organizationId,
+  );
+  if (!organization || !manages(organization))
+    throw new RequestError(
+      403,
+      "Only workspace owners or admins can manage billing.",
+    );
+  return organization;
+}
+
+function requireStripe() {
+  const stripe = getStripeClient();
+  if (!stripe) throw new RequestError(400, "Stripe is not configured.");
+  return stripe;
+}
+
+const billingUrl = (organizationId: string) =>
+  `${env.ORIGIN}/settings/billing?${new URLSearchParams({ organizationId })}`;
+
+const organizationId = v.pipe(v.string(), v.minLength(1));
+
+/** Opens a Stripe page to buy or manage a plan. Returns its address. */
+export const openStripe = createServerFn({ method: "POST" })
+  .validator(
+    v.object({ organizationId, page: v.picklist(["checkout", "portal"]) }),
+  )
+  .handler(async ({ context, data: { organizationId, page } }) => {
+    const organization = await requireBillingAdmin(context, organizationId);
+    requireStripe();
+    const headers = getRequestHeaders();
+    const returnUrl = billingUrl(organization.id);
+    const scope = {
+      customerType: "organization",
+      referenceId: organization.id,
+      returnUrl,
+      disableRedirect: true,
+    } as const;
+    try {
+      const { url } = await (page === "portal"
+        ? context.auth.api.createBillingPortal({ headers, body: scope })
+        : context.auth.api.upgradeSubscription({
+            headers,
+            body: {
+              ...scope,
+              plan: organization.isPersonal ? "pro" : "team",
+              successUrl: returnUrl,
+              cancelUrl: returnUrl,
+            },
+          }));
+      if (url) return url;
+    } catch (cause) {
+      if (!isAPIError(cause)) throw cause;
+      throw new RequestError(cause.statusCode, cause.message);
+    }
+    throw new RequestError(502, "Could not open Stripe. Try again.");
+  });
+
+/** Starts buying prepaid credit. Returns the address of the checkout. */
+export const buyCredit = createServerFn({ method: "POST" })
+  .validator(
+    v.object({
+      organizationId,
+      amountUsd: v.number(),
+      saveCard: v.boolean(),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    const organization = await requireBillingAdmin(
+      context,
+      data.organizationId,
+    );
+    const amountCents = Math.round(data.amountUsd * 100);
+    if (!(amountCents >= 500 && amountCents <= 500_000))
+      throw new RequestError(
+        400,
+        "Enter a top-up amount between $5 and $5,000.",
+      );
+    const { url } = await startPrepaidTopUpCheckout(
+      context.db,
+      requireStripe(),
+      {
+        organizationId: organization.id,
+        email: requireUser(context).email,
+        name: organization.name,
+        amountCents,
+        savePaymentMethod: data.saveCard,
+        origin: env.ORIGIN,
+      },
+    );
+    if (!url) throw new RequestError(502, "Could not start top-up checkout.");
+    return url;
+  });
+
+export const syncSeats = createServerFn({ method: "POST" })
+  .validator(organizationId)
+  .handler(async ({ context, data }) => {
+    const { id } = await requireBillingAdmin(context, data);
+    if (!env.STRIPE_TEAM_PRICE_ID)
+      throw new RequestError(400, "Stripe Team price is not configured.");
+    await syncOrganizationSeats(
+      context.db,
+      requireStripe(),
+      id,
+      env.STRIPE_TEAM_PRICE_ID,
+    );
+  });
+
+export const saveAutoRefill = createServerFn({ method: "POST" })
+  .validator(
+    v.object({
+      organizationId,
+      enabled: v.boolean(),
+      thresholdUsd: v.pipe(v.number(), v.minValue(1)),
+      amountUsd: v.pipe(v.number(), v.minValue(5)),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    const { id } = await requireBillingAdmin(context, data.organizationId);
+    await saveAutoRefillConfig(context.db, id, {
+      enabled: data.enabled,
+      thresholdCents: Math.round(data.thresholdUsd * 100),
+      amountCents: Math.round(data.amountUsd * 100),
+      lastError: null,
+    });
+  });

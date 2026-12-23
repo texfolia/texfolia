@@ -156,11 +156,11 @@ export async function openPanel(page: Page, name: string) {
     .click();
 }
 
-/** Runs an action that saves through a remote function and waits for it. */
+/** Runs an action that saves through a server function and waits for it. */
 export async function saved(page: Page, action: () => Promise<void>) {
   const response = page.waitForResponse(
     (candidate) =>
-      new URL(candidate.url()).pathname.startsWith("/_app/remote/") &&
+      new URL(candidate.url()).pathname.startsWith("/_serverFn/") &&
       candidate.request().method() === "POST",
   );
   await action();

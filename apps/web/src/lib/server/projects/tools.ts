@@ -43,6 +43,7 @@ import {
   readNodeBytes,
   renameOrMoveProjectNode,
 } from "#lib/server/projects/tree.ts";
+import type { Services } from "#lib/server/services.ts";
 
 const uuid = v.pipe(v.string(), v.uuid());
 const path = v.pipe(v.string(), v.regex(/\S/), v.maxLength(1024));
@@ -91,7 +92,7 @@ function decodeBase64(content: string) {
  * person's current role, and reads and changes the text collaborators see.
  */
 export function projectTools(opts: {
-  services: Pick<App.Locals, "db" | "auth" | "s3">;
+  services: Services;
   actor: ToolActor;
   /** Without it, each call names the project it is for. */
   projectId?: string;

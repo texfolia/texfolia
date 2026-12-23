@@ -1,15 +1,9 @@
 import type { Page } from "@playwright/test";
 
-import { localPorts } from "../apps/web/cloudflare.shared.ts";
-import { runLog } from "../apps/web/src/lib/server/agent/durability.ts";
 import {
   callTool,
-  followLog,
-  readUntil,
   say,
-  ScriptedModel,
   scriptedServer,
-  streamThrough,
 } from "../apps/web/src/lib/server/agent/testing.ts";
 import { article, createProject, expect, test } from "./support.ts";
 
@@ -190,44 +184,4 @@ test("agent access can be chosen in the panel and customized in settings", async
   expect(
     ((await sent).postDataJSON() as { forwardedProps: object }).forwardedProps,
   ).toMatchObject({ permissions: { edit: "allow", files: "ask" } });
-});
-
-test("a run goes on without its reader, who can follow the rest later", async () => {
-  // The Durable Streams Worker itself, which the runtime binds to.
-  const streams = {
-    fetch: ((input: string | URL, init?: RequestInit) => {
-      const { pathname, search } = new URL(input);
-      return fetch(
-        `http://localhost:${localPorts.streams}${pathname}${search}`,
-        init,
-      );
-    }) as Parameters<typeof runLog>[1]["fetch"],
-  };
-  const run = {
-    threadId: crypto.randomUUID(),
-    runId: crypto.randomUUID(),
-    model: new ScriptedModel([
-      say(["Hello", " again"], (piece) => (piece ? left.promise : undefined)),
-    ]),
-  };
-  const left = Promise.withResolvers<void>();
-  const response = streamThrough(runLog(run, streams, run.threadId), run);
-  const { lastEventId, leave } = await readUntil(response, "Hello");
-  await leave();
-
-  const rest = followLog(
-    runLog(
-      new Request("http://localhost/", {
-        headers: { "Last-Event-ID": lastEventId!, "X-Run-Id": run.runId },
-      }),
-      streams,
-      run.threadId,
-    ),
-  );
-  left.resolve();
-  const events = await rest;
-  expect(events).toContain(" again");
-  expect(events).toContain("RUN_FINISHED");
-  expect(events).not.toContain('"Hello"');
-  expect(run.model.calls).toBe(1);
 });

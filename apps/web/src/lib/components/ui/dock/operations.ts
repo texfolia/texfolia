@@ -7,7 +7,7 @@ import {
   nextNodeId,
   normalizeDockLayout,
   normalizeSizes,
-} from "./layout";
+} from "./layout.ts";
 import type {
   DockDropZone,
   DockEmptyNode,
@@ -18,7 +18,7 @@ import type {
   DockPanel,
   DockSplitDirection,
   OpenDockPanelOptions,
-} from "./types";
+} from "./types.ts";
 
 function insertIntoGroup(
   root: DockNode | null,

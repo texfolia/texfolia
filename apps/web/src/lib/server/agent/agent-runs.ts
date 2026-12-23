@@ -37,7 +37,7 @@ type ActiveRun = AgentIdentity & {
 export class AgentRuns extends DurableObject<Cloudflare.Env> {
   #active: ActiveRun | null = null;
 
-  /** Starts a run for a person the web Worker has authenticated. */
+  /** Starts a run for a person the request handler has authenticated. */
   async start(request: Request, identity: AgentIdentity): Promise<Response> {
     const previous = this.#active;
     if (previous && !previous.settling)
@@ -83,7 +83,7 @@ export class AgentRuns extends DurableObject<Cloudflare.Env> {
           s3: createS3Client(),
         },
         adapter: modelAdapter(run.model.id),
-        log: runLog(request, this.env.DURABLE_STREAMS, run.threadId),
+        log: runLog(request, run.threadId),
         journal,
         saveJournal,
         abortController: active.abortController,
@@ -151,9 +151,7 @@ export class AgentRuns extends DurableObject<Cloudflare.Env> {
       recoverRun(
         db,
         journal,
-        runLog({ runId }, this.env.DURABLE_STREAMS, threadId, {
-          producerEpoch: 1,
-        }),
+        runLog({ runId }, threadId, { producerEpoch: 1 }),
         getStripeClient(),
       ),
     );
@@ -167,8 +165,7 @@ function refusal(status: number, message: string) {
 
 /** Deployed Workers have an AI binding. Local ones use the account's API. */
 function modelAdapter(model: string) {
-  const { AI, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_API_TOKEN } =
-    env as RuntimeEnv;
+  const { AI, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_AI_API_TOKEN } = env;
   if (AI)
     return createCloudflareText(model, {
       // TanStack AI uses the package types while Vite supplies the global ones.

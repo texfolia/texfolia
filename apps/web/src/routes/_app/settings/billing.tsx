@@ -1,0 +1,361 @@
+import {
+  useMutation,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import type { FormEvent, ReactNode } from "react";
+import * as v from "valibot";
+
+import {
+  billingQuery,
+  buyCredit,
+  openStripe,
+  saveAutoRefill,
+  syncSeats,
+} from "#lib/billing/billing.functions.ts";
+import {
+  scopeLinkClass,
+  ScopeLinks,
+  SettingsPage,
+  SettingsSection,
+} from "#lib/components/settings/settings-ui.tsx";
+import * as Alert from "#lib/components/ui/alert.tsx";
+import { Button } from "#lib/components/ui/button.tsx";
+import * as Field from "#lib/components/ui/field.tsx";
+import { Input } from "#lib/components/ui/input.tsx";
+import { Switch } from "#lib/components/ui/switch.tsx";
+import { requestErrorMessage } from "#lib/request-error.ts";
+
+export const Route = createFileRoute("/_app/settings/billing")({
+  validateSearch: v.object({
+    organizationId: v.optional(v.fallback(v.string(), "")),
+  }),
+  loaderDeps: ({ search }) => search,
+  loader: ({ context: { queryClient }, deps }) =>
+    queryClient.ensureQueryData(billingQuery(deps.organizationId)),
+  head: () => ({ meta: [{ title: "Billing | Texfolia" }] }),
+  component: BillingPage,
+});
+
+type Billing = NonNullable<
+  Awaited<ReturnType<NonNullable<ReturnType<typeof billingQuery>["queryFn"]>>>
+>;
+
+const goTo = (url: string) => window.location.assign(url);
+
+function BillingPage() {
+  const { organizationId } = Route.useSearch();
+  const billing = useSuspenseQuery(billingQuery(organizationId)).data;
+  if (!billing)
+    return (
+      <SettingsPage
+        title="Billing"
+        description="Only workspace owners and admins can manage billing."
+      >
+        {null}
+      </SettingsPage>
+    );
+  // The forms start from the saved values of one organization.
+  return <BillingDetails key={billing.organization.id} billing={billing} />;
+}
+
+function BillingDetails({ billing }: { billing: Billing }) {
+  const { organization, organizations } = billing;
+  const { id: organizationId, isPersonal, memberCount } = organization;
+  const queryClient = useQueryClient();
+  const stripe = useMutation({
+    mutationFn: (page: "checkout" | "portal") =>
+      openStripe({ data: { organizationId, page } }),
+    onSuccess: goTo,
+  });
+  const sync = useMutation({
+    mutationFn: () => syncSeats({ data: organizationId }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["billing"] }),
+  });
+  const failure = stripe.error ?? sync.error;
+
+  return (
+    <SettingsPage
+      title={`Billing — ${organization.name}`}
+      description={`Manage ${
+        isPersonal
+          ? "personal workspace Pro subscription"
+          : "organization Team seats"
+      }, customer portal, prepaid credits, and auto-refill.`}
+      actions={
+        organizations.length > 1 && (
+          <ScopeLinks label="Billing scope">
+            {organizations.map(({ id, name }) => (
+              <Link
+                key={id}
+                to="/settings/billing"
+                search={{ organizationId: id }}
+                className={scopeLinkClass}
+                data-current={id === organizationId ? "" : undefined}
+              >
+                {name}
+              </Link>
+            ))}
+          </ScopeLinks>
+        )
+      }
+    >
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        <Stat
+          label="Current plan"
+          value={<span className="capitalize">{billing.plan}</span>}
+          detail={`Status: ${billing.status}${
+            billing.cancelAtPeriodEnd ? " (cancels at period end)" : ""
+          }`}
+        />
+        <Stat
+          label={isPersonal ? "Seats" : "Team seats"}
+          value={billing.seats}
+          detail={
+            isPersonal
+              ? "Personal workspace"
+              : `${memberCount} org ${memberCount === 1 ? "member" : "members"}`
+          }
+        />
+        <Stat
+          label="Prepaid balance"
+          value={`$${billing.balanceUsd}`}
+          detail="Overage compiles & AI"
+        />
+      </div>
+
+      <Alert.Notice variant="error">
+        {failure &&
+          requestErrorMessage(failure, "Billing is unavailable. Try again.")}
+      </Alert.Notice>
+
+      <SettingsSection title="Subscription & Customer Portal">
+        <div className="flex flex-col gap-3.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              loading={stripe.isPending && stripe.variables === "checkout"}
+              onClick={() => stripe.mutate("checkout")}
+            >
+              {isPersonal ? "Choose Pro" : "Choose Team"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              render={<Link to="/pricing">Compare plans</Link>}
+            />
+            {billing.isCustomer && (
+              <Button
+                variant="outline"
+                size="sm"
+                loading={stripe.isPending && stripe.variables === "portal"}
+                onClick={() => stripe.mutate("portal")}
+              >
+                Open Stripe Billing Portal
+              </Button>
+            )}
+            {!isPersonal && billing.plan === "team" && (
+              <Button
+                variant="outline"
+                size="sm"
+                loading={sync.isPending}
+                onClick={() => sync.mutate()}
+              >
+                Sync Team seats
+              </Button>
+            )}
+          </div>
+          {!billing.stripeEnabled && (
+            <p className="text-muted-foreground text-[0.8125rem]">
+              Set <code>STRIPE_SECRET_KEY</code>,{" "}
+              <code>STRIPE_PRO_PRICE_ID</code>, and{" "}
+              <code>STRIPE_TEAM_PRICE_ID</code> to open live Stripe Checkout and
+              Billing Portal sessions.
+            </p>
+          )}
+        </div>
+      </SettingsSection>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <CreditForm organizationId={organizationId} />
+        <AutoRefillForm
+          organizationId={organizationId}
+          saved={billing.autoRefill}
+        />
+      </div>
+    </SettingsPage>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: ReactNode;
+  detail: string;
+}) {
+  return (
+    <div className="border-border bg-card flex flex-col gap-1 rounded-xl border p-4 shadow-xs">
+      <span className="text-muted-foreground text-xs">{label}</span>
+      <span className="text-[1.375rem] font-semibold tracking-tight tabular-nums">
+        {value}
+      </span>
+      <span className="text-muted-foreground text-xs">{detail}</span>
+    </div>
+  );
+}
+
+function SwitchField({
+  label,
+  name,
+  defaultChecked,
+}: {
+  label: string;
+  name: string;
+  defaultChecked: boolean;
+}) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-3 text-[0.8125rem]">
+      <span>{label}</span>
+      <Switch
+        name={name}
+        value="on"
+        defaultChecked={defaultChecked}
+        aria-label={label}
+      />
+    </label>
+  );
+}
+
+function CreditForm({ organizationId }: { organizationId: string }) {
+  const buy = useMutation({
+    mutationFn: (form: FormData) =>
+      buyCredit({
+        data: {
+          organizationId,
+          amountUsd: Number(form.get("amountUsd")),
+          saveCard: form.has("saveCard"),
+        },
+      }),
+    onSuccess: goTo,
+  });
+  return (
+    <SettingsSection title="Add prepaid credit">
+      <form
+        className="flex flex-col gap-3.5"
+        onSubmit={(event) => buy.mutate(formOf(event))}
+      >
+        <Field.Root>
+          <Field.Label>Amount (USD)</Field.Label>
+          <Input
+            name="amountUsd"
+            type="number"
+            min="5"
+            max="5000"
+            step="1"
+            defaultValue="20"
+            required
+          />
+        </Field.Root>
+        <SwitchField
+          label="Save card for auto-refill"
+          name="saveCard"
+          defaultChecked
+        />
+        <Alert.Notice variant="error">
+          {buy.error &&
+            requestErrorMessage(buy.error, "Could not start top-up checkout.")}
+        </Alert.Notice>
+        <div>
+          <Button type="submit" size="sm" loading={buy.isPending}>
+            Buy credit
+          </Button>
+        </div>
+      </form>
+    </SettingsSection>
+  );
+}
+
+function AutoRefillForm({
+  organizationId,
+  saved,
+}: {
+  organizationId: string;
+  saved: Billing["autoRefill"];
+}) {
+  const queryClient = useQueryClient();
+  const save = useMutation({
+    mutationFn: (form: FormData) =>
+      saveAutoRefill({
+        data: {
+          organizationId,
+          enabled: form.has("enabled"),
+          thresholdUsd: Number(form.get("thresholdUsd")),
+          amountUsd: Number(form.get("amountUsd")),
+        },
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["billing"] }),
+  });
+  return (
+    <SettingsSection title="Auto-refill">
+      <form
+        className="flex flex-col gap-3.5"
+        onSubmit={(event) => save.mutate(formOf(event))}
+      >
+        <Alert.Notice variant="error">{saved.lastError}</Alert.Notice>
+        <SwitchField
+          label="Enable automatic top-ups"
+          name="enabled"
+          defaultChecked={saved.enabled}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <Field.Root>
+            <Field.Label>When below ($)</Field.Label>
+            <Input
+              name="thresholdUsd"
+              type="number"
+              min="1"
+              required
+              defaultValue={String(saved.thresholdUsd)}
+            />
+          </Field.Root>
+          <Field.Root>
+            <Field.Label>Refill ($)</Field.Label>
+            <Input
+              name="amountUsd"
+              type="number"
+              min="5"
+              required
+              defaultValue={String(saved.amountUsd)}
+            />
+          </Field.Root>
+        </div>
+        <Alert.Notice variant="error">
+          {save.error &&
+            requestErrorMessage(save.error, "Could not save auto-refill.")}
+        </Alert.Notice>
+        <Alert.Notice variant="success">
+          {save.isSuccess && "Auto-refill settings saved."}
+        </Alert.Notice>
+        <div>
+          <Button
+            variant="outline"
+            size="sm"
+            type="submit"
+            loading={save.isPending}
+          >
+            Save auto-refill
+          </Button>
+        </div>
+      </form>
+    </SettingsSection>
+  );
+}
+
+function formOf(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+  return new FormData(event.currentTarget);
+}

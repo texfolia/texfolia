@@ -1,0 +1,489 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  FileDiff,
+  GitBranch,
+  RefreshCw,
+  Unlink,
+} from "lucide-react";
+import { type FormEvent, useState } from "react";
+
+import * as Alert from "#lib/components/ui/alert.tsx";
+import { Badge } from "#lib/components/ui/badge.tsx";
+import { Button } from "#lib/components/ui/button.tsx";
+import { ConfirmDialog } from "#lib/components/ui/confirm-dialog.tsx";
+import * as Empty from "#lib/components/ui/empty.tsx";
+import * as Field from "#lib/components/ui/field.tsx";
+import { Input } from "#lib/components/ui/input.tsx";
+import { OptionSelect } from "#lib/components/ui/option-select.tsx";
+import * as ScrollArea from "#lib/components/ui/scroll-area.tsx";
+import * as Tabs from "#lib/components/ui/tabs.tsx";
+import { Textarea } from "#lib/components/ui/textarea.tsx";
+import { suggestCommitMessage } from "#lib/projects/agent-chat.ts";
+import { saveProject } from "#lib/projects/build.ts";
+import { changeGit, gitStatusQuery } from "#lib/projects/git.functions.ts";
+import { useProject, useWorkspace } from "#lib/projects/workspace-context.ts";
+import { RequestError, requestErrorMessage } from "#lib/request-error.ts";
+
+import styles from "./git-panel.module.css";
+
+type GitOperation = Omit<Parameters<typeof changeGit>[0]["data"], "projectId">;
+type GitStatus = Awaited<
+  ReturnType<NonNullable<ReturnType<typeof gitStatusQuery>["queryFn"]>>
+>;
+
+const maxCommits = 15;
+
+function useGit() {
+  const workspace = useWorkspace();
+  const { projectId } = workspace;
+  const queryClient = useQueryClient();
+  const status = useQuery(gitStatusQuery(projectId));
+  const operation = useMutation({
+    mutationFn: async (data: GitOperation) => {
+      // Git works on the live text, so it has to include the latest edits.
+      if (!(await saveProject(workspace)))
+        throw new RequestError(409, workspace.state.statusText);
+      const result = await changeGit({ data: { projectId, ...data } });
+      if (!result.ok)
+        throw new RequestError(422, result.message ?? "Git request failed.");
+      return result;
+    },
+    onSuccess: async (_result, { action }) => {
+      if (action !== "diff")
+        await queryClient.invalidateQueries(gitStatusQuery(projectId));
+    },
+  });
+  return { status, operation };
+}
+
+export function GitPanel() {
+  const { status, operation } = useGit();
+  const canManage = useProject((project) => project.canManage);
+  const canWrite = useProject((project) => project.canWrite);
+  const disabled = operation.isPending;
+  const run = (data: GitOperation, onSuccess?: () => void) => {
+    if (!disabled) operation.mutate(data, { onSuccess });
+  };
+
+  const { changes = [], commits = [], branch = "main" } = status.data ?? {};
+  const { data: result, error } = operation;
+  const diff = result && "diff" in result ? result.diff : undefined;
+  const notice =
+    result &&
+    (diff === ""
+      ? "No working tree diff."
+      : ["message" in result && result.message, "note" in result && result.note]
+          .filter(Boolean)
+          .join(" "));
+
+  return (
+    <section aria-label="Git repository" className={styles.root}>
+      <header className={styles.header}>
+        <div className={styles.branchBadge}>
+          <Badge variant="outline">
+            <GitBranch aria-hidden="true" />
+            <span>{branch}</span>
+          </Badge>
+        </div>
+        <div className={styles.headerActions}>
+          {status.data && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => run({ action: "diff" })}
+              title="Show diff"
+            >
+              <FileDiff aria-hidden="true" />
+              <span>Diff</span>
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label="Refresh status"
+            disabled={disabled || status.isFetching}
+            onClick={() => void status.refetch()}
+          >
+            <RefreshCw aria-hidden="true" />
+          </Button>
+        </div>
+      </header>
+
+      <ScrollArea.Root className={styles.scroll}>
+        <ScrollArea.Viewport>
+          <ScrollArea.Content>
+            <div className={styles.body}>
+              <Alert.Notice variant="error">
+                {error
+                  ? requestErrorMessage(error, "Network error.")
+                  : status.error &&
+                    requestErrorMessage(
+                      status.error,
+                      "Could not load Git status.",
+                    )}
+              </Alert.Notice>
+              <Alert.Notice variant="info">{notice}</Alert.Notice>
+
+              <Tabs.Root defaultValue="changes">
+                <Tabs.List variant="underline">
+                  <Tabs.Tab value="changes">
+                    Changes
+                    <Count of={changes} />
+                  </Tabs.Tab>
+                  <Tabs.Tab value="history">
+                    History
+                    <Count of={commits} />
+                  </Tabs.Tab>
+                  <Tabs.Tab value="remote">Remote</Tabs.Tab>
+                </Tabs.List>
+
+                <Tabs.Panel value="changes" className="pt-3">
+                  <div className="flex flex-col gap-3">
+                    {canWrite && <CommitForm disabled={disabled} run={run} />}
+                    <div className={styles.section}>
+                      <div className={styles.sectionTitle}>Working tree</div>
+                      <Changes
+                        changes={changes}
+                        canWrite={canWrite}
+                        disabled={disabled}
+                        run={run}
+                      />
+                      {diff && <pre className={styles.diff}>{diff}</pre>}
+                    </div>
+                    {canWrite && (
+                      <Branches
+                        status={status.data}
+                        disabled={disabled}
+                        run={run}
+                      />
+                    )}
+                  </div>
+                </Tabs.Panel>
+
+                <Tabs.Panel value="history" className="pt-3">
+                  <History commits={commits} />
+                </Tabs.Panel>
+
+                <Tabs.Panel value="remote" className="pt-3">
+                  {status.data?.remoteUrl ? (
+                    <LinkedRemote
+                      url={status.data.remoteUrl}
+                      disabled={disabled}
+                      run={run}
+                    />
+                  ) : (
+                    canManage && <LinkForm disabled={disabled} run={run} />
+                  )}
+                </Tabs.Panel>
+              </Tabs.Root>
+            </div>
+          </ScrollArea.Content>
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar orientation="vertical" />
+      </ScrollArea.Root>
+    </section>
+  );
+}
+
+function Count({ of: items }: { of: readonly unknown[] }) {
+  if (items.length === 0) return null;
+  return (
+    <Badge variant="secondary" size="sm">
+      {items.length}
+    </Badge>
+  );
+}
+
+interface GitFormProps {
+  disabled: boolean;
+  run: (operation: GitOperation, onSuccess?: () => void) => void;
+}
+
+function CommitForm({ disabled, run }: GitFormProps) {
+  const { projectId } = useWorkspace();
+  const [message, setMessage] = useState("");
+  const suggestion = useMutation({
+    mutationFn: () => suggestCommitMessage(projectId),
+    onSuccess: (suggested) =>
+      // What was typed while waiting is not replaced.
+      setMessage((current) => (current === message ? suggested : current)),
+  });
+
+  function commit(event: FormEvent) {
+    event.preventDefault();
+    if (message.trim())
+      run({ action: "commit", message: message.trim() }, () => setMessage(""));
+  }
+
+  return (
+    <form className={styles.section} onSubmit={commit}>
+      <Field.Root>
+        <Field.Label>Commit changes</Field.Label>
+        <Textarea
+          size="sm"
+          value={message}
+          onValueChange={setMessage}
+          rows={2}
+          required
+          placeholder="Describe your changes…"
+        />
+      </Field.Root>
+      <Alert.Notice variant="error">{suggestion.error?.message}</Alert.Notice>
+      <Button type="submit" size="sm" loading={disabled}>
+        Commit changes
+      </Button>
+      <Button
+        size="sm"
+        type="button"
+        variant="outline"
+        loading={suggestion.isPending}
+        disabled={disabled}
+        onClick={() => suggestion.mutate()}
+      >
+        Suggest message
+      </Button>
+    </form>
+  );
+}
+
+function Changes({
+  changes,
+  canWrite,
+  disabled,
+  run,
+}: GitFormProps & {
+  changes: NonNullable<GitStatus["changes"]>;
+  canWrite: boolean;
+}) {
+  if (changes.length === 0)
+    return <p className={styles.muted}>Working tree clean.</p>;
+  return (
+    <ul className={styles.list}>
+      {changes.map(({ path, status, staged, unstaged }) => (
+        <li key={path} className={styles.changeRow}>
+          <span className={styles.mono}>{path}</span>
+          <Badge variant="secondary" size="sm">
+            {staged ? `${status} · staged` : status}
+          </Badge>
+          {canWrite && unstaged && (
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={disabled}
+              onClick={() => run({ action: "stage", path })}
+            >
+              Stage
+            </Button>
+          )}
+          {canWrite && staged && (
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => run({ action: "unstage", path })}
+            >
+              Unstage
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Branches({
+  status,
+  disabled,
+  run,
+}: GitFormProps & { status?: GitStatus }) {
+  const { branch = "main", branches = [], remoteBranches = [] } = status ?? {};
+  const [chosen, setChosen] = useState<string | null>(null);
+
+  function checkout(event: FormEvent) {
+    event.preventDefault();
+    run({ action: "switchBranch", branch: chosen ?? branch }, () =>
+      setChosen(null),
+    );
+  }
+
+  function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const name = String(new FormData(form).get("branch")).trim();
+    if (name)
+      run({ action: "createBranch", branch: name }, () => {
+        form.reset();
+        setChosen(null);
+      });
+  }
+
+  return (
+    <div className={styles.section}>
+      <div className={styles.sectionTitle}>Branches</div>
+      {branches.length > 0 && (
+        <form className={styles.inlineForm} onSubmit={checkout}>
+          <OptionSelect
+            size="sm"
+            aria-label="Switch branch"
+            className={styles.flexOne}
+            options={[
+              ...branches.map((name) => ({ value: name, label: name })),
+              ...remoteBranches.map((name) => ({
+                value: name,
+                label: `origin/${name}`,
+              })),
+            ]}
+            value={chosen ?? branch}
+            onValueChange={setChosen}
+          />
+          <Button type="submit" size="sm" variant="outline" disabled={disabled}>
+            Checkout
+          </Button>
+        </form>
+      )}
+      <form className={styles.inlineForm} onSubmit={create}>
+        <Input
+          name="branch"
+          size="sm"
+          placeholder="New branch name"
+          aria-label="New branch name"
+          className={styles.flexOne}
+        />
+        <Button type="submit" size="sm" variant="outline" disabled={disabled}>
+          Create
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+function History({ commits }: { commits: NonNullable<GitStatus["commits"]> }) {
+  if (commits.length === 0)
+    return (
+      <Empty.Root>
+        <Empty.Header>
+          <Empty.Title>No commits yet</Empty.Title>
+          <Empty.Description>
+            Commit changes to start tracking revision history.
+          </Empty.Description>
+        </Empty.Header>
+      </Empty.Root>
+    );
+  return (
+    <ol className={styles.list}>
+      {commits.slice(0, maxCommits).map(({ oid, message, author }) => (
+        <li key={oid} className={styles.commitRow}>
+          <div className={styles.commitTop}>
+            <Badge variant="outline" size="sm">
+              {oid.slice(0, 7)}
+            </Badge>
+            <span className={styles.commitMsg}>{message}</span>
+          </div>
+          {author && <span className={styles.commitAuthor}>{author}</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function LinkedRemote({ url, disabled, run }: GitFormProps & { url: string }) {
+  const canManage = useProject((project) => project.canManage);
+  const canWrite = useProject((project) => project.canWrite);
+  const [isUnlinking, setIsUnlinking] = useState(false);
+
+  return (
+    <div className={styles.section}>
+      <div className={styles.sectionTitle}>Linked repository</div>
+      <div className={`${styles.mono} ${styles.muted}`}>{url}</div>
+      {canWrite && (
+        <div className={styles.row}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            onClick={() => run({ action: "fetch" })}
+          >
+            Fetch
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            onClick={() => run({ action: "pull" })}
+          >
+            <ArrowDownToLine aria-hidden="true" />
+            <span>Pull</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            onClick={() => run({ action: "push" })}
+          >
+            <ArrowUpFromLine aria-hidden="true" />
+            <span>Push</span>
+          </Button>
+          {canManage && (
+            <Button
+              size="sm"
+              variant="destructive-outline"
+              disabled={disabled}
+              onClick={() => setIsUnlinking(true)}
+            >
+              <Unlink aria-hidden="true" />
+              <span>Unlink</span>
+            </Button>
+          )}
+        </div>
+      )}
+      <ConfirmDialog
+        open={isUnlinking}
+        onOpenChange={setIsUnlinking}
+        title="Unlink repository?"
+        description="This disconnects the remote. Your local branches and commits stay in this project."
+        action="Unlink repository"
+        onConfirm={() => run({ action: "unlink" })}
+      />
+    </div>
+  );
+}
+
+function LinkForm({ disabled, run }: GitFormProps) {
+  function link(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const remoteUrl = String(new FormData(event.currentTarget).get("url"));
+    if (remoteUrl.trim()) run({ action: "link", remoteUrl: remoteUrl.trim() });
+  }
+  return (
+    <form className={styles.section} onSubmit={link}>
+      <div className={styles.sectionTitle}>Link a Git remote</div>
+      <p className={styles.muted}>No repository is linked.</p>
+      <Input
+        name="url"
+        size="sm"
+        type="url"
+        required
+        placeholder="https://github.com/org/repo.git"
+        aria-label="Remote repository URL"
+      />
+      <div className={styles.row}>
+        <Button type="submit" size="sm" variant="outline" disabled={disabled}>
+          Link repository
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          render={<Link to="/settings/connections" />}
+        >
+          Connect a Git provider
+        </Button>
+      </div>
+    </form>
+  );
+}

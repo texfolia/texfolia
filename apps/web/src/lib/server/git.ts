@@ -45,6 +45,7 @@ import {
   readNodeBytes,
   writeProjectFileByPath,
 } from "#lib/server/projects/tree.ts";
+import type { Services } from "#lib/server/services.ts";
 
 function detectKind(filename: string): "text" | "binary" {
   return /\.(png|jpe?g|gif|webp|pdf|eps|ttf|otf|woff2?|zip|tar|gz)$/i.test(
@@ -377,7 +378,7 @@ type GitOperation = Omit<v.InferOutput<typeof gitOperationSchema>, "action"> & {
 
 /** Runs Git on the live project: what collaborators see is the working tree. */
 export async function runGitOperation(
-  { db, auth, s3: sources }: Pick<App.Locals, "db" | "auth" | "s3">,
+  { db, auth, s3: sources }: Services,
   opts: GitOperation,
 ) {
   const { projectId, action } = opts;
@@ -865,7 +866,7 @@ async function requireCleanWorktree(opts: { fs: typeof fs; dir: string }) {
 }
 
 export async function cloneRemoteIntoProject(
-  { db, auth, s3: sources }: Pick<App.Locals, "db" | "auth" | "s3">,
+  { db, auth, s3: sources }: Services,
   opts: {
     projectId: string;
     remoteUrl: string;

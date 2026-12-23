@@ -3,11 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { applyConfigEdit, editConfig } from "@texfolia/latex";
 import * as Y from "yjs";
 
-import {
-  COMMAND_HOTKEYS,
-  createWorkspaceCommands,
-  formatCommandShortcut,
-} from "#lib/projects/commands.ts";
+import { createWorkspaceCommands } from "#lib/projects/commands.ts";
 
 import {
   documentRoomName,
@@ -336,27 +332,27 @@ describe("compile outcome classification and response parsing", () => {
   });
 });
 
-describe("unified workspace command registry", () => {
-  test("invokes the same action by ID and formats hotkeys via @tanstack/svelte-hotkeys", () => {
-    let openedPanel = "";
-    const registry = createWorkspaceCommands([
+describe("workspace commands", () => {
+  test("run by their ID only while they are available", () => {
+    let runs = 0;
+    let isAvailable = false;
+    const commands = createWorkspaceCommands([
       {
         id: "panel.outline",
         label: "Show Outline panel",
         group: "view",
         scope: "workspace",
-        hotkey: COMMAND_HOTKEYS["panel.outline"],
+        enabled: () => isAvailable,
         run: () => {
-          openedPanel = "outline";
+          runs += 1;
         },
       },
     ]);
 
-    expect(registry.run("panel.outline")).toBe(true);
-    expect(openedPanel).toBe("outline");
-    expect(registry.shortcut("panel.outline")).toBe(
-      formatCommandShortcut("Mod+Shift+O"),
-    );
-    expect(registry.shortcut("panel.outline").length).toBeGreaterThan(0);
+    expect(commands.run("panel.outline")).toBe(false);
+    isAvailable = true;
+    expect(commands.run("panel.outline")).toBe(true);
+    expect(commands.run("file.save")).toBe(false);
+    expect(runs).toBe(1);
   });
 });

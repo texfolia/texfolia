@@ -4,7 +4,7 @@ import * as v from "valibot";
 import {
   type AgentTokenRates,
   markupPercentSchema,
-} from "#lib/server/billing/pricing.ts";
+} from "#lib/billing/pricing.ts";
 
 /*
  * The documented response of `GET /accounts/{account_id}/ai/models`:

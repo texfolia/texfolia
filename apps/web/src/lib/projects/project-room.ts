@@ -1,33 +1,35 @@
-import { invalidateAll } from "$app/navigation";
-import { isHttpError } from "@sveltejs/kit";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import ReconnectingWebSocket from "partysocket/ws";
-import { onMount } from "svelte";
+import { useEffect } from "react";
 
 import { ACCESS_REVOKED } from "#lib/editor/protocol.ts";
-import { projectReviews } from "#lib/review/reviews.remote.ts";
+import { RequestError } from "#lib/request-error.ts";
+import { projectReviewsQuery } from "#lib/review/reviews.functions.ts";
 
-import type { ProjectWorkspaceState } from "./workspace-state.svelte.ts";
+import type { ProjectWorkspaceState } from "./workspace-state.ts";
 
 /** Refreshes project data when the project's room reports a change by anyone. */
-export function followProjectRoom(workspace: ProjectWorkspaceState) {
-  const { projectId } = workspace;
+export function useProjectRoom(workspace: ProjectWorkspaceState) {
+  const queryClient = useQueryClient();
+  const router = useRouter();
 
-  // A failed refresh keeps the current data until the next message or reconnect.
-  const refreshProject = () =>
-    void workspace.refresh().catch((error: unknown) => {
-      // Loading the page again shows what this person may still open.
-      if (isHttpError(error, 404)) void invalidateAll();
-    });
-  const refreshReviews = () =>
-    void projectReviews(projectId)
-      .refresh()
-      .catch(() => {});
-  const refreshAll = () => {
-    refreshProject();
-    refreshReviews();
-  };
+  useEffect(() => {
+    const { projectId } = workspace;
+    // Loading the page again shows what this person may still open.
+    const reload = () => void router.invalidate();
+    // A failed refresh keeps the current data until the next message or reconnect.
+    const refreshProject = () =>
+      void workspace.refresh().catch((error: unknown) => {
+        if (error instanceof RequestError && error.status === 404) reload();
+      });
+    const refreshReviews = () =>
+      void queryClient.invalidateQueries(projectReviewsQuery(projectId));
+    const refreshAll = () => {
+      refreshProject();
+      refreshReviews();
+    };
 
-  onMount(() => {
     const onVisible = () => {
       if (document.visibilityState === "visible") refreshAll();
     };
@@ -43,7 +45,7 @@ export function followProjectRoom(workspace: ProjectWorkspaceState) {
     socket.addEventListener("close", ({ code }) => {
       if (code !== ACCESS_REVOKED) return;
       socket.close();
-      void invalidateAll();
+      reload();
     });
     socket.addEventListener("message", ({ data }: MessageEvent) => {
       if (data === "reviews-changed") refreshReviews();
@@ -53,5 +55,5 @@ export function followProjectRoom(workspace: ProjectWorkspaceState) {
       document.removeEventListener("visibilitychange", onVisible);
       socket.close();
     };
-  });
+  }, [workspace, queryClient, router]);
 }

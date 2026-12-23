@@ -200,10 +200,7 @@
   }
 
   .provider :global([data-slot="sidebar-link"][data-current]),
-  .provider :global([data-slot="sidebar-link"][aria-current="page"]),
-  .provider :global([data-slot="sidebar-link"][data-active]),
-  .drawer :global([data-slot="sidebar-link"][data-current]),
-  .drawer :global([data-slot="sidebar-link"][aria-current="page"]) {
+  .drawer :global([data-slot="sidebar-link"][data-current]) {
     background-color: var(--sidebar-accent);
     color: var(--sidebar-accent-foreground);
     font-weight: 550;

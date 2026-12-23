@@ -5,7 +5,7 @@ import type {
   DockNode,
   DockPanel,
   DockSplitNode,
-} from "./types";
+} from "./types.ts";
 
 export function createEmptyDockLayout(): DockLayout {
   return {

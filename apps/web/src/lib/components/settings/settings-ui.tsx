@@ -1,0 +1,168 @@
+import { FieldDescription, FieldLabel } from "@ui-sdk/react/field";
+import type { ReactNode } from "react";
+
+import * as Field from "../ui/field.tsx";
+import * as Frame from "../ui/frame.tsx";
+
+/** A page of forms and lists, under its title. */
+export function SettingsPage({
+  title,
+  description,
+  breadcrumb,
+  actions,
+  children,
+}: {
+  title: string;
+  description: ReactNode;
+  breadcrumb?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          {breadcrumb}
+          <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+          <p className="text-muted-foreground text-[0.8125rem]">
+            {description}
+          </p>
+        </div>
+        {actions && (
+          <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        )}
+      </header>
+      {children}
+    </div>
+  );
+}
+
+/** A titled part of a settings page. `flush` lets rows reach its edges. */
+export function SettingsSection({
+  title,
+  description,
+  flush,
+  children,
+}: {
+  title: string;
+  description?: string;
+  flush?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Frame.Root>
+      <Frame.Header>
+        <div className="flex flex-col gap-0.5">
+          <Frame.Title>{title}</Frame.Title>
+          {description && <Frame.Description>{description}</Frame.Description>}
+        </div>
+      </Frame.Header>
+      <Frame.Panel flush={flush}>{children}</Frame.Panel>
+    </Frame.Root>
+  );
+}
+
+/** A row of a flush section: what it is about, and what to do with it. */
+export function SettingsItem({
+  title,
+  detail,
+  children,
+}: {
+  title: ReactNode;
+  detail: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-medium">{title}</span>
+        <span className="text-muted-foreground text-xs">{detail}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** A page of preferences that save as they change, one to a row. */
+export function PreferencesPage({
+  title,
+  description,
+  error,
+  children,
+}: {
+  title: string;
+  description: string;
+  error?: string | false;
+  children: ReactNode;
+}) {
+  return (
+    <div className="@container mx-auto w-full max-w-[52rem] text-sm">
+      <h1 className="text-2xl font-medium tracking-tight">{title}</h1>
+      <p className="text-muted-foreground mt-1.5 mb-9 text-sm">{description}</p>
+      {error && (
+        <p
+          role="alert"
+          className="border-border text-destructive mb-4 border-b pb-2 text-sm"
+        >
+          {error}
+        </p>
+      )}
+      {children}
+    </div>
+  );
+}
+
+export function PreferenceRows({ children }: { children: ReactNode }) {
+  return (
+    <div className="border-divider divide-divider grid divide-y border-t">
+      {children}
+    </div>
+  );
+}
+
+export function PreferenceRow({
+  label,
+  description,
+  children,
+}: {
+  label: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="py-3.5">
+      <Field.Root className="grid gap-y-1 @lg:grid-cols-[minmax(0,1fr)_auto] @lg:items-center @lg:gap-x-6">
+        <FieldLabel className="font-medium @lg:col-start-1 @lg:row-start-1">
+          {label}
+        </FieldLabel>
+        <FieldDescription className="text-muted-foreground @lg:col-start-1 @lg:row-start-2">
+          {description}
+        </FieldDescription>
+        <div className="relative mt-2 flex min-h-10 min-w-0 items-center @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:mt-0 @lg:w-64 @lg:justify-end">
+          {children}
+        </div>
+      </Field.Root>
+    </div>
+  );
+}
+
+/** A few links to choose what a page shows. Mark one with `data-current`. */
+export function ScopeLinks({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <nav
+      aria-label={label}
+      className="bg-muted inline-flex items-center gap-0.5 rounded-lg p-0.5"
+    >
+      {children}
+    </nav>
+  );
+}
+
+export const scopeLinkClass =
+  "text-muted-foreground hover:text-foreground data-current:bg-background data-current:text-foreground rounded-md px-2.5 py-1 text-xs font-medium transition-colors data-current:shadow-xs";

@@ -4,7 +4,7 @@ import { createStripeClient } from "#lib/server/billing/stripe.ts";
 
 let client: ReturnType<typeof createStripeClient>;
 
-/** Created on first use, because SvelteKit's build loads this without an env. */
+/** There is no client, and no billing, without Stripe keys. */
 export function getStripeClient() {
   return (client ??= createStripeClient(
     env.STRIPE_SECRET_KEY,

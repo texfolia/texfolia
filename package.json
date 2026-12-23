@@ -5,7 +5,6 @@
   "license": "MIT",
   "workspaces": [
     "apps/*",
-    "apps/web/workers/*",
     "packages/*"
   ],
   "type": "module",
@@ -51,7 +50,7 @@
     "skills": [
       "drizzle-kit",
       "@tanstack/hotkeys",
-      "@tanstack/svelte-hotkeys"
+      "@tanstack/react-hotkeys"
     ]
   }
 }

@@ -9,13 +9,14 @@ import {
 import { and, eq } from "drizzle-orm";
 import * as Y from "yjs";
 
+import { agentCostNanos } from "#lib/billing/pricing.ts";
 import {
   type AgentPermissions,
   agentPermissions,
   riskBasedPermissions,
 } from "#lib/projects/agent-settings.ts";
+import type { Services } from "#lib/server/services.ts";
 
-import { agentCostNanos } from "../billing/pricing";
 import { planEdits, replaceText } from "../collaboration/doc";
 import { createDb, type Db } from "../db/index";
 import {
@@ -46,8 +47,9 @@ const current = async (name: string) => ({
 void mock.module("cloudflare:workers", () => ({
   DurableObject: class {},
   WorkerEntrypoint: class {},
-  env: {
-    COLLABORATION: {
+  env: {},
+  exports: {
+    ProjectCollaboration: {
       idFromName: (name: string) => ({ name }),
       get: ({ name }: { name: string }) => ({
         setName: async () => {},
@@ -195,7 +197,7 @@ describe.skipIf(!runDbTests)("agent runs", () => {
       const abortController = new AbortController();
       const { response, finished } = streamRun({
         run,
-        services: { db, s3: {} as S3Client } as App.Locals,
+        services: { db, s3: {} as S3Client } as Services,
         adapter,
         log: memoryStream({ runId }),
         journal,

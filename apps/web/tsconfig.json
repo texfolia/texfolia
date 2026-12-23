@@ -1,9 +1,9 @@
 {
-  "extends": "$app/tsconfig",
+  "extends": "@texfolia/tsconfig/tanstack-start.json",
   "compilerOptions": {
-    "strict": true,
-    "customConditions": ["@texfolia/source"],
-    "types": ["$app/types", "node", "bun"]
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["vite/client", "node", "bun"],
+    "noUncheckedIndexedAccess": false
   },
-  "include": ["src", "workers/**/*.ts", "*.ts", ".cloudflare/types"]
+  "include": ["src", "*.ts", ".cloudflare/types"]
 }

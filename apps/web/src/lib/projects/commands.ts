@@ -1,9 +1,4 @@
-import {
-  type CreateHotkeyDefinition,
-  createHotkeys,
-  formatForDisplay,
-  type Hotkey,
-} from "@tanstack/svelte-hotkeys";
+import { type Hotkey, useFormatForDisplay } from "@tanstack/react-hotkeys";
 
 import type { ToolPanelId } from "./dock-layout.ts";
 
@@ -49,7 +44,7 @@ export interface WorkspaceCommand {
   run: () => void;
 }
 
-export const COMMAND_HOTKEYS = {
+export const commandHotkeys: Partial<Record<WorkspaceCommandId, Hotkey>> = {
   "palette.open": "Mod+K",
   "file.save": "Mod+S",
   "file.compile": "Mod+Shift+B",
@@ -77,97 +72,34 @@ export const COMMAND_HOTKEYS = {
   "editor.subsection": "Mod+Alt+3",
   "editor.bullets": "Mod+Alt+8",
   "editor.numbering": "Mod+Alt+7",
-} as const satisfies Partial<Record<WorkspaceCommandId, Hotkey>>;
+};
 
-export function formatCommandShortcut(hotkey: Hotkey | undefined): string {
-  if (!hotkey) return "";
-  return formatForDisplay(hotkey);
-}
-
-export interface WorkspaceCommandRegistry {
-  list: readonly WorkspaceCommand[];
-  byId: ReadonlyMap<WorkspaceCommandId, WorkspaceCommand>;
-  run(id: WorkspaceCommandId): boolean;
-  shortcut(id: WorkspaceCommandId): string;
-  hotkey(id: WorkspaceCommandId): Hotkey | undefined;
-}
-
-export function createWorkspaceCommands(
-  commands: readonly WorkspaceCommand[],
-): WorkspaceCommandRegistry {
-  const byId = new Map<WorkspaceCommandId, WorkspaceCommand>(
-    commands.map((cmd) => [cmd.id, cmd]),
-  );
-  return {
-    list: commands,
-    byId,
-    run(id) {
-      const cmd = byId.get(id);
-      if (!cmd) return false;
-      if (cmd.enabled && !cmd.enabled()) return false;
-      cmd.run();
-      return true;
-    },
-    shortcut(id) {
-      return formatCommandShortcut(byId.get(id)?.hotkey);
-    },
-    hotkey(id) {
-      return byId.get(id)?.hotkey;
-    },
+/** Returns how a command's keys read on this person's computer. */
+export function useShortcuts() {
+  const format = useFormatForDisplay();
+  return (id: WorkspaceCommandId) => {
+    const hotkey = commandHotkeys[id];
+    return hotkey ? format(hotkey) : "";
   };
 }
 
-/**
- * Registers all workspace-scoped and editor-scoped commands with
- * `@tanstack/svelte-hotkeys`. Preserves CodeMirror/Vim and native inputs:
- * - Editor-scoped commands only fire when enabled and never override plain
- *   typing or Vim normal-mode keys.
- * - Workspace-scoped Mod+ shortcuts work globally (including while focused in
- *   CodeMirror), while `editor.find` / formatting chords defer to CodeMirror
- *   when not registered globally.
- */
-export function registerWorkspaceCommandHotkeys(
-  getCommands: () => readonly WorkspaceCommand[],
-  opts: { onEscape?: () => void; isEscapeEnabled?: () => boolean } = {},
-) {
-  createHotkeys(() => {
-    const defs: CreateHotkeyDefinition[] = [];
-    for (const cmd of getCommands()) {
-      if (!cmd.hotkey) continue;
-      // Let CodeMirror / TipTap own standard inline formatting & find bindings
-      // natively while still showing them in the command palette.
-      if (
-        cmd.id === "editor.find" ||
-        cmd.id === "editor.bold" ||
-        cmd.id === "editor.italic" ||
-        cmd.id === "editor.code"
-      ) {
-        continue;
-      }
-      defs.push({
-        hotkey: cmd.hotkey,
-        callback: () => {
-          if (cmd.enabled && !cmd.enabled()) return;
-          cmd.run();
-        },
-        options: {
-          enabled: cmd.enabled ? cmd.enabled() : true,
-          ignoreInputs: cmd.scope === "editor",
-          preventDefault: true,
-        },
-      });
-    }
-    if (opts.onEscape) {
-      defs.push({
-        hotkey: "Escape",
-        callback: () => opts.onEscape?.(),
-        options: {
-          enabled: opts.isEscapeEnabled ? opts.isEscapeEnabled() : false,
-          ignoreInputs: true,
-          preventDefault: false,
-        },
-      });
-    }
-    return defs;
-  });
+export interface WorkspaceCommands {
+  list: readonly WorkspaceCommand[];
+  /** Runs a command unless it is unavailable, and says whether it ran. */
+  run: (id: WorkspaceCommandId) => boolean;
+}
+
+export function createWorkspaceCommands(
+  list: readonly WorkspaceCommand[],
+): WorkspaceCommands {
+  const byId = new Map(list.map((command) => [command.id, command]));
+  return {
+    list,
+    run(id) {
+      const command = byId.get(id);
+      if (!command || command.enabled?.() === false) return false;
+      command.run();
+      return true;
+    },
+  };
 }

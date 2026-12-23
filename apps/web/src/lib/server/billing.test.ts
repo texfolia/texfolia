@@ -4,6 +4,13 @@ import { eq } from "drizzle-orm";
 import type Stripe from "stripe";
 
 import {
+  agentCostNanos,
+  bytesPerGb,
+  freeLimits,
+  storageNanosPerGbMonth,
+} from "#lib/billing/pricing.ts";
+
+import {
   getAvailablePrepaidBalanceNanos,
   getPrepaidBalanceNanos,
   lockOrganizationWallet,
@@ -20,12 +27,6 @@ import {
   startOfCurrentBillingMonth,
   TOP_UP_METADATA_KEY,
 } from "./billing/ledger";
-import {
-  agentCostNanos,
-  bytesPerGb,
-  freeLimits,
-  storageNanosPerGbMonth,
-} from "./billing/pricing.ts";
 import { accountForStorage } from "./billing/storage";
 import {
   assertBillingScope,

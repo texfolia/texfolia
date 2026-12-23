@@ -8,12 +8,9 @@ printWidth = 80
 sortImports = true
 sortTailwindcss = true
 sortPackageJson = { sortScripts = true }
-svelte = true
 ignorePatterns = [
   ".agents/skills/*",
-  "apps/web/file-routes.d.ts",
-  "apps/web/solid-env.d.ts",
-  "apps/web/worker-configuration.d.ts",
+  "apps/web/src/routeTree.gen.ts",
   "packages/codemirror-lang-latex/src/syntax/parser.js",
   "packages/codemirror-lang-latex/src/syntax/parser.terms.js",
   "packages/codemirror-lang-latex/src/syntax/bibtex-parser.js",
