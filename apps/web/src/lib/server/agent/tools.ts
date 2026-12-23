@@ -2,23 +2,19 @@ import { toolDefinition } from "@tanstack/ai";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
-import {
-  notifyCollaborationExternalWrite,
-  notifyProjectReviewsChanged,
-} from "#lib/server/collaboration.ts";
+import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
 import { compileProject } from "#lib/server/compile.ts";
-import { runGitOperation } from "#lib/server/git.ts";
+import { gitOperationSchema, runGitOperation } from "#lib/server/git.ts";
 import {
   canComment,
   canManage,
   canWrite,
   resolveProjectAccess,
 } from "#lib/server/projects/access.ts";
-import { createReviewThread } from "#lib/server/projects/reviews.ts";
+import { applyReviewOperation } from "#lib/server/projects/reviews.ts";
 import { projectInspectionTools } from "#lib/server/projects/tools.ts";
 import {
   listProjectNodes,
-  readNodeText,
   writeProjectFileByPath,
 } from "#lib/server/projects/tree.ts";
 
@@ -57,7 +53,7 @@ export function projectAgentTools(opts: {
     inputSchema: toStandardJsonSchema(v.object({})),
   }).server(async () => {
     await nodes();
-    const result = await runGitOperation(locals.db, locals.sources, {
+    const result = await runGitOperation(locals, {
       projectId,
       action: "diff",
       staged: true,
@@ -101,7 +97,7 @@ export function projectAgentTools(opts: {
     }
     const saved = await writeProjectFileByPath(
       locals.db,
-      locals.sources,
+      locals.s3,
       projectId,
       path,
       content,
@@ -173,7 +169,8 @@ export function projectAgentTools(opts: {
       return { error: "Compile permission required." };
     const result = await compileProject({
       db: locals.db,
-      sources: locals.sources,
+      sources: locals.s3,
+      bindings: locals.bindings,
       projectId,
       userId,
       signal: ctx?.abortSignal,
@@ -200,16 +197,8 @@ export function projectAgentTools(opts: {
       (node) => node.path === path.trim() && node.kind === "text",
     );
     if (!node) return { error: "File not found." };
-    const content = await readNodeText(locals.sources, node.objectKey);
-    const lines = quote.split("\n");
-    const current = content
-      .split(/\r?\n/)
-      .slice(startLine - 1, startLine - 1 + lines.length)
-      .join("\n");
-    if (!current.includes(quote))
-      return { error: "That quote no longer matches the selected lines." };
-    const result = await createReviewThread(
-      locals.db,
+    return applyReviewOperation(
+      locals,
       access,
       {
         id: userId,
@@ -217,42 +206,20 @@ export function projectAgentTools(opts: {
         agent: true,
       },
       {
-        kind: "comment",
+        action: "comment",
+        projectId,
         nodeId: node.id,
         quote,
         body,
         startLine,
-        endLine: startLine + lines.length - 1,
       },
     );
-    if (result.ok)
-      await notifyProjectReviewsChanged(locals.bindings, projectId);
-    return result;
   });
   const gitAction = toolDefinition({
     name: "git_action",
     description:
       "Use Git on the current project. Stage files before committing. Push and pull contact the linked repository.",
-    inputSchema: toStandardJsonSchema(
-      v.object({
-        action: v.picklist([
-          "stage",
-          "unstage",
-          "commit",
-          "createBranch",
-          "switchBranch",
-          "fetch",
-          "pull",
-          "push",
-          "link",
-          "unlink",
-        ]),
-        path: v.optional(pathSchema),
-        branch: v.optional(v.pipe(v.string(), v.maxLength(255))),
-        remoteUrl: v.optional(v.pipe(v.string(), v.maxLength(2048))),
-        message: v.optional(v.pipe(v.string(), v.maxLength(2000))),
-      }),
-    ),
+    inputSchema: toStandardJsonSchema(gitOperationSchema),
   }).server(async ({ action, ...args }, ctx) => {
     ctx?.abortSignal?.throwIfAborted();
     const access = await resolveProjectAccess(locals.db, projectId, userId);
@@ -261,12 +228,11 @@ export function projectAgentTools(opts: {
     if ((action === "link" || action === "unlink") && !canManage(access.role)) {
       return { error: "Project manage access required." };
     }
-    return runGitOperation(locals.db, locals.sources, {
+    return runGitOperation(locals, {
       ...args,
       action,
       projectId,
       userId,
-      bindings: locals.bindings,
       authorName: `${locals.user?.name ?? "Collaborator"} (Texfolia Agent)`,
       authorEmail: locals.user?.email,
     });

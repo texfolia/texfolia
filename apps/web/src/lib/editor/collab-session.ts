@@ -13,6 +13,9 @@ interface CollabSessionOptions {
   projectId: string;
   nodeId: string;
   initialContent: string;
+  collaborative: boolean;
+  onReady?: () => void;
+  onDraftConflict?: () => void;
   userId: string;
   userName: string;
   color: string;
@@ -29,33 +32,19 @@ export interface CollabSession {
   destroy(): void;
 }
 
-/**
- * Manages a single Yjs document + `y-partyserver` WebSocket provider for a
- * project file node. Falls back gracefully to local-only Yjs editing when the
- * collaboration Durable Object is unavailable (e.g. standalone `vite dev`).
- */
 export function createCollabSession(opts: CollabSessionOptions): CollabSession {
   const doc = new Y.Doc();
   const ytext = doc.getText("content");
   const undoManager = new Y.UndoManager(ytext);
 
-  let seeded = false;
-
-  const seedIfEmpty = () => {
-    if (seeded) return;
-    seeded = true;
-    if (ytext.length === 0 && opts.initialContent.length > 0) {
-      doc.transact(() => {
-        ytext.insert(0, opts.initialContent);
-      }, "seed");
-    }
-  };
+  if (!opts.collaborative) ytext.insert(0, opts.initialContent);
+  let ready = !opts.collaborative;
 
   const handleYTextChange = (
     _event: Y.YTextEvent,
     transaction: Y.Transaction,
   ) => {
-    if (transaction.origin === "seed") return;
+    if (!ready) return;
     const isLocal =
       transaction.local && transaction.origin !== "external-write";
     opts.onTextChange?.(ytext.toString(), isLocal);
@@ -67,7 +56,7 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
     prefix: `/api/collaboration/${opts.projectId}/${opts.nodeId}`,
     disableBc: true,
     protocol,
-    connect: true,
+    connect: false,
     maxBackoffTime: 10_000,
   });
 
@@ -99,15 +88,20 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
   };
 
   provider.awareness.on("change", emitPeers);
-  provider.on("sync", (isSynced: boolean) => {
-    if (isSynced) seedIfEmpty();
-  });
-
-  // If the collaboration service is unavailable (e.g. local vite dev), seed
-  // the local document after a brief grace window so editing works immediately.
-  const fallbackTimer = setTimeout(() => {
-    if (!provider.synced) seedIfEmpty();
-  }, 600);
+  if (opts.collaborative) {
+    provider.on("custom-message", (message: string) => {
+      if (message === "draft-conflict") opts.onDraftConflict?.();
+    });
+    provider.on("sync", (synced: boolean) => {
+      if (!synced || ready) return;
+      ready = true;
+      opts.onTextChange?.(ytext.toString(), false);
+      opts.onReady?.();
+    });
+    provider.connect();
+  } else {
+    opts.onReady?.();
+  }
 
   return {
     doc,
@@ -116,7 +110,6 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
     awareness: provider.awareness,
     provider,
     destroy() {
-      clearTimeout(fallbackTimer);
       ytext.unobserve(handleYTextChange);
       provider.awareness.off("change", emitPeers);
       provider.destroy();

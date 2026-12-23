@@ -2,6 +2,7 @@ import { error, json } from "@sveltejs/kit";
 import { compileEngines } from "@texfolia/latex";
 import * as v from "valibot";
 
+import { DraftRevisionConflict } from "#lib/server/collaboration.ts";
 import { compileProject, CompileRevisionChanged } from "#lib/server/compile.ts";
 import { canWrite, resolveProjectAccess } from "#lib/server/projects/access.ts";
 
@@ -41,7 +42,8 @@ export const POST: RequestHandler = async ({
 
   const result = await compileProject({
     db: locals.db,
-    sources: locals.sources,
+    sources: locals.s3,
+    bindings: locals.bindings,
     projectId: params.projectId,
     userId: locals.user?.id,
     engine: parsed.output.engine,
@@ -50,7 +52,10 @@ export const POST: RequestHandler = async ({
     fast: parsed.output.fast,
     expectedSourceRevision: parsed.output.expectedSourceRevision,
   }).catch((cause) => {
-    if (cause instanceof CompileRevisionChanged)
+    if (
+      cause instanceof CompileRevisionChanged ||
+      cause instanceof DraftRevisionConflict
+    )
       throw error(409, cause.message);
     throw cause;
   });

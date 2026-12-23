@@ -65,6 +65,7 @@
 
   let {
     workspace,
+    collaborative,
     userName = "Collaborator",
     vimMode = false,
     wrapLines = true,
@@ -102,6 +103,7 @@
     onRejectProposal,
   }: {
     workspace: ProjectWorkspaceState;
+    collaborative: boolean;
     userName?: string;
     vimMode?: boolean;
     wrapLines?: boolean;
@@ -141,7 +143,7 @@
       toOffset: number;
       replacement?: string;
       body: string;
-    }) => Promise<void>;
+    }) => Promise<boolean>;
     onResolveThread: (id: string) => Promise<void>;
     onReopenThread: (id: string) => Promise<void>;
     onAcceptSuggestion: (item: ReviewItem) => Promise<void>;
@@ -295,6 +297,7 @@
     <AgentPanel
       {workspace}
       threadTitle={agentThreadTitle}
+      threadModel={activeThread?.model}
       mode={activeThread?.mode}
       visibility={activeThread?.visibility}
       owned={activeThread?.owned}
@@ -334,6 +337,7 @@
         class={["h-full min-h-0", workspace.compact && "flex-1"]}
       >
         <Editor
+          {collaborative}
           projectId={workspace.projectId}
           nodeId={node.id}
           filename={node.path}

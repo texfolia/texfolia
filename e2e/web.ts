@@ -1,10 +1,14 @@
 /// <reference lib="dom" />
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import { type Browser, chromium, type Page } from "playwright";
 
 const origin = new URL(process.env.TEXFOLIA_E2E_URL ?? "http://localhost:3000");
@@ -220,11 +224,11 @@ async function signIn(page: Page) {
   return email;
 }
 
-async function saveAppearance(page: Page, action: () => Promise<void>) {
+async function saveSettings(page: Page, action: () => Promise<void>) {
   const saved = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/api/account/settings") &&
-      response.request().method() === "PUT",
+      new URL(response.url()).pathname.startsWith("/_app/remote/") &&
+      response.request().method() === "POST",
   );
   await action();
   assert.ok((await saved).ok());
@@ -254,7 +258,7 @@ async function chooseAppTheme(page: Page) {
     "Color schemes fit in one row without overlapping",
   );
   await page.setViewportSize(desktop);
-  await saveAppearance(page, () => darkScheme.click());
+  await saveSettings(page, () => darkScheme.click());
   const darkTheme = page.getByRole("combobox", {
     name: "Dark theme",
     exact: true,
@@ -263,7 +267,7 @@ async function chooseAppTheme(page: Page) {
     await darkTheme.click();
     await page.getByLabel("Search dark themes", { exact: true }).fill(name);
     const option = page.getByRole("option", { name, exact: true });
-    await saveAppearance(page, () => option.click());
+    await saveSettings(page, () => option.click());
   }
   await chooseDarkTheme("Catppuccin Mocha");
   await page.reload();
@@ -370,71 +374,33 @@ async function verifyLiveReview(page: Page, browser: Browser) {
 }
 
 async function observeLiveReview(page: Page, peer: Page) {
-  const projectId = new URL(page.url()).pathname.split("/").at(-1);
-  const metadata = await page.request.get(
-    new URL(`/api/projects/${projectId}/metadata`, origin).href,
-  );
-  assert.ok(metadata.ok());
-  const snapshot = (await metadata.json()) as {
-    files: { id: string; path: string }[];
-    threads: { id: string; comments: { body: string }[] }[];
-  };
-  const main = snapshot.files.find((file) => file.path === "main.tex");
-  assert.ok(main);
   await peer
     .getByRole("toolbar", { name: "Workspace panels", exact: true })
     .getByRole("button", { name: "Review", exact: true })
     .click();
   await peer.getByText("No review items", { exact: true }).waitFor();
+
+  await page.getByRole("tab", { name: "main.tex", exact: true }).click();
+  const editor = page.getByLabel("Source for main.tex");
+  await editor.getByText("Solid Worker says hello.", { exact: true }).click();
+  await page.getByRole("button", { name: "Command palette" }).click();
+  await page.getByRole("option", { name: /Add review comment/ }).click();
   const note = "Check this sentence before submitting.";
-  const posted = await page.request.post(`${page.url()}?/addComment`, {
-    headers: { origin: origin.origin },
-    form: {
-      nodeId: main.id,
-      body: note,
-      quote: "Solid Worker says hello.",
-      startLine: "3",
-    },
-  });
-  assert.ok(posted.ok());
+  await page.getByPlaceholder("Write a comment…").fill(note);
+  await page.getByRole("button", { name: "Post", exact: true }).click();
   await peer.getByText(note, { exact: true }).waitFor();
-  const updated = (await (
-    await page.request.get(
-      new URL(`/api/projects/${projectId}/metadata`, origin).href,
-    )
-  ).json()) as typeof snapshot;
-  const thread = updated.threads.find(
-    (entry) => entry.comments[0]?.body === note,
-  );
-  assert.ok(thread);
+
   const reply = "I checked the wording.";
-  assert.ok(
-    (
-      await page.request.post(`${page.url()}?/replyComment`, {
-        headers: { origin: origin.origin },
-        form: { threadId: thread.id, body: reply },
-      })
-    ).ok(),
-  );
+  await page.getByLabel("Reply to thread").fill(reply);
+  await page.getByRole("button", { name: "Reply", exact: true }).click();
   await peer.getByText(reply, { exact: false }).waitFor();
-  assert.ok(
-    (
-      await page.request.post(`${page.url()}?/resolveComment`, {
-        headers: { origin: origin.origin },
-        form: { threadId: thread.id },
-      })
-    ).ok(),
-  );
+
+  await page.getByRole("button", { name: "Resolve", exact: true }).click();
   await peer.getByText(note, { exact: true }).waitFor({ state: "hidden" });
-  assert.ok(
-    (
-      await page.request.post(`${page.url()}?/reopenComment`, {
-        headers: { origin: origin.origin },
-        form: { threadId: thread.id },
-      })
-    ).ok(),
-  );
+  await page.getByText("Closed", { exact: true }).click();
+  await page.getByRole("button", { name: "Reopen", exact: true }).click();
   await peer.getByText(note, { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Close Review", exact: true }).click();
   await peer.getByRole("button", { name: "Close Review", exact: true }).click();
   console.log(
     "A second open workspace saw comments, replies, resolution, and reopening.",
@@ -480,6 +446,16 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   await page.setViewportSize(desktop);
   await verifyEditorTheme(page);
   const peer = await page.context().newPage();
+  const initialSync = Promise.withResolvers<void>();
+  await peer.routeWebSocket(
+    /\/api\/collaboration\/[^/]+\/[0-9a-f-]+(?:\?|$)/i,
+    (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        void initialSync.promise.then(() => socket.send(message));
+      });
+    },
+  );
   let sawRunningBuild = false;
   await peer.route("**/api/projects/*/metadata", async (route) => {
     if (sawRunningBuild) return route.continue();
@@ -499,7 +475,24 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   });
   await peer.goto(page.url());
   const peerEditor = peer.getByLabel("Source for main.tex");
+  try {
+    await peer.getByText("Connecting to the collaborative editor…").waitFor();
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    assert.equal(
+      await peerEditor.count(),
+      0,
+      "An unsynced snapshot stays read-only",
+    );
+  } finally {
+    initialSync.resolve();
+  }
   await peerEditor.waitFor({ timeout: 15000 });
+  const initialSource = await editor.innerText();
+  assert.equal(
+    await peerEditor.innerText(),
+    initialSource,
+    "Sync seeds the source exactly once",
+  );
 
   await editor.fill(String.raw`\documentclass{article}
   \begin{document}
@@ -546,6 +539,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
     await page
       .getByRole("button", { name: "Close Search", exact: true })
       .click();
+    await verifyGitPersistence(page);
     await verifyPdfNavigation(page, peer);
     assert.ok(sawRunningBuild, "The peer observed a running build");
     await editor.click();
@@ -604,6 +598,47 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   await cards.waitFor();
   console.log(
     "Project creation, collaborative edits, compilation, and PDF preview passed.",
+  );
+}
+
+async function verifyGitPersistence(page: Page) {
+  const projectId = new URL(page.url()).pathname.split("/").at(-1);
+  assert.ok(projectId);
+  const url = new URL(`/api/git/${projectId}`, origin).href;
+  async function operation(action: string, fields = {}) {
+    const response = await page.request.post(url, {
+      data: { action, ...fields },
+    });
+    assert.ok(response.ok(), await response.text());
+  }
+  async function status() {
+    const response = await page.request.get(url);
+    assert.ok(response.ok(), await response.text());
+    return (await response.json()) as {
+      branch: string;
+      changes: { path: string; staged: boolean }[];
+      commits: { message: string }[];
+    };
+  }
+  const initial = await status();
+  assert.ok(initial.changes.some(({ path }) => path === "main.tex"));
+  for (const { path } of initial.changes) await operation("stage", { path });
+  await operation("unstage", { path: "main.tex" });
+  assert.equal(
+    (await status()).changes.find(({ path }) => path === "main.tex")?.staged,
+    false,
+  );
+  await operation("stage", { path: "main.tex" });
+  const message = "Persist a local commit";
+  await operation("commit", { message });
+  await operation("createBranch", { branch: "review-edits" });
+  const reopened = await status();
+  assert.equal(reopened.commits[0]?.message, message);
+  assert.equal(reopened.branch, "review-edits");
+  await operation("switchBranch", { branch: initial.branch });
+  assert.equal((await status()).branch, initial.branch);
+  console.log(
+    "Git staging, local commits, and branch switching persisted across requests.",
   );
 }
 
@@ -921,16 +956,20 @@ async function verifyImportAndTags(page: Page) {
 }
 
 async function verifyIdleCompilation(page: Page) {
-  const settings = new URL("/api/account/settings", origin).href;
-  const response = await page.request.patch(settings, {
-    data: { compile: { afterIdle: 1 } },
-  });
-  assert.ok(response.ok());
+  const projectHref = await projectRow(page, "Imported Solid project")
+    .getByRole("link", { name: "Imported Solid project" })
+    .getAttribute("href");
+  assert.ok(projectHref);
+  async function setIdleDelay(label: string) {
+    await page.goto(new URL("/settings/preferences", origin).href);
+    await page.getByRole("link", { name: "Compile", exact: true }).click();
+    await page.getByLabel("Compile after inactivity", { exact: true }).click();
+    await saveSettings(page, () =>
+      page.getByRole("option", { name: label, exact: true }).click(),
+    );
+  }
+  await setIdleDelay("1 s");
   try {
-    const projectHref = await projectRow(page, "Imported Solid project")
-      .getByRole("link", { name: "Imported Solid project" })
-      .getAttribute("href");
-    assert.ok(projectHref);
     await page.goto(new URL(projectHref, origin).href, {
       waitUntil: "networkidle",
     });
@@ -953,7 +992,74 @@ This build started after the editor was idle.
       "Idle compilation saved the edited source and displayed its PDF.",
     );
   } finally {
-    await page.request.patch(settings, { data: { compile: { afterIdle: 0 } } });
+    await setIdleDelay("Off");
+    await page.goto(new URL("/projects", origin).href);
+  }
+}
+
+async function verifyDraftCheckpoint(page: Page) {
+  await projectRow(page, "Imported Solid project")
+    .getByRole("link", { name: "Imported Solid project" })
+    .click();
+  await page.waitForURL(/\/project\/[0-9a-f-]+$/);
+  const projectId = new URL(page.url()).pathname.split("/").at(-1);
+  assert.ok(projectId);
+  const metadata = await page.request.get(
+    new URL(`/api/projects/${projectId}/metadata`, origin).href,
+  );
+  assert.ok(metadata.ok());
+  const { files } = await metadata.json();
+  const node = files.find(
+    (file: { path: string }) => file.path === "imported.tex",
+  );
+  assert.ok(node);
+  const sourceUrl = new URL(`/api/sources/${projectId}/${node.id}`, origin)
+    .href;
+  const compileUrl = new URL(`/api/compile/${projectId}`, origin).href;
+  const editor = page.getByLabel("Source for imported.tex");
+  const peer = await page.context().newPage();
+  try {
+    await peer.goto(page.url());
+    const peerEditor = peer.getByLabel("Source for imported.tex");
+    await peerEditor.waitFor();
+    const draft = String.raw`\documentclass{article}
+\begin{document}
+Checkpoint the synchronized draft.
+\end{document}`;
+    await editor.fill(draft);
+    await peerEditor.getByText("Checkpoint the synchronized draft.").waitFor();
+    assert.equal(
+      (await (await page.request.get(sourceUrl)).json()).objectKey,
+      node.objectKey,
+    );
+    const compiled = await page.request.post(compileUrl, { data: {} });
+    assert.ok(compiled.ok(), await compiled.text());
+    assert.equal((await compiled.json()).status, "succeeded");
+    const saved = await (await page.request.get(sourceUrl)).json();
+    assert.equal(saved.content, draft);
+
+    await editor.fill("Unsaved collaborator text.");
+    await peerEditor.getByText("Unsaved collaborator text.").waitFor();
+    const external = await page.request.put(sourceUrl, {
+      data: { content: "External text.", expectedObjectKey: saved.objectKey },
+    });
+    assert.ok(external.ok());
+    await editor.getByText("Unsaved collaborator text.").waitFor();
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "The saved revision changed" })
+      .waitFor();
+    const conflicted = await page.request.post(compileUrl, { data: {} });
+    assert.equal(conflicted.status(), 409);
+    assert.equal(
+      (await (await page.request.get(sourceUrl)).json()).content,
+      "External text.",
+    );
+    console.log(
+      "Compile checkpointed a synchronized draft and preserved both sides of a conflict.",
+    );
+  } finally {
+    await peer.close();
     await page.goto(new URL("/projects", origin).href);
   }
 }
@@ -1022,8 +1128,14 @@ async function verifySettings(page: Page) {
   const text = await label.boundingBox();
   const box = await compileOnSave.boundingBox();
   assert.ok(text && box && box.x > text.x + text.width);
-  await saveAppearance(page, () => label.click());
-  assert.equal(await compileOnSave.isChecked(), !enabled);
+  await saveSettings(page, () => label.click());
+  await page.waitForFunction(
+    (checked) =>
+      document
+        .querySelector('[aria-label="Compile on save"]')
+        ?.getAttribute("aria-checked") === String(checked),
+    !enabled,
+  );
   await page.reload();
   assert.equal(
     await page.getByRole("tablist", { name: "User settings" }).count(),
@@ -1128,6 +1240,159 @@ async function verifyOrganization(page: Page) {
   console.log("Organization creation and team management passed.");
 }
 
+async function verifyMcpOAuth(page: Page) {
+  const discovered = await fetch(
+    new URL("/.well-known/oauth-protected-resource/mcp", origin),
+  );
+  assert.ok(discovered.ok);
+  const resourceMetadata = await discovered.json();
+  const resource = new URL("/mcp", origin).href;
+  assert.equal(resourceMetadata.resource, resource);
+  assert.deepEqual(resourceMetadata.authorization_servers, [
+    new URL("/api/auth", origin).href,
+  ]);
+
+  const issuer = await fetch(
+    new URL("/.well-known/oauth-authorization-server/api/auth", origin),
+  );
+  assert.ok(issuer.ok);
+  const endpoints = await issuer.json();
+  for (const key of [
+    "registration_endpoint",
+    "authorization_endpoint",
+    "token_endpoint",
+    "revocation_endpoint",
+  ]) {
+    assert.equal(new URL(endpoints[key]).origin, origin.origin);
+  }
+
+  const callback = new URL("/mcp-client-callback", origin);
+  callback.hostname = "127.0.0.1";
+  const scope = "openid offline_access mcp:read mcp:write";
+  const registered = await fetch(endpoints.registration_endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_name: "Texfolia browser regression client",
+      application_type: "native",
+      redirect_uris: [callback.href],
+      token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      scope,
+    }),
+  });
+  assert.equal(registered.status, 201, "Dynamic registration succeeded");
+  const { client_id } = await registered.json();
+  assert.ok(typeof client_id === "string" && client_id);
+
+  const verifier = randomBytes(32).toString("base64url");
+  const state = randomUUID();
+  const authorization = new URL(endpoints.authorization_endpoint);
+  authorization.search = new URLSearchParams({
+    client_id,
+    response_type: "code",
+    redirect_uri: callback.href,
+    resource,
+    scope,
+    state,
+    code_challenge_method: "S256",
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+  }).toString();
+  const consentPage = await page.context().newPage();
+  let code: string | null;
+  try {
+    await consentPage.route(`${callback.href}?*`, (route) =>
+      route.fulfill({ body: "OAuth callback received" }),
+    );
+    await consentPage.goto(authorization.href, { waitUntil: "networkidle" });
+    await consentPage.getByRole("button", { name: "Allow read only" }).click();
+    await consentPage.waitForURL((url) => url.pathname === callback.pathname);
+    const parameters = new URL(consentPage.url()).searchParams;
+    assert.equal(parameters.get("state"), state);
+    code = parameters.get("code");
+  } finally {
+    await consentPage.close();
+  }
+  assert.ok(code, "The registered redirect URI received a code");
+
+  function postForm(url: string, fields: Record<string, string>) {
+    return fetch(url, {
+      method: "POST",
+      body: new URLSearchParams({ ...fields, client_id }),
+    });
+  }
+  const exchanged = await postForm(endpoints.token_endpoint, {
+    grant_type: "authorization_code",
+    code,
+    code_verifier: verifier,
+    redirect_uri: callback.href,
+    resource,
+  });
+  assert.ok(exchanged.ok, `Code exchange returned ${exchanged.status}`);
+  const { access_token, refresh_token, scope: grant } = await exchanged.json();
+  assert.ok(
+    typeof access_token === "string" && typeof refresh_token === "string",
+  );
+  assert.ok(grant.split(" ").includes("mcp:read"));
+  assert.ok(!grant.split(" ").includes("mcp:write"));
+
+  const client = new Client({
+    name: "texfolia-browser-regression",
+    version: "1.0.0",
+  });
+  const transport = new StreamableHTTPClientTransport(new URL(resource), {
+    authProvider: { token: async () => access_token },
+  });
+  try {
+    await client.connect(transport);
+    assert.ok(
+      (await client.listTools()).tools.some(
+        (tool) => tool.name === "list_projects",
+      ),
+    );
+    const read = await client.callTool({
+      name: "list_projects",
+      arguments: {},
+    });
+    assert.ok(!read.isError);
+    const write = await client.callTool({
+      name: "create_project",
+      arguments: {
+        name: "Forbidden project",
+        files: [{ path: "main.tex", content: "Hello." }],
+      },
+    });
+    assert.equal(write.isError, true);
+  } finally {
+    await client.close();
+  }
+
+  const refreshed = await postForm(endpoints.token_endpoint, {
+    grant_type: "refresh_token",
+    refresh_token,
+    resource,
+  });
+  assert.ok(refreshed.ok, `Token refresh returned ${refreshed.status}`);
+  const rotated = await refreshed.json();
+  assert.ok(typeof rotated.refresh_token === "string");
+  const revoked = await postForm(endpoints.revocation_endpoint, {
+    token: rotated.refresh_token,
+    token_type_hint: "refresh_token",
+  });
+  assert.ok(revoked.ok);
+  const denied = await postForm(endpoints.token_endpoint, {
+    grant_type: "refresh_token",
+    refresh_token: rotated.refresh_token,
+    resource,
+  });
+  assert.equal(denied.status, 400);
+  assert.equal((await denied.json()).error, "invalid_grant");
+  console.log(
+    "MCP OAuth discovery, consent, code exchange, read scope, refresh, and revocation passed.",
+  );
+}
+
 const browser = await chromium.launch();
 try {
   const context = await browser.newContext();
@@ -1149,7 +1414,9 @@ try {
   await verifyProjectsSidebar(page);
   await verifyImportAndTags(page);
   await verifyIdleCompilation(page);
+  await verifyDraftCheckpoint(page);
   await verifySettings(page);
+  await verifyMcpOAuth(page);
   await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   await page.getByRole("button", { name: /@example\.com$/ }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();

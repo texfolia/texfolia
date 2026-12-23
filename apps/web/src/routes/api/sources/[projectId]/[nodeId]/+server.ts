@@ -1,8 +1,13 @@
+import { GetObjectCommand, NoSuchKey } from "@aws-sdk/client-s3";
 import { error, json } from "@sveltejs/kit";
+import { env } from "cloudflare:workers";
 import { and, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
-import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
+import {
+  notifyCollaborationExternalWrite,
+  notifyProjectChanged,
+} from "#lib/server/collaboration.ts";
 import { projectNode } from "#lib/server/db/schema.ts";
 import { canWrite, resolveProjectAccess } from "#lib/server/projects/access.ts";
 import { readNodeText, saveNodeContent } from "#lib/server/projects/tree.ts";
@@ -38,17 +43,27 @@ export const GET: RequestHandler = async ({ params, locals, cookies }) => {
 
   if (node.kind === "binary") {
     if (!node.objectKey) return new Response(new Uint8Array(), { status: 200 });
-    const obj = await locals.sources.get(node.objectKey);
-    if (!obj) throw error(404, "Object not found");
-    return new Response(await obj.arrayBuffer(), {
+    const obj = await locals.s3
+      .send(
+        new GetObjectCommand({
+          Bucket: env.SOURCES_BUCKET,
+          Key: node.objectKey,
+        }),
+      )
+      .catch((cause: unknown) => {
+        if (cause instanceof NoSuchKey) error(404, "Object not found");
+        throw cause;
+      });
+    if (!obj.Body) throw error(404, "Object not found");
+    return new Response(obj.Body.transformToWebStream(), {
       headers: {
-        "Content-Type": obj.contentType || "application/octet-stream",
+        "Content-Type": obj.ContentType ?? "application/octet-stream",
         "Cache-Control": "private, max-age=60",
       },
     });
   }
 
-  const content = await readNodeText(locals.sources, node.objectKey);
+  const content = await readNodeText(locals.s3, node.objectKey);
   return json({
     id: node.id,
     name: node.name,
@@ -86,7 +101,7 @@ export const PUT: RequestHandler = async ({
 
     const saved = await saveNodeContent(
       locals.db,
-      locals.sources,
+      locals.s3,
       params.projectId,
       params.nodeId,
       parsed.output.content,
@@ -112,7 +127,7 @@ export const PUT: RequestHandler = async ({
   const bytes = new Uint8Array(await request.arrayBuffer());
   const saved = await saveNodeContent(
     locals.db,
-    locals.sources,
+    locals.s3,
     params.projectId,
     params.nodeId,
     bytes,
@@ -120,6 +135,7 @@ export const PUT: RequestHandler = async ({
   );
   if (!saved.ok) throw error(saved.status, saved.error);
 
+  await notifyProjectChanged(locals.bindings, params.projectId);
   return json({
     ok: true,
     objectKey: saved.objectKey,

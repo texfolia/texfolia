@@ -16,14 +16,14 @@ export const GET: RequestHandler = async ({ params, locals, cookies }) => {
 
   const obj = await getCompileArtifact(
     locals.db,
-    locals.artifacts,
+    locals.s3,
     params.projectId,
     params.jobId,
     "synctex",
   );
   if (!obj) throw error(404, "Build artifact not found");
 
-  return new Response(await obj.arrayBuffer(), {
+  return new Response(obj.transformToWebStream(), {
     headers: {
       "Content-Type": "application/octet-stream",
       "Cache-Control": "private, max-age=31536000, immutable",

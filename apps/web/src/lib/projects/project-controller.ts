@@ -1,8 +1,10 @@
-import { invalidateAll } from "$app/navigation";
+import { invalidate } from "$app/navigation";
 
 import type { ReviewItem } from "#lib/components/project/review-panel.svelte";
 import { loadSyncTex } from "#lib/editor/latex/synctex.ts";
 import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
+import { createAnchor } from "#lib/review/anchor.ts";
+import { projectReviews, updateReview } from "#lib/review/reviews.remote.ts";
 
 export interface SaveResult {
   ok: boolean;
@@ -20,7 +22,7 @@ export interface SaveResult {
  *   uncommitted revision.
  * - Preserves the last succeeded PDF (`workspace.previewBuild`) when a save or
  *   compile fails.
- * - Accepts typed suggestions via the server's checked write (`?/acceptSuggestion`)
+ * - Accepts typed suggestions via the server's checked write
  *   so suggestions are only marked accepted after the write succeeds.
  */
 export function createProjectController(
@@ -279,27 +281,13 @@ export function createProjectController(
     }
   }
 
-  async function postFormAction(
-    action: string,
-    fields: Record<string, string>,
-  ): Promise<void> {
-    await postFormActionResult(action, fields);
-  }
-
-  async function postFormActionResult(
-    action: string,
-    fields: Record<string, string>,
-  ): Promise<{ ok: boolean }> {
-    const body = new FormData();
-    for (const [k, v] of Object.entries(fields)) body.append(k, v);
-    const res = await fetch(`?/${action}`, { method: "POST", body });
-    const payload: unknown = await res.json().catch(() => null);
-    const type =
-      payload && typeof payload === "object" && "type" in payload
-        ? payload.type
-        : null;
-    await invalidateAll();
-    return { ok: res.ok && type !== "failure" && type !== "error" };
+  async function changeReview(operation: Parameters<typeof updateReview>[0]) {
+    const result = await updateReview(operation).updates(
+      projectReviews(operation.projectId),
+    );
+    if (!result.ok) workspace.statusText = result.error;
+    else if (result.action === "accept") await invalidate("app:workspace");
+    return result;
   }
 
   async function createReview(payload: {
@@ -313,31 +301,37 @@ export function createProjectController(
     replacement?: string;
     body: string;
   }) {
-    const offsets = {
-      fromOffset: String(payload.fromOffset),
-      toOffset: String(payload.toOffset),
-    };
-    if (payload.kind === "suggestion") {
-      await postFormAction("addSuggestion", {
-        nodeId: payload.nodeId,
-        startLine: String(payload.startLine),
-        endLine: String(payload.endLine),
-        quote: payload.quote,
-        ...offsets,
-        suggestedText: payload.replacement ?? "",
-        body: payload.body,
-      });
-      return;
-    }
-
-    await postFormAction("addComment", {
+    const text = workspace.contents[payload.nodeId];
+    const anchor =
+      text === undefined
+        ? undefined
+        : createAnchor(text, payload.fromOffset, payload.toOffset);
+    const fields = {
       nodeId: payload.nodeId,
-      startLine: String(payload.startLine),
-      endLine: String(payload.endLine),
+      projectId: workspace.projectId,
+      fromOffset: payload.fromOffset,
+      toOffset: payload.toOffset,
+      startLine: payload.startLine,
+      endLine: payload.endLine,
       quote: payload.quote,
-      ...offsets,
       body: payload.body,
-    });
+      ...(anchor?.quote === payload.quote
+        ? {
+            contextBefore: anchor.contextBefore,
+            contextAfter: anchor.contextAfter,
+          }
+        : {}),
+    };
+    const result = await changeReview(
+      payload.kind === "suggestion"
+        ? {
+            ...fields,
+            action: "suggest",
+            suggestedText: payload.replacement ?? "",
+          }
+        : { ...fields, action: "comment" },
+    );
+    return result.ok;
   }
 
   async function acceptSuggestion(item: ReviewItem) {
@@ -352,34 +346,21 @@ export function createProjectController(
       }
     }
 
-    const res = await postFormActionResult("acceptSuggestion", {
+    const result = await changeReview({
+      action: "accept",
+      projectId: workspace.projectId,
       threadId: item.id,
     });
-    if (!res.ok) {
-      workspace.statusText = "Could not apply suggestion (text changed)";
-      return;
-    }
-
-    // Refresh the target file's content from server so local editor state matches.
-    const srcRes = await fetch(
-      `/api/sources/${workspace.projectId}/${item.nodeId}`,
-    );
-    if (srcRes.ok) {
-      const d = (await srcRes.json()) as {
-        content?: string;
-        objectKey: string | null;
+    if (!result.ok || result.action !== "accept") return;
+    if (!workspace.dirtyIds[result.nodeId]) {
+      workspace.contents = {
+        ...workspace.contents,
+        [result.nodeId]: result.updatedText,
       };
-      if (typeof d.content === "string" && !workspace.dirtyIds[item.nodeId]) {
-        workspace.contents = {
-          ...workspace.contents,
-          [item.nodeId]: d.content,
-        };
-        workspace.revisions = {
-          ...workspace.revisions,
-          [item.nodeId]: d.objectKey,
-        };
-        workspace.dirtyIds = { ...workspace.dirtyIds, [item.nodeId]: false };
-      }
+      workspace.revisions = {
+        ...workspace.revisions,
+        [result.nodeId]: result.objectKey,
+      };
     }
     workspace.statusText = "Suggestion applied";
   }
@@ -389,7 +370,7 @@ export function createProjectController(
     compileProject,
     locateSourceInPdf,
     locatePdfInSource,
-    postFormAction,
+    changeReview,
     createReview,
     acceptSuggestion,
   };

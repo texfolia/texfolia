@@ -7,7 +7,6 @@ export type ThemeContextValue = {
   readonly dark: boolean;
   readonly theme: ResolvedTheme;
   readonly appearance: Appearance;
-  setAppearance: (next: Appearance) => void;
   preview: (next: Appearance | undefined) => void;
 };
 

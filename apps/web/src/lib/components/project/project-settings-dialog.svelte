@@ -25,10 +25,9 @@
   interface Props {
     workspace: ProjectWorkspaceState;
     settings: Settings;
-    onSettingsChange: (next: Settings) => void;
   }
 
-  let { workspace, settings, onSettingsChange }: Props = $props();
+  let { workspace, settings }: Props = $props();
 
   let activeSection = $state<string | null>("editor");
   let projectNameDraft = $state("");
@@ -212,11 +211,7 @@
         </Tabs.Panel>
 
         <Tabs.Panel value="editor" style="padding-top: 1rem">
-          <PreferencesSettings
-            section="editor"
-            initialSettings={settings}
-            {onSettingsChange}
-          />
+          <PreferencesSettings section="editor" {settings} />
         </Tabs.Panel>
 
         <Tabs.Panel value="appearance" style="padding-top: 1rem">
@@ -224,19 +219,11 @@
         </Tabs.Panel>
 
         <Tabs.Panel value="compile" style="padding-top: 1rem">
-          <PreferencesSettings
-            section="compile"
-            initialSettings={settings}
-            {onSettingsChange}
-          />
+          <PreferencesSettings section="compile" {settings} />
         </Tabs.Panel>
 
         <Tabs.Panel value="spelling" style="padding-top: 1rem">
-          <PreferencesSettings
-            section="spelling"
-            initialSettings={settings}
-            {onSettingsChange}
-          />
+          <PreferencesSettings section="spelling" {settings} />
         </Tabs.Panel>
       </Tabs.Root>
     </Dialog.Body>

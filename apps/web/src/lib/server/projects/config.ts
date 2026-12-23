@@ -1,3 +1,4 @@
+import type { S3Client } from "@aws-sdk/client-s3";
 import {
   applyConfigEdit,
   compileEngines,
@@ -19,7 +20,6 @@ import {
   readNodeText,
   writeProjectFileByPath,
 } from "#lib/server/projects/tree.ts";
-import type { ObjectBucket } from "#lib/server/storage.ts";
 
 const projectConfigPatchSchema = v.object({
   name: v.optional(
@@ -38,7 +38,7 @@ export async function parseProjectConfigText(text: string) {
 
 export async function loadProjectConfig(
   db: Db,
-  sources: ObjectBucket,
+  sources: S3Client,
   projectId: string,
   preloadedNodes?: ProjectNodeWithPath[],
 ) {
@@ -63,7 +63,7 @@ export async function loadProjectConfig(
 
 export async function updateProjectConfig(
   db: Db,
-  sources: ObjectBucket,
+  sources: S3Client,
   projectId: string,
   rawPatch: unknown,
   opts: {

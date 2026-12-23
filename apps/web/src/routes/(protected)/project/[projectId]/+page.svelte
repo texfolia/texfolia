@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invalidateAll } from "$app/navigation";
+  import { invalidate, invalidateAll } from "$app/navigation";
   import {
     Resizable,
     ResizableHandle,
@@ -37,12 +37,13 @@
     type WorkspaceCommand,
   } from "#lib/projects/commands.ts";
   import { toolPanelIds, toolPanels } from "#lib/projects/dock-layout.ts";
+  import { changeProjectNode } from "#lib/projects/nodes.remote.ts";
   import { createProjectController } from "#lib/projects/project-controller.ts";
   import {
     ProjectWorkspaceState,
     type WorkspaceNode,
   } from "#lib/projects/workspace-state.svelte.ts";
-  import type { Settings } from "#lib/settings/settings.schema.ts";
+  import { projectReviews } from "#lib/review/reviews.remote.ts";
 
   import type { ActionData, PageData } from "./$types";
 
@@ -108,13 +109,7 @@
       }),
   );
 
-  let userSettingsOverride = $state.raw<Settings | undefined>(undefined);
-  const userSettings = $derived(userSettingsOverride ?? data.settings);
-
-  $effect(() => {
-    void data.settings;
-    userSettingsOverride = undefined;
-  });
+  const userSettings = $derived(data.settings);
 
   const vimMode = $derived(userSettings.editor.keymap === "vim");
   const wrapLines = $derived(userSettings.editor.wrapLines);
@@ -143,15 +138,9 @@
     status: "running" | "succeeded" | "failed" | "aborted";
   };
 
-  let liveReviews = $state.raw<{
-    initial: typeof data.threads;
-    threads: typeof data.threads;
-  }>();
+  const reviews = $derived(projectReviews(data.project.id));
   const reviewThreads = $derived<ReviewItem[]>(
-    (liveReviews?.initial === data.threads
-      ? liveReviews.threads
-      : data.threads
-    ).map((t) => {
+    (reviews.current ?? []).map((t) => {
       const node = workspace.filesById.get(t.nodeId);
       return {
         id: t.id,
@@ -206,16 +195,19 @@
     if (!projectId || typeof window === "undefined") return;
     let active = true;
     let pending = false;
+    let queued = false;
     async function syncMetadata() {
-      if (!active || pending || workspace.compiling) return;
-      const initialReviews = data.threads;
+      if (!active) return;
+      if (pending || workspace.compiling) {
+        queued = true;
+        return;
+      }
       pending = true;
       try {
         const res = await fetch(`/api/projects/${projectId}/metadata`);
         if (!res.ok || !active) return;
         const payload = (await res.json()) as {
           files?: WorkspaceNode[];
-          threads?: typeof data.threads;
           builds?: {
             id: string;
             stale?: boolean;
@@ -226,9 +218,6 @@
           }[];
         };
         if (!active) return;
-        if (payload.threads && initialReviews === data.threads) {
-          liveReviews = { initial: initialReviews, threads: payload.threads };
-        }
         if (payload.files) {
           const prevSig = workspace.nodes
             .map(
@@ -280,9 +269,13 @@
           }
         }
       } catch {
-        // Retry on the next interval or when the tab returns to the foreground.
+        // Retry on the next project change, reconnect, or when the tab returns to the foreground.
       } finally {
         pending = false;
+        if (queued) {
+          queued = false;
+          void syncMetadata();
+        }
       }
     }
     const socketUrl = new URL(
@@ -293,15 +286,36 @@
     const connection = data.collabEnabled
       ? new ReconnectingWebSocket(socketUrl.href)
       : null;
-    connection?.addEventListener("open", syncMetadata);
-    connection?.addEventListener("message", syncMetadata);
-    const timer = window.setInterval(syncMetadata, 1500);
-    document.addEventListener("visibilitychange", syncMetadata);
+    const refreshReviews = () => {
+      void reviews.refresh().catch(() => {});
+    };
+    const onRoomOpen = () => {
+      refreshReviews();
+      void syncMetadata();
+    };
+    const onRoomMessage = (event: MessageEvent) => {
+      if (event.data === "reviews-changed") refreshReviews();
+      if (event.data === "project-changed") void syncMetadata();
+    };
+    connection?.addEventListener("open", onRoomOpen);
+    connection?.addEventListener("message", onRoomMessage);
+    const timer = connection
+      ? undefined
+      : window.setInterval(() => {
+          void syncMetadata();
+          refreshReviews();
+        }, 1500);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void syncMetadata();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      if (timer !== undefined) window.clearInterval(timer);
+      connection?.removeEventListener("open", onRoomOpen);
+      connection?.removeEventListener("message", onRoomMessage);
       connection?.close();
-      document.removeEventListener("visibilitychange", syncMetadata);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   });
 
@@ -471,7 +485,16 @@
 
   const handleForwardSync = controller.locateSourceInPdf;
   const handleInverseSync = controller.locatePdfInSource;
-  const postFormAction = controller.postFormAction;
+  async function changeReview(
+    action: "resolve" | "reopen" | "reject" | "delete" | "reply",
+    threadId: string,
+    body = "",
+  ) {
+    const target = { projectId: workspace.projectId, threadId };
+    await controller.changeReview(
+      action === "reply" ? { ...target, action, body } : { ...target, action },
+    );
+  }
   const handleCreateReview = controller.createReview;
   const handleAcceptSuggestion = controller.acceptSuggestion;
 
@@ -622,47 +645,50 @@
     parentId: string | null,
     groupId?: string,
   ) {
-    const res = await fetch(`/api/projects/${workspace.projectId}/nodes`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ kind, name, parentId }),
+    const result = await changeProjectNode({
+      projectId: workspace.projectId,
+      action: "create",
+      kind,
+      name,
+      parentId,
     });
-    if (res.ok) {
-      const payload = (await res.json()) as {
-        nodes?: Array<{ id: string; name: string; parentId: string | null }>;
-      };
-      await invalidateAll();
-      if (kind === "text") {
-        const created = payload.nodes?.find(
-          (n) => n.name === name && (n.parentId ?? null) === (parentId ?? null),
-        );
-        if (created?.id) {
-          workspace.contents = { ...workspace.contents, [created.id]: "" };
-          workspace.openFile(created.id, true, groupId);
-        }
-      }
+    if ("error" in result) {
+      workspace.statusText = result.error;
+      return;
+    }
+    workspace.nodes = result.nodes;
+    await invalidate("app:workspace");
+    if (kind === "text") {
+      workspace.contents = { ...workspace.contents, [result.nodeId]: "" };
+      workspace.openFile(result.nodeId, true, groupId);
     }
   }
 
   async function handleRenameNode(nodeId: string, name: string) {
-    const res = await fetch(`/api/projects/${workspace.projectId}/nodes`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ nodeId, name }),
+    const result = await changeProjectNode({
+      projectId: workspace.projectId,
+      action: "move",
+      nodeId,
+      name,
     });
-    if (res.ok) {
-      await invalidateAll();
-      const updated = workspace.filesById.get(nodeId);
-      if (updated) workspace.renamePanelTitle(nodeId, updated.path);
+    if ("error" in result) {
+      workspace.statusText = result.error;
+      return;
     }
+    workspace.nodes = result.nodes;
+    const updated = workspace.filesById.get(nodeId);
+    if (updated) workspace.renamePanelTitle(nodeId, updated.path);
+    await invalidate("app:workspace");
   }
 
   async function handleDeleteNode(nodeId: string) {
-    const res = await fetch(
-      `/api/projects/${workspace.projectId}/nodes?nodeId=${encodeURIComponent(nodeId)}`,
-      { method: "DELETE" },
-    );
-    if (res.ok) await invalidateAll();
+    const result = await changeProjectNode({
+      projectId: workspace.projectId,
+      action: "delete",
+      nodeId,
+    });
+    if ("error" in result) workspace.statusText = result.error;
+    else await invalidate("app:workspace");
   }
 
   async function handleUploadFiles(files: FileList, parentId: string | null) {
@@ -989,6 +1015,7 @@
     {#snippet panels()}
       <ProjectPresenceScope {workspace}>
         <ProjectDock
+          collaborative={data.collabEnabled}
           {workspace}
           userName={data.userName}
           {vimMode}
@@ -1011,17 +1038,12 @@
           onForwardSync={handleForwardSync}
           onInverseSync={handleInverseSync}
           onCreateReview={handleCreateReview}
-          onResolveThread={(id) =>
-            postFormAction("resolveComment", { threadId: id })}
-          onReopenThread={(id) =>
-            postFormAction("reopenComment", { threadId: id })}
+          onResolveThread={(id) => changeReview("resolve", id)}
+          onReopenThread={(id) => changeReview("reopen", id)}
           onAcceptSuggestion={handleAcceptSuggestion}
-          onRejectSuggestion={(id) =>
-            postFormAction("rejectComment", { threadId: id })}
-          onDeleteThread={(id) =>
-            postFormAction("deleteComment", { threadId: id })}
-          onReplyThread={(id, body) =>
-            postFormAction("replyComment", { threadId: id, body })}
+          onRejectSuggestion={(id) => changeReview("reject", id)}
+          onDeleteThread={(id) => changeReview("delete", id)}
+          onReplyThread={(id, body) => changeReview("reply", id, body)}
           onNewChat={() => selectAgentThread(null)}
           onSelectThread={selectAgentThread}
           onSendMessage={handleSendAgentMessage}
@@ -1087,11 +1109,5 @@
       : null}
   />
 
-  <ProjectSettingsDialog
-    {workspace}
-    settings={userSettings}
-    onSettingsChange={(next) => {
-      userSettingsOverride = next;
-    }}
-  />
+  <ProjectSettingsDialog {workspace} settings={userSettings} />
 {/if}

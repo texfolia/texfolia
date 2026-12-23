@@ -1,28 +1,14 @@
-import {
-  type Appearance,
-  defaultAppearance,
-  parseSavedAppearance,
-} from "./appearance";
+import { defaultAppearance, parseSavedAppearance } from "./appearance";
 
-const themeCookie = "texfolia-theme=";
+export const themeCookie = "texfolia-theme";
 
-export function initialAppearance(cookies: string) {
-  const value = cookies
-    .split(/;\s*/)
-    .find((part) => part.startsWith(themeCookie));
+export function initialAppearance(value: string | undefined) {
   if (value) {
     try {
-      return parseSavedAppearance(
-        JSON.parse(decodeURIComponent(value.slice(themeCookie.length))),
-      );
+      return parseSavedAppearance(JSON.parse(value));
     } catch {
       return defaultAppearance;
     }
   }
   return defaultAppearance;
-}
-
-export function appearanceCookie(appearance: Appearance) {
-  const value = encodeURIComponent(JSON.stringify(appearance));
-  return `${themeCookie}${value}; Path=/; Max-Age=31536000; SameSite=Lax`;
 }

@@ -11,6 +11,7 @@
   export type AgentThreadSummary = {
     id: string;
     title: string;
+    model: string | null;
     mode: AgentChatSettings["mode"];
     visibility: AgentChatSettings["visibility"];
     owned: boolean;

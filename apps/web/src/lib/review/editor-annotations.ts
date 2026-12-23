@@ -1,6 +1,6 @@
 import type { ReviewItem } from "#lib/components/project/review-panel.svelte";
 import type { SourceAnnotationResolver } from "#lib/editor/source-annotations.ts";
-import { anchorFromQuote, resolveAnchor } from "#lib/review/anchor.ts";
+import { resolveAnchor } from "#lib/review/anchor.ts";
 
 export function reviewAnnotations(
   threads: readonly ReviewItem[],
@@ -9,18 +9,15 @@ export function reviewAnnotations(
 ): SourceAnnotationResolver | null {
   const open = threads.filter(
     (thread) =>
-      thread.nodeId === nodeId && thread.status === "open" && thread.quote,
+      thread.nodeId === nodeId &&
+      thread.status === "open" &&
+      thread.fromOffset != null &&
+      thread.toOffset != null,
   );
   if (!open.length) return null;
   return (source) =>
     open.flatMap((thread) => {
-      const legacy =
-        thread.fromOffset == null && thread.quote
-          ? anchorFromQuote(source, thread.quote, thread.startLine)
-          : null;
-      const range = legacy?.ok
-        ? { from: legacy.anchor.fromOffset, to: legacy.anchor.toOffset }
-        : resolveAnchor(source, thread);
+      const range = resolveAnchor(source, thread);
       if (!range) return [];
       return [
         {

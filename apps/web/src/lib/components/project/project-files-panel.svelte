@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidate } from "$app/navigation";
   import {
     ChevronRight,
     File,
@@ -12,6 +13,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Menu from "#lib/components/ui/menu/index.ts";
   import * as Tree from "#lib/components/ui/tree/index.ts";
+  import { changeProjectNode } from "#lib/projects/nodes.remote.ts";
   import type {
     ProjectWorkspaceState,
     WorkspaceNode,
@@ -57,21 +59,23 @@
     nodeId: string,
     targetParentId: string | null,
   ) {
-    const res = await fetch(`/api/projects/${workspace.projectId}/nodes`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nodeId, parentId: targetParentId }),
+    const result = await changeProjectNode({
+      projectId: workspace.projectId,
+      action: "move",
+      nodeId,
+      parentId: targetParentId,
     });
-    if (!res.ok) return;
-    const payload = (await res.json()) as { nodes?: WorkspaceNode[] };
-    if (payload.nodes) {
-      workspace.nodes = payload.nodes;
-      const moved = payload.nodes.find((n) => n.id === nodeId);
-      if (moved) workspace.renamePanelTitle(nodeId, moved.path);
-      if (targetParentId && !expandedFolders.includes(targetParentId)) {
-        expandedFolders = [...expandedFolders, targetParentId];
-      }
+    if ("error" in result) {
+      workspace.statusText = result.error;
+      return;
     }
+    workspace.nodes = result.nodes;
+    const moved = workspace.filesById.get(nodeId);
+    if (moved) workspace.renamePanelTitle(nodeId, moved.path);
+    if (targetParentId && !expandedFolders.includes(targetParentId)) {
+      expandedFolders = [...expandedFolders, targetParentId];
+    }
+    await invalidate("app:workspace");
   }
 
   function folderIdAtPoint(x: number, y: number): string | null {

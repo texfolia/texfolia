@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidate } from "$app/navigation";
   import { Field, FieldDescription, FieldLabel } from "@ui-sdk/svelte/field";
   import {
     SegmentedControl,
@@ -17,6 +18,7 @@
   import type { Mode } from "#lib/editor/themes/roles.ts";
   import { getThemeContext } from "#lib/editor/themes/theme-context.ts";
   import { resolveVariant } from "#lib/editor/themes/themes.ts";
+  import { updateSettings } from "#lib/settings/settings.remote.ts";
 
   import styles from "./appearance-page.module.css";
 
@@ -61,20 +63,14 @@
     themeCtx.preview(next);
     error = "";
     try {
-      const res = await fetch("/api/account/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ appearance: next }),
-      });
-      if (!res.ok) {
-        throw new Error("Failed to save");
-      }
-      themeCtx.setAppearance(next);
+      await updateSettings({ appearance: next });
+      await invalidate("app:settings");
       if (draftAppearance === next) {
         draftAppearance = undefined;
         themeCtx.preview(undefined);
       }
     } catch {
+      if (draftAppearance !== next) return;
       draftAppearance = undefined;
       themeCtx.preview(undefined);
       error = "Could not save appearance settings. Try again.";

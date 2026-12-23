@@ -3,7 +3,6 @@ import { error, json } from "@sveltejs/kit";
 import { listCompileJobs } from "#lib/server/compile.ts";
 import { resolveProjectAccess } from "#lib/server/projects/access.ts";
 import { loadProjectConfig } from "#lib/server/projects/config.ts";
-import { listProjectReviews } from "#lib/server/projects/reviews.ts";
 import { listProjectNodes } from "#lib/server/projects/tree.ts";
 
 import type { RequestHandler } from "./$types";
@@ -17,15 +16,14 @@ export const GET: RequestHandler = async ({ params, locals, cookies }) => {
   );
   if (!access) throw error(404, "Project not found");
 
-  const [nodes, jobs, threads] = await Promise.all([
+  const [nodes, jobs] = await Promise.all([
     listProjectNodes(locals.db, params.projectId),
     listCompileJobs(locals.db, params.projectId, 10),
-    listProjectReviews(locals.db, params.projectId),
   ]);
 
   const config = await loadProjectConfig(
     locals.db,
-    locals.sources,
+    locals.s3,
     params.projectId,
     nodes,
   );
@@ -46,7 +44,6 @@ export const GET: RequestHandler = async ({ params, locals, cookies }) => {
         sizeBytes: n.sizeBytes,
         objectKey: n.objectKey,
       })),
-      threads,
       builds: jobs,
     },
     { headers: { "Cache-Control": "no-store" } },

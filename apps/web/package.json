@@ -9,7 +9,6 @@
   "scripts": {
     "auth:schema": "bunx auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth-schema.ts --yes",
     "build": "vite build",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
@@ -25,6 +24,7 @@
     "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1196.0",
     "@better-auth/drizzle-adapter": "1.7.29",
     "@better-auth/mcp": "1.7.29",
     "@better-auth/stripe": "1.7.29",
@@ -61,7 +61,6 @@
     "@ui-sdk/core": "^0.1.0-beta.25",
     "@ui-sdk/svelte": "^0.1.0-beta.25",
     "@valibot/to-json-schema": "^1.8.1",
-    "aws4fetch": "^1.0.20",
     "better-auth": "1.7.29",
     "diff": "^8.0.4",
     "drizzle-orm": "^1.0.0-rc.5",

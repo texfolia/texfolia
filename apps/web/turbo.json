@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "outputs": [".svelte-kit/cloudflare/**"]
+      "outputs": [".cloudflare/output/**"]
     },
     "test": {
       "inputs": [

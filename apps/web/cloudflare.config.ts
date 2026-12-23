@@ -40,14 +40,6 @@ export default defineConfig(({ mode }) => {
         R2_SECRET_ACCESS_KEY: bindings.secret(),
         SOURCES_BUCKET: bindings.secret(),
         ARTIFACTS_BUCKET: bindings.secret(),
-        SOURCES: bindings.r2({
-          name: isLocal ? "texfolia-sources-local" : "texfolia-sources",
-        }),
-        BUILD_ARTIFACTS: bindings.r2({
-          name: isLocal
-            ? "texfolia-compilations-local"
-            : "texfolia-compilations",
-        }),
         ...(hasWorkerBundle && {
           COLLABORATION: bindings.durableObject({
             exportName: "ProjectCollaboration",
@@ -65,14 +57,6 @@ export default defineConfig(({ mode }) => {
           },
         }),
         EMAIL: bindings.sendEmail(),
-        REFERENCE_LOOKUPS: bindings.rateLimit({
-          namespace: "1001",
-          simple: { limit: 30, period: 60 },
-        }),
-        SHARING_EMAILS: bindings.rateLimit({
-          namespace: isLocal ? "1003" : "1002",
-          simple: { limit: 10, period: 60 },
-        }),
         COMPILE_LIMIT: bindings.rateLimit({
           namespace: isLocal ? "244" : "243",
           simple: { limit: 2, period: 10 },

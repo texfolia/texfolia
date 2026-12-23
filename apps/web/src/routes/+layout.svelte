@@ -14,23 +14,14 @@
     usesWorkspaceTheme,
   } from "#lib/editor/themes/page-theme.ts";
   import { setThemeContext } from "#lib/editor/themes/theme-context.ts";
-  import { appearanceCookie } from "#lib/editor/themes/theme-cookie.ts";
   import { resolveVariant } from "#lib/editor/themes/themes.ts";
 
   import type { LayoutData } from "./$types";
 
   let { data, children }: { data: LayoutData; children: Snippet } = $props();
 
-  let savedOverride = $state<Appearance | undefined>(undefined);
   let previewAppearance = $state<Appearance | undefined>(undefined);
   let systemDark = $state(false);
-
-  const savedAppearance = $derived(savedOverride ?? data.settings.appearance);
-
-  $effect(() => {
-    void data.settings.appearance;
-    savedOverride = undefined;
-  });
 
   $effect(() => {
     const query = window.matchMedia("(prefers-color-scheme: dark)");
@@ -42,7 +33,9 @@
     return () => query.removeEventListener("change", update);
   });
 
-  const shownAppearance = $derived(previewAppearance ?? savedAppearance);
+  const shownAppearance = $derived(
+    previewAppearance ?? data.settings.appearance,
+  );
   const isWorkspace = $derived(usesWorkspaceTheme(page.url.pathname));
   const lightTheme = $derived(
     resolveVariant(slotSource(shownAppearance, "light")),
@@ -65,14 +58,7 @@
       return activeTheme;
     },
     get appearance() {
-      return savedAppearance;
-    },
-    setAppearance(next: Appearance) {
-      savedOverride = next;
-      if (typeof document !== "undefined") {
-        document.cookie = appearanceCookie(next);
-        localStorage.setItem("texfolia-theme", next.scheme);
-      }
+      return data.settings.appearance;
     },
     preview(next: Appearance | undefined) {
       previewAppearance = next;

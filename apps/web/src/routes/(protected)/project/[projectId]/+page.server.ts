@@ -4,7 +4,7 @@ import * as v from "valibot";
 
 import {
   notifyCollaborationExternalWrite,
-  notifyProjectReviewsChanged,
+  notifyProjectChanged,
 } from "#lib/server/collaboration.ts";
 import { listCompileJobs } from "#lib/server/compile.ts";
 import {
@@ -25,14 +25,6 @@ import {
   updateProjectConfig,
 } from "#lib/server/projects/config.ts";
 import {
-  acceptTypedSuggestion,
-  createReviewThread,
-  deleteReviewThread,
-  listProjectReviews,
-  replyToReviewThread,
-  updateReviewThreadStatus,
-} from "#lib/server/projects/reviews.ts";
-import {
   listProjectNodes,
   pickMainFile,
   readNodeText,
@@ -42,19 +34,15 @@ import type { Actions, PageServerLoad } from "./$types";
 
 const shareRoleSchema = v.picklist(["editor", "reviewer", "viewer"]);
 
-function optionalInt(raw: FormDataEntryValue | null): number | null {
-  if (raw === null || raw === "") return null;
-  const n = Number(raw);
-  return Number.isFinite(n) ? Math.trunc(n) : null;
-}
-
 export const load: PageServerLoad = async ({
+  depends,
   params,
   locals,
   cookies,
   url,
 }) => {
   const shareCookie = cookies.get("texfolia_share");
+  depends("app:workspace");
   const access = await resolveProjectAccess(
     locals.db,
     params.projectId,
@@ -72,7 +60,7 @@ export const load: PageServerLoad = async ({
     throw error(404, "Project not found");
   }
 
-  const [nodes, jobs, collaborators, shareLinks, threads] = await Promise.all([
+  const [nodes, jobs, collaborators, shareLinks] = await Promise.all([
     listProjectNodes(locals.db, params.projectId),
     listCompileJobs(locals.db, params.projectId, 10),
     locals.db
@@ -91,18 +79,17 @@ export const load: PageServerLoad = async ({
           .from(projectShareLink)
           .where(eq(projectShareLink.projectId, params.projectId))
       : Promise.resolve([]),
-    listProjectReviews(locals.db, params.projectId),
   ]);
 
   const resolvedConfig = await loadProjectConfig(
     locals.db,
-    locals.sources,
+    locals.s3,
     params.projectId,
     nodes,
   );
   const mainNode = pickMainFile(nodes, resolvedConfig.mainFile);
   const initialContent = mainNode
-    ? await readNodeText(locals.sources, mainNode.objectKey)
+    ? await readNodeText(locals.s3, mainNode.objectKey)
     : "";
 
   const recentProjects = locals.user
@@ -140,49 +127,8 @@ export const load: PageServerLoad = async ({
       role: l.role,
       createdAt: l.createdAt.toISOString(),
     })),
-    threads,
   };
 };
-
-async function addReviewThread(
-  { params, request, locals, cookies }: Parameters<Actions[string]>[0],
-  kind: "comment" | "suggestion",
-) {
-  const access = await resolveProjectAccess(
-    locals.db,
-    params.projectId,
-    locals.user?.id ?? null,
-    cookies.get("texfolia_share"),
-  );
-  if (!access) return fail(404, { error: "Project not found" });
-  const form = await request.formData();
-  const quote = String(form.get("quote") ?? "");
-  const startLine = optionalInt(form.get("startLine"));
-  const result = await createReviewThread(
-    locals.db,
-    access,
-    {
-      id: locals.user?.id ?? null,
-      name: locals.user?.name ?? "Guest",
-    },
-    {
-      kind,
-      nodeId: form.get("nodeId"),
-      body: form.get("body") ?? "",
-      quote: kind === "comment" ? quote.trim() || null : quote,
-      suggestedText: form.get("suggestedText") ?? "",
-      contextBefore: form.get("contextBefore"),
-      contextAfter: form.get("contextAfter"),
-      fromOffset: optionalInt(form.get("fromOffset")),
-      toOffset: optionalInt(form.get("toOffset")),
-      startLine,
-      endLine: optionalInt(form.get("endLine")) ?? startLine,
-    },
-  );
-  if (!result.ok) return fail(result.status, { error: result.error });
-  await notifyProjectReviewsChanged(locals.bindings, params.projectId);
-  return result;
-}
 
 export const actions: Actions = {
   updateConfig: async ({ params, request, locals, cookies }) => {
@@ -214,7 +160,7 @@ export const actions: Actions = {
 
     const res = await updateProjectConfig(
       locals.db,
-      locals.sources,
+      locals.s3,
       params.projectId,
       patch,
       {
@@ -230,6 +176,7 @@ export const actions: Actions = {
       },
     );
     if (!res.ok) return fail(res.status, { error: res.error });
+    await notifyProjectChanged(locals.bindings, params.projectId);
     return {
       ok: true,
       engine: res.config.engine,
@@ -359,159 +306,6 @@ export const actions: Actions = {
           eq(projectCollaborator.userId, userId),
         ),
       );
-    return { ok: true };
-  },
-
-  addComment: (event) => addReviewThread(event, "comment"),
-  addSuggestion: (event) => addReviewThread(event, "suggestion"),
-
-  acceptSuggestion: async ({ params, request, locals, cookies }) => {
-    const access = await resolveProjectAccess(
-      locals.db,
-      params.projectId,
-      locals.user?.id ?? null,
-      cookies.get("texfolia_share"),
-    );
-    if (!access) return fail(404, { error: "Project not found" });
-
-    const form = await request.formData();
-    const threadId = String(form.get("threadId") || "");
-    const actor = {
-      id: locals.user?.id ?? null,
-      name: locals.user?.name ?? "Guest",
-    };
-
-    const res = await acceptTypedSuggestion(
-      locals.db,
-      locals.sources,
-      access,
-      actor,
-      threadId,
-      {
-        onExternalWrite: (nodeId, text) => {
-          void notifyCollaborationExternalWrite(
-            locals.bindings,
-            params.projectId,
-            nodeId,
-            text,
-          );
-        },
-      },
-    );
-    if (!res.ok)
-      return fail(res.status, { error: res.error, reason: res.reason });
-    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
-    return {
-      ok: true,
-      nodeId: res.nodeId,
-      updatedText: res.updatedText,
-      objectKey: res.objectKey,
-    };
-  },
-
-  resolveComment: async ({ params, request, locals, cookies }) => {
-    const access = await resolveProjectAccess(
-      locals.db,
-      params.projectId,
-      locals.user?.id ?? null,
-      cookies.get("texfolia_share"),
-    );
-    if (!access) return fail(404, { error: "Project not found" });
-    const form = await request.formData();
-    const res = await updateReviewThreadStatus(
-      locals.db,
-      access,
-      { id: locals.user?.id ?? null, name: locals.user?.name ?? "Guest" },
-      String(form.get("threadId") || ""),
-      "resolved",
-    );
-    if (!res.ok) return fail(res.status, { error: res.error });
-    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
-    return { ok: true };
-  },
-
-  rejectComment: async ({ params, request, locals, cookies }) => {
-    const access = await resolveProjectAccess(
-      locals.db,
-      params.projectId,
-      locals.user?.id ?? null,
-      cookies.get("texfolia_share"),
-    );
-    if (!access) return fail(404, { error: "Project not found" });
-    const form = await request.formData();
-    const res = await updateReviewThreadStatus(
-      locals.db,
-      access,
-      { id: locals.user?.id ?? null, name: locals.user?.name ?? "Guest" },
-      String(form.get("threadId") || ""),
-      "rejected",
-    );
-    if (!res.ok) return fail(res.status, { error: res.error });
-    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
-    return { ok: true };
-  },
-
-  deleteComment: async ({ params, request, locals, cookies }) => {
-    const access = await resolveProjectAccess(
-      locals.db,
-      params.projectId,
-      locals.user?.id ?? null,
-      cookies.get("texfolia_share"),
-    );
-    if (!access) return fail(404, { error: "Project not found" });
-    const form = await request.formData();
-    const res = await deleteReviewThread(
-      locals.db,
-      access,
-      { id: locals.user?.id ?? null, name: locals.user?.name ?? "Guest" },
-      String(form.get("threadId") || ""),
-    );
-    if (!res.ok) return fail(res.status, { error: res.error });
-    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
-    return { ok: true };
-  },
-
-  reopenComment: async ({ params, request, locals, cookies }) => {
-    const access = await resolveProjectAccess(
-      locals.db,
-      params.projectId,
-      locals.user?.id ?? null,
-      cookies.get("texfolia_share"),
-    );
-    if (!access) return fail(404, { error: "Project not found" });
-    const form = await request.formData();
-    const res = await updateReviewThreadStatus(
-      locals.db,
-      access,
-      { id: locals.user?.id ?? null, name: locals.user?.name ?? "Guest" },
-      String(form.get("threadId") || ""),
-      "open",
-    );
-    if (!res.ok) return fail(res.status, { error: res.error });
-    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
-    return { ok: true };
-  },
-
-  replyComment: async ({ params, request, locals, cookies }) => {
-    const access = await resolveProjectAccess(
-      locals.db,
-      params.projectId,
-      locals.user?.id ?? null,
-      cookies.get("texfolia_share"),
-    );
-    if (!access) return fail(404, { error: "Project not found" });
-    const form = await request.formData();
-    const res = await replyToReviewThread(
-      locals.db,
-      access,
-      { id: locals.user?.id ?? null, name: locals.user?.name ?? "Guest" },
-      {
-        threadId: String(form.get("threadId") || ""),
-        body: String(form.get("body") || ""),
-      },
-    );
-    if (!res.ok) return fail(res.status, { error: res.error });
-    await notifyProjectReviewsChanged(locals.bindings, params.projectId);
     return { ok: true };
   },
 };

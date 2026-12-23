@@ -55,3 +55,18 @@ export function applyExternalTextToYDoc(doc: Y.Doc, nextText: string): boolean {
 
   return true;
 }
+
+/**
+ * Decide how a committed saved revision should land on the live draft.
+ * Unsaved live edits that overlap a different saved write are a conflict.
+ */
+export function resolveExternalDraftWrite(
+  live: string,
+  saved: string,
+  incoming: string,
+): "apply" | "noop" | "conflict" {
+  if (live === incoming) return "noop";
+  if (live === saved) return "apply";
+  if (incoming === saved) return "noop";
+  return "conflict";
+}

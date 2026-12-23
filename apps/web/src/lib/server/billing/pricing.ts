@@ -1,8 +1,6 @@
 export const storageNanosPerGbMonth = 100_000_000n;
 export const bytesPerGb = 1_000_000_000n;
 export const compileNanosPerHour = 100_000_000n;
-export const aiInputNanosPerToken = 200n;
-export const aiOutputNanosPerToken = 300n;
 
 export const freeLimits = {
   storageBytes: 500 * 1024 * 1024,
@@ -34,4 +32,20 @@ export function includedLimits(plan: PlanTier) {
   if (plan === proPlan.name) return proPlan.limits;
   if (plan === teamPlan.name) return teamPlan.limits;
   return freeLimits;
+}
+
+export type AgentTokenRates = {
+  inputNanosPerMillion: number;
+  outputNanosPerMillion: number;
+};
+
+export function agentCostNanos(
+  rates: AgentTokenRates,
+  inputTokens: number,
+  outputTokens: number,
+) {
+  const scaled =
+    BigInt(inputTokens) * BigInt(rates.inputNanosPerMillion) +
+    BigInt(outputTokens) * BigInt(rates.outputNanosPerMillion);
+  return (scaled + 999_999n) / 1_000_000n;
 }

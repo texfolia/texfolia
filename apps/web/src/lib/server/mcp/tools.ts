@@ -6,11 +6,11 @@ import * as v from "valibot";
 
 import {
   notifyCollaborationExternalWrite,
-  notifyProjectReviewsChanged,
+  notifyProjectChanged,
 } from "#lib/server/collaboration.ts";
 import { compileProject, getCompileArtifact } from "#lib/server/compile.ts";
 import { user } from "#lib/server/db/schema.ts";
-import { gitOperationFields, runGitOperation } from "#lib/server/git.ts";
+import { gitOperationSchema, runGitOperation } from "#lib/server/git.ts";
 import {
   listUserOrganizations,
   resolveUserOrganization,
@@ -23,12 +23,8 @@ import {
 } from "#lib/server/projects/access.ts";
 import { createProjectWithFiles } from "#lib/server/projects/lifecycle.ts";
 import {
-  acceptTypedSuggestion,
-  createReviewThread,
-  deleteReviewThread,
-  optionalAnchorFields,
-  replyToReviewThread,
-  updateReviewThreadStatus,
+  applyReviewOperation,
+  reviewOperationSchema,
 } from "#lib/server/projects/reviews.ts";
 import {
   projectIdField,
@@ -81,25 +77,6 @@ const compileArgsSchema = v.object({
   expectedSourceRevision: v.optional(
     v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/)),
   ),
-});
-
-const reviewArgsSchema = v.object({
-  ...projectIdArgsSchema.entries,
-  action: v.picklist([
-    "comment",
-    "suggest",
-    "reply",
-    "resolve",
-    "reopen",
-    "accept",
-    "reject",
-    "delete",
-  ]),
-  nodeId: v.optional(v.string()),
-  threadId: v.optional(v.string()),
-  body: v.optional(v.string()),
-  suggestedText: v.optional(v.string()),
-  ...optionalAnchorFields,
 });
 
 function failTool(message: string): never {
@@ -177,7 +154,7 @@ export function remoteProjectTools(
         input.files && input.files.length > 0
           ? input.files
           : [{ path: "main.tex", content: "" }];
-      const created = await createProjectWithFiles(locals.db, locals.sources, {
+      const created = await createProjectWithFiles(locals.db, locals.s3, {
         organizationId: org.id,
         name: input.name,
         files,
@@ -216,7 +193,7 @@ export function remoteProjectTools(
       for (const file of files) {
         const res = await writeProjectFileByPath(
           locals.db,
-          locals.sources,
+          locals.s3,
           projectId,
           file.path,
           file.bytes ?? file.content,
@@ -239,6 +216,7 @@ export function remoteProjectTools(
         }
         written.push(res.path);
       }
+      await notifyProjectChanged(bindings, projectId);
       return { files: written };
     }),
     toolDefinition({
@@ -251,6 +229,7 @@ export function remoteProjectTools(
       if (!canWrite(access.role)) return failTool("Write access required.");
       const res = await deleteProjectFileByPath(locals.db, projectId, path);
       if (!res.ok) return failTool(res.error);
+      await notifyProjectChanged(bindings, projectId);
       return { deleted: path };
     }),
     toolDefinition({
@@ -270,7 +249,8 @@ export function remoteProjectTools(
       }
       const res = await compileProject({
         db: locals.db,
-        sources: locals.sources,
+        sources: locals.s3,
+        bindings,
         projectId,
         userId,
         engine: options.engine,
@@ -283,62 +263,18 @@ export function remoteProjectTools(
     toolDefinition({
       name: "update_review",
       description: "Create or update an anchored comment or suggestion.",
-      inputSchema: toStandardJsonSchema(reviewArgsSchema),
-    }).server(async (args) => {
+      inputSchema: toStandardJsonSchema(reviewOperationSchema),
+    }).server(async (operation) => {
       requireWriteScope();
-      const { projectId } = args;
-      const access = await projectAccess(projectId);
-      const action = args.action;
+      const access = await projectAccess(operation.projectId);
       const actor = await getToolActor(locals, userId);
-      const threadId = typeof args.threadId === "string" ? args.threadId : "";
-      let result;
-      if (action === "comment" || action === "suggest")
-        result = await createReviewThread(locals.db, access, actor, {
-          ...args,
-          kind: action === "comment" ? "comment" : "suggestion",
-        });
-      else if (action === "reply")
-        result = await replyToReviewThread(locals.db, access, actor, args);
-      else if (action === "accept") {
-        const accepted = await acceptTypedSuggestion(
-          locals.db,
-          locals.sources,
-          access,
-          actor,
-          threadId,
-        );
-        if (accepted.ok) {
-          await notifyCollaborationExternalWrite(
-            bindings,
-            projectId,
-            accepted.nodeId,
-            accepted.updatedText,
-          );
-        }
-        result = accepted;
-      } else if (action === "delete")
-        result = await deleteReviewThread(locals.db, access, actor, threadId);
-      else if (
-        action === "resolve" ||
-        action === "reopen" ||
-        action === "reject"
-      ) {
-        const status =
-          action === "resolve"
-            ? "resolved"
-            : action === "reopen"
-              ? "open"
-              : "rejected";
-        result = await updateReviewThreadStatus(
-          locals.db,
-          access,
-          actor,
-          threadId,
-          status,
-        );
-      } else return failTool("Invalid review action.");
+      const result = await applyReviewOperation(
+        locals,
+        access,
+        actor,
+        operation,
+      );
       if (!result.ok) return failTool(result.error);
-      await notifyProjectReviewsChanged(bindings, projectId);
       return result;
     }),
     toolDefinition({
@@ -348,8 +284,7 @@ export function remoteProjectTools(
       inputSchema: toStandardJsonSchema(
         v.object({
           ...projectIdArgsSchema.entries,
-          ...gitOperationFields,
-          branch: v.optional(v.pipe(v.string(), v.regex(/\S/))),
+          ...gitOperationSchema.entries,
         }),
       ),
     }).server(async ({ projectId, ...options }) => {
@@ -364,12 +299,10 @@ export function remoteProjectTools(
         return failTool("Manage access required.");
       }
       const author = await getToolActor(locals, userId);
-      return await runGitOperation(locals.db, locals.sources, {
+      return await runGitOperation(locals, {
         ...options,
-        branch: options.branch?.trim(),
         projectId,
         userId,
-        bindings,
         authorName: author.name,
         authorEmail: author.email,
       });
@@ -387,7 +320,7 @@ export function remoteProjectTools(
       await projectAccess(projectId);
       const object = await getCompileArtifact(
         locals.db,
-        locals.artifacts,
+        locals.s3,
         projectId,
         jobId,
         "pdf",
@@ -400,7 +333,7 @@ export function remoteProjectTools(
             resource: {
               uri: `texfolia://projects/${projectId}/builds/${jobId}/output.pdf`,
               mimeType: "application/pdf",
-              blob: Buffer.from(await object.arrayBuffer()).toString("base64"),
+              blob: await object.transformToString("base64"),
             },
           },
         ],
@@ -419,7 +352,7 @@ export function remoteProjectTools(
       await projectAccess(projectId);
       const object = await getCompileArtifact(
         locals.db,
-        locals.artifacts,
+        locals.s3,
         projectId,
         jobId,
         "synctex",
@@ -432,7 +365,7 @@ export function remoteProjectTools(
             resource: {
               uri: `texfolia://projects/${projectId}/builds/${jobId}/output.synctex`,
               mimeType: "application/octet-stream",
-              blob: Buffer.from(await object.arrayBuffer()).toString("base64"),
+              blob: await object.transformToString("base64"),
             },
           },
         ],

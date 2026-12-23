@@ -49,7 +49,7 @@
       toOffset: number;
       replacement?: string;
       body: string;
-    }) => Promise<void>;
+    }) => Promise<boolean>;
     onResolveThread: (id: string) => Promise<void>;
     onReopenThread: (id: string) => Promise<void>;
     onAcceptSuggestion: (item: ReviewItem) => Promise<void>;
@@ -104,7 +104,7 @@
     const draft = workspace.draftReview;
     if (!draft) return;
     if (draft.kind === "comment" && !draftBody.trim()) return;
-    await onCreateReview({
+    const saved = await onCreateReview({
       nodeId: draft.nodeId,
       kind: draft.kind,
       startLine: draft.line,
@@ -115,6 +115,7 @@
       replacement: draft.kind === "suggestion" ? draftReplacement : undefined,
       body: draftBody.trim() || "Suggested edit",
     });
+    if (!saved) return;
     draftBody = "";
     draftReplacement = "";
     workspace.draftReview = null;

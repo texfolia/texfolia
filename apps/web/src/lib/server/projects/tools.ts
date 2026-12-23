@@ -98,10 +98,10 @@ export function projectInspectionTools(
       if (!node) throw new Error(`File not found: ${input.path}`);
       const binary = node.kind === "binary";
       const content = binary
-        ? Buffer.from(
-            await readNodeBytes(locals.sources, node.objectKey),
-          ).toString("base64")
-        : await readNodeText(locals.sources, node.objectKey);
+        ? Buffer.from(await readNodeBytes(locals.s3, node.objectKey)).toString(
+            "base64",
+          )
+        : await readNodeText(locals.s3, node.objectKey);
       if (!boundProjectId)
         return {
           path: node.path,
@@ -170,7 +170,7 @@ export function projectInspectionTools(
             }),
       ),
     }).server(async (input) =>
-      runGitOperation(locals.db, locals.sources, {
+      runGitOperation(locals, {
         projectId: await resolve(input),
         action: "diff" in input && input.diff === true ? "diff" : "status",
         path:
@@ -199,7 +199,7 @@ export function projectInspectionTools(
       ),
     }).server(async ({ query, prefix = "", ...input }, ctx) => {
       const projectId = await resolve(input);
-      return searchProjectFiles(locals.db, locals.sources, projectId, {
+      return searchProjectFiles(locals.db, locals.s3, projectId, {
         query,
         prefix,
         signal: ctx?.abortSignal,

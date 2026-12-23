@@ -1,7 +1,8 @@
-import { type AuthEnvironment, createAuth } from "#lib/server/auth.ts";
-import { createDb } from "#lib/server/db/index.ts";
+import { BETTER_AUTH_SECRET, ORIGIN } from "$app/env/private";
+import { env as workerEnv } from "cloudflare:workers";
 
-import type { CloudflareBindings } from "../../../app";
+import { createAuth } from "#lib/server/auth.ts";
+import { createDb } from "#lib/server/db/index.ts";
 
 const tokenEndpoints = new Set([
   "/api/auth/oauth2/token",
@@ -9,10 +10,7 @@ const tokenEndpoints = new Set([
   "/api/auth/oauth2/introspect",
 ]);
 
-export async function handleOAuthClientRequest(
-  request: Request,
-  env: CloudflareBindings & AuthEnvironment,
-) {
+export async function handleOAuthClientRequest(request: Request) {
   if (
     request.method !== "POST" ||
     request.headers.has("cookie") ||
@@ -22,14 +20,15 @@ export async function handleOAuthClientRequest(
     return;
   }
 
-  const connection = env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL;
-  if (!connection || !env.ORIGIN || !env.BETTER_AUTH_SECRET) {
+  const connection =
+    workerEnv.HYPERDRIVE?.connectionString ?? workerEnv.DATABASE_URL;
+  if (!connection || !ORIGIN || !BETTER_AUTH_SECRET) {
     return new Response("OAuth is unavailable", { status: 503 });
   }
 
   const db = createDb(connection);
   try {
-    return await createAuth(db, env, env).handler(request);
+    return await createAuth(db).handler(request);
   } finally {
     await db.$client.end();
   }

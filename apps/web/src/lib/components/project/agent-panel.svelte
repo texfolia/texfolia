@@ -20,8 +20,8 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import * as ScrollArea from "#lib/components/ui/scroll-area/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
+  import { agentModels } from "#lib/projects/agent-models.remote.ts";
   import {
-    AGENT_MODEL_LABEL,
     type AgentChatSettings,
     type AgentFilePolicy,
     type AgentPermissionMode,
@@ -50,6 +50,7 @@
   interface Props {
     workspace: ProjectWorkspaceState;
     threadTitle?: string;
+    threadModel?: string | null;
     messages?: AgentMessage[];
     mode?: AgentChatSettings["mode"];
     visibility?: AgentChatSettings["visibility"];
@@ -72,6 +73,7 @@
   let {
     workspace,
     threadTitle = "New chat",
+    threadModel = null,
     messages = [],
     owned = true,
     mode = "edit",
@@ -87,6 +89,8 @@
     onRejectProposal,
   }: Props = $props();
 
+  const catalog = agentModels();
+  let selectedModel = $derived(threadModel);
   let input = $state("");
   let filePolicy = $state<AgentFilePolicy | null>("ask");
   let selectedMode = $derived<AgentChatSettings["mode"] | null>(mode);
@@ -116,6 +120,7 @@
     return {
       title:
         titleDraft.trim() && titleDraft !== "New chat" ? titleDraft : undefined,
+      model: selectedModel || undefined,
       mode: selectedMode ?? "edit",
       visibility: selectedVisibility ?? "private",
       permissionMode: permissionMode ?? "read-only",
@@ -407,7 +412,34 @@
       {/if}
       <div class={styles.composerFooter}>
         <div class={styles.composerMeta}>
-          <span class="text-muted-foreground text-xs">{AGENT_MODEL_LABEL}</span>
+          <Select.Root
+            bind:value={selectedModel}
+            disabled={streaming ||
+              !owned ||
+              catalog.loading ||
+              !catalog.current?.length}
+          >
+            <Select.Trigger
+              size="sm"
+              aria-label="Agent model"
+              class={styles.modelSelect}
+            >
+              <Select.Value
+                placeholder={catalog.loading
+                  ? "Loading models…"
+                  : catalog.current?.length
+                    ? "Default model"
+                    : "No models available"}
+              />
+            </Select.Trigger>
+            <Select.Content>
+              {#each catalog.current ?? [] as model (model.value)}
+                <Select.Item value={model.value} label={model.label}
+                  >{model.label}</Select.Item
+                >
+              {/each}
+            </Select.Content>
+          </Select.Root>
           {#if owned && (workspace.canWrite || workspace.canReview)}
             <Select.Root bind:value={permissionMode} disabled={streaming}>
               <Select.Trigger

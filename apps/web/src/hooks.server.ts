@@ -1,25 +1,12 @@
 import { building } from "$app/env";
-import * as privateEnv from "$app/env/private";
-import {
-  ARTIFACTS_BUCKET,
-  DATABASE_URL,
-  R2_ACCESS_KEY_ID,
-  R2_ACCOUNT_ID,
-  R2_SECRET_ACCESS_KEY,
-  SOURCES_BUCKET,
-} from "$app/env/private";
-import { getRequestEvent } from "$app/server";
+import { DATABASE_URL } from "$app/env/private";
 import type { Handle } from "@sveltejs/kit/hooks";
-import {
-  isAuthPath,
-  sveltekitCookies,
-  svelteKitHandler,
-} from "better-auth/svelte-kit";
-import { env } from "cloudflare:workers";
+import { isAuthPath, svelteKitHandler } from "better-auth/svelte-kit";
+import { env, waitUntil } from "cloudflare:workers";
 
 import { createAuth } from "#lib/server/auth.ts";
 import { createDb } from "#lib/server/db/index.ts";
-import { resolveBuckets } from "#lib/server/storage.ts";
+import { createS3Client } from "#lib/server/storage.ts";
 
 const OAUTH_WELL_KNOWN_PATHS = new Set([
   "/.well-known/oauth-authorization-server/api/auth",
@@ -33,28 +20,16 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.bindings = bindings;
   const connectionString =
     bindings?.HYPERDRIVE?.connectionString ?? DATABASE_URL;
+  if (!connectionString) throw new Error("Database connection is unavailable");
   const db = createDb(connectionString);
-  const auth = createAuth(
-    db,
-    privateEnv,
-    bindings,
-    sveltekitCookies(getRequestEvent),
-  );
-  const { sources, artifacts } = resolveBuckets(bindings, {
-    ARTIFACTS_BUCKET,
-    R2_ACCESS_KEY_ID,
-    R2_ACCOUNT_ID,
-    R2_SECRET_ACCESS_KEY,
-    SOURCES_BUCKET,
-  });
-
+  const auth = createAuth(db);
   event.locals.db = db;
   event.locals.auth = auth;
-  event.locals.sources = sources;
-  event.locals.artifacts = artifacts;
 
   let streamOwnsConnection = false;
   try {
+    event.locals.s3 = createS3Client();
+
     if (!building && OAUTH_WELL_KNOWN_PATHS.has(event.url.pathname)) {
       return await auth.handler(event.request);
     }
@@ -81,7 +56,7 @@ export const handle: Handle = async ({ event, resolve }) => {
         .catch(() => {})
         .finally(() => db.$client.end());
       streamOwnsConnection = true;
-      event.platform?.ctx?.waitUntil(done);
+      if (typeof waitUntil === "function") waitUntil(done);
       return new Response(stream.readable, response);
     }
     return response;

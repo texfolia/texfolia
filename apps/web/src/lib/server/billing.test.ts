@@ -20,6 +20,7 @@ import {
   TOP_UP_METADATA_KEY,
 } from "./billing/ledger";
 import {
+  agentCostNanos,
   bytesPerGb,
   freeLimits,
   storageNanosPerGbMonth,
@@ -558,6 +559,56 @@ describe.skipIf(!runDbTests)(
       }
     });
 
+    test("records effective AI rates through idempotent settlement", async () => {
+      const [workspace] = await db
+        .insert(project)
+        .values({
+          organizationId: personalOrgId,
+          name: "Agent pricing",
+        })
+        .returning();
+      const turnId = crypto.randomUUID();
+      const rates = {
+        inputNanosPerMillion: 420_000_000,
+        outputNanosPerMillion: 900_000_000,
+      };
+      try {
+        expect(
+          await reserveAgentBudget(db, {
+            organizationId: personalOrgId,
+            userId: testUserId,
+            projectId: workspace.id,
+            turnId,
+            maximumNanos: agentCostNanos(rates, 5000, 1000),
+            rates,
+          }),
+        ).toBe(true);
+        const usage = {
+          inputTokens: 1111,
+          outputTokens: 20,
+          costNanos: agentCostNanos(rates, 1111, 20),
+          reported: true,
+        };
+        expect(usage.costNanos).toBe(484_620n);
+        await settleAgentBudget(db, personalOrgId, turnId, usage);
+        await settleAgentBudget(db, personalOrgId, turnId, usage);
+        const [entry] = await db
+          .select()
+          .from(creditEntry)
+          .where(eq(creditEntry.id, `ai:${turnId}`));
+        expect(entry.quotedNanos).toBe(484_620n);
+        expect(entry.amountNanos).toBe(0n);
+        expect(entry.details).toEqual({
+          ...rates,
+          inputTokens: 1111,
+          outputTokens: 20,
+        });
+      } finally {
+        await db.delete(creditEntry).where(eq(creditEntry.id, `ai:${turnId}`));
+        await db.delete(project).where(eq(project.id, workspace.id));
+      }
+    });
+
     test("AI and compile reservations cannot spend the same wallet balance", async () => {
       const organizationId = crypto.randomUUID();
       await db.insert(organization).values({
@@ -605,6 +656,10 @@ describe.skipIf(!runDbTests)(
             projectId: crypto.randomUUID(),
             turnId,
             maximumNanos: NANOS_PER_CENT,
+            rates: {
+              inputNanosPerMillion: 420_000_000,
+              outputNanosPerMillion: 900_000_000,
+            },
           }),
           reserveCompileBudget(db, {
             reservationId,

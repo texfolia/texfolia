@@ -1,7 +1,8 @@
 import { defineEnvVars } from "@sveltejs/kit/env";
 import * as v from "valibot";
 
-const optionalString = v.optional(v.string(), "");
+const optionalString = v.optional(v.string());
+const requiredString = v.pipe(v.string(), v.nonEmpty());
 
 export const variables = defineEnvVars({
   DATABASE_URL: {
@@ -10,39 +11,19 @@ export const variables = defineEnvVars({
   },
   ORIGIN: {
     description: "The app origin (base URL), e.g. `http://localhost:5173`.",
-    schema: optionalString,
+    schema: requiredString,
   },
   BETTER_AUTH_SECRET: {
     description: "Secret used to sign auth tokens.",
-    schema: optionalString,
+    schema: requiredString,
   },
   COMPILER_URL: {
     description: "LaTeX compiler service URL.",
-    schema: optionalString,
+    schema: requiredString,
   },
   COMPILER_TOKEN: {
     description: "Shared token for the LaTeX compiler service.",
-    schema: optionalString,
-  },
-  R2_ACCOUNT_ID: {
-    description: "R2 account ID or local S3 endpoint URL.",
-    schema: optionalString,
-  },
-  R2_ACCESS_KEY_ID: {
-    description: "S3/R2 access key ID.",
-    schema: optionalString,
-  },
-  R2_SECRET_ACCESS_KEY: {
-    description: "S3/R2 secret access key.",
-    schema: optionalString,
-  },
-  SOURCES_BUCKET: {
-    description: "R2/S3 bucket name for project sources.",
-    schema: optionalString,
-  },
-  ARTIFACTS_BUCKET: {
-    description: "R2/S3 bucket name for compile artifacts.",
-    schema: optionalString,
+    schema: requiredString,
   },
   GITHUB_CLIENT_ID: {
     description: "GitHub OAuth client ID.",
@@ -92,12 +73,21 @@ export const variables = defineEnvVars({
     description: "Stripe Team price ID.",
     schema: optionalString,
   },
+  AGENT_MARKUP_PERCENT: {
+    description: "Percentage added to Workers AI provider token rates.",
+    schema: v.optional(
+      v.pipe(
+        v.string(),
+        v.decimal(),
+        v.transform(Number),
+        v.minValue(0),
+        v.maxValue(100),
+      ),
+      "20",
+    ),
+  },
   CLOUDFLARE_ACCOUNT_ID: {
     description: "Cloudflare account ID for AI Gateway.",
-    schema: optionalString,
-  },
-  CLOUDFLARE_AI_GATEWAY_ID: {
-    description: "Cloudflare AI Gateway ID.",
     schema: optionalString,
   },
   CLOUDFLARE_AI_API_TOKEN: {

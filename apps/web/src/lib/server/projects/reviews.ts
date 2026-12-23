@@ -1,6 +1,16 @@
+import type { S3Client } from "@aws-sdk/client-s3";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
+import {
+  anchorContextRadius,
+  anchorFromQuote,
+  createAnchor,
+} from "#lib/review/anchor.ts";
+import {
+  notifyCollaborationExternalWrite,
+  notifyProjectReviewsChanged,
+} from "#lib/server/collaboration.ts";
 import type { Db, DbConnection } from "#lib/server/db/index.ts";
 import {
   projectComment,
@@ -13,7 +23,6 @@ import {
   type ProjectAccess,
 } from "#lib/server/projects/access.ts";
 import { readNodeText, saveNodeContent } from "#lib/server/projects/tree.ts";
-import type { ObjectBucket } from "#lib/server/storage.ts";
 import { applySuggestionReplacement } from "#lib/suggestions/apply.ts";
 
 export async function listProjectReviews(db: Db, projectId: string) {
@@ -78,38 +87,129 @@ export interface ReviewActor {
   agent?: boolean;
 }
 
-export const optionalAnchorFields = {
+const anchorFields = {
   quote: v.optional(v.nullable(v.string())),
-  contextBefore: v.optional(v.nullable(v.string())),
-  contextAfter: v.optional(v.nullable(v.string())),
-  fromOffset: v.optional(v.nullable(v.number())),
-  toOffset: v.optional(v.nullable(v.number())),
-  startLine: v.optional(v.nullable(v.number())),
-  endLine: v.optional(v.nullable(v.number())),
+  contextBefore: v.optional(
+    v.nullable(v.pipe(v.string(), v.maxLength(anchorContextRadius))),
+  ),
+  contextAfter: v.optional(
+    v.nullable(v.pipe(v.string(), v.maxLength(anchorContextRadius))),
+  ),
+  fromOffset: v.optional(
+    v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  ),
+  toOffset: v.optional(
+    v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  ),
+  startLine: v.optional(
+    v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1))),
+  ),
+  endLine: v.optional(
+    v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1))),
+  ),
 };
+const body = v.pipe(v.string(), v.regex(/\S/), v.maxLength(10_000));
+const id = v.pipe(v.string(), v.uuid());
 
-const body = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(10_000));
-const nodeId = v.pipe(v.string(), v.uuid());
-const newThreadSchema = v.variant("kind", [
+export const reviewOperationSchema = v.variant("action", [
   v.object({
-    ...optionalAnchorFields,
-    kind: v.literal("comment"),
-    nodeId,
+    ...anchorFields,
+    projectId: id,
+    action: v.literal("comment"),
+    nodeId: id,
     body,
   }),
   v.object({
-    ...optionalAnchorFields,
-    kind: v.literal("suggestion"),
-    nodeId,
+    ...anchorFields,
+    projectId: id,
+    action: v.literal("suggest"),
+    nodeId: id,
     quote: v.pipe(v.string(), v.minLength(1)),
     suggestedText: v.string(),
-    body: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(10_000))),
+    body: v.optional(v.pipe(v.string(), v.maxLength(10_000))),
+  }),
+  v.object({
+    projectId: id,
+    action: v.literal("reply"),
+    threadId: id,
+    body,
+  }),
+  v.object({
+    projectId: id,
+    action: v.picklist(["resolve", "reject", "reopen", "delete", "accept"]),
+    threadId: id,
   }),
 ]);
-const replyReviewSchema = v.object({
-  threadId: v.pipe(v.string(), v.uuid()),
-  body,
-});
+
+type ReviewOperation = v.InferOutput<typeof reviewOperationSchema>;
+
+export async function applyReviewOperation(
+  { db, s3: sources, bindings }: App.Locals,
+  access: ProjectAccess,
+  actor: ReviewActor,
+  operation: ReviewOperation,
+  allowDraft = false,
+) {
+  const { action } = operation;
+  const projectId = access.project.id;
+  if (operation.projectId !== projectId) {
+    return { ok: false as const, status: 404, error: "Project not found" };
+  }
+  if (action === "accept") {
+    const accepted = await acceptTypedSuggestion(
+      db,
+      sources,
+      access,
+      actor,
+      operation.threadId,
+    );
+    if (!accepted.ok) return accepted;
+    await notifyCollaborationExternalWrite(
+      bindings,
+      projectId,
+      accepted.nodeId,
+      accepted.updatedText,
+    );
+    await notifyProjectReviewsChanged(bindings, projectId);
+    return { ...accepted, action };
+  }
+  const result = await (async () => {
+    switch (action) {
+      case "comment":
+      case "suggest":
+        return createReviewThread(
+          db,
+          sources,
+          access,
+          actor,
+          operation,
+          allowDraft,
+        );
+      case "reply":
+        return replyToReviewThread(db, access, actor, operation);
+      case "delete":
+        return deleteReviewThread(db, access, actor, operation.threadId);
+      case "resolve":
+      case "reject":
+      case "reopen":
+        return updateReviewThreadStatus(
+          db,
+          access,
+          actor,
+          operation.threadId,
+          action === "resolve"
+            ? "resolved"
+            : action === "reject"
+              ? "rejected"
+              : "open",
+        );
+    }
+  })();
+
+  if (!result.ok) return result;
+  await notifyProjectReviewsChanged(bindings, projectId);
+  return { ...result, action };
+}
 
 async function assertTextNodeInProject(
   db: DbConnection,
@@ -131,21 +231,20 @@ async function assertTextNodeInProject(
   return node;
 }
 
-export async function createReviewThread(
+async function createReviewThread(
   db: Db,
+  sources: S3Client,
   access: ProjectAccess,
   actor: ReviewActor,
-  rawInput: unknown,
+  operation: Extract<ReviewOperation, { action: "comment" | "suggest" }>,
+  allowDraft: boolean,
 ): Promise<
   { ok: true; threadId: string } | { ok: false; status: number; error: string }
 > {
   if (!canComment(access.role)) {
     return { ok: false, status: 403, error: "Review access required" };
   }
-  const parsed = v.safeParse(newThreadSchema, rawInput);
-  if (!parsed.success)
-    return { ok: false, status: 400, error: parsed.issues[0].message };
-  const { body, ...input } = parsed.output;
+  const { body, action, projectId: _projectId, ...input } = operation;
   const projectId = access.project.id;
   const author = {
     authorId: actor.id,
@@ -154,42 +253,97 @@ export async function createReviewThread(
   };
 
   return db.transaction(async (tx) => {
-    if (!(await assertTextNodeInProject(tx, projectId, input.nodeId))) {
+    const node = await assertTextNodeInProject(tx, projectId, input.nodeId);
+    if (!node) {
       return { ok: false, status: 404, error: "Target file not found" };
+    }
+
+    const {
+      quote,
+      fromOffset,
+      toOffset,
+      startLine,
+      endLine,
+      contextBefore,
+      contextAfter,
+      ...threadInput
+    } = input;
+    let anchor;
+    if (quote) {
+      const text = await readNodeText(sources, node.objectKey);
+      if (
+        fromOffset != null &&
+        toOffset != null &&
+        text.slice(fromOffset, toOffset) === quote
+      ) {
+        anchor = createAnchor(text, fromOffset, toOffset);
+      } else if (
+        allowDraft &&
+        canWrite(access.role) &&
+        fromOffset != null &&
+        toOffset === fromOffset + quote.length &&
+        startLine != null &&
+        endLine != null &&
+        endLine >= startLine &&
+        contextBefore != null &&
+        contextAfter != null
+      ) {
+        anchor = {
+          quote,
+          fromOffset,
+          toOffset,
+          startLine,
+          endLine,
+          contextBefore,
+          contextAfter,
+        };
+      } else {
+        const selection = anchorFromQuote(text, quote, startLine ?? undefined);
+        if (!selection.ok) {
+          return {
+            ok: false,
+            status: 409,
+            error:
+              selection.reason === "ambiguous"
+                ? "The review quote matches multiple passages."
+                : "The review quote no longer matches the file.",
+          };
+        }
+        anchor = selection.anchor;
+      }
     }
     const [thread] = await tx
       .insert(projectCommentThread)
-      .values({ ...input, ...author, projectId, status: "open" })
+      .values({
+        ...threadInput,
+        kind: action === "suggest" ? "suggestion" : "comment",
+        startLine,
+        endLine,
+        ...anchor,
+        ...author,
+        projectId,
+        status: "open",
+      })
       .returning({ id: projectCommentThread.id });
     await tx.insert(projectComment).values({
       ...author,
       projectId,
       threadId: thread.id,
-      body: body || "Suggested edit",
+      body: body?.trim() || "Suggested edit",
     });
     return { ok: true, threadId: thread.id };
   });
 }
 
-export async function replyToReviewThread(
+async function replyToReviewThread(
   db: Db,
   access: ProjectAccess,
   actor: ReviewActor,
-  rawInput: unknown,
+  { threadId, body }: Extract<ReviewOperation, { action: "reply" }>,
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   if (!canComment(access.role)) {
     return { ok: false, status: 403, error: "Commenting is not allowed" };
   }
-  const parsed = v.safeParse(replyReviewSchema, rawInput);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      status: 400,
-      error: parsed.issues[0]?.message ?? "Invalid reply payload",
-    };
-  }
-  const { threadId, body } = parsed.output;
-
   const [thread] = await db
     .select({ id: projectCommentThread.id })
     .from(projectCommentThread)
@@ -207,7 +361,7 @@ export async function replyToReviewThread(
   await db.insert(projectComment).values({
     threadId,
     projectId: access.project.id,
-    body,
+    body: body.trim(),
     authorId: actor.id,
     authorName: actor.name,
     createdByAgent: actor.agent ?? false,
@@ -215,7 +369,7 @@ export async function replyToReviewThread(
   return { ok: true };
 }
 
-export async function updateReviewThreadStatus(
+async function updateReviewThreadStatus(
   db: Db,
   access: ProjectAccess,
   actor: ReviewActor,
@@ -281,7 +435,7 @@ export async function updateReviewThreadStatus(
   return { ok: true };
 }
 
-export async function deleteReviewThread(
+async function deleteReviewThread(
   db: Db,
   access: ProjectAccess,
   actor: ReviewActor,
@@ -330,13 +484,12 @@ export async function deleteReviewThread(
  * Applies a typed suggestion via a checked write to R2 + PostgreSQL and ONLY
  * marks the suggestion `"accepted"` after the write succeeds.
  */
-export async function acceptTypedSuggestion(
+async function acceptTypedSuggestion(
   db: Db,
-  sources: ObjectBucket,
+  sources: S3Client,
   access: ProjectAccess,
   actor: ReviewActor,
   threadId: string,
-  opts: { onExternalWrite?: (nodeId: string, text: string) => void } = {},
 ): Promise<
   | { ok: true; nodeId: string; updatedText: string; objectKey: string }
   | { ok: false; status: number; error: string; reason?: string }
@@ -349,7 +502,7 @@ export async function acceptTypedSuggestion(
     };
   }
 
-  const result = await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const [thread] = await tx
       .select()
       .from(projectCommentThread)
@@ -459,6 +612,4 @@ export async function acceptTypedSuggestion(
       objectKey: writeResult.objectKey,
     };
   });
-  if (result.ok) opts.onExternalWrite?.(result.nodeId, result.updatedText);
-  return result;
 }

@@ -1,8 +1,15 @@
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { env } from "cloudflare:workers";
 import type { Connection, ConnectionContext } from "partyserver";
 import { YServer } from "y-partyserver";
+import * as Y from "yjs";
 
-import { applyExternalTextToYDoc } from "#lib/server/collaboration/doc.ts";
-import { resolveBuckets } from "#lib/server/storage.ts";
+import {
+  applyExternalTextToYDoc,
+  parseCollaborationRoomName,
+  resolveExternalDraftWrite,
+} from "#lib/server/collaboration/doc.ts";
+import { createS3Client } from "#lib/server/storage.ts";
 
 export interface CollaborationConnectionState {
   readOnly: boolean;
@@ -11,15 +18,16 @@ export interface CollaborationConnectionState {
   name: string;
 }
 
+const YJS_STATE_KEY = "yjs";
+const OBJECT_KEY = "objectKey";
+const SAVED_TEXT_KEY = "savedText";
+
 /**
  * PartyServer + y-partyserver Durable Object for live Yjs document sync.
- * One room per `(projectId, nodeId)`. PostgreSQL + R2 remain authoritative for
- * committed revisions; this DO owns live collaborative editing state and
- * converges external writes into active sessions.
+ * One room per `(projectId, nodeId)`. The Durable Object owns the durable live
+ * draft; PostgreSQL and S3 own immutable saved revisions.
  */
 export class ProjectCollaboration extends YServer {
-  #committedText = "";
-
   static override options = {
     hibernate: true,
   };
@@ -42,7 +50,11 @@ export class ProjectCollaboration extends YServer {
       userId,
       name,
     } satisfies CollaborationConnectionState);
-    if (!reviews) await super.onConnect(connection, ctx);
+    if (!reviews) {
+      const key = await this.ctx.storage.get<string>(OBJECT_KEY);
+      await this.#seedDraft(key ?? null);
+      await super.onConnect(connection, ctx);
+    }
   }
 
   override isReadOnly(connection: Connection): boolean {
@@ -52,14 +64,51 @@ export class ProjectCollaboration extends YServer {
 
   override async onStart(props?: Record<string, unknown>): Promise<void> {
     if (typeof props?.objectKey === "string") {
-      const { sources } = resolveBuckets(this.env, this.env);
-      const object = await sources.get(props.objectKey);
-      if (object) {
-        this.#committedText = await object.text();
-        this.document.getText("content").insert(0, this.#committedText);
-      }
+      await this.ctx.storage.put(OBJECT_KEY, props.objectKey);
     }
     await super.onStart();
+  }
+
+  override async onLoad(): Promise<void> {
+    if (this.#isReviewsRoom()) return;
+    const stored = await this.ctx.storage.get<Uint8Array>(YJS_STATE_KEY);
+    if (stored) {
+      Y.applyUpdate(this.document, stored);
+      return;
+    }
+    const key = await this.ctx.storage.get<string>(OBJECT_KEY);
+    if (key) await this.#seedDraft(key);
+  }
+
+  async #seedDraft(key: string | null) {
+    if ((await this.ctx.storage.get<string>(SAVED_TEXT_KEY)) !== undefined) {
+      return;
+    }
+
+    let savedText = "";
+    if (key) {
+      const { Body } = await createS3Client().send(
+        new GetObjectCommand({ Bucket: env.SOURCES_BUCKET, Key: key }),
+      );
+      if (!Body) throw new Error("Saved revision has no source body");
+      savedText = await Body.transformToString();
+      if ((await this.ctx.storage.get<string>(SAVED_TEXT_KEY)) !== undefined) {
+        return;
+      }
+    }
+    if (savedText) this.document.getText("content").insert(0, savedText);
+    await this.ctx.storage.put({
+      [SAVED_TEXT_KEY]: savedText,
+      [YJS_STATE_KEY]: Y.encodeStateAsUpdate(this.document),
+    });
+  }
+
+  override async onSave(): Promise<void> {
+    if (this.#isReviewsRoom()) return;
+    await this.ctx.storage.put(
+      YJS_STATE_KEY,
+      Y.encodeStateAsUpdate(this.document),
+    );
   }
 
   override async onMessage(
@@ -76,19 +125,68 @@ export class ProjectCollaboration extends YServer {
       this.broadcast("reviews-changed");
       return new Response(null, { status: 204 });
     }
+    if (request.method === "POST" && url.pathname === "/project-changed") {
+      this.broadcast("project-changed");
+      return new Response(null, { status: 204 });
+    }
+    if (request.method === "GET" && url.pathname === "/snapshot") {
+      if (this.#isReviewsRoom()) {
+        return new Response("Not a document room", { status: 400 });
+      }
+      await this.#seedDraft(url.searchParams.get("objectKey"));
+      const base = await this.ctx.storage.get<string>(SAVED_TEXT_KEY);
+      return Response.json({
+        text: this.document.getText("content").toString(),
+        base,
+      });
+    }
+    if (request.method === "POST" && url.pathname === "/checkpointed") {
+      if (this.#isReviewsRoom()) {
+        return new Response("Not a document room", { status: 400 });
+      }
+      const body: { base?: unknown; text?: unknown } = await request.json();
+      if (typeof body.base !== "string" || typeof body.text !== "string") {
+        return new Response("Invalid checkpoint", { status: 400 });
+      }
+      const base = await this.ctx.storage.get<string>(SAVED_TEXT_KEY);
+      if (base !== body.base && base !== body.text) {
+        return new Response("Draft base changed", { status: 409 });
+      }
+      await this.ctx.storage.put({
+        [SAVED_TEXT_KEY]: body.text,
+        [YJS_STATE_KEY]: Y.encodeStateAsUpdate(this.document),
+      });
+      return new Response(null, { status: 204 });
+    }
     if (request.method === "POST" && url.pathname === "/external-write") {
+      if (this.#isReviewsRoom()) {
+        return new Response("Not a document room", { status: 400 });
+      }
       const body = (await request.json()) as { text?: unknown };
       if (typeof body.text !== "string") {
         return new Response("Invalid text payload", { status: 400 });
       }
-      const current = this.document.getText("content").toString();
-      if (current === this.#committedText)
+      const live = this.document.getText("content").toString();
+      const saved =
+        (await this.ctx.storage.get<string>(SAVED_TEXT_KEY)) ?? live;
+      const decision = resolveExternalDraftWrite(live, saved, body.text);
+      if (decision === "conflict") {
+        this.broadcastCustomMessage("draft-conflict");
+        return Response.json({ ok: false, conflict: true }, { status: 409 });
+      }
+      if (decision === "apply") {
         applyExternalTextToYDoc(this.document, body.text);
-      this.#committedText = body.text;
-      return new Response(JSON.stringify({ ok: true }), {
-        headers: { "Content-Type": "application/json" },
+      }
+      await this.ctx.storage.put({
+        [SAVED_TEXT_KEY]: body.text,
+        [YJS_STATE_KEY]: Y.encodeStateAsUpdate(this.document),
       });
+      return Response.json({ ok: true });
     }
     return super.onRequest(request);
+  }
+
+  #isReviewsRoom() {
+    return parseCollaborationRoomName(this.name)?.nodeId === "reviews";
   }
 }

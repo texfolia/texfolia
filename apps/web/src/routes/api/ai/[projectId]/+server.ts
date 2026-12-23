@@ -4,20 +4,22 @@ import { waitUntil } from "cloudflare:workers";
 import { and, asc, desc, eq, gt, or, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import { AGENT_MODEL } from "#lib/projects/agent-settings.ts";
+import { agentCatalog } from "#lib/server/agent/catalog.ts";
 import {
   agentAdapter,
   type AgentReply,
-  MAX_RUN_NANOS,
+  MAX_ITERATIONS,
   RUN_TIMEOUT_MS,
   runProjectAgent,
 } from "#lib/server/agent/run.ts";
 import { reserveAgentBudget } from "#lib/server/billing/ledger.ts";
+import { agentCostNanos } from "#lib/server/billing/pricing.ts";
 import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
 import { createDb } from "#lib/server/db/index.ts";
-import { aiThread, aiTurn } from "#lib/server/db/schema.ts";
+import { aiThread, aiTurn, user } from "#lib/server/db/schema.ts";
 import { canWrite, resolveProjectAccess } from "#lib/server/projects/access.ts";
 import { writeProjectFileByPath } from "#lib/server/projects/tree.ts";
+import { parseSettings } from "#lib/settings/settings.schema.ts";
 
 import type { RequestEvent, RequestHandler } from "./$types";
 
@@ -35,7 +37,7 @@ const startSchema = v.object({
   clientRunId: uuid,
   prompt: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(12_000)),
   activePath: v.optional(v.pipe(v.string(), v.maxLength(1024))),
-  model: v.optional(v.literal(AGENT_MODEL)),
+  model: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(255))),
   editPolicy: v.optional(v.picklist(["deny", "ask", "allow"]), "ask"),
   permissionMode: v.optional(
     v.picklist(["read-only", "custom", "full"]),
@@ -260,7 +262,7 @@ export const PATCH: RequestHandler = async (event) => {
       }
       const saved = await writeProjectFileByPath(
         tx,
-        locals.sources,
+        locals.s3,
         projectId,
         proposal.path,
         proposal.content,
@@ -294,79 +296,105 @@ export const POST: RequestHandler = async (event) => {
   );
   if (!parsed.success) throw error(400, "Invalid prompt or model");
   const body = parsed.output;
-  const adapter = agentAdapter(locals.bindings);
-  if (!adapter) throw error(503, "Workers AI is unavailable");
-  const { thread, turn, history } = await locals.db.transaction(async (tx) => {
-    const [thread] = body.threadId
-      ? await tx
-          .select()
-          .from(aiThread)
-          .where(
-            and(
-              eq(aiThread.id, body.threadId),
-              eq(aiThread.projectId, projectId),
-              eq(aiThread.userId, userId),
-            ),
-          )
-          .for("update")
-      : await tx
-          .insert(aiThread)
-          .values({
-            projectId,
-            userId,
-            model: AGENT_MODEL,
-            title: body.title ?? body.prompt.slice(0, 60),
-            mode: body.mode,
-            visibility: body.visibility,
-          })
-          .returning();
-    if (!thread) throw error(404, "Thread not found");
-    const history = await tx
-      .select()
-      .from(aiTurn)
-      .where(eq(aiTurn.threadId, thread.id))
-      .orderBy(desc(aiTurn.position))
-      .limit(12);
-    if (history.some((row) => row.clientRunId === body.clientRunId)) {
-      throw error(
-        409,
-        "This run already exists. Open its transcript to reconnect.",
-      );
-    }
-    if (
-      history.some(
-        (row) =>
-          row.status === "running" &&
-          Date.now() - row.createdAt.getTime() < RUN_TIMEOUT_MS + 5000,
-      )
-    ) {
-      throw error(409, "A run is already in progress for this chat");
-    }
-    const [turn] = await tx
-      .insert(aiTurn)
-      .values({
-        threadId: thread.id,
-        userId,
-        model: AGENT_MODEL,
-        clientRunId: body.clientRunId,
-        position: (history[0]?.position ?? 0) + 1,
-        prompt: {
-          text: body.prompt,
-          activePath: body.activePath,
-          editPolicy: body.editPolicy,
-          permissionMode: body.permissionMode,
-          allowBuild: body.allowBuild,
-          allowReview: body.allowReview,
-          allowGit: body.allowGit,
-        },
-      })
-      .returning();
-    await tx
-      .update(aiThread)
-      .set({ updatedAt: new Date(), model: AGENT_MODEL })
-      .where(eq(aiThread.id, thread.id));
-    return { thread, turn, history };
+  const catalog = await agentCatalog().catch((cause) => {
+    console.error("Workers AI catalog unavailable", cause);
+    error(503, "Workers AI model catalog is unavailable");
   });
+  if (!catalog.length)
+    error(503, "No compatible Workers AI models are available");
+  const [account] = await locals.db
+    .select({ settings: user.settings })
+    .from(user)
+    .where(eq(user.id, userId));
+  const preferred = parseSettings(account?.settings).ai.defaultModel;
+
+  const connectionString =
+    locals.bindings?.HYPERDRIVE?.connectionString ?? DATABASE_URL;
+  if (!connectionString) error(503, "Database connection is unavailable");
+  const { thread, turn, history, model, adapter } = await locals.db.transaction(
+    async (tx) => {
+      const [existing] = body.threadId
+        ? await tx
+            .select()
+            .from(aiThread)
+            .where(
+              and(
+                eq(aiThread.id, body.threadId),
+                eq(aiThread.projectId, projectId),
+                eq(aiThread.userId, userId),
+              ),
+            )
+            .for("update")
+        : [];
+      if (body.threadId && !existing) error(404, "Thread not found");
+      const modelId =
+        body.model ?? existing?.model ?? (preferred || catalog[0]?.id);
+      const model = catalog.find(({ id }) => id === modelId);
+      if (!model) error(400, "Choose an available Workers AI model");
+      const adapter = agentAdapter(model.id, locals.bindings);
+      if (!adapter) error(503, "Workers AI is unavailable");
+
+      const [thread] = existing
+        ? [existing]
+        : await tx
+            .insert(aiThread)
+            .values({
+              projectId,
+              userId,
+              model: model.id,
+              title: body.title ?? body.prompt.slice(0, 60),
+              mode: body.mode,
+              visibility: body.visibility,
+            })
+            .returning();
+      if (!thread) throw error(404, "Thread not found");
+      const history = await tx
+        .select()
+        .from(aiTurn)
+        .where(eq(aiTurn.threadId, thread.id))
+        .orderBy(desc(aiTurn.position))
+        .limit(12);
+      if (history.some((row) => row.clientRunId === body.clientRunId)) {
+        throw error(
+          409,
+          "This run already exists. Open its transcript to reconnect.",
+        );
+      }
+      if (
+        history.some(
+          (row) =>
+            row.status === "running" &&
+            Date.now() - row.createdAt.getTime() < RUN_TIMEOUT_MS + 5000,
+        )
+      ) {
+        throw error(409, "A run is already in progress for this chat");
+      }
+      const [turn] = await tx
+        .insert(aiTurn)
+        .values({
+          threadId: thread.id,
+          userId,
+          model: model.id,
+          clientRunId: body.clientRunId,
+          position: (history[0]?.position ?? 0) + 1,
+          prompt: {
+            text: body.prompt,
+            activePath: body.activePath,
+            editPolicy: body.editPolicy,
+            permissionMode: body.permissionMode,
+            allowBuild: body.allowBuild,
+            allowReview: body.allowReview,
+            allowGit: body.allowGit,
+          },
+        })
+        .returning();
+      await tx
+        .update(aiThread)
+        .set({ updatedAt: new Date(), model: model.id })
+        .where(eq(aiThread.id, thread.id));
+      return { thread, turn, history, model, adapter };
+    },
+  );
 
   let reserved = false;
   try {
@@ -375,7 +403,12 @@ export const POST: RequestHandler = async (event) => {
       userId,
       projectId,
       turnId: turn.id,
-      maximumNanos: MAX_RUN_NANOS,
+      maximumNanos: agentCostNanos(
+        model.rates,
+        MAX_ITERATIONS * model.contextLength,
+        MAX_ITERATIONS * model.outputLimit,
+      ),
+      rates: model.rates,
     });
   } finally {
     if (!reserved)
@@ -406,15 +439,15 @@ export const POST: RequestHandler = async (event) => {
         threadId: thread.id,
         clientRunId: turn.clientRunId,
       });
-      const runDb = createDb(
-        locals.bindings?.HYPERDRIVE?.connectionString ?? DATABASE_URL,
-      );
+      const runDb = createDb(connectionString);
       const run = runProjectAgent({
         organizationId: access.project.organizationId,
         locals: { ...locals, db: runDb },
         projectId,
         userId,
         adapter,
+        outputLimit: model.outputLimit,
+        rates: model.rates,
         delivery: delivery.signal,
         threadId: thread.id,
         turnId: turn.id,

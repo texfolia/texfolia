@@ -13,6 +13,7 @@ import {
   applyExternalTextToYDoc,
   collaborationRoomName,
   parseCollaborationRoomName,
+  resolveExternalDraftWrite,
 } from "./collaboration/doc";
 import {
   classifyCompileOutcome,
@@ -231,6 +232,12 @@ describe("PartyServer Yjs collaboration convergence", () => {
     );
     expect(docB.getText("content").toString()).toBe(
       "Header\nTitle\nUpdated Body\nA123\n",
+    );
+    expect(resolveExternalDraftWrite("draft", "saved", "saved")).toBe("noop");
+    expect(resolveExternalDraftWrite("saved", "saved", "next")).toBe("apply");
+    expect(resolveExternalDraftWrite("next", "saved", "next")).toBe("noop");
+    expect(resolveExternalDraftWrite("draft", "saved", "next")).toBe(
+      "conflict",
     );
   });
 });

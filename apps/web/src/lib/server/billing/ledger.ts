@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import {
+  type AgentTokenRates,
   compileNanosPerHour,
   includedLimits,
   type PlanTier,
@@ -543,6 +544,7 @@ export async function reserveAgentBudget(
     projectId: string;
     turnId: string;
     maximumNanos: bigint;
+    rates: AgentTokenRates;
   },
 ) {
   return db.transaction(async (tx) => {
@@ -596,6 +598,7 @@ export async function reserveAgentBudget(
       userId: opts.userId,
       projectId: opts.projectId,
       turnId: opts.turnId,
+      details: opts.rates,
     });
     return true;
   });
@@ -640,6 +643,7 @@ export async function settleAgentBudget(
         includedUnits: 0n,
         holdUntil: null,
         details: {
+          ...hold.details,
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,
         },
