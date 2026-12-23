@@ -40,6 +40,7 @@ jobs:
             target
           key: ${{ runner.os }}-latex-rust-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: ${{ runner.os }}-latex-rust-${{ hashFiles('rust-toolchain.toml') }}-
+      - run: rustup toolchain install
       - name: Install the WASM binding generator
         run: wasm-bindgen --version || cargo install --locked wasm-bindgen-cli --version 0.2.121
       - run: bunx turbo run test:rust

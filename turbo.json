@@ -128,7 +128,10 @@
       "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
       "outputLogs": "new-only"
     },
+    // Runs after the format check, so that on a new machine only one of them
+    // makes rustup install the pinned toolchain.
     "//#lint:rust": {
+      "dependsOn": ["//#format:check:rust"],
       "command": [
         "cargo",
         "clippy",

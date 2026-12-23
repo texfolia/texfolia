@@ -29,8 +29,6 @@ jobs:
   e2e:
     name: Browser tests
     runs-on: ubuntu-latest
-    env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
@@ -39,6 +37,7 @@ jobs:
           docker compose up --wait --quiet-pull &
           services=$!
           bun install --frozen-lockfile
+          bun scripts/copy-env-examples.ts
           bun run playwright install chromium --only-shell
           bun run build --filter=web
           wait $services
