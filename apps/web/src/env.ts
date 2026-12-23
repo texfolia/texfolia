@@ -94,11 +94,4 @@ export const variables = defineEnvVars({
     description: "Cloudflare API token with Workers AI access.",
     schema: optionalString,
   },
-  CLOUDFLARE_API_URL: {
-    description: "Cloudflare API base URL. Local tests point it at a fixture.",
-    schema: v.optional(
-      v.pipe(v.string(), v.url()),
-      "https://api.cloudflare.com/client/v4",
-    ),
-  },
 });

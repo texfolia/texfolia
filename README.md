@@ -89,9 +89,6 @@ your `.env` holds. Each test creates its own account. To run one test, pass part
 of its name, such as `bun run test:e2e -g "view link"`. A failed test leaves a
 trace in `test-results`.
 
-The agent test serves a stand-in for the Workers AI catalog and model on port
-8799 and makes no requests to Cloudflare.
-
 ## System design
 
 - **Web app:** SvelteKit and UI SDK on Cloudflare Workers (`texfolia.com`). It serves the public pages and the workspace. The workspace reads and changes projects through SvelteKit remote functions in `apps/web/src/lib/**/*.remote.ts`, which call the operations in `src/lib/server`. The agent and the MCP server call the same operations.

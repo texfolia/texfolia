@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { eq } from "drizzle-orm";
-import { Pool } from "pg";
 import type Stripe from "stripe";
 
 import {
@@ -45,29 +44,7 @@ import {
   subscription,
   user,
 } from "./db/schema";
-
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgres://postgres:postgres@localhost:5432/postgres";
-
-async function hasDatabase() {
-  if (process.env.DATABASE_URL) return true;
-  const pool = new Pool({
-    connectionString: DATABASE_URL,
-    max: 1,
-    connectionTimeoutMillis: 500,
-  });
-  try {
-    await pool.query('SELECT 1 FROM "stripe_webhook_event" LIMIT 1');
-    return true;
-  } catch {
-    return false;
-  } finally {
-    await pool.end().catch(() => {});
-  }
-}
-
-const runDbTests = await hasDatabase();
+import { DATABASE_URL, runDbTests } from "./db/testing";
 
 describe("organization billing scope rules", () => {
   test("enforces monthly organization-scoped Pro and Team plans", () => {
