@@ -101,14 +101,8 @@
           );
         }
       }}
-      onRegisterActions={(actions) => {
-        if (
-          !actions ||
-          workspace.compact ||
-          workspace.layout.activePanelId === node.id
-        )
-          workspace.editorActions = actions;
-      }}
+      onRegisterActions={(actions) =>
+        workspace.registerEditorActions(node.id, actions)}
     />
   </section>
 {/if}

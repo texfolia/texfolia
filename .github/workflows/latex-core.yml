@@ -1,39 +1,21 @@
 name: Rust LaTeX core
 
+# `bun run lint` in ci.yml covers rustfmt and Clippy.
 on:
   pull_request:
-    paths:
+    paths: &paths
       - "Cargo.*"
       - "rust-toolchain.toml"
       - "crates/**"
       - "scripts/latex-core/**"
-      - "scripts/turbo-without-cargo.mjs"
-      - "packages/cli/**"
       - "packages/latex/**"
-      - "packages/codemirror-lang-latex/test/cases.txt"
       - "packages/lint/**"
-      - "bun.lock"
-      - "package.json"
+      - "packages/codemirror-lang-latex/test/cases.txt"
       - "turbo.json"
-      - ".github/actions/setup-ci/**"
       - ".github/workflows/latex-core.yml"
   push:
     branches: [main]
-    paths:
-      - "Cargo.*"
-      - "rust-toolchain.toml"
-      - "crates/**"
-      - "scripts/latex-core/**"
-      - "scripts/turbo-without-cargo.mjs"
-      - "packages/cli/**"
-      - "packages/latex/**"
-      - "packages/codemirror-lang-latex/test/cases.txt"
-      - "packages/lint/**"
-      - "bun.lock"
-      - "package.json"
-      - "turbo.json"
-      - ".github/actions/setup-ci/**"
-      - ".github/workflows/latex-core.yml"
+    paths: *paths
 
 permissions:
   contents: read
@@ -47,38 +29,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/setup-ci
-        with:
-          playwright: "true"
-          cargo: "true"
-      - name: Cache wasm-bindgen
-        uses: actions/cache@v5
-        with:
-          path: ~/.cargo/bin/wasm-bindgen
-          key: ${{ runner.os }}-${{ runner.arch }}-wasm-bindgen-0.2.121
-      - name: Cache Rust dependencies and build artifacts
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Cache Rust dependencies, build artifacts and wasm-bindgen
         uses: actions/cache@v5
         with:
           path: |
+            ~/.cargo/bin/wasm-bindgen
             ~/.cargo/registry
             target
           key: ${{ runner.os }}-latex-rust-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-latex-rust-${{ hashFiles('rust-toolchain.toml') }}-
-      - name: Install Rust and WASM binding generator
-        run: |
-          rustup show active-toolchain
-          if ! wasm-bindgen --version | grep -qx 'wasm-bindgen 0.2.121'; then
-            cargo install --locked wasm-bindgen-cli --version 0.2.121
-          fi
-      # Turbo runs Cargo with the strict flags from turbo.json and skips any
-      # task whose crates, Cargo files and toolchain are unchanged.
-      - name: Check formatting, lint and test Rust
-        run: bun run --silent turbo run format:check lint test --filter=rust-workspace
-      - name: Test the TypeScript packages
-        run: bun run --silent turbo run test --filter=@texfolia/latex --filter=@texfolia/lint
-      # Builds the Node-API addon and the browser module first.
+          restore-keys: ${{ runner.os }}-latex-rust-${{ hashFiles('rust-toolchain.toml') }}-
+      - run: rustup toolchain install
+      - name: Install the WASM binding generator
+        run: wasm-bindgen --version || cargo install --locked wasm-bindgen-cli --version 0.2.121
+      - run: bunx turbo run test:rust
       - name: Compare native and WASM diagnostics to the TypeScript packages
-        run: bun run --silent turbo run latex-core:parity
+        run: bunx turbo run latex-core:parity
+      - run: bun run playwright install chromium --only-shell
       - name: Gate browser lint latency and incremental rescan work
-        run: bun run --silent turbo run latex-core:bench
+        run: bunx turbo run latex-core:bench

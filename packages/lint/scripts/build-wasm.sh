@@ -8,7 +8,7 @@ PKG_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_ROOT="$(cd "${PKG_DIR}/../.." && pwd)"
 OUT_DIR="${PKG_DIR}/src/wasm"
 
-(cd "${REPO_ROOT}" && bun run --silent turbo run bindings --filter=texfolia_wasm)
+(cd "${REPO_ROOT}" && bun run --silent turbo run build:lint-wasm)
 
 mkdir -p "${OUT_DIR}"
 for file in texfolia_wasm.js texfolia_wasm.d.ts texfolia_wasm_bg.wasm texfolia_wasm_bg.wasm.d.ts; do

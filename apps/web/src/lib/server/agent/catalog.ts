@@ -2,7 +2,6 @@ import {
   AGENT_MARKUP_PERCENT,
   CLOUDFLARE_ACCOUNT_ID,
   CLOUDFLARE_AI_API_TOKEN,
-  CLOUDFLARE_API_URL,
   ORIGIN,
 } from "$app/env/private";
 import * as v from "valibot";
@@ -52,7 +51,7 @@ export async function agentCatalog() {
   } else {
     entries = [];
     const url = new URL(
-      `${CLOUDFLARE_API_URL}/accounts/${encodeURIComponent(CLOUDFLARE_ACCOUNT_ID)}/ai/models`,
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(CLOUDFLARE_ACCOUNT_ID)}/ai/models`,
     );
     url.searchParams.set("modality", "text-generation");
     url.searchParams.set("per_page", "100");

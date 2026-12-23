@@ -16,7 +16,7 @@ No paid services or hosted credentials are required locally:
 - **Email OTP:** Set `ORIGIN` to the exact URL you open in the browser. Wrangler preview writes sign-in messages to `.cloudflare/.wrangler/tmp/email` inside this app.
 - **Storage and builds:** MinIO and the local Go TeX Live compiler run in Docker via `compose.yaml`.
 - **Collaboration:** after building, `bun run --cwd apps/web preview --port 5173` runs the web, collaboration, and Durable Streams Workers in one local Wrangler session. The web Worker connects to the collaboration Worker through a Durable Object binding and to the streams Worker through a service binding.
-- **Agent:** configure `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` for the Workers AI account catalog and REST inference. A Worker with an AI binding still needs catalog access. `CLOUDFLARE_API_URL` replaces the Cloudflare API base URL, which the browser suite uses to serve a local catalog and model. `AGENT_MARKUP_PERCENT` defaults to 20.
+- **Agent:** configure `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` for the Workers AI account catalog and REST inference. A Worker with an AI binding still needs catalog access. `AGENT_MARKUP_PERCENT` defaults to 20.
 - **Git and Stripe:** Git supports HTTPS GitHub and GitLab remotes. Stripe billing tests use local Postgres and test doubles for Stripe API calls.
 
 ## Configure hosted object storage

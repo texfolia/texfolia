@@ -29,8 +29,9 @@ bun run test
 Markdown, YAML and TOML, `go fmt` for Go, and `cargo fmt` for Rust.
 `bun run lint:fix` applies automatic fixes from Bun and Clippy.
 
-CI also runs browser, database and engine suites for the areas a change
-touches. Commit messages follow
+CI runs these same commands. For the areas a change touches, it also runs the
+[browser tests](../README.md#browser-tests) and the
+[compiler's integration tests](../apps/compiler/README.md). Commit messages follow
 [Conventional Commits](https://www.conventionalcommits.org), such as
 `fix(app): keep the cursor after a remote edit`.
 

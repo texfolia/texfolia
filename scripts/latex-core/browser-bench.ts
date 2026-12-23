@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 
-import { chromium, firefox, webkit } from "playwright";
+import { chromium, firefox, webkit } from "@playwright/test";
 
 const out = resolve(process.env.TEXFOLIA_WASM_DIR ?? "packages/lint/src/wasm");
 const moduleText = readFileSync(resolve(out, "texfolia_wasm.js"), "utf8");

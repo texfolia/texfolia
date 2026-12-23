@@ -1,8 +1,10 @@
 ARG TEXLIVE_BASE=texlive-production
 
-FROM golang:1.26.10-bookworm AS build
+FROM debian:bookworm-slim AS tini
 RUN apt-get update && apt-get install -y --no-install-recommends tini \
     && rm -rf /var/lib/apt/lists/*
+
+FROM golang:1.26.10-bookworm AS build
 WORKDIR /build
 COPY apps/compiler/go.mod apps/compiler/go.sum ./
 RUN go mod download
@@ -48,7 +50,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ghostscript \
 FROM ${TEXLIVE_BASE}
 # Cloud Run starts the image with no init, so tini runs as PID 1 to reap the
 # TeX processes that a timed-out compile leaves behind.
-COPY --from=build /usr/bin/tini-static /usr/bin/tini
+COPY --from=tini /usr/bin/tini-static /usr/bin/tini
 COPY --from=build /compiler /usr/local/bin/compiler
 # The service runs as root only to start each slot's TeX as that slot's account.
 ENV HOST=0.0.0.0 PORT=8080 COMPILE_SANDBOX=uid COMPILE_DIR=/var/lib/texfolia-compiler

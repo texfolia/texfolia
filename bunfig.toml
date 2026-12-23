@@ -1,6 +1,7 @@
 [test]
-# Root runs cover every workspace; vendored agent skills keep their own tests.
-pathIgnorePatterns = [".agents/**"]
+# Root runs cover every workspace. Vendored agent skills keep their own tests,
+# and Playwright runs e2e.
+pathIgnorePatterns = [".agents/**", "e2e/**"]
 
 [fmt]
 printWidth = 80

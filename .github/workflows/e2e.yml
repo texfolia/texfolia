@@ -1,0 +1,53 @@
+name: Browser tests
+
+# The production web build with the same local services as `bun run dev:setup`.
+on:
+  pull_request:
+    paths: &paths
+      - "apps/web/**"
+      - "apps/compiler/**"
+      - "packages/**"
+      - "e2e/**"
+      - "compose.yaml"
+      - "bun.lock"
+      - "package.json"
+      - "turbo.json"
+      - ".github/workflows/e2e.yml"
+      - "!**/*.md"
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+      - name: Build the web app while the local services start
+        run: |
+          docker compose up --wait --quiet-pull &
+          services=$!
+          bun install --frozen-lockfile --filter=texfolia --filter=web
+          bun scripts/copy-env-examples.ts
+          bun run playwright install chromium --only-shell
+          bun run build --filter=web
+          wait $services
+      - run: bun run db:push
+      - run: bun run test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7
+      - run: docker compose logs compiler
+        if: failure()

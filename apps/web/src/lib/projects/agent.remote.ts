@@ -1,9 +1,10 @@
 import { command, getRequestEvent, query } from "$app/server";
 import { error } from "@sveltejs/kit";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import { agentCatalog } from "#lib/server/agent/catalog.ts";
+import { decideProposal } from "#lib/server/agent/proposals.ts";
 import {
   isRunning,
   visibleThreads,
@@ -13,7 +14,6 @@ import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
 import { aiThread, aiTurn } from "#lib/server/db/schema.ts";
 import { canWrite } from "#lib/server/projects/access.ts";
 import { requireProject } from "#lib/server/projects/request.ts";
-import { writeProjectFileByPath } from "#lib/server/projects/tree.ts";
 
 import { projectWorkspace } from "./workspace.remote.ts";
 
@@ -119,44 +119,12 @@ export const decideAgentProposal = command(
   async ({ projectId, threadId, proposalId, accept }) => {
     const { locals, access, userId } = await requireAgent(projectId);
     if (!canWrite(access.role)) error(403, "Write access required");
-    const written = await locals.db.transaction(async (tx) => {
-      const [row] = await tx
-        .select({ turn: aiTurn })
-        .from(aiTurn)
-        .innerJoin(aiThread, eq(aiThread.id, aiTurn.threadId))
-        .where(
-          and(
-            eq(aiThread.id, threadId),
-            eq(aiThread.projectId, projectId),
-            eq(aiThread.userId, userId),
-            sql`${aiTurn.reply} -> 'proposals' @> ${JSON.stringify([{ id: proposalId }])}::jsonb`,
-          ),
-        )
-        .for("update", { of: aiTurn });
-      const reply = row?.turn.reply;
-      const proposal = reply?.proposals.find((item) => item.id === proposalId);
-      if (
-        !row ||
-        !reply ||
-        proposal?.status !== "pending" ||
-        row.turn.status === "running"
-      )
-        error(409, "Proposal is unavailable");
-
-      const saved =
-        accept &&
-        (await writeProjectFileByPath(
-          tx,
-          locals.s3,
-          projectId,
-          proposal.path,
-          proposal.content,
-          { expectedObjectKey: proposal.revision },
-        ));
-      if (saved && !saved.ok) error(saved.status, saved.error);
-      proposal.status = accept ? "accepted" : "rejected";
-      await tx.update(aiTurn).set({ reply }).where(eq(aiTurn.id, row.turn.id));
-      return saved && { nodeId: saved.nodeId, text: proposal.content };
+    const written = await decideProposal(locals, {
+      projectId,
+      threadId,
+      userId,
+      proposalId,
+      accept,
     });
     if (written) {
       await notifyCollaborationExternalWrite(

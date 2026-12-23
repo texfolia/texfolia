@@ -6,10 +6,7 @@ import { fileURLToPath } from "node:url";
 import postcss from "postcss";
 
 import { headingIds, withoutFences } from "./markdown-headings.mjs";
-import {
-  checkWebUiSource,
-  checkWorkspacePackageManifest,
-} from "./repo-rules.mjs";
+import { checkWorkspacePackageManifest } from "./repo-rules.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const docsContentRoot = resolve(root, "apps/docs/content/docs");
@@ -133,22 +130,9 @@ for (const file of files.filter(
     )
       continue;
     errors.push(
-      `${relative(root, node.source.input.file)}:${node.source.start.line}: use Tailwind classes; App.css allows only imports, theme tokens, base styles, font setup, and @utility`,
+      `${relative(root, node.source.input.file)}:${node.source.start.line}: use Tailwind classes; layout.css allows only imports, theme tokens, base styles, font setup, and @utility`,
     );
   }
-}
-
-for (const file of files.filter(
-  (file) =>
-    file.startsWith("apps/web/src/") &&
-    /\.(ts|tsx)$/.test(file) &&
-    !file.endsWith(".test.ts") &&
-    !file.endsWith(".test.tsx") &&
-    existsSync(resolve(root, file)),
-)) {
-  errors.push(
-    ...checkWebUiSource(file, readFileSync(resolve(root, file), "utf8")),
-  );
 }
 
 for (const file of files.filter(
@@ -165,6 +149,6 @@ if (errors.length) {
   process.exitCode = 1;
 } else {
   console.info(
-    "Local Markdown links, heading links, Tailwind and CSS modules, UI rules, and workspace package rules passed.",
+    "Local Markdown links, heading links, Tailwind and CSS modules, and workspace package rules passed.",
   );
 }

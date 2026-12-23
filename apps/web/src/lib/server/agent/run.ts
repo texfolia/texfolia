@@ -1,9 +1,9 @@
 import {
   CLOUDFLARE_ACCOUNT_ID,
   CLOUDFLARE_AI_API_TOKEN,
-  CLOUDFLARE_API_URL,
 } from "$app/env/private";
 import {
+  type AnyTextAdapter,
   chat,
   maxIterations,
   type ModelMessage,
@@ -38,7 +38,6 @@ export function agentAdapter(model: string, bindings: App.Locals["bindings"]) {
   return createCloudflareText(model, {
     accountId: CLOUDFLARE_ACCOUNT_ID,
     apiKey: CLOUDFLARE_AI_API_TOKEN,
-    baseURL: `${CLOUDFLARE_API_URL}/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1`,
     maxRetries: 0,
   });
 }
@@ -62,7 +61,7 @@ export type AgentReply = {
 
 export async function* runProjectAgent(opts: {
   locals: App.Locals;
-  adapter: NonNullable<ReturnType<typeof agentAdapter>>;
+  adapter: AnyTextAdapter;
   projectId: string;
   organizationId: string;
   userId: string;

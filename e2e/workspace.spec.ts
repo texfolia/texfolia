@@ -1,0 +1,379 @@
+/// <reference lib="dom" />
+
+import type { Page, WebSocketRoute } from "@playwright/test";
+
+import {
+  article,
+  compile,
+  createProject,
+  expect,
+  openPanel,
+  openTab,
+  runCommand,
+  saved,
+  test,
+} from "./support.ts";
+
+test.beforeEach(({ account: _account }) => {});
+
+const sentence = "A sentence to work on.";
+
+function fileTree(page: Page) {
+  return page.getByRole("tree", { name: "Project files" });
+}
+
+async function treeMenu(page: Page, item: string, action: string) {
+  await fileTree(page)
+    .getByRole("treeitem", { name: item, exact: true })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+async function newFile(page: Page, name: string) {
+  await treeMenu(page, "main.tex", "New file…");
+  const input = page.getByLabel("New file name", { exact: true });
+  await input.fill(name);
+  await input.press("Enter");
+  const editor = page.getByLabel(`Source for ${name}`);
+  await editor.waitFor();
+  return editor;
+}
+
+test("files stay read-only until they sync, then edits reach every tab", async ({
+  page,
+  context,
+}) => {
+  const editor = await createProject(page, "Synced");
+  const initial = await editor.innerText();
+  const peer = await context.newPage();
+  const release = Promise.withResolvers<void>();
+  await peer.routeWebSocket(
+    /\/api\/collaboration\/[^/]+\/[0-9a-f-]+(?:\?|$)/i,
+    (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        void release.promise.then(() => socket.send(message));
+      });
+    },
+  );
+  await peer.goto(page.url(), { waitUntil: "networkidle" });
+  const peerEditor = peer.getByLabel("Source for main.tex");
+  await expect(
+    peer.getByText("Connecting to the collaborative editor…"),
+  ).toBeVisible();
+  await expect(peerEditor).toHaveCount(0);
+  release.resolve();
+  await expect(peerEditor).toBeVisible();
+  expect(await peerEditor.innerText()).toBe(initial);
+
+  await editor.fill(article(sentence));
+  await expect(peerEditor).toContainText(sentence);
+});
+
+test("edits made while disconnected merge after reconnecting", async ({
+  page,
+  context,
+}) => {
+  const editor = await createProject(page, "Reconnected", article(sentence));
+  const peer = await openTab(context, page);
+  const peerEditor = peer.getByLabel("Source for main.tex");
+  await expect(peerEditor).toContainText(sentence);
+
+  // Closing every socket and refusing new ones leaves this tab offline.
+  let online = true;
+  const sockets: WebSocketRoute[] = [];
+  await page.routeWebSocket(/\/api\/collaboration\//, (socket) => {
+    if (!online) return void socket.close();
+    sockets.push(socket, socket.connectToServer());
+  });
+  await page.reload();
+  await expect(editor).toContainText(sentence);
+  online = false;
+  await Promise.all(sockets.map((socket) => socket.close()));
+  await editor.locator(".cm-line").nth(2).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Written offline.");
+  await peerEditor.locator(".cm-line").nth(2).click();
+  await peer.keyboard.press("Home");
+  await peer.keyboard.type("Written online. ");
+  await expect(editor).not.toContainText("Written online.");
+
+  online = true;
+  for (const tab of [editor, peerEditor]) {
+    const line = tab.locator(".cm-line").nth(2);
+    // A caret from the other tab can sit between these.
+    await expect(line).toContainText("Written online.");
+    await expect(line).toContainText(`${sentence} Written offline.`);
+  }
+});
+
+test("a compiled PDF reaches other tabs and links to its source both ways", async ({
+  page,
+  context,
+}) => {
+  const editor = await createProject(page, "Compiled", article(sentence));
+  const peer = await openTab(context, page);
+  await compile(page);
+  const canvas = page.getByLabel("PDF page 1", { exact: true });
+  await expect(canvas).toBeVisible();
+
+  const peerPdf = fileTree(peer).getByRole("treeitem", {
+    name: /^main\.pdf\b/,
+  });
+  const peerCanvas = peer.getByLabel("PDF page 1", { exact: true });
+  await peerPdf.click();
+  await expect(peerCanvas).toBeVisible();
+  await peer.reload();
+  await peerPdf.click();
+  await expect(peerCanvas).toBeVisible();
+
+  await page.getByRole("tab", { name: "main.tex", exact: true }).click();
+  await editor.getByText(sentence, { exact: true }).click();
+  await runCommand(page, /Show in PDF/);
+  const highlight = page.getByLabel("Source location in PDF", { exact: true });
+  await expect(highlight).toBeVisible();
+  const box = await highlight.boundingBox();
+  const bounds = await canvas.boundingBox();
+  await canvas.click({
+    modifiers: ["ControlOrMeta"],
+    position: {
+      x: box!.x - bounds!.x + box!.width / 2,
+      y: box!.y - bounds!.y + box!.height / 2,
+    },
+  });
+  await expect
+    .poll(() => page.evaluate(() => getSelection()?.toString()))
+    .toContain(sentence);
+});
+
+test("compiling after inactivity uses the latest edit", async ({ page }) => {
+  await page.goto("/settings/preferences", { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: "Compile", exact: true }).click();
+  await page.getByLabel("Compile after inactivity", { exact: true }).click();
+  await saved(page, () =>
+    page.getByRole("option", { name: "1 s", exact: true }).click(),
+  );
+  await createProject(
+    page,
+    "Idle",
+    article("Built after the editor was idle."),
+  );
+  await expect(page.getByLabel("PDF page 1")).toBeVisible();
+});
+
+test("search, find and symbols work on the open project", async ({ page }) => {
+  const editor = await createProject(page, "Searched", article(sentence));
+  await openPanel(page, "Search");
+  const search = page.getByRole("region", { name: "Search project files" });
+  await search.getByLabel("Search query", { exact: true }).fill(sentence);
+  await search.getByRole("button", { name: "Search", exact: true }).click();
+  await search
+    .getByRole("list", { name: "Search results" })
+    .getByRole("button", { name: `3: ${sentence}` })
+    .click();
+  await expect(
+    page.getByRole("tab", { name: "main.tex", exact: true, selected: true }),
+  ).toBeVisible();
+
+  await editor.click();
+  await editor.press("ControlOrMeta+f");
+  const file = page.getByRole("region", { name: "File main.tex" });
+  await expect(
+    file.getByRole("search", { name: "Find in file" }),
+  ).toBeVisible();
+  await file.getByRole("button", { name: "Close find" }).click();
+
+  await editor.click();
+  await openPanel(page, "Symbols");
+  const symbols = page.getByRole("region", { name: "Symbols" });
+  await symbols.getByLabel("Search symbols", { exact: true }).fill("alpha");
+  await symbols
+    .getByRole("button", { name: /\\alpha/ })
+    .first()
+    .click();
+  await expect(editor).toContainText("\\alpha");
+  await editor.press("ControlOrMeta+z");
+  await expect(editor).not.toContainText("\\alpha");
+});
+
+test("LaTeX problems are reported and the document can be formatted", async ({
+  page,
+}) => {
+  await createProject(page, "Formatted");
+  const draft = await newFile(page, "draft.tex");
+  await draft.fill("$10^10 + x_12$");
+  await page.getByRole("button", { name: "Problems", exact: true }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "Bottom panel" })
+      .getByText(/write \^\{10\}/)
+      .first(),
+  ).toBeVisible();
+
+  await draft.fill("\\begin{itemize}\n\\item Hello\n\\end{itemize}");
+  await runCommand(page, /Format document/);
+  await expect(draft.locator(".cm-line").nth(1)).toHaveText(
+    /^ {2}\\item Hello$/,
+  );
+});
+
+test("files and folders can be created, moved, uploaded and deleted", async ({
+  page,
+  context,
+}) => {
+  await createProject(page, "Files");
+  const peer = await openTab(context, page);
+  const peerFolder = fileTree(peer).getByRole("treeitem", {
+    name: "notes",
+    exact: true,
+  });
+  await treeMenu(page, "main.tex", "New folder…");
+  const folderName = page.getByLabel("New folder name", { exact: true });
+  await folderName.fill("notes");
+  await folderName.press("Enter");
+  await expect(peerFolder).toBeVisible();
+
+  const draft = await newFile(page, "draft.tex");
+  await draft.fill("This text follows the move.");
+  await treeMenu(page, "draft.tex", "Rename…");
+  const rename = page.getByLabel("Rename draft.tex", { exact: true });
+  await rename.fill("chapter.tex");
+  await rename.press("Enter");
+  await treeMenu(page, "chapter.tex", "Cut");
+  await treeMenu(page, "notes", "Paste");
+  await expect(page.getByLabel("Source for notes/chapter.tex")).toContainText(
+    "This text follows the move.",
+  );
+  const peerChapter = peerFolder.getByRole("treeitem", {
+    name: "chapter.tex",
+    exact: true,
+  });
+  await expect(peerChapter).toBeVisible();
+
+  const upload = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["% Uploaded bibliography"], "sources.bib"));
+    return transfer;
+  });
+  await page
+    .getByRole("region", { name: "Project files", exact: true })
+    .dispatchEvent("drop", { dataTransfer: upload });
+  await treeMenu(page, "sources.bib", "Open");
+  await expect(page.getByLabel("Source for sources.bib")).toContainText(
+    "% Uploaded bibliography",
+  );
+
+  const file = fileTree(page).getByRole("treeitem", {
+    name: "sources.bib",
+    exact: true,
+  });
+  const folder = fileTree(page).getByText("notes", { exact: true });
+  const target = fileTree(page).locator("[data-drop-target]");
+  await file.hover();
+  await page.mouse.down();
+  await folder.hover();
+  await expect(target).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(target).toHaveCount(0);
+  await expect(page.getByLabel("Source for sources.bib")).toBeVisible();
+  await file.dragTo(folder);
+  await expect(
+    peerFolder.getByRole("treeitem", { name: "sources.bib", exact: true }),
+  ).toBeVisible();
+
+  await treeMenu(page, "chapter.tex", "Delete");
+  await page
+    .getByRole("alertdialog", { name: "Delete notes/chapter.tex?" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(peerChapter).toBeHidden();
+});
+
+test("panes split and close", async ({ page }) => {
+  await createProject(page, "Split");
+  await newFile(page, "draft.tex");
+  const groups = page.locator('[data-slot="dock"] [data-slot="dock-group"]');
+  const before = await groups.count();
+  await groups
+    .filter({ has: page.getByRole("tab", { name: "draft.tex", exact: true }) })
+    .getByRole("button", { name: "Split pane", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Split right", exact: true })
+    .click();
+  await expect(groups).toHaveCount(before + 1);
+  await page
+    .getByRole("button", { name: "Close draft.tex", exact: true })
+    .first()
+    .click();
+  await expect(page.getByLabel("Source for main.tex")).toBeVisible();
+});
+
+test("the workspace is usable on a phone", async ({ page }) => {
+  const editor = await createProject(
+    page,
+    "A long manuscript title for a narrow workspace that has to be shortened",
+  );
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(
+    page.getByRole("button", { name: "Compile", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  const panels = page.getByRole("navigation", { name: "Workspace panels" });
+  await panels.getByRole("button", { name: "Files", exact: true }).click();
+  await expect(fileTree(page)).toBeVisible();
+  await panels.getByRole("button", { name: "More panels" }).click();
+  await page.getByRole("menuitem", { name: "Search", exact: true }).click();
+  await expect(
+    page.getByRole("searchbox", { name: "Search query" }),
+  ).toBeVisible();
+  await panels.getByRole("button", { name: "Editor", exact: true }).click();
+  await expect(editor).toBeVisible();
+});
+
+test("Git commits and branches persist across requests", async ({ page }) => {
+  await createProject(page, "Versioned", article(sentence));
+  const navigation = page.getByRole("navigation", {
+    name: "Project navigation",
+  });
+  await navigation.getByRole("button", { name: /^(Worktree|main)$/ }).click();
+  const git = page.getByRole("region", { name: "Git repository" });
+  await git.getByRole("tab", { name: "Remote", exact: true }).click();
+  await expect(
+    git.getByText("No repository is linked.", { exact: true }),
+  ).toBeVisible();
+
+  const changes = git.getByRole("tab", { name: /^Changes\b/ });
+  const history = git.getByRole("tab", { name: /^History\b/ });
+  await changes.click();
+  const source = git.getByRole("listitem").filter({ hasText: "main.tex" });
+  const stage = source.getByRole("button", { name: "Stage", exact: true });
+  const unstage = source.getByRole("button", { name: "Unstage" });
+  await stage.click();
+  await unstage.click();
+  await stage.click();
+  await expect(unstage).toBeVisible();
+  const message = "Persist a local commit";
+  await git.getByPlaceholder("Describe your changes…").fill(message);
+  await git.getByRole("button", { name: "Commit changes" }).click();
+  await history.click();
+  await expect(git.getByText(message, { exact: true })).toBeVisible();
+
+  await changes.click();
+  await git
+    .getByRole("textbox", { name: "New branch name" })
+    .fill("review-edits");
+  await git.getByRole("button", { name: "Create", exact: true }).click();
+  const branch = (name: string) =>
+    navigation.getByRole("button", { name, exact: true });
+  await expect(branch("review-edits")).toBeVisible();
+  await page.reload({ waitUntil: "networkidle" });
+  await branch("review-edits").click();
+  await history.click();
+  await expect(git.getByText(message, { exact: true })).toBeVisible();
+  await changes.click();
+  await git.getByLabel("Switch branch").click();
+  await page.getByRole("option", { name: "main", exact: true }).click();
+  await git.getByRole("button", { name: "Checkout", exact: true }).click();
+  await expect(branch("main")).toBeVisible();
+});

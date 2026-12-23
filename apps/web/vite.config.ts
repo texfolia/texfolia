@@ -8,7 +8,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { mdsvex } from "mdsvex";
 import { build, defineConfig, searchForWorkspaceRoot } from "vite";
 
-const cloudflare = adapter({ remoteBindings: process.env.CI !== "true" });
+const cloudflare = adapter();
 const workerBundle = new URL(
   "./.cloudflare/output/v1/workers/default/bundle/",
   import.meta.url,
