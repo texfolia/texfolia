@@ -24,7 +24,7 @@
   interface Props {
     workspace: ProjectWorkspaceState;
     commands: WorkspaceCommandRegistry;
-    recentProjects?: { id: string; title: string }[];
+    recentProjects?: readonly { id: string; name: string }[];
   }
 
   let { workspace, commands, recentProjects = [] }: Props = $props();
@@ -73,7 +73,7 @@
                       window.location.href = `/project/${item.id}`;
                     }}
                   >
-                    <span class={styles.truncate}>{item.title}</span>
+                    <span class={styles.truncate}>{item.name}</span>
                   </Menu.Item>
                 {/each}
               {:else}

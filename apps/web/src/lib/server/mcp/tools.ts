@@ -5,18 +5,17 @@ import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import {
+  commitLiveProjectText,
   notifyCollaborationExternalWrite,
   notifyProjectChanged,
 } from "#lib/server/collaboration.ts";
 import { compileProject, getCompileArtifact } from "#lib/server/compile.ts";
 import { user } from "#lib/server/db/schema.ts";
-import { gitOperationSchema, runGitOperation } from "#lib/server/git.ts";
 import {
   listUserOrganizations,
   resolveUserOrganization,
 } from "#lib/server/organizations.ts";
 import {
-  canManage,
   canWrite,
   listUserProjects,
   resolveProjectAccess,
@@ -27,11 +26,13 @@ import {
   reviewOperationSchema,
 } from "#lib/server/projects/reviews.ts";
 import {
+  projectGitActionTool,
   projectIdField,
   projectInspectionTools,
 } from "#lib/server/projects/tools.ts";
 import {
   deleteProjectFileByPath,
+  listProjectNodes,
   writeProjectFileByPath,
 } from "#lib/server/projects/tree.ts";
 
@@ -191,6 +192,31 @@ export function remoteProjectTools(
       }
       const written: string[] = [];
       for (const file of files) {
+        if (!file.bytes) {
+          const existing = (await listProjectNodes(locals.db, projectId)).find(
+            (node) => node.path === file.path && node.kind === "text",
+          );
+          if (existing) {
+            const saved = await commitLiveProjectText({
+              bindings,
+              db: locals.db,
+              sources: locals.s3,
+              projectId,
+              nodeId: existing.id,
+              content: file.content,
+              expectedObjectKey: file.expectedRevision,
+            });
+            if (!saved.ok) {
+              return failTool(
+                written.length
+                  ? `${saved.error}. Files already written: ${written.join(", ")}.`
+                  : saved.error,
+              );
+            }
+            written.push(existing.path);
+            continue;
+          }
+        }
         const res = await writeProjectFileByPath(
           locals.db,
           locals.s3,
@@ -277,35 +303,10 @@ export function remoteProjectTools(
       if (!result.ok) return failTool(result.error);
       return result;
     }),
-    toolDefinition({
-      name: "git_action",
-      description:
-        "Manage the local Git working copy and its GitHub or GitLab remote. Commit and push are separate actions.",
-      inputSchema: toStandardJsonSchema(
-        v.object({
-          ...projectIdArgsSchema.entries,
-          ...gitOperationSchema.entries,
-        }),
-      ),
-    }).server(async ({ projectId, ...options }) => {
-      requireWriteScope();
-      const access = await projectAccess(projectId);
-      if (!canWrite(access.role)) return failTool("Write access required.");
-      const { action } = options;
-      if (
-        (action === "link" || action === "unlink") &&
-        !canManage(access.role)
-      ) {
-        return failTool("Manage access required.");
-      }
-      const author = await getToolActor(locals, userId);
-      return await runGitOperation(locals, {
-        ...options,
-        projectId,
-        userId,
-        authorName: author.name,
-        authorEmail: author.email,
-      });
+    projectGitActionTool({
+      locals,
+      userId,
+      requireWriteScope,
     }),
     toolDefinition({
       name: "get_pdf",

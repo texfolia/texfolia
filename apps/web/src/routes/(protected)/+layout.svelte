@@ -19,7 +19,7 @@
   <AppShell
     mode={isProjectRoute ? "rail" : "expanded"}
     {userName}
-    recentProjects={data.shellRecentProjects}
+    recentProjects={data.shellRecentProjects.slice(0, 8)}
     usageMeters={data.usageMeters}
   >
     {@render children()}

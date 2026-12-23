@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { invalidate, invalidateAll } from "$app/navigation";
+  import { invalidateAll } from "$app/navigation";
+  import type { UIMessage } from "@tanstack/ai-svelte";
   import {
     Resizable,
     ResizableHandle,
@@ -8,11 +9,11 @@
   import ReconnectingWebSocket from "partysocket/ws";
   import { onMount, untrack } from "svelte";
 
-  import type {
-    AgentMessage,
-    AgentProposal,
-  } from "#lib/components/project/agent-panel.svelte";
+  import type { AgentProposal } from "#lib/components/project/agent-panel.svelte";
   import GuestProjectView from "#lib/components/project/guest-project-view.svelte";
+  import ProjectAgentChat, {
+    type AgentChatApi,
+  } from "#lib/components/project/project-agent-chat.svelte";
   import ProjectBottomPanel from "#lib/components/project/project-bottom-panel.svelte";
   import ProjectDock from "#lib/components/project/project-dock.svelte";
   import ProjectFooter from "#lib/components/project/project-footer.svelte";
@@ -23,11 +24,15 @@
   import type { ReviewItem } from "#lib/components/project/review-panel.svelte";
   import ShareDialog from "#lib/components/project/share-dialog.svelte";
   import { LatexAnalyzer } from "#lib/editor/latex/analysis/analyzer.ts";
+  import {
+    agentMessagesFromUi,
+    type AgentTurn,
+    turnsToUiMessages,
+  } from "#lib/projects/agent-messages.ts";
   import type {
     AgentChatSettings,
     AgentFilePolicy,
   } from "#lib/projects/agent-settings.ts";
-  import { readAgentEvents } from "#lib/projects/agent-stream.ts";
   import {
     COMMAND_HOTKEYS,
     createWorkspaceCommands,
@@ -39,10 +44,12 @@
   import { toolPanelIds, toolPanels } from "#lib/projects/dock-layout.ts";
   import { changeProjectNode } from "#lib/projects/nodes.remote.ts";
   import { createProjectController } from "#lib/projects/project-controller.ts";
+  import { projectSource } from "#lib/projects/sources.remote.ts";
   import {
     ProjectWorkspaceState,
     type WorkspaceNode,
   } from "#lib/projects/workspace-state.svelte.ts";
+  import { projectWorkspace } from "#lib/projects/workspace.remote.ts";
   import { projectReviews } from "#lib/review/reviews.remote.ts";
 
   import type { ActionData, PageData } from "./$types";
@@ -60,53 +67,53 @@
     return map;
   });
 
+  const metadata = $derived(projectWorkspace(data.project.id));
+
   const workspace = untrack(
     () =>
-      new ProjectWorkspaceState({
-        projectId: data.project.id,
-        userId: data.userId ?? "",
-        projectName: data.project.name,
-        mainFile: data.project.configMainFile,
-        engine: data.project.configEngine,
-        canWrite: data.canEdit,
-        canReview: data.canComment,
-        canManage: data.canManage,
-        nodes: data.nodes.map((n) => ({
-          id: n.id,
-          parentId: n.parentId,
-          name: n.name,
-          path: n.path,
-          kind: n.kind as "folder" | "text" | "binary",
-          sizeBytes: n.sizeBytes ?? 0,
-          objectKey: n.objectKey,
-        })),
-        contents: initialContents,
-        builds: data.jobs.map((j) => ({
-          id: j.id,
-          stale: j.stale,
-          status: j.status,
-          engine: data.project.configEngine,
-          durationMs: j.durationMs,
-          log: j.log,
-          pdfPath:
-            j.status === "succeeded"
-              ? data.project.configMainFile.replace(/\.tex$/i, ".pdf")
-              : null,
-          artifacts:
-            j.status === "succeeded"
-              ? [
-                  {
-                    path: data.project.configMainFile.replace(
-                      /\.tex$/i,
-                      ".pdf",
-                    ),
-                  },
-                ]
-              : [],
-          createdAt: j.createdAt,
-        })),
-        gitBranch: data.project.gitBranch,
-      }),
+      new ProjectWorkspaceState(
+        () => ({
+          projectId: data.project.id,
+          userId: data.userId ?? "",
+          ...(metadata.current ?? {
+            projectName: data.project.name,
+            mainFile: data.project.configMainFile,
+            engine: data.project.configEngine,
+            canWrite: data.canEdit,
+            canReview: data.canComment,
+            canManage: data.canManage,
+            nodes: data.nodes,
+            gitBranch: data.project.gitBranch,
+          }),
+        }),
+        {
+          contents: initialContents,
+          builds: data.jobs.map((j) => ({
+            id: j.id,
+            stale: j.stale,
+            status: j.status,
+            engine: data.project.configEngine,
+            durationMs: j.durationMs,
+            log: j.log,
+            pdfPath:
+              j.status === "succeeded"
+                ? data.project.configMainFile.replace(/\.tex$/i, ".pdf")
+                : null,
+            artifacts:
+              j.status === "succeeded"
+                ? [
+                    {
+                      path: data.project.configMainFile.replace(
+                        /\.tex$/i,
+                        ".pdf",
+                      ),
+                    },
+                  ]
+                : [],
+            createdAt: j.createdAt,
+          })),
+        },
+      ),
   );
 
   const userSettings = $derived(data.settings);
@@ -116,27 +123,17 @@
   const fontSize = $derived(userSettings.editor.fontSize);
 
   let agentThreads = $state<AgentThreadSummary[]>([]);
-  let agentMessages = $state<AgentMessage[]>([]);
+  let agentTurns = $state<AgentTurn[]>([]);
+  let agentUiMessages = $state<UIMessage[]>([]);
+  let agentMessages = $derived(
+    agentMessagesFromUi(agentUiMessages, agentTurns),
+  );
   let agentThreadTitle = $state("New chat");
   let agentStreaming = $state(false);
   let agentError = $state("");
-  let agentConnection: AbortController | null = null;
-  let activeClientRunId: string | undefined;
+  let agentChat: AgentChatApi | undefined;
   let transcriptRefresh: ReturnType<typeof setTimeout> | undefined;
-
-  type AgentTurn = {
-    id: string;
-    clientRunId: string;
-    owned: boolean;
-    prompt: string;
-    reply?: {
-      text?: string;
-      proposals?: AgentProposal[];
-      tools?: AgentMessage["tools"];
-      error?: string;
-    };
-    status: "running" | "succeeded" | "failed" | "aborted";
-  };
+  const agentInitialMessages = $derived(turnsToUiMessages(agentTurns));
 
   const reviews = $derived(projectReviews(data.project.id));
   const reviewThreads = $derived<ReviewItem[]>(
@@ -170,76 +167,24 @@
   );
 
   $effect(() => {
-    workspace.projectId = data.project.id;
-    workspace.userId = data.userId ?? "";
-    workspace.projectName = data.project.name;
-    workspace.mainFile = data.project.configMainFile;
-    workspace.engine = data.project.configEngine;
-    workspace.canWrite = data.canEdit;
-    workspace.canReview = data.canComment;
-    workspace.canManage = data.canManage;
-    workspace.gitBranch = data.project.gitBranch;
-    workspace.nodes = data.nodes.map((n) => ({
-      id: n.id,
-      parentId: n.parentId,
-      name: n.name,
-      path: n.path,
-      kind: n.kind as "folder" | "text" | "binary",
-      sizeBytes: n.sizeBytes ?? 0,
-      objectKey: n.objectKey,
-    }));
-  });
-
-  $effect(() => {
     const projectId = workspace.projectId;
     if (!projectId || typeof window === "undefined") return;
+    const snapshot = metadata;
     let active = true;
     let pending = false;
     let queued = false;
     async function syncMetadata() {
       if (!active) return;
-      if (pending || workspace.compiling) {
+      if (pending) {
         queued = true;
         return;
       }
       pending = true;
       try {
-        const res = await fetch(`/api/projects/${projectId}/metadata`);
-        if (!res.ok || !active) return;
-        const payload = (await res.json()) as {
-          files?: WorkspaceNode[];
-          builds?: {
-            id: string;
-            stale?: boolean;
-            status: string;
-            durationMs: number | null;
-            log: string | null;
-            createdAt: string;
-          }[];
-        };
-        if (!active) return;
-        if (payload.files) {
-          const prevSig = workspace.nodes
-            .map(
-              (n) =>
-                `${n.id}:${n.parentId ?? ""}:${n.path}:${n.objectKey ?? ""}`,
-            )
-            .sort()
-            .join("|");
-          const nextSig = payload.files
-            .map(
-              (n) =>
-                `${n.id}:${n.parentId ?? ""}:${n.path}:${n.objectKey ?? ""}`,
-            )
-            .sort()
-            .join("|");
-          if (prevSig !== nextSig) workspace.nodes = payload.files;
-        }
-        if (
-          !workspace.compiling &&
-          payload.builds &&
-          payload.builds.length > 0
-        ) {
+        await snapshot.refresh();
+        const payload = snapshot.current;
+        if (!active || !payload || workspace.compiling) return;
+        if (payload.builds.length > 0) {
           const latest = payload.builds[0]!;
           const current = workspace.builds[0];
           if (
@@ -299,19 +244,12 @@
     };
     connection?.addEventListener("open", onRoomOpen);
     connection?.addEventListener("message", onRoomMessage);
-    const timer = connection
-      ? undefined
-      : window.setInterval(() => {
-          void syncMetadata();
-          refreshReviews();
-        }, 1500);
     const onVisible = () => {
-      if (document.visibilityState === "visible") void syncMetadata();
+      if (document.visibilityState === "visible") onRoomOpen();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       active = false;
-      if (timer !== undefined) window.clearInterval(timer);
       connection?.removeEventListener("open", onRoomOpen);
       connection?.removeEventListener("message", onRoomMessage);
       connection?.close();
@@ -319,7 +257,7 @@
     };
   });
 
-  $effect(() => {
+  const activeSource = $derived.by(() => {
     const active = workspace.activeFileNode;
     if (
       !active ||
@@ -327,43 +265,35 @@
       workspace.saving ||
       workspace.dirtyIds[active.id]
     )
-      return;
+      return null;
     if (
       workspace.contents[active.id] !== undefined &&
       (active.objectKey === undefined ||
         workspace.revisions[active.id] === active.objectKey)
     )
+      return null;
+    return projectSource({
+      projectId: workspace.projectId,
+      nodeId: active.id,
+    });
+  });
+
+  $effect(() => {
+    const active = workspace.activeFileNode;
+    const data = activeSource?.current;
+    if (!active || !data || workspace.dirtyIds[active.id] || workspace.saving)
       return;
-    const controller = new AbortController();
-    void fetch(`/api/sources/${workspace.projectId}/${active.id}`, {
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) return;
-        const data = (await res.json()) as {
-          content: string;
-          objectKey: string | null;
-        };
-        if (
-          controller.signal.aborted ||
-          workspace.dirtyIds[active.id] ||
-          workspace.saving
-        )
-          return;
-        workspace.contents = {
-          ...workspace.contents,
-          [active.id]: data.content,
-        };
-        workspace.revisions = {
-          ...workspace.revisions,
-          [active.id]: data.objectKey,
-        };
-        workspace.nodes = workspace.nodes.map((node) =>
-          node.id === active.id ? { ...node, objectKey: data.objectKey } : node,
-        );
-      })
-      .catch(() => {});
-    return () => controller.abort();
+    workspace.contents = {
+      ...workspace.contents,
+      [active.id]: data.content,
+    };
+    workspace.revisions = {
+      ...workspace.revisions,
+      [active.id]: data.objectKey,
+    };
+    workspace.nodes = workspace.nodes.map((node) =>
+      node.id === active.id ? { ...node, objectKey: data.objectKey } : node,
+    );
   });
 
   const analyzer = new LatexAnalyzer(
@@ -651,14 +581,12 @@
       kind,
       name,
       parentId,
-    });
+    }).updates(metadata);
     if ("error" in result) {
       workspace.statusText = result.error;
       return;
     }
-    workspace.nodes = result.nodes;
-    await invalidate("app:workspace");
-    if (kind === "text") {
+    if (kind === "text" && result.nodeId) {
       workspace.contents = { ...workspace.contents, [result.nodeId]: "" };
       workspace.openFile(result.nodeId, true, groupId);
     }
@@ -670,15 +598,13 @@
       action: "move",
       nodeId,
       name,
-    });
+    }).updates(metadata);
     if ("error" in result) {
       workspace.statusText = result.error;
       return;
     }
-    workspace.nodes = result.nodes;
     const updated = workspace.filesById.get(nodeId);
     if (updated) workspace.renamePanelTitle(nodeId, updated.path);
-    await invalidate("app:workspace");
   }
 
   async function handleDeleteNode(nodeId: string) {
@@ -686,9 +612,8 @@
       projectId: workspace.projectId,
       action: "delete",
       nodeId,
-    });
+    }).updates(metadata);
     if ("error" in result) workspace.statusText = result.error;
-    else await invalidate("app:workspace");
   }
 
   async function handleUploadFiles(files: FileList, parentId: string | null) {
@@ -766,7 +691,8 @@
         if (
           res.status === 404 &&
           threadId &&
-          workspace.activeAgentThreadId === threadId
+          workspace.activeAgentThreadId === threadId &&
+          agentThreads.some((thread) => thread.id === threadId)
         ) {
           selectAgentThread(null);
         }
@@ -782,25 +708,15 @@
       if (!threadId) return;
       agentThreadTitle =
         agentThreads.find((item) => item.id === threadId)?.title ?? "Chat";
-      agentMessages = payload.turns.flatMap((turn) => [
-        { id: `${turn.id}:user`, role: "user" as const, content: turn.prompt },
-        {
-          id: turn.id,
-          role: "assistant" as const,
-          content:
-            turn.reply?.text ||
-            (turn.status === "aborted"
-              ? "Run stopped."
-              : (turn.reply?.error ?? "")),
-          proposals: turn.reply?.proposals,
-          tools: turn.reply?.tools,
-        },
-      ]);
+      agentTurns = payload.turns;
+      if (!agentStreaming) {
+        const messages = turnsToUiMessages(payload.turns);
+        agentUiMessages = messages;
+        agentChat?.setMessages(messages);
+      }
       const running = payload.turns.findLast(
         (turn) => turn.status === "running",
       );
-      agentStreaming = Boolean(running);
-      activeClientRunId = running?.owned ? running.clientRunId : undefined;
       if (running)
         transcriptRefresh = setTimeout(
           () => void loadAgentThreads(threadId),
@@ -817,17 +733,17 @@
   }
 
   function selectAgentThread(threadId: string | null) {
-    agentConnection?.abort();
-    agentConnection = null;
-    workspace.activeAgentThreadId = threadId;
+    const nextId = threadId ?? crypto.randomUUID();
+    workspace.activeAgentThreadId = nextId;
     rememberAgentThread(threadId);
     agentThreadTitle = threadId
       ? (agentThreads.find((item) => item.id === threadId)?.title ?? "Chat")
       : "New chat";
-    agentMessages = [];
+    agentTurns = [];
+    agentUiMessages = [];
     agentError = "";
     agentStreaming = false;
-    activeClientRunId = undefined;
+    agentChat = undefined;
     void loadAgentThreads(threadId);
   }
 
@@ -838,78 +754,19 @@
   ) {
     clearTimeout(transcriptRefresh);
     agentError = "";
-    agentStreaming = true;
-    const clientRunId = crypto.randomUUID();
-    activeClientRunId = clientRunId;
-    const assistantId = crypto.randomUUID();
-    agentMessages = [
-      ...agentMessages,
-      { id: clientRunId, role: "user", content: prompt },
-      { id: assistantId, role: "assistant", content: "" },
-    ];
-    const connection = new AbortController();
-    agentConnection = connection;
+    if (!workspace.activeAgentThreadId) selectAgentThread(null);
+    rememberAgentThread(workspace.activeAgentThreadId);
+    agentThreadTitle = settings.title ?? prompt.slice(0, 60);
     try {
-      const res = await fetch(agentUrl(), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        signal: connection.signal,
-        body: JSON.stringify({
-          ...settings,
-          threadId: workspace.activeAgentThreadId,
-          prompt,
-          clientRunId,
-          editPolicy,
-          activePath: workspace.activeFileNode?.path,
-        }),
+      await agentChat?.send(prompt, {
+        ...settings,
+        editPolicy,
+        activePath: workspace.activeFileNode?.path,
       });
-      if (!res.ok || !res.body) {
-        agentError =
-          ((await res.json().catch(() => null)) as { message?: string } | null)
-            ?.message ?? "Agent request failed.";
-        return;
-      }
-      for await (const evt of readAgentEvents<{
-        type: string;
-        threadId?: string;
-        text?: string;
-        proposal?: AgentProposal;
-        tools?: AgentMessage["tools"];
-        message?: string;
-      }>(res.body)) {
-        if (agentConnection !== connection) break;
-        if (evt.threadId) {
-          workspace.activeAgentThreadId = evt.threadId;
-          rememberAgentThread(evt.threadId);
-          agentThreadTitle = settings.title ?? prompt.slice(0, 60);
-        }
-        if (evt.type === "error")
-          agentError = evt.message ?? "Agent request failed.";
-        agentMessages = agentMessages.map((message) => {
-          if (message.id !== assistantId) return message;
-          if (evt.type === "delta")
-            return {
-              ...message,
-              content: message.content + (evt.text ?? ""),
-            };
-          if (evt.type === "proposal" && evt.proposal)
-            return {
-              ...message,
-              proposals: [...(message.proposals ?? []), evt.proposal],
-            };
-          if (evt.type === "progress") return { ...message, tools: evt.tools };
-          return message;
-        });
-      }
     } catch {
-      if (!connection.signal.aborted)
-        agentError = "Connection interrupted. Reconnecting to the transcript.";
+      agentError = "Agent request failed.";
     } finally {
-      if (agentConnection === connection) {
-        agentConnection = null;
-        agentStreaming = false;
-        await loadAgentThreads(workspace.activeAgentThreadId);
-      }
+      await loadAgentThreads(workspace.activeAgentThreadId);
     }
   }
 
@@ -928,7 +785,7 @@
             ?.message ?? "Agent update failed.";
         return;
       }
-      if (body.action === "cancel") agentConnection?.abort();
+      if (body.action === "cancel") agentChat?.stop();
       await loadAgentThreads(threadId);
     } catch {
       agentError = "Agent update failed.";
@@ -957,8 +814,9 @@
   }
 
   function stopAgent() {
-    if (activeClientRunId)
-      void updateAgent({ action: "cancel", clientRunId: activeClientRunId });
+    const clientRunId = agentChat?.runId();
+    agentChat?.stop();
+    if (clientRunId) void updateAgent({ action: "cancel", clientRunId });
   }
 
   async function deleteAgentThread() {
@@ -984,8 +842,7 @@
     const cleanupDock = workspace.hydrateBrowser();
     selectAgentThread(localStorage.getItem(agentThreadStorageKey()));
     return () => {
-      agentConnection?.abort();
-      agentConnection = null;
+      agentChat?.stop();
       clearTimeout(transcriptRefresh);
       cleanupDock();
       analyzer.close();
@@ -1009,7 +866,7 @@
     <ProjectHeader
       {workspace}
       commands={workspaceCommands}
-      recentProjects={data.recentProjects}
+      recentProjects={data.shellRecentProjects}
     />
 
     {#snippet panels()}
@@ -1087,6 +944,31 @@
       <ProjectFooter {workspace} commands={workspaceCommands} />
     {/if}
   </main>
+
+  {#if workspace.activeAgentThreadId}
+    {#key workspace.activeAgentThreadId}
+      <ProjectAgentChat
+        projectId={workspace.projectId}
+        threadId={workspace.activeAgentThreadId}
+        initialMessages={agentInitialMessages}
+        onMessages={(messages) => {
+          agentUiMessages = messages;
+        }}
+        onStreaming={(streaming) => {
+          agentStreaming = streaming;
+        }}
+        onError={(message) => {
+          agentError = message;
+        }}
+        onReady={(api) => {
+          agentChat = api;
+        }}
+        onFinish={() => {
+          void loadAgentThreads(workspace.activeAgentThreadId);
+        }}
+      />
+    {/key}
+  {/if}
 
   <ShareDialog
     {workspace}

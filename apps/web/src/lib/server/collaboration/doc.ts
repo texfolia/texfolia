@@ -1,3 +1,4 @@
+import { diff3Merge, merge } from "node-diff3";
 import type * as Y from "yjs";
 
 export function collaborationRoomName(
@@ -56,17 +57,30 @@ export function applyExternalTextToYDoc(doc: Y.Doc, nextText: string): boolean {
   return true;
 }
 
-/**
- * Decide how a committed saved revision should land on the live draft.
- * Unsaved live edits that overlap a different saved write are a conflict.
- */
-export function resolveExternalDraftWrite(
+/** Merge an external revision against the saved ancestor of the live draft. */
+export function mergeExternalDraft(
   live: string,
   saved: string,
   incoming: string,
-): "apply" | "noop" | "conflict" {
-  if (live === incoming) return "noop";
-  if (live === saved) return "apply";
-  if (incoming === saved) return "noop";
-  return "conflict";
+): string | null {
+  if (live === incoming || incoming === saved) return live;
+  if (live === saved) return incoming;
+
+  const merged: string[] = [];
+  for (const region of diff3Merge(
+    live.split(/(?<=\n)/),
+    saved.split(/(?<=\n)/),
+    incoming.split(/(?<=\n)/),
+  )) {
+    if (region.ok) {
+      merged.push(region.ok.join(""));
+      continue;
+    }
+
+    const { a, o, b } = region.conflict;
+    const refined = merge([...a.join("")], [...o.join("")], [...b.join("")]);
+    if (refined.conflict) return null;
+    merged.push(refined.result.join(""));
+  }
+  return merged.join("");
 }

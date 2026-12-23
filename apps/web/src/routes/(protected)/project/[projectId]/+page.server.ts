@@ -2,10 +2,6 @@ import { error, fail, redirect } from "@sveltejs/kit";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import {
-  notifyCollaborationExternalWrite,
-  notifyProjectChanged,
-} from "#lib/server/collaboration.ts";
 import { listCompileJobs } from "#lib/server/compile.ts";
 import {
   projectCollaborator,
@@ -16,14 +12,10 @@ import {
   canComment,
   canManage,
   canWrite,
-  listRecentProjects,
   resolveProjectAccess,
   sha256Hex,
 } from "#lib/server/projects/access.ts";
-import {
-  loadProjectConfig,
-  updateProjectConfig,
-} from "#lib/server/projects/config.ts";
+import { loadProjectConfig } from "#lib/server/projects/config.ts";
 import {
   listProjectNodes,
   pickMainFile,
@@ -92,18 +84,10 @@ export const load: PageServerLoad = async ({
     ? await readNodeText(locals.s3, mainNode.objectKey)
     : "";
 
-  const recentProjects = locals.user
-    ? (await listRecentProjects(locals.db, locals.user.id, 10)).map((p) => ({
-        id: p.id,
-        title: p.name,
-      }))
-    : [];
-
   return {
     userId: locals.user?.id ?? "guest",
     userName: locals.user?.name ?? "Guest",
     isGuest: !locals.user,
-    recentProjects,
     project: {
       id: access.project.id,
       name: access.project.name,
@@ -131,59 +115,6 @@ export const load: PageServerLoad = async ({
 };
 
 export const actions: Actions = {
-  updateConfig: async ({ params, request, locals, cookies }) => {
-    const access = await resolveProjectAccess(
-      locals.db,
-      params.projectId,
-      locals.user?.id ?? null,
-      cookies.get("texfolia_share"),
-    );
-    if (!access || !canWrite(access.role)) {
-      return fail(403, { error: "Forbidden" });
-    }
-
-    const form = await request.formData();
-    const rawName = form.get("name");
-    const rawEngine = form.get("engine");
-    const rawMain = form.get("mainFile");
-
-    const patch: Record<string, unknown> = {};
-    if (typeof rawName === "string" && rawName.trim().length > 0) {
-      patch.name = rawName.trim();
-    }
-    if (typeof rawEngine === "string" && rawEngine.trim().length > 0) {
-      patch.engine = rawEngine.trim();
-    }
-    if (typeof rawMain === "string" && rawMain.trim().length > 0) {
-      patch.mainFile = rawMain.trim();
-    }
-
-    const res = await updateProjectConfig(
-      locals.db,
-      locals.s3,
-      params.projectId,
-      patch,
-      {
-        canRename: canManage(access.role),
-        onExternalWrite: (nodeId, text) => {
-          void notifyCollaborationExternalWrite(
-            locals.bindings,
-            params.projectId,
-            nodeId,
-            text,
-          );
-        },
-      },
-    );
-    if (!res.ok) return fail(res.status, { error: res.error });
-    await notifyProjectChanged(locals.bindings, params.projectId);
-    return {
-      ok: true,
-      engine: res.config.engine,
-      mainFile: res.config.mainFile,
-    };
-  },
-
   createShareLink: async ({ params, request, locals, url }) => {
     if (!locals.user) return fail(401, { error: "Unauthorized" });
     const access = await resolveProjectAccess(

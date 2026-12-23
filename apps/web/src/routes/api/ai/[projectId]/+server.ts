@@ -1,10 +1,20 @@
 import { DATABASE_URL } from "$app/env/private";
 import { error, json } from "@sveltejs/kit";
+import {
+  chatParamsFromRequestBody,
+  type ModelMessage,
+  resolveResumeRunId,
+  resumeServerSentEventsResponse,
+  type StreamDurability,
+  toServerSentEventsResponse,
+  type UIMessage,
+} from "@tanstack/ai";
 import { waitUntil } from "cloudflare:workers";
 import { and, asc, desc, eq, gt, or, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import { agentCatalog } from "#lib/server/agent/catalog.ts";
+import { agentDurability } from "#lib/server/agent/durability.ts";
 import {
   agentAdapter,
   type AgentReply,
@@ -31,11 +41,8 @@ const settings = {
   mode: v.optional(v.picklist(["edit", "research", "review"])),
   visibility: v.optional(v.picklist(["private", "shared"])),
 };
-const startSchema = v.object({
+const forwardedSchema = v.object({
   ...settings,
-  threadId: v.optional(v.nullable(uuid)),
-  clientRunId: uuid,
-  prompt: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(12_000)),
   activePath: v.optional(v.pipe(v.string(), v.maxLength(1024))),
   model: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(255))),
   editPolicy: v.optional(v.picklist(["deny", "ask", "allow"]), "ask"),
@@ -80,7 +87,53 @@ function chatText(value: unknown) {
   return typeof text === "string" ? text : "";
 }
 
+function messageText(message: UIMessage | ModelMessage) {
+  if ("parts" in message) {
+    return message.parts
+      .flatMap((part) => (part.type === "text" ? [part.content] : []))
+      .join("");
+  }
+  return typeof message.content === "string" ? message.content : "";
+}
+
+function lastUserPrompt(messages: Array<UIMessage | ModelMessage>) {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (message?.role === "user") return messageText(message).trim();
+  }
+  return "";
+}
+
+async function resumeOwnedRun(event: RequestEvent, runId: string | null) {
+  const { userId } = await authorized(event);
+  if (!runId || !v.is(uuid, runId)) throw error(400, "Valid run ID required");
+  const [turn] = await event.locals.db
+    .select({ id: aiTurn.id })
+    .from(aiTurn)
+    .innerJoin(aiThread, eq(aiTurn.threadId, aiThread.id))
+    .where(
+      and(
+        eq(aiTurn.clientRunId, runId),
+        eq(aiThread.projectId, event.params.projectId),
+        or(eq(aiThread.userId, userId), eq(aiThread.visibility, "shared")),
+      ),
+    )
+    .limit(1);
+  if (!turn) throw error(404, "Run not found");
+}
+
 export const GET: RequestHandler = async (event) => {
+  const resumeRunId = resolveResumeRunId(event.request);
+  if (resumeRunId) {
+    const durability = agentDurability(event.request, event.locals.bindings);
+    if (durability.resumeFrom() !== null) {
+      await resumeOwnedRun(event, resumeRunId);
+      return resumeServerSentEventsResponse({
+        adapter: durability as StreamDurability,
+      });
+    }
+  }
+
   const { userId } = await authorized(event);
   const {
     locals: { db },
@@ -289,13 +342,33 @@ export const POST: RequestHandler = async (event) => {
   const {
     locals,
     params: { projectId },
+    request,
   } = event;
-  const parsed = v.safeParse(
-    startSchema,
-    await event.request.json().catch(() => null),
-  );
-  if (!parsed.success) throw error(400, "Invalid prompt or model");
-  const body = parsed.output;
+  const durability = agentDurability(request, locals.bindings);
+  let params: Awaited<ReturnType<typeof chatParamsFromRequestBody>>;
+  try {
+    params = await chatParamsFromRequestBody(await request.json());
+  } catch (cause) {
+    if (cause instanceof Response) return cause;
+    throw error(400, "Invalid prompt or model");
+  }
+  if (!v.is(uuid, params.threadId) || !v.is(uuid, params.runId)) {
+    throw error(400, "Valid thread and run IDs required");
+  }
+  if (durability.resumeFrom() !== null) {
+    await resumeOwnedRun(event, params.runId);
+    return resumeServerSentEventsResponse({
+      adapter: durability as StreamDurability,
+    });
+  }
+
+  const forwarded = v.safeParse(forwardedSchema, params.forwardedProps ?? {});
+  if (!forwarded.success) throw error(400, "Invalid prompt or model");
+  const body = forwarded.output;
+  const prompt = lastUserPrompt(params.messages);
+  if (!prompt || prompt.length > 12_000)
+    throw error(400, "Invalid prompt or model");
+
   const catalog = await agentCatalog().catch((cause) => {
     console.error("Workers AI catalog unavailable", cause);
     error(503, "Workers AI model catalog is unavailable");
@@ -313,20 +386,17 @@ export const POST: RequestHandler = async (event) => {
   if (!connectionString) error(503, "Database connection is unavailable");
   const { thread, turn, history, model, adapter } = await locals.db.transaction(
     async (tx) => {
-      const [existing] = body.threadId
-        ? await tx
-            .select()
-            .from(aiThread)
-            .where(
-              and(
-                eq(aiThread.id, body.threadId),
-                eq(aiThread.projectId, projectId),
-                eq(aiThread.userId, userId),
-              ),
-            )
-            .for("update")
-        : [];
-      if (body.threadId && !existing) error(404, "Thread not found");
+      const [existing] = await tx
+        .select()
+        .from(aiThread)
+        .where(
+          and(
+            eq(aiThread.id, params.threadId),
+            eq(aiThread.projectId, projectId),
+            eq(aiThread.userId, userId),
+          ),
+        )
+        .for("update");
       const modelId =
         body.model ?? existing?.model ?? (preferred || catalog[0]?.id);
       const model = catalog.find(({ id }) => id === modelId);
@@ -339,10 +409,11 @@ export const POST: RequestHandler = async (event) => {
         : await tx
             .insert(aiThread)
             .values({
+              id: params.threadId,
               projectId,
               userId,
               model: model.id,
-              title: body.title ?? body.prompt.slice(0, 60),
+              title: body.title ?? prompt.slice(0, 60),
               mode: body.mode,
               visibility: body.visibility,
             })
@@ -354,7 +425,7 @@ export const POST: RequestHandler = async (event) => {
         .where(eq(aiTurn.threadId, thread.id))
         .orderBy(desc(aiTurn.position))
         .limit(12);
-      if (history.some((row) => row.clientRunId === body.clientRunId)) {
+      if (history.some((row) => row.clientRunId === params.runId)) {
         throw error(
           409,
           "This run already exists. Open its transcript to reconnect.",
@@ -375,10 +446,10 @@ export const POST: RequestHandler = async (event) => {
           threadId: thread.id,
           userId,
           model: model.id,
-          clientRunId: body.clientRunId,
+          clientRunId: params.runId,
           position: (history[0]?.position ?? 0) + 1,
           prompt: {
-            text: body.prompt,
+            text: prompt,
             activePath: body.activePath,
             editPolicy: body.editPolicy,
             permissionMode: body.permissionMode,
@@ -423,24 +494,10 @@ export const POST: RequestHandler = async (event) => {
       "This organization has insufficient remaining AI allowance",
     );
 
-  const encoder = new TextEncoder();
-  let connected = true;
-  const delivery = new AbortController();
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      function emit(value: unknown) {
-        if (connected)
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify(value)}\n\n`),
-          );
-      }
-      emit({
-        type: "started",
-        threadId: thread.id,
-        clientRunId: turn.clientRunId,
-      });
-      const runDb = createDb(connectionString);
-      const run = runProjectAgent({
+  const runDb = createDb(connectionString);
+  async function* stream() {
+    try {
+      yield* runProjectAgent({
         organizationId: access.project.organizationId,
         locals: { ...locals, db: runDb },
         projectId,
@@ -448,9 +505,9 @@ export const POST: RequestHandler = async (event) => {
         adapter,
         outputLimit: model.outputLimit,
         rates: model.rates,
-        delivery: delivery.signal,
         threadId: thread.id,
         turnId: turn.id,
+        runId: params.runId,
         mode: thread.mode,
         allowBuild:
           body.permissionMode === "full" ||
@@ -484,33 +541,19 @@ export const POST: RequestHandler = async (event) => {
           {
             role: "user",
             content: body.activePath
-              ? `Active file: ${body.activePath}\n\n${body.prompt}`
-              : body.prompt,
+              ? `Active file: ${body.activePath}\n\n${prompt}`
+              : prompt,
           },
         ],
-        emit,
-      })
-        .then(() => emit({ type: "done" }))
-        .catch((err) => {
-          console.error("[agent] run failed", err);
-          emit({ type: "error", message: "The run could not be saved" });
-        })
-        .finally(async () => {
-          if (connected) controller.close();
-          await runDb.$client.end();
-        });
-      if (typeof waitUntil === "function") waitUntil(run);
-    },
-    cancel() {
-      connected = false;
-      delivery.abort();
-    },
-  });
+      });
+    } finally {
+      await runDb.$client.end();
+    }
+  }
 
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-store",
-    },
+  const response = toServerSentEventsResponse(stream(), {
+    durability: { adapter: durability as StreamDurability },
   });
+  if (typeof waitUntil === "function") waitUntil(Promise.resolve(response));
+  return response;
 };

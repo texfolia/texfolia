@@ -115,23 +115,36 @@ function toolTarget(layout: DockLayout, id: ToolPanelId): OpenDockPanelOptions {
   return { position: "center" };
 }
 
-export class ProjectWorkspaceState {
+interface WorkspaceProject {
   projectId: string;
   userId: string;
-  projectName = $state("");
-  mainFile = $state("main.tex");
-  engine = $state("pdflatex");
-  canWrite = $state(true);
-  canReview = $state(true);
-  canManage = $state(false);
+  projectName: string;
+  mainFile: string;
+  engine: string;
+  canWrite: boolean;
+  canReview: boolean;
+  canManage: boolean;
+  nodes: WorkspaceNode[];
+  gitBranch: string | null;
+}
 
-  nodes = $state<WorkspaceNode[]>([]);
+export class ProjectWorkspaceState {
+  readonly projectId = $derived.by(() => this.readProject().projectId);
+  readonly userId = $derived.by(() => this.readProject().userId);
+  readonly projectName = $derived.by(() => this.readProject().projectName);
+  readonly mainFile = $derived.by(() => this.readProject().mainFile);
+  readonly engine = $derived.by(() => this.readProject().engine);
+  readonly canWrite = $derived.by(() => this.readProject().canWrite);
+  readonly canReview = $derived.by(() => this.readProject().canReview);
+  readonly canManage = $derived.by(() => this.readProject().canManage);
+
+  nodes = $derived.by(() => this.readProject().nodes);
   contents = $state<Record<string, string>>({});
   dirtyIds = $state<Record<string, boolean>>({});
   revisions = $state<Record<string, string | null>>({});
   builds = $state<WorkspaceBuild[]>([]);
   activeBuildId = $state<string | null>(null);
-  gitBranch = $state<string | null>(null);
+  gitBranch = $derived.by(() => this.readProject().gitBranch);
 
   layout = $state<DockLayout>(defaultProjectDockLayout([], null));
   compact = $state(false);
@@ -174,32 +187,13 @@ export class ProjectWorkspaceState {
   #persistence: ReturnType<typeof createDockLayoutPersistence>;
   #revealSeq = 0;
 
-  constructor(init: {
-    projectId: string;
-    userId: string;
-    projectName: string;
-    mainFile: string;
-    engine: string;
-    canWrite: boolean;
-    canReview: boolean;
-    canManage: boolean;
-    nodes: WorkspaceNode[];
-    contents: Record<string, string>;
-    builds: WorkspaceBuild[];
-    gitBranch?: string | null;
-  }) {
-    this.projectId = init.projectId;
-    this.userId = init.userId;
-    this.projectName = init.projectName;
-    this.mainFile = init.mainFile;
-    this.engine = init.engine;
-    this.canWrite = init.canWrite;
-    this.canReview = init.canReview;
-    this.canManage = init.canManage;
-    this.nodes = init.nodes;
+  constructor(
+    private readonly readProject: () => WorkspaceProject,
+    init: { contents: Record<string, string>; builds: WorkspaceBuild[] },
+  ) {
     this.contents = { ...init.contents };
     this.revisions = Object.fromEntries(
-      init.nodes
+      this.nodes
         .filter(
           (node) => node.id in init.contents && node.objectKey !== undefined,
         )
@@ -207,11 +201,9 @@ export class ProjectWorkspaceState {
     );
     this.builds = init.builds;
     this.activeBuildId = init.builds.find((job) => !job.stale)?.id ?? null;
-    this.gitBranch = init.gitBranch ?? null;
-
     this.#persistence = createDockLayoutPersistence({
-      userId: init.userId,
-      projectId: init.projectId,
+      userId: this.userId,
+      projectId: this.projectId,
     });
 
     const files = this.fileRefs();

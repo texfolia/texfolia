@@ -5,7 +5,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
 import {
-  notifyCollaborationExternalWrite,
+  commitLiveProjectText,
   notifyProjectChanged,
 } from "#lib/server/collaboration.ts";
 import { projectNode } from "#lib/server/db/schema.ts";
@@ -99,23 +99,16 @@ export const PUT: RequestHandler = async ({
       throw error(400, parsed.issues[0]?.message ?? "Invalid content payload");
     }
 
-    const saved = await saveNodeContent(
-      locals.db,
-      locals.s3,
-      params.projectId,
-      params.nodeId,
-      parsed.output.content,
-      "text/plain; charset=utf-8",
-      { expectedObjectKey: parsed.output.expectedObjectKey },
-    );
+    const saved = await commitLiveProjectText({
+      bindings: locals.bindings,
+      db: locals.db,
+      sources: locals.s3,
+      projectId: params.projectId,
+      nodeId: params.nodeId,
+      content: parsed.output.content,
+      expectedObjectKey: parsed.output.expectedObjectKey,
+    });
     if (!saved.ok) throw error(saved.status, saved.error);
-
-    await notifyCollaborationExternalWrite(
-      locals.bindings,
-      params.projectId,
-      params.nodeId,
-      parsed.output.content,
-    );
     return json({
       ok: true,
       objectKey: saved.objectKey,

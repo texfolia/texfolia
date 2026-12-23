@@ -16,7 +16,8 @@ const origin = new URL(process.env.TEXFOLIA_E2E_URL ?? "http://localhost:3000");
 // miniflare-<id>/email-text/. The body doesn't name the recipient, so the
 // suite reads the newest one sent after it asked for a code.
 const emailDir =
-  process.env.TEXFOLIA_E2E_EMAIL_DIR ?? "apps/web/.cloudflare/tmp/email";
+  process.env.TEXFOLIA_E2E_EMAIL_DIR ??
+  "apps/web/.cloudflare/.wrangler/tmp/email";
 
 async function newestEmailSince(since: number) {
   const files = await readdir(emailDir, { recursive: true }).catch(
@@ -366,7 +367,7 @@ async function verifyLiveReview(page: Page, browser: Browser) {
       form: { email, role: "reviewer" },
     });
     assert.ok(invited.ok());
-    await peer.goto(page.url());
+    await peer.goto(page.url(), { waitUntil: "networkidle" });
     await observeLiveReview(page, peer);
   } finally {
     await context.close();
@@ -456,23 +457,17 @@ async function verifyWorkspace(page: Page, browser: Browser) {
       });
     },
   );
-  let sawRunningBuild = false;
-  await peer.route("**/api/projects/*/metadata", async (route) => {
-    if (sawRunningBuild) return route.continue();
-    const response = await route.fetch();
-    if (!response.ok()) return route.fulfill({ response });
-
-    const metadata = (await response.json()) as {
-      builds: { status: string }[];
-    };
-    const [latest] = metadata.builds;
-    if (!latest) return route.fulfill({ response });
-
-    // Make the peer observe both states of the same build even on a fast runner.
-    sawRunningBuild = true;
-    latest.status = "running";
-    return route.fulfill({ response, json: metadata });
-  });
+  let projectChanges = 0;
+  await peer.routeWebSocket(
+    /\/api\/collaboration\/[^/]+\/reviews(?:\?|$)/,
+    (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        if (message === "project-changed") projectChanges++;
+        socket.send(message);
+      });
+    },
+  );
   await peer.goto(page.url());
   const peerEditor = peer.getByLabel("Source for main.tex");
   try {
@@ -501,6 +496,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   await peerEditor
     .getByText("Solid Worker says hello.", { exact: true })
     .waitFor({ timeout: 15000 });
+  const changesBeforeCompile = projectChanges;
   await page.getByRole("button", { name: "Compile" }).click();
   await page.getByLabel("PDF page 1").waitFor({ timeout: 60000 });
   await page
@@ -541,7 +537,10 @@ async function verifyWorkspace(page: Page, browser: Browser) {
       .click();
     await verifyGitPersistence(page);
     await verifyPdfNavigation(page, peer);
-    assert.ok(sawRunningBuild, "The peer observed a running build");
+    assert.ok(
+      projectChanges > changesBeforeCompile,
+      "The peer received a project change during compile",
+    );
     await editor.click();
     await editor.press("ControlOrMeta+f");
     const mainRegion = page.getByRole("region", { name: "File main.tex" });
@@ -602,41 +601,52 @@ async function verifyWorkspace(page: Page, browser: Browser) {
 }
 
 async function verifyGitPersistence(page: Page) {
-  const projectId = new URL(page.url()).pathname.split("/").at(-1);
-  assert.ok(projectId);
-  const url = new URL(`/api/git/${projectId}`, origin).href;
-  async function operation(action: string, fields = {}) {
-    const response = await page.request.post(url, {
-      data: { action, ...fields },
-    });
-    assert.ok(response.ok(), await response.text());
+  const navigation = page.getByRole("navigation", {
+    name: "Project navigation",
+  });
+  await navigation.getByRole("button", { name: /^(Worktree|main)$/ }).click();
+  const git = page.getByRole("region", { name: "Git repository" });
+  await git.getByRole("tab", { name: /^Changes\b/ }).click();
+  const source = git.getByRole("listitem").filter({ hasText: "main.tex" });
+  await source.getByRole("button", { name: "Stage", exact: true }).click();
+  await source.getByRole("button", { name: "Unstage" }).click();
+  await source.getByRole("button", { name: "Stage", exact: true }).click();
+  await source.getByRole("button", { name: "Unstage" }).waitFor();
+  const untracked = await git
+    .getByRole("listitem")
+    .filter({
+      has: page.getByRole("button", { name: "Stage", exact: true }),
+    })
+    .allTextContents();
+  for (const line of untracked) {
+    const row = git.getByRole("listitem").filter({ hasText: line.trim() });
+    await row.getByRole("button", { name: "Stage", exact: true }).click();
   }
-  async function status() {
-    const response = await page.request.get(url);
-    assert.ok(response.ok(), await response.text());
-    return (await response.json()) as {
-      branch: string;
-      changes: { path: string; staged: boolean }[];
-      commits: { message: string }[];
-    };
-  }
-  const initial = await status();
-  assert.ok(initial.changes.some(({ path }) => path === "main.tex"));
-  for (const { path } of initial.changes) await operation("stage", { path });
-  await operation("unstage", { path: "main.tex" });
-  assert.equal(
-    (await status()).changes.find(({ path }) => path === "main.tex")?.staged,
-    false,
-  );
-  await operation("stage", { path: "main.tex" });
   const message = "Persist a local commit";
-  await operation("commit", { message });
-  await operation("createBranch", { branch: "review-edits" });
-  const reopened = await status();
-  assert.equal(reopened.commits[0]?.message, message);
-  assert.equal(reopened.branch, "review-edits");
-  await operation("switchBranch", { branch: initial.branch });
-  assert.equal((await status()).branch, initial.branch);
+  await git.getByPlaceholder("Describe your changes…").fill(message);
+  await git.getByRole("button", { name: "Commit changes" }).click();
+  await git.getByRole("tab", { name: /^History\b/ }).click();
+  await git.getByText(message, { exact: true }).waitFor();
+  await git.getByRole("tab", { name: /^Changes\b/ }).click();
+  await git
+    .getByRole("textbox", { name: "New branch name" })
+    .fill("review-edits");
+  await git.getByRole("button", { name: "Create", exact: true }).click();
+  await navigation
+    .getByRole("button", { name: "review-edits", exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Close Git", exact: true }).click();
+  await navigation
+    .getByRole("button", { name: "review-edits", exact: true })
+    .click();
+  await git.getByRole("tab", { name: /^History\b/ }).click();
+  await git.getByText(message, { exact: true }).waitFor();
+  await git.getByRole("tab", { name: /^Changes\b/ }).click();
+  await git.getByLabel("Switch branch").click();
+  await page.getByRole("option", { name: "main", exact: true }).click();
+  await git.getByRole("button", { name: "Checkout", exact: true }).click();
+  await navigation.getByRole("button", { name: "main", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Close Git", exact: true }).click();
   console.log(
     "Git staging, local commits, and branch switching persisted across requests.",
   );
@@ -998,23 +1008,21 @@ This build started after the editor was idle.
 }
 
 async function verifyDraftCheckpoint(page: Page) {
+  const opened = page.waitForEvent("websocket", (socket) =>
+    /\/api\/collaboration\/[^/]+\/[0-9a-f-]+$/i.test(
+      new URL(socket.url()).pathname,
+    ),
+  );
   await projectRow(page, "Imported Solid project")
     .getByRole("link", { name: "Imported Solid project" })
     .click();
   await page.waitForURL(/\/project\/[0-9a-f-]+$/);
   const projectId = new URL(page.url()).pathname.split("/").at(-1);
   assert.ok(projectId);
-  const metadata = await page.request.get(
-    new URL(`/api/projects/${projectId}/metadata`, origin).href,
-  );
-  assert.ok(metadata.ok());
-  const { files } = await metadata.json();
-  const node = files.find(
-    (file: { path: string }) => file.path === "imported.tex",
-  );
-  assert.ok(node);
-  const sourceUrl = new URL(`/api/sources/${projectId}/${node.id}`, origin)
-    .href;
+  const nodeId = new URL((await opened).url()).pathname.split("/").at(-1);
+  assert.ok(nodeId);
+  const sourceUrl = new URL(`/api/sources/${projectId}/${nodeId}`, origin).href;
+  const original = await (await page.request.get(sourceUrl)).json();
   const compileUrl = new URL(`/api/compile/${projectId}`, origin).href;
   const editor = page.getByLabel("Source for imported.tex");
   const peer = await page.context().newPage();
@@ -1030,7 +1038,7 @@ Checkpoint the synchronized draft.
     await peerEditor.getByText("Checkpoint the synchronized draft.").waitFor();
     assert.equal(
       (await (await page.request.get(sourceUrl)).json()).objectKey,
-      node.objectKey,
+      original.objectKey,
     );
     const compiled = await page.request.post(compileUrl, { data: {} });
     assert.ok(compiled.ok(), await compiled.text());
@@ -1038,10 +1046,30 @@ Checkpoint the synchronized draft.
     const saved = await (await page.request.get(sourceUrl)).json();
     assert.equal(saved.content, draft);
 
+    await editor.fill(
+      draft.replace("Checkpoint the synchronized draft.", "Live edit."),
+    );
+    await peerEditor.getByText("Live edit.", { exact: true }).waitFor();
+    const disjoint = await page.request.put(sourceUrl, {
+      data: {
+        content: draft.replace("{article}", "[11pt]{article}"),
+        expectedObjectKey: saved.objectKey,
+      },
+    });
+    assert.ok(disjoint.ok(), await disjoint.text());
+    await peerEditor
+      .getByText(String.raw`\documentclass[11pt]{article}`, { exact: true })
+      .waitFor();
+    await peerEditor.getByText("Live edit.", { exact: true }).waitFor();
+    const mergedBase = await disjoint.json();
+
     await editor.fill("Unsaved collaborator text.");
     await peerEditor.getByText("Unsaved collaborator text.").waitFor();
     const external = await page.request.put(sourceUrl, {
-      data: { content: "External text.", expectedObjectKey: saved.objectKey },
+      data: {
+        content: "External text.",
+        expectedObjectKey: mergedBase.objectKey,
+      },
     });
     assert.ok(external.ok());
     await editor.getByText("Unsaved collaborator text.").waitFor();
@@ -1056,7 +1084,7 @@ Checkpoint the synchronized draft.
       "External text.",
     );
     console.log(
-      "Compile checkpointed a synchronized draft and preserved both sides of a conflict.",
+      "Compile checkpointed the synchronized draft, and external edits merged or reported a conflict.",
     );
   } finally {
     await peer.close();

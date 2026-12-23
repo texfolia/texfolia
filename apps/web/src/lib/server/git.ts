@@ -139,17 +139,17 @@ async function gitRemoteAuth(
 
 async function listFiles(dir: string, { worktree = false } = {}) {
   const files = new Map<string, Uint8Array>();
-  for (const entry of await readdir(dir, {
-    withFileTypes: true,
-    recursive: true,
-  })) {
-    const path = join(entry.parentPath, entry.name);
-    const name = relative(dir, path);
-    if (worktree && (name === ".git" || name.startsWith(".git/"))) continue;
-    if (entry.isSymbolicLink()) {
-      throw new Error("Symbolic links are unsupported in project files.");
+  const directories = [dir];
+  for (const directory of directories) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (worktree && directory === dir && entry.name === ".git") continue;
+      const path = join(directory, entry.name);
+      if (entry.isSymbolicLink()) {
+        throw new Error("Symbolic links are unsupported in project files.");
+      }
+      if (entry.isDirectory()) directories.push(path);
+      if (entry.isFile()) files.set(relative(dir, path), await readFile(path));
     }
-    if (entry.isFile()) files.set(name, await readFile(path));
   }
   return files;
 }
@@ -382,7 +382,7 @@ export async function runGitOperation(
     bindings,
   }: Pick<App.Locals, "db" | "auth" | "s3" | "bindings">,
   opts: GitOperation,
-): Promise<Record<string, unknown>> {
+) {
   if (opts.action !== "status" && opts.action !== "diff") {
     await checkpointProjectDrafts({
       bindings,

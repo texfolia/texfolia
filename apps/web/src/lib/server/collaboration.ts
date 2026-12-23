@@ -58,6 +58,43 @@ export class DraftRevisionConflict extends Error {
 }
 
 /**
+ * Persist a text revision, then merge it into the live Yjs draft.
+ * Agent, MCP, REST, and accepted suggestions share this path.
+ * A live conflict keeps the unsaved draft and still records the saved revision.
+ */
+export async function commitLiveProjectText(opts: {
+  bindings: App.Locals["bindings"];
+  db: DbConnection;
+  sources: S3Client;
+  projectId: string;
+  nodeId: string;
+  content: string;
+  expectedObjectKey?: string | null;
+}): Promise<
+  | { ok: true; objectKey: string; sizeBytes: number; updatedAt: Date }
+  | { ok: false; status: number; error: string }
+> {
+  return saveNodeContent(
+    opts.db,
+    opts.sources,
+    opts.projectId,
+    opts.nodeId,
+    opts.content,
+    "text/plain; charset=utf-8",
+    {
+      expectedObjectKey: opts.expectedObjectKey,
+      onExternalWrite: (nodeId, text) =>
+        notifyCollaborationExternalWrite(
+          opts.bindings,
+          opts.projectId,
+          nodeId,
+          text,
+        ),
+    },
+  );
+}
+
+/**
  * Persist the latest synchronized Yjs drafts as saved revisions so compile and
  * Git operate on the same source collaborators currently see.
  */

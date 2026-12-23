@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { invalidate } from "$app/navigation";
   import {
     ChevronRight,
     File,
@@ -18,6 +17,7 @@
     ProjectWorkspaceState,
     WorkspaceNode,
   } from "#lib/projects/workspace-state.svelte.ts";
+  import { projectWorkspace } from "#lib/projects/workspace.remote.ts";
   import { hasSourcePreview } from "#lib/source-files.ts";
 
   import styles from "./project-files-panel.module.css";
@@ -64,18 +64,16 @@
       action: "move",
       nodeId,
       parentId: targetParentId,
-    });
+    }).updates(projectWorkspace(workspace.projectId));
     if ("error" in result) {
       workspace.statusText = result.error;
       return;
     }
-    workspace.nodes = result.nodes;
     const moved = workspace.filesById.get(nodeId);
     if (moved) workspace.renamePanelTitle(nodeId, moved.path);
     if (targetParentId && !expandedFolders.includes(targetParentId)) {
       expandedFolders = [...expandedFolders, targetParentId];
     }
-    await invalidate("app:workspace");
   }
 
   function folderIdAtPoint(x: number, y: number): string | null {

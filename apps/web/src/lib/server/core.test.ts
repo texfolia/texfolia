@@ -12,8 +12,8 @@ import {
 import {
   applyExternalTextToYDoc,
   collaborationRoomName,
+  mergeExternalDraft,
   parseCollaborationRoomName,
-  resolveExternalDraftWrite,
 } from "./collaboration/doc";
 import {
   classifyCompileOutcome,
@@ -233,12 +233,23 @@ describe("PartyServer Yjs collaboration convergence", () => {
     expect(docB.getText("content").toString()).toBe(
       "Header\nTitle\nUpdated Body\nA123\n",
     );
-    expect(resolveExternalDraftWrite("draft", "saved", "saved")).toBe("noop");
-    expect(resolveExternalDraftWrite("saved", "saved", "next")).toBe("apply");
-    expect(resolveExternalDraftWrite("next", "saved", "next")).toBe("noop");
-    expect(resolveExternalDraftWrite("draft", "saved", "next")).toBe(
-      "conflict",
-    );
+  });
+
+  test("merges disjoint external edits against the saved ancestor", () => {
+    expect(mergeExternalDraft("draft", "saved", "saved")).toBe("draft");
+    expect(mergeExternalDraft("saved", "saved", "next")).toBe("next");
+    expect(mergeExternalDraft("next", "saved", "next")).toBe("next");
+    expect(mergeExternalDraft("draft", "saved", "next")).toBeNull();
+    expect(
+      mergeExternalDraft("Draft\nBody\n", "Title\nBody\n", "Title\nNew body\n"),
+    ).toBe("Draft\nNew body\n");
+    expect(
+      mergeExternalDraft(
+        "New title, old body.",
+        "Old title, old body.",
+        "Old title, revised body.",
+      ),
+    ).toBe("New title, revised body.");
   });
 });
 

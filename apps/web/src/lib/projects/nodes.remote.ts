@@ -1,4 +1,4 @@
-import { command, getRequestEvent } from "$app/server";
+import { command, getRequestEvent, requested } from "$app/server";
 import { error } from "@sveltejs/kit";
 import * as v from "valibot";
 
@@ -11,6 +11,8 @@ import {
   renameMoveNodeSchema,
   renameOrMoveProjectNode,
 } from "#lib/server/projects/tree.ts";
+
+import { projectWorkspace } from "./workspace.remote.ts";
 
 const id = v.pipe(v.string(), v.uuid());
 const nodeOperation = v.variant("action", [
@@ -38,30 +40,29 @@ export const changeProjectNode = command(nodeOperation, async (operation) => {
   );
   if (!access || !canWrite(access.role)) error(403, "Write access required");
 
-  if (operation.action === "create") {
-    const result = await createProjectNode(
-      locals.db,
-      locals.s3,
-      projectId,
-      operation,
-    );
-    if (!result.ok) return result;
-    await notifyProjectChanged(locals.bindings, projectId);
-    return {
-      action: operation.action,
-      nodeId: result.node.id,
-      nodes: result.nodes,
-    };
-  }
   const result =
-    operation.action === "move"
-      ? await renameOrMoveProjectNode(locals.db, projectId, operation)
-      : await deleteProjectNode(locals.db, projectId, operation.nodeId);
-  if (!result.ok) return result;
+    operation.action === "create"
+      ? await createProjectNode(
+          locals.db,
+          locals.s3,
+          projectId,
+          operation,
+        ).then((created) =>
+          created.ok ? { ok: true as const, nodeId: created.node.id } : created,
+        )
+      : operation.action === "move"
+        ? await renameOrMoveProjectNode(locals.db, projectId, operation)
+        : await deleteProjectNode(locals.db, projectId, operation.nodeId);
+  if (!result.ok) {
+    await requested(projectWorkspace, 1).ignoreAll();
+    return result;
+  }
   await notifyProjectChanged(locals.bindings, projectId);
+  await projectWorkspace(projectId).refresh();
   return {
-    action: operation.action,
-    nodeId: operation.nodeId,
-    nodes: result.nodes,
+    nodeId:
+      "nodeId" in result && typeof result.nodeId === "string"
+        ? result.nodeId
+        : null,
   };
 });

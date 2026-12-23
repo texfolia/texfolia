@@ -93,7 +93,6 @@ export async function handleOAuthClientRequest(request, env) {
               emptyOutDir: false,
               rolldownOptions: {
                 input: {
-                  collaboration: "src/lib/server/collaboration/room.ts",
                   "oauth-client": "virtual:oauth-client",
                   "storage-billing": "src/lib/server/billing/storage-worker.ts",
                 },
@@ -116,7 +115,6 @@ export async function handleOAuthClientRequest(request, env) {
 import worker from "./sveltekit.js";
 import { handleOAuthClientRequest } from "./oauth-client.js";
 import { settleStorageUsage } from "./storage-billing.js";
-export { ProjectCollaboration } from "./collaboration.js";
 
 export default {
   ...worker,

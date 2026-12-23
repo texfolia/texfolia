@@ -179,7 +179,7 @@ export async function saveNodeContent(
   contentType = "text/plain; charset=utf-8",
   opts: {
     expectedObjectKey?: string | null;
-    onExternalWrite?: (nodeId: string, text: string) => void;
+    onExternalWrite?: (nodeId: string, text: string) => Promise<void>;
   } = {},
 ): Promise<
   | { ok: true; objectKey: string; sizeBytes: number; updatedAt: Date }
@@ -293,7 +293,7 @@ export async function saveNodeContent(
     } as const;
   });
   if (saved.ok && saved.kind === "text" && typeof content === "string") {
-    opts.onExternalWrite?.(nodeId, content);
+    await opts.onExternalWrite?.(nodeId, content);
   }
   return saved;
 }
@@ -385,7 +385,7 @@ export async function createProjectNode(
     parentId?: string | null;
     content?: string | Uint8Array;
     contentType?: string;
-    onExternalWrite?: (nodeId: string, text: string) => void;
+    onExternalWrite?: (nodeId: string, text: string) => Promise<void>;
   },
 ): Promise<
   | {
@@ -467,7 +467,7 @@ export async function createProjectNode(
     return { ok: true, node, nodes } as const;
   });
   if (created.ok && kind === "text" && typeof input.content === "string") {
-    input.onExternalWrite?.(created.node.id, input.content);
+    await input.onExternalWrite?.(created.node.id, input.content);
   }
   return created;
 }
@@ -482,7 +482,7 @@ export async function writeProjectFileByPath(
     kind?: "text" | "binary";
     contentType?: string;
     expectedObjectKey?: string | null;
-    onExternalWrite?: (nodeId: string, text: string) => void;
+    onExternalWrite?: (nodeId: string, text: string) => Promise<void>;
   } = {},
 ): Promise<
   | {

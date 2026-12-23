@@ -2,21 +2,20 @@ import { toolDefinition } from "@tanstack/ai";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
-import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
+import { commitLiveProjectText } from "#lib/server/collaboration.ts";
 import { compileProject } from "#lib/server/compile.ts";
-import { gitOperationSchema, runGitOperation } from "#lib/server/git.ts";
+import { runGitOperation } from "#lib/server/git.ts";
 import {
   canComment,
-  canManage,
   canWrite,
   resolveProjectAccess,
 } from "#lib/server/projects/access.ts";
 import { applyReviewOperation } from "#lib/server/projects/reviews.ts";
-import { projectInspectionTools } from "#lib/server/projects/tools.ts";
 import {
-  listProjectNodes,
-  writeProjectFileByPath,
-} from "#lib/server/projects/tree.ts";
+  projectGitActionTool,
+  projectInspectionTools,
+} from "#lib/server/projects/tools.ts";
+import { listProjectNodes } from "#lib/server/projects/tree.ts";
 
 const pathSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(1024));
 
@@ -95,21 +94,16 @@ export function projectAgentTools(opts: {
       await opts.addProposal(proposal);
       return { status: "awaiting human approval", proposalId: proposal.id };
     }
-    const saved = await writeProjectFileByPath(
-      locals.db,
-      locals.s3,
+    const saved = await commitLiveProjectText({
+      bindings: locals.bindings,
+      db: locals.db,
+      sources: locals.s3,
       projectId,
-      path,
+      nodeId: file.id,
       content,
-      { expectedObjectKey: revision },
-    );
+      expectedObjectKey: revision,
+    });
     if (!saved.ok) return { error: saved.error };
-    await notifyCollaborationExternalWrite(
-      locals.bindings,
-      projectId,
-      saved.nodeId,
-      content,
-    );
     return { status: "saved", path, revision: saved.objectKey };
   });
   const scholarly = toolDefinition({
@@ -215,28 +209,6 @@ export function projectAgentTools(opts: {
       },
     );
   });
-  const gitAction = toolDefinition({
-    name: "git_action",
-    description:
-      "Use Git on the current project. Stage files before committing. Push and pull contact the linked repository.",
-    inputSchema: toStandardJsonSchema(gitOperationSchema),
-  }).server(async ({ action, ...args }, ctx) => {
-    ctx?.abortSignal?.throwIfAborted();
-    const access = await resolveProjectAccess(locals.db, projectId, userId);
-    if (!opts.allowGit || !access || !canWrite(access.role))
-      return { error: "Git write access required." };
-    if ((action === "link" || action === "unlink") && !canManage(access.role)) {
-      return { error: "Project manage access required." };
-    }
-    return runGitOperation(locals, {
-      ...args,
-      action,
-      projectId,
-      userId,
-      authorName: `${locals.user?.name ?? "Collaborator"} (Texfolia Agent)`,
-      authorEmail: locals.user?.email,
-    });
-  });
   return [
     ...projectInspectionTools(locals, userId, projectId),
     gitDiff,
@@ -244,6 +216,17 @@ export function projectAgentTools(opts: {
     ...(opts.research ? [scholarly] : []),
     ...(opts.allowBuild ? [build] : []),
     ...(opts.allowReview ? [postFinding] : []),
-    ...(opts.allowGit ? [gitAction] : []),
+    ...(opts.allowGit
+      ? [
+          projectGitActionTool({
+            locals,
+            userId,
+            boundProjectId: projectId,
+            enabled: true,
+            authorName: `${locals.user?.name ?? "Collaborator"} (Texfolia Agent)`,
+            authorEmail: locals.user?.email,
+          }),
+        ]
+      : []),
   ];
 }

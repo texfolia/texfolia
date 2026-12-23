@@ -2,7 +2,12 @@ import {
   CLOUDFLARE_ACCOUNT_ID,
   CLOUDFLARE_AI_API_TOKEN,
 } from "$app/env/private";
-import { chat, maxIterations, type ModelMessage } from "@tanstack/ai";
+import {
+  chat,
+  maxIterations,
+  type ModelMessage,
+  type StreamChunk,
+} from "@tanstack/ai";
 import { createCloudflareText } from "@tanstack/ai-cloudflare";
 import { and, eq } from "drizzle-orm";
 
@@ -51,21 +56,15 @@ export type AgentReply = {
   error?: string;
 };
 
-type AgentEvent =
-  | { type: "delta"; text: string }
-  | { type: "progress"; tools: AgentReply["tools"] }
-  | { type: "proposal"; proposal: AgentProposal }
-  | { type: "error"; message: string };
-
-export async function runProjectAgent(opts: {
+export async function* runProjectAgent(opts: {
   locals: App.Locals;
   adapter: NonNullable<ReturnType<typeof agentAdapter>>;
-  delivery: AbortSignal;
   projectId: string;
   organizationId: string;
   userId: string;
   threadId: string;
   turnId: string;
+  runId: string;
   outputLimit: number;
   rates: AgentTokenRates;
   messages: ModelMessage[];
@@ -74,8 +73,7 @@ export async function runProjectAgent(opts: {
   allowBuild: boolean;
   allowReview: boolean;
   allowGit: boolean;
-  emit: (event: AgentEvent) => void;
-}) {
+}): AsyncGenerator<StreamChunk> {
   const {
     locals: { db },
     turnId,
@@ -85,14 +83,6 @@ export async function runProjectAgent(opts: {
     () => abortController.abort("Run timed out"),
     RUN_TIMEOUT_MS,
   );
-  let disconnectTimeout: ReturnType<typeof setTimeout> | undefined;
-  function onDisconnect() {
-    disconnectTimeout = setTimeout(
-      () => abortController.abort("Reconnect window expired"),
-      25_000,
-    );
-  }
-  opts.delivery.addEventListener("abort", onDisconnect, { once: true });
   let checking = false;
   const check = setInterval(() => {
     if (checking) return;
@@ -132,7 +122,7 @@ export async function runProjectAgent(opts: {
       adapter: opts.adapter,
       messages: opts.messages,
       threadId: opts.threadId,
-      runId: turnId,
+      runId: opts.runId,
       abortController,
       agentLoopStrategy: maxIterations(MAX_ITERATIONS),
       modelOptions: { max_tokens: opts.outputLimit },
@@ -156,7 +146,6 @@ export async function runProjectAgent(opts: {
         addProposal: async (proposal) => {
           reply.proposals.push(proposal);
           await saveReply();
-          opts.emit({ type: "proposal", proposal });
         },
       }),
       middleware: [
@@ -172,10 +161,8 @@ export async function runProjectAgent(opts: {
     for await (const event of stream) {
       if (event.type === "TEXT_MESSAGE_CONTENT") {
         reply.text += event.delta ?? "";
-        opts.emit({ type: "delta", text: event.delta ?? "" });
       } else if (event.type === "TOOL_CALL_START") {
         reply.tools.push({ id: event.toolCallId, name: event.toolCallName });
-        opts.emit({ type: "progress", tools: reply.tools });
       } else if (event.type === "TOOL_CALL_RESULT") {
         const tool = reply.tools.find((entry) => entry.id === event.toolCallId);
         if (tool)
@@ -184,7 +171,6 @@ export async function runProjectAgent(opts: {
               ? event.content
               : JSON.stringify(event.content ?? "")
           ).slice(0, 1200);
-        opts.emit({ type: "progress", tools: reply.tools });
       } else if (
         event.type === "RUN_ERROR" &&
         !abortController.signal.aborted
@@ -192,19 +178,17 @@ export async function runProjectAgent(opts: {
         throw new Error("The model could not finish the run.");
       }
       if (Date.now() - lastSave >= 500) await saveReply();
+      yield event;
     }
     if (abortController.signal.aborted) status = "aborted";
   } catch {
     status = abortController.signal.aborted ? "aborted" : "failed";
     if (status === "failed") {
       reply.error = "The model could not finish the run.";
-      opts.emit({ type: "error", message: reply.error });
     }
   } finally {
     clearInterval(check);
     clearTimeout(timeout);
-    clearTimeout(disconnectTimeout);
-    opts.delivery.removeEventListener("abort", onDisconnect);
     await settleAgentBudget(
       db,
       opts.organizationId,

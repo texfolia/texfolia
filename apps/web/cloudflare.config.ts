@@ -1,9 +1,4 @@
-import {
-  bindings,
-  defineConfig,
-  exports as workerExports,
-  triggers,
-} from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 
 export default defineConfig(({ mode }) => {
   const isStaging = mode === "staging";
@@ -16,11 +11,6 @@ export default defineConfig(({ mode }) => {
       name,
       ...(hasWorkerBundle && {
         triggers: [triggers.scheduled({ schedule: "0 * * * *" })],
-        exports: {
-          ProjectCollaboration: workerExports.durableObject({
-            storage: "sqlite",
-          }),
-        },
       }),
       compatibilityDate: "2026-10-31",
       compatibilityFlags: ["nodejs_compat"],
@@ -43,7 +33,10 @@ export default defineConfig(({ mode }) => {
         ...(hasWorkerBundle && {
           COLLABORATION: bindings.durableObject({
             exportName: "ProjectCollaboration",
-            worker: name,
+            worker: `${name}-collaboration`,
+          }),
+          DURABLE_STREAMS: bindings.worker({
+            worker: `${name}-streams`,
           }),
         }),
         HYPERDRIVE: bindings.hyperdrive({

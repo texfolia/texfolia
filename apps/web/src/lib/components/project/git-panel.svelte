@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invalidateAll } from "$app/navigation";
+  import { invalidate } from "$app/navigation";
   import {
     ArrowDownToLine,
     ArrowUpFromLine,
@@ -21,7 +21,8 @@
   import * as Select from "#lib/components/ui/select/index.ts";
   import * as Tabs from "#lib/components/ui/tabs/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
-  import { readAgentEvents } from "#lib/projects/agent-stream.ts";
+  import { collectAgentText } from "#lib/projects/agent-chat.ts";
+  import { changeGit, gitStatus } from "#lib/projects/git.remote.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
   import styles from "./git-panel.module.css";
@@ -32,22 +33,8 @@
 
   let { workspace }: Props = $props();
 
-  type GitStatus = {
-    linked?: boolean;
-    remoteUrl?: string | null;
-    branch?: string;
-    branches?: string[];
-    remoteBranches?: string[];
-    changes?: {
-      path: string;
-      status: string;
-      staged: boolean;
-      unstaged: boolean;
-    }[];
-    commits?: { oid: string; message: string; author?: string }[];
-  };
-
-  let status = $state<GitStatus | null>(null);
+  const statusQuery = $derived(gitStatus(workspace.projectId));
+  const status = $derived(statusQuery.current);
   let diffText = $state("");
   let loading = $state(false);
   let error = $state("");
@@ -61,7 +48,9 @@
   let suggesting = $state(false);
   let unlinkOpen = $state(false);
 
-  async function callGit(body: Record<string, unknown>) {
+  async function callGit(
+    body: Omit<Parameters<typeof changeGit>[0], "projectId">,
+  ) {
     if (loading) return;
     if (
       ["switchBranch", "pull"].includes(String(body.action)) &&
@@ -75,31 +64,27 @@
     error = "";
     info = "";
     try {
-      const res = await fetch(`/api/git/${workspace.projectId}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        diff?: string;
-        message?: string;
-        note?: string;
-      };
-      if (!res.ok || data.ok === false) {
-        error = data.message ?? data.note ?? "Git request failed.";
-      } else if (typeof data.diff === "string") {
+      const data = await changeGit({
+        ...body,
+        projectId: workspace.projectId,
+      }).updates(statusQuery);
+      if (!data.ok) {
+        error =
+          data.message ??
+          ("note" in data ? data.note : undefined) ??
+          "Git request failed.";
+      } else if ("diff" in data && typeof data.diff === "string") {
         diffText = data.diff;
         if (!data.diff) info = "No working tree diff.";
       } else {
-        info = data.message ?? data.note ?? "";
+        info = data.message ?? ("note" in data ? data.note : undefined) ?? "";
         diffText = "";
         if (body.action === "commit") commitMessage = "";
         if (body.action === "createBranch") newBranchName = "";
-        await loadStatus();
+        applyBranch(statusQuery.current?.branch);
         if (body.action === "switchBranch" || body.action === "pull") {
           workspace.contents = {};
-          await invalidateAll();
+          await invalidate("app:workspace");
         }
       }
     } catch (err) {
@@ -109,14 +94,10 @@
     }
   }
 
-  async function loadStatus() {
-    const res = await fetch(`/api/git/${workspace.projectId}`);
-    const data = (await res.json()) as GitStatus & { message?: string };
-    if (!res.ok) throw new Error(data.message ?? "Could not load Git status.");
-    status = data;
-    if (data.branch) {
-      workspace.gitBranch = data.branch;
-      branchSelect = data.branch;
+  function applyBranch(branch: string | undefined) {
+    if (branch) {
+      workspace.gitBranch = branch;
+      branchSelect = branch;
     }
   }
 
@@ -125,30 +106,19 @@
     error = "";
     const originalMessage = commitMessage;
     try {
-      const response = await fetch(`/api/ai/${workspace.projectId}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          clientRunId: crypto.randomUUID(),
+      const suggestion = await collectAgentText({
+        projectId: workspace.projectId,
+        threadId: crypto.randomUUID(),
+        prompt:
+          "Use git_status and git_diff to inspect the staged changes. Return only a concise Git commit message.",
+        forwardedProps: {
           title: "Commit message suggestion",
           mode: "review",
+          visibility: "private",
           editPolicy: "deny",
-          prompt:
-            "Use git_status and git_diff to inspect the staged changes. Return only a concise Git commit message.",
-        }),
+        },
       });
-      if (!response.ok || !response.body)
-        throw new Error("The agent could not suggest a message.");
-      let suggestion = "";
-      for await (const event of readAgentEvents<{
-        type: string;
-        text?: string;
-        message?: string;
-      }>(response.body)) {
-        if (event.type === "error") throw new Error(event.message);
-        if (event.type === "delta") suggestion += event.text ?? "";
-      }
-      if (commitMessage === originalMessage) commitMessage = suggestion.trim();
+      if (commitMessage === originalMessage) commitMessage = suggestion;
     } catch (err) {
       error =
         err instanceof Error
@@ -163,7 +133,8 @@
     loading = true;
     error = "";
     try {
-      await loadStatus();
+      await statusQuery.refresh();
+      applyBranch(statusQuery.current?.branch);
     } catch (err) {
       error = err instanceof Error ? err.message : "Could not load Git status.";
     } finally {

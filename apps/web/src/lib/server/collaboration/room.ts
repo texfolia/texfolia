@@ -6,8 +6,8 @@ import * as Y from "yjs";
 
 import {
   applyExternalTextToYDoc,
+  mergeExternalDraft,
   parseCollaborationRoomName,
-  resolveExternalDraftWrite,
 } from "#lib/server/collaboration/doc.ts";
 import { createS3Client } from "#lib/server/storage.ts";
 
@@ -166,17 +166,14 @@ export class ProjectCollaboration extends YServer {
       if (typeof body.text !== "string") {
         return new Response("Invalid text payload", { status: 400 });
       }
+      const saved = await this.ctx.storage.get<string>(SAVED_TEXT_KEY);
       const live = this.document.getText("content").toString();
-      const saved =
-        (await this.ctx.storage.get<string>(SAVED_TEXT_KEY)) ?? live;
-      const decision = resolveExternalDraftWrite(live, saved, body.text);
-      if (decision === "conflict") {
+      const merged = mergeExternalDraft(live, saved ?? live, body.text);
+      if (merged === null) {
         this.broadcastCustomMessage("draft-conflict");
         return Response.json({ ok: false, conflict: true }, { status: 409 });
       }
-      if (decision === "apply") {
-        applyExternalTextToYDoc(this.document, body.text);
-      }
+      applyExternalTextToYDoc(this.document, merged);
       await this.ctx.storage.put({
         [SAVED_TEXT_KEY]: body.text,
         [YJS_STATE_KEY]: Y.encodeStateAsUpdate(this.document),
