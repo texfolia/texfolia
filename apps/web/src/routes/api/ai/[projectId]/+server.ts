@@ -4,17 +4,13 @@ import {
   chatParamsFromRequestBody,
   type ModelMessage,
   resolveResumeRunId,
-  resumeServerSentEventsResponse,
-  type StreamDurability,
-  toServerSentEventsResponse,
   type UIMessage,
 } from "@tanstack/ai";
-import { waitUntil } from "cloudflare:workers";
 import { and, desc, eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import { agentCatalog } from "#lib/server/agent/catalog.ts";
-import { agentDurability } from "#lib/server/agent/durability.ts";
+import { resumeRun, streamRun } from "#lib/server/agent/durability.ts";
 import {
   agentAdapter,
   MAX_ITERATIONS,
@@ -36,6 +32,8 @@ import { parseSettings } from "#lib/settings/settings.schema.ts";
 import type { RequestEvent, RequestHandler } from "./$types";
 
 const uuid = v.pipe(v.string(), v.uuid());
+// TanStack AI names runs itself, and not with UUIDs.
+const clientRunId = v.pipe(v.string(), v.regex(/^[\w-]{1,128}$/));
 const settings = {
   title: v.optional(
     v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
@@ -85,11 +83,11 @@ function lastUserPrompt(messages: Array<UIMessage | ModelMessage>) {
   return "";
 }
 
-async function resumeOwnedRun(event: RequestEvent, runId: string | null) {
+async function resumeVisibleRun(event: RequestEvent, runId: string) {
   const { userId } = await authorized(event);
-  if (!runId || !v.is(uuid, runId)) throw error(400, "Valid run ID required");
+  if (!v.is(clientRunId, runId)) error(400, "Valid run ID required");
   const [turn] = await event.locals.db
-    .select({ id: aiTurn.id })
+    .select({ threadId: aiTurn.threadId })
     .from(aiTurn)
     .innerJoin(aiThread, eq(aiTurn.threadId, aiThread.id))
     .where(
@@ -99,20 +97,17 @@ async function resumeOwnedRun(event: RequestEvent, runId: string | null) {
       ),
     )
     .limit(1);
-  if (!turn) throw error(404, "Run not found");
+  if (!turn) error(404, "Run not found");
+  return resumeRun({
+    request: event.request,
+    bindings: event.locals.bindings,
+    threadId: turn.threadId,
+  });
 }
 
 export const GET: RequestHandler = async (event) => {
-  const resumeRunId = resolveResumeRunId(event.request);
-  if (resumeRunId) {
-    const durability = agentDurability(event.request, event.locals.bindings);
-    if (durability.resumeFrom() !== null) {
-      await resumeOwnedRun(event, resumeRunId);
-      return resumeServerSentEventsResponse({
-        adapter: durability as StreamDurability,
-      });
-    }
-  }
+  const runId = resolveResumeRunId(event.request);
+  if (runId) return resumeVisibleRun(event, runId);
 
   const { userId } = await authorized(event);
   const threadId = event.url.searchParams.get("threadId");
@@ -137,7 +132,6 @@ export const POST: RequestHandler = async (event) => {
     params: { projectId },
     request,
   } = event;
-  const durability = agentDurability(request, locals.bindings);
   let params: Awaited<ReturnType<typeof chatParamsFromRequestBody>>;
   try {
     params = await chatParamsFromRequestBody(await request.json());
@@ -145,15 +139,11 @@ export const POST: RequestHandler = async (event) => {
     if (cause instanceof Response) return cause;
     throw error(400, "Invalid prompt or model");
   }
-  if (!v.is(uuid, params.threadId) || !v.is(uuid, params.runId)) {
+  if (!v.is(uuid, params.threadId) || !v.is(clientRunId, params.runId)) {
     throw error(400, "Valid thread and run IDs required");
   }
-  if (durability.resumeFrom() !== null) {
-    await resumeOwnedRun(event, params.runId);
-    return resumeServerSentEventsResponse({
-      adapter: durability as StreamDurability,
-    });
-  }
+  if (request.headers.has("Last-Event-ID"))
+    return resumeVisibleRun(event, params.runId);
 
   const forwarded = v.safeParse(forwardedSchema, params.forwardedProps ?? {});
   if (!forwarded.success) throw error(400, "Invalid prompt or model");
@@ -282,7 +272,6 @@ export const POST: RequestHandler = async (event) => {
     );
 
   const runDb = await createDb(connectionString);
-  const finished = Promise.withResolvers<void>();
   async function* stream() {
     try {
       yield* runProjectAgent({
@@ -336,13 +325,11 @@ export const POST: RequestHandler = async (event) => {
       });
     } finally {
       await runDb.$client.end();
-      finished.resolve();
     }
   }
 
-  const response = toServerSentEventsResponse(stream(), {
-    durability: { adapter: durability as StreamDurability },
-  });
-  waitUntil(finished.promise);
-  return response;
+  return streamRun(
+    { request, bindings: locals.bindings, threadId: thread.id },
+    stream(),
+  );
 };

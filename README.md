@@ -79,6 +79,10 @@ test account and exercises sign-in, collaboration, compilation, and account
 settings. Set `TEXFOLIA_E2E_URL` if the web app is running on a different local
 port.
 
+The suite also serves a local Workers AI catalog and model on port 8799 for the
+agent checks. Start the web app with `CLOUDFLARE_API_URL=http://localhost:8799`
+and any value for `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN`.
+
 ## System design
 
 - **Browser:** a CodeMirror workspace, with workers for analysis, formatting, and spelling and an IndexedDB offline cache. The editor's wiring, spelling, themes and LaTeX libraries (analysis, tables, symbols, math, commands, keymaps) live in `#/lib/editor` (feature code is under `apps/web/src/lib`), and rich-text conversion in `#/lib/editor/rich-text`; custom UI SDK primitives live in `apps/web/src/primitives` and reusable components in `apps/web/src/components/ui`; source file contracts live in `#/lib/source-files` and R2 adapters in `#/server/storage`; the project aggregate (CRUD, file-tree nodes, paths, metadata, search, and owner/organization access) lives in `#/lib/projects`; the app's compile client (source deltas, the `/api/compile` handlers, build events, logs, and history) lives in `#/lib/compile`; Yjs collaboration (the room, protocol, browser cache, and drafts) lives in `#/lib/collaboration`; Git integrations (actions against a linked GitHub or GitLab remote, remote URL parsing, and the platform adapters) live in `#/lib/git`; Stripe billing (plans, checkout, the portal and webhooks, entitlements, and AI usage metering) lives in `#/lib/billing`.

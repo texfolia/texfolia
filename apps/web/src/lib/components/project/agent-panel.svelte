@@ -48,6 +48,21 @@
   const initialThreadId = untrack(() => threadId);
   const target = { projectId, threadId: initialThreadId };
 
+  let refusal = $state("");
+
+  /** Keeps the reason for a refused run. The chat client reports only its status. */
+  async function fetchRun(input: RequestInfo | URL, init?: RequestInit) {
+    const response = await fetch(input, init);
+    const body = response.ok
+      ? null
+      : await response
+          .clone()
+          .json<App.Error>()
+          .catch(() => null);
+    refusal = body?.message ?? "";
+    return response;
+  }
+
   const threads = agentThreads(projectId);
   const proposals = agentProposals(target);
   const catalog = agentModels();
@@ -55,7 +70,10 @@
 
   const chat = createChat({
     threadId: initialThreadId,
-    connection: fetchServerSentEvents(`/api/ai/${projectId}`),
+    connection: fetchServerSentEvents(`/api/ai/${projectId}`, {
+      // Bun's global types add `preconnect` to `typeof fetch`.
+      fetchClient: fetchRun as typeof fetch,
+    }),
     persistence: true,
     onFinish: () => {
       void threads.refresh().catch(() => {});
@@ -220,7 +238,7 @@
     <div class={styles.alertWrap}>
       <Alert.Root variant="error">
         <Alert.Description>
-          {error || chat.error?.message}
+          {error || refusal || chat.error?.message}
         </Alert.Description>
       </Alert.Root>
     </div>

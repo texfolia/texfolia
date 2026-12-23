@@ -16,10 +16,6 @@ export default defineConfig(({ mode }) => {
       compatibilityFlags: ["nodejs_compat"],
       env: {
         ...(hasWorkerBundle && { AI: bindings.ai({ dev: { remote: false } }) }),
-        ...(isLocal &&
-          process.env.AI_BASE_URL && {
-            AI_FIXTURE_URL: bindings.text(process.env.AI_BASE_URL),
-          }),
         ORIGIN: bindings.secret(),
         BETTER_AUTH_SECRET: bindings.secret(),
         DATABASE_URL: bindings.secret(),

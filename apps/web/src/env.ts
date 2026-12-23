@@ -87,11 +87,18 @@ export const variables = defineEnvVars({
     ),
   },
   CLOUDFLARE_ACCOUNT_ID: {
-    description: "Cloudflare account ID for AI Gateway.",
+    description: "Cloudflare account ID for Workers AI.",
     schema: optionalString,
   },
   CLOUDFLARE_AI_API_TOKEN: {
-    description: "Cloudflare AI Gateway API token.",
+    description: "Cloudflare API token with Workers AI access.",
     schema: optionalString,
+  },
+  CLOUDFLARE_API_URL: {
+    description: "Cloudflare API base URL. Local tests point it at a fixture.",
+    schema: v.optional(
+      v.pipe(v.string(), v.url()),
+      "https://api.cloudflare.com/client/v4",
+    ),
   },
 });

@@ -11,6 +11,8 @@ import {
 } from "@modelcontextprotocol/client";
 import { type Browser, chromium, type Page } from "playwright";
 
+import { promptCharge, serveWorkersAi, slowChunks } from "./workers-ai.ts";
+
 const origin = new URL(process.env.TEXFOLIA_E2E_URL ?? "http://localhost:3000");
 // Miniflare writes each sent email's text part under
 // miniflare-<id>/email-text/. The body doesn't name the recipient, so the
@@ -1104,6 +1106,88 @@ Checkpoint the synchronized draft.
   }
 }
 
+async function verifyAgent(page: Page) {
+  const fixture = serveWorkersAi(
+    Number(process.env.TEXFOLIA_E2E_AI_PORT ?? 8799),
+  );
+  try {
+    await page.goto(new URL("/projects", origin).href, {
+      waitUntil: "networkidle",
+    });
+    await page.getByRole("button", { name: "New project" }).click();
+    const dialog = page.getByRole("dialog", { name: "New project" });
+    await dialog.getByLabel("Project name").fill("Agent project");
+    await dialog.getByRole("button", { name: "Create project" }).click();
+    await page.waitForURL(/\/project\/[0-9a-f-]+$/);
+    const editor = page.getByLabel("Source for main.tex");
+    await editor.fill(String.raw`\documentclass{article}
+\begin{document}
+Agent target.
+\end{document}`);
+    await page.getByRole("button", { name: "Compile", exact: true }).click();
+    await page.getByText("Compilation complete.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Agent", exact: true }).click();
+    const message = page.getByLabel("Message", { exact: true });
+    const chat = page.getByRole("list", { name: "Chat messages" });
+    const send = async (prompt: string) => {
+      await message.fill(prompt);
+      await page.getByRole("button", { name: "Send message" }).click();
+    };
+
+    await send("Revise the target sentence.");
+    await chat.getByText("I handled the target sentence.").waitFor();
+    assert.equal(fixture.requests.length, 3);
+    await chat
+      .getByText("Revise the target sentence", { exact: true })
+      .waitFor();
+    await editor.getByText("Agent target.", { exact: true }).waitFor();
+    await page.reload();
+    await chat.getByRole("button", { name: "Approve" }).click();
+    await chat.getByText("Applied", { exact: true }).waitFor();
+    await editor.getByText("Agent revision.", { exact: true }).waitFor();
+    assert.equal(fixture.requests.length, 3, "Approval does not call a model");
+
+    await send("Answer slowly.");
+    await chat.getByText(/part 2 /).waitFor();
+    await page.reload();
+    await chat.getByText(new RegExp(`part ${slowChunks} `)).waitFor();
+    assert.equal(await chat.getByText(/part 1 part 2 /).count(), 1);
+    assert.equal(fixture.requests.length, 4, "Reconnecting reuses the run");
+    await page.getByRole("button", { name: "Send message" }).waitFor();
+
+    await send("Answer slowly again.");
+    await chat
+      .getByText(/part 2 /)
+      .last()
+      .waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Send message" }).waitFor();
+    await page.reload();
+    await chat.getByText("Answer slowly again.").waitFor();
+    await page.waitForTimeout(3000);
+    assert.equal(
+      await chat.getByText(new RegExp(`part ${slowChunks} `)).count(),
+      1,
+      "The stopped run did not finish",
+    );
+    assert.equal(fixture.requests.length, 5);
+
+    await page.goto(new URL("/settings/usage", origin).href);
+    const charge = (prompts: number) =>
+      page.getByRole("cell", {
+        name: `$-${(prompts * promptCharge).toFixed(4)}`,
+      });
+    await charge(3).waitFor();
+    await charge(1).waitFor();
+    console.log(
+      "The agent proposed an edit, resumed after a reload, stopped on request, and recorded usage.",
+    );
+    await page.goto(new URL("/projects", origin).href);
+  } finally {
+    await fixture.stop();
+  }
+}
+
 async function verifyProjectActions(page: Page) {
   await projectAction(page, projectName, "Rename…");
   const rename = page.getByRole("dialog", { name: "Rename project" });
@@ -1478,6 +1562,7 @@ try {
   await verifySettings(page);
   await verifyDraftCheckpoint(page);
   await verifyMcpOAuth(page);
+  await verifyAgent(page);
   await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   await page.getByRole("button", { name: /@example\.com$/ }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();

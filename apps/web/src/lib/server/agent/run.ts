@@ -1,6 +1,7 @@
 import {
   CLOUDFLARE_ACCOUNT_ID,
   CLOUDFLARE_AI_API_TOKEN,
+  CLOUDFLARE_API_URL,
 } from "$app/env/private";
 import {
   chat,
@@ -33,18 +34,11 @@ export function agentAdapter(model: string, bindings: App.Locals["bindings"]) {
       // TanStack AI uses the package types while Vite supplies the Worker global types.
       binding: bindings.AI as Ai & import("@cloudflare/workers-types").Ai,
     });
-  const fixtureUrl = bindings?.AI_FIXTURE_URL;
-  if (fixtureUrl)
-    return createCloudflareText(model, {
-      accountId: "local",
-      apiKey: "local",
-      baseURL: fixtureUrl,
-      maxRetries: 0,
-    });
   if (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_AI_API_TOKEN) return null;
   return createCloudflareText(model, {
     accountId: CLOUDFLARE_ACCOUNT_ID,
     apiKey: CLOUDFLARE_AI_API_TOKEN,
+    baseURL: `${CLOUDFLARE_API_URL}/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1`,
     maxRetries: 0,
   });
 }

@@ -10,8 +10,13 @@ if (!bundleDir || !assetsDir || !config.manifest) {
   throw new Error("Build the web Worker before previewing it.");
 }
 
-// Wrangler cannot run the Workers AI binding offline.
-const { ai: _ai, ...local } = convertToWranglerConfig({ worker: config });
+// Wrangler cannot run the Workers AI binding offline. It also reads only the
+// required secrets from an env file, which would leave out optional integrations.
+const {
+  ai: _ai,
+  secrets: _secrets,
+  ...local
+} = convertToWranglerConfig({ worker: config });
 await writeFile(
   ".cloudflare/wrangler.preview.json",
   JSON.stringify({

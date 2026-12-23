@@ -230,8 +230,9 @@ export class ProjectWorkspaceState {
       },
       () => this.#defaultLayout(),
     );
-    this.agentThreadId =
-      localStorage.getItem(this.#agentThreadKey) ?? this.agentThreadId;
+    this.selectAgentThread(
+      localStorage.getItem(this.#agentThreadKey) ?? this.agentThreadId,
+    );
 
     const query = window.matchMedia("(width < 48rem)");
     const syncCompact = () => {
