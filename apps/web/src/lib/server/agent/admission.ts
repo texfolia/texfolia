@@ -2,13 +2,13 @@ import type { chatParamsFromRequestBody } from "@tanstack/ai";
 import { and, desc, eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { agentCostNanos } from "#lib/billing/pricing.ts";
 import {
   agentRequestSchema,
   type AgentRunRequest,
 } from "#lib/projects/agent-settings.ts";
 import type { AgentModel } from "#lib/server/agent/catalog.ts";
 import { reserveAgentBudget } from "#lib/server/billing/ledger.ts";
-import { agentCostNanos } from "#lib/server/billing/pricing.ts";
 import type { Db } from "#lib/server/db/index.ts";
 import { aiInterrupt, aiRun, aiThread, user } from "#lib/server/db/schema.ts";
 import {

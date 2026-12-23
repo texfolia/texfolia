@@ -23,6 +23,7 @@ import {
   canWrite,
   type ProjectAccess,
 } from "#lib/server/projects/access.ts";
+import type { Services } from "#lib/server/services.ts";
 import { applySuggestionReplacement } from "#lib/suggestions/apply.ts";
 
 export async function listProjectReviews(db: Db, projectId: string) {
@@ -144,7 +145,7 @@ export const reviewOperationSchema = v.variant("action", [
 type ReviewOperation = v.InferOutput<typeof reviewOperationSchema>;
 
 export async function applyReviewOperation(
-  { db, s3: sources }: Pick<App.Locals, "db" | "s3">,
+  { db, s3: sources }: Pick<Services, "db" | "s3">,
   access: ProjectAccess,
   actor: ReviewActor,
   operation: ReviewOperation,

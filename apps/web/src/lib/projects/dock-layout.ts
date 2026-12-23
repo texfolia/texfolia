@@ -1,16 +1,20 @@
 import {
-  addDockPanel,
   createEmptyDockLayout,
-  type DockDropZone,
-  type DockGroupNode,
-  type DockLayout,
-  type DockNode,
-  type DockPanel,
-  type DockSplitNode,
   normalizeDockLayout,
+} from "../components/ui/dock/layout.ts";
+import {
+  addDockPanel,
   previewDockPanel,
-} from "../components/ui/dock/index.ts";
-import { hasSourcePreview } from "../source-files";
+} from "../components/ui/dock/operations.ts";
+import type {
+  DockDropZone,
+  DockGroupNode,
+  DockLayout,
+  DockNode,
+  DockPanel,
+  DockSplitNode,
+} from "../components/ui/dock/types.ts";
+import { hasSourcePreview } from "../source-files.ts";
 
 export const toolPanels = {
   chats: {

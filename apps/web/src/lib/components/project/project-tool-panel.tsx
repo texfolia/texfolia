@@ -1,0 +1,36 @@
+import type { ComponentType } from "react";
+
+import type { ToolPanelId } from "#lib/projects/dock-layout.ts";
+import { useWorkspaceState } from "#lib/projects/workspace-context.ts";
+
+import { AgentPanel } from "./agent-panel.tsx";
+import { GitPanel } from "./git-panel.tsx";
+import { ProjectFilesPanel } from "./project-files-panel.tsx";
+import { ProjectOutlinePanel } from "./project-outline-panel.tsx";
+import { ProjectSearchPanel } from "./project-search-panel.tsx";
+import { ProjectSymbolsPanel } from "./project-symbols-panel.tsx";
+import { ProjectThreadsPanel } from "./project-threads-panel.tsx";
+import { ReviewPanel } from "./review-panel.tsx";
+
+/** Settings open in a dialog instead of a panel. */
+const panels: Record<Exclude<ToolPanelId, "settings">, ComponentType> = {
+  project: ProjectFilesPanel,
+  search: ProjectSearchPanel,
+  outline: ProjectOutlinePanel,
+  symbols: ProjectSymbolsPanel,
+  chats: ProjectThreadsPanel,
+  agent: SelectedAgentThread,
+  review: ReviewPanel,
+  git: GitPanel,
+};
+
+function SelectedAgentThread() {
+  const threadId = useWorkspaceState(({ agentThreadId }) => agentThreadId);
+  return <AgentPanel key={threadId} threadId={threadId} />;
+}
+
+export function ProjectToolPanel({ id }: { id: ToolPanelId }) {
+  if (id === "settings") return null;
+  const Panel = panels[id];
+  return <Panel />;
+}

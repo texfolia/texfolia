@@ -1,18 +1,14 @@
-import type { Hotkey } from "@tanstack/svelte-hotkeys";
-
 import { compileProject, saveProject } from "./build.ts";
 import {
-  COMMAND_HOTKEYS,
+  commandHotkeys,
   createWorkspaceCommands,
   type EditorActionId,
   editorActionLabels,
   type WorkspaceCommand,
-  type WorkspaceCommandId,
 } from "./commands.ts";
 import { toolPanelIds, toolPanels } from "./dock-layout.ts";
-import type { ProjectWorkspaceState } from "./workspace-state.svelte.ts";
+import type { ProjectWorkspaceState } from "./workspace-state.ts";
 
-const hotkeys: Partial<Record<WorkspaceCommandId, Hotkey>> = COMMAND_HOTKEYS;
 const isEditorAction = (id: string): id is EditorActionId =>
   Object.hasOwn(editorActionLabels, id);
 
@@ -25,7 +21,8 @@ export function projectCommands(workspace: ProjectWorkspaceState) {
       scope: "workspace",
       inPalette: false,
       run: () => {
-        workspace.commandPaletteOpen = !workspace.commandPaletteOpen;
+        const { commandPaletteOpen } = workspace.state;
+        workspace.update({ commandPaletteOpen: !commandPaletteOpen });
       },
     },
     {
@@ -33,7 +30,7 @@ export function projectCommands(workspace: ProjectWorkspaceState) {
       label: "Save",
       group: "file",
       scope: "workspace",
-      enabled: () => workspace.canWrite,
+      enabled: () => workspace.project.canWrite,
       run: async () => {
         if (workspace.settings.compile.onSave) await compileProject(workspace);
         else await saveProject(workspace);
@@ -44,7 +41,7 @@ export function projectCommands(workspace: ProjectWorkspaceState) {
       label: "Compile",
       group: "file",
       scope: "workspace",
-      enabled: () => workspace.canWrite,
+      enabled: () => workspace.project.canWrite,
       run: () => compileProject(workspace),
     },
     {
@@ -79,7 +76,7 @@ export function projectCommands(workspace: ProjectWorkspaceState) {
       group: "view",
       scope: "workspace",
       run: () => {
-        workspace.settingsDialogOpen = true;
+        workspace.update({ settingsDialogOpen: true });
       },
     },
     {
@@ -105,6 +102,9 @@ export function projectCommands(workspace: ProjectWorkspaceState) {
     },
   ];
   return createWorkspaceCommands(
-    commands.map((command) => ({ ...command, hotkey: hotkeys[command.id] })),
+    commands.map((command) => ({
+      ...command,
+      hotkey: commandHotkeys[command.id],
+    })),
   );
 }

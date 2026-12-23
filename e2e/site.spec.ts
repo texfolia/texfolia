@@ -24,10 +24,7 @@ test("desktop navigation works from the keyboard", async ({ page }) => {
   await pricing.click();
   await expect(page).toHaveURL("/pricing");
   await expect(pricing).toHaveAttribute("aria-current", "page");
-  await page
-    .getByRole("banner")
-    .getByRole("button", { name: "Log in" })
-    .click();
+  await page.getByRole("banner").getByRole("link", { name: "Log in" }).click();
   await expect(page).toHaveURL("/login");
 });
 

@@ -1,0 +1,146 @@
+import { useHotkeys } from "@tanstack/react-hotkeys";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Resizable,
+  ResizableHandle,
+  ResizablePanel,
+} from "@ui-sdk/react/resizable";
+import { useEffect, useState } from "react";
+
+import type {
+  WorkspaceCommandId,
+  WorkspaceCommands,
+} from "#lib/projects/commands.ts";
+import { useProjectAnalysis } from "#lib/projects/project-analysis.ts";
+import { projectCommands } from "#lib/projects/project-commands.ts";
+import { useProjectRoom } from "#lib/projects/project-room.ts";
+import {
+  useWorkspace,
+  useWorkspaceState,
+  WorkspaceContext,
+} from "#lib/projects/workspace-context.ts";
+import {
+  ProjectWorkspaceState,
+  type WorkspaceOptions,
+} from "#lib/projects/workspace-state.ts";
+
+import { ProjectBottomPanel } from "./project-bottom-panel.tsx";
+import { ProjectDock } from "./project-dock.tsx";
+import { ProjectFooter } from "./project-footer.tsx";
+import { ProjectHeader } from "./project-header.tsx";
+import { ProjectMobileWorkspace } from "./project-mobile-workspace.tsx";
+import { ProjectPresenceScope } from "./project-presence-scope.tsx";
+import { ProjectSettingsDialog } from "./project-settings-dialog.tsx";
+import { ShareDialog } from "./share-dialog.tsx";
+
+import dockStyles from "#lib/components/ui/dock/dock.module.css";
+import styles from "./project-panels.module.css";
+
+/** An open project. Give it the project's id as its key. */
+export function ProjectWorkspace(
+  options: Omit<WorkspaceOptions, "queryClient">,
+) {
+  const queryClient = useQueryClient();
+  const [workspace] = useState(
+    () => new ProjectWorkspaceState({ ...options, queryClient }),
+  );
+  const [commands] = useState(() => projectCommands(workspace));
+
+  useProjectAnalysis(workspace);
+  useProjectRoom(workspace);
+  useEffect(() => workspace.hydrateBrowser(), [workspace]);
+
+  return (
+    <WorkspaceContext value={workspace}>
+      <WorkspaceHotkeys commands={commands} />
+      <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <ProjectHeader commands={commands} />
+        <WorkspaceBody commands={commands} />
+      </main>
+      <ShareDialog />
+      <ProjectSettingsDialog />
+    </WorkspaceContext>
+  );
+}
+
+function WorkspaceBody({ commands }: { commands: WorkspaceCommands }) {
+  const compact = useWorkspaceState((state) => state.compact);
+  const bottomOpen = useWorkspaceState((state) => state.bottomOpen);
+
+  if (compact)
+    return (
+      <ProjectPresenceScope>
+        <ProjectMobileWorkspace />
+      </ProjectPresenceScope>
+    );
+  return (
+    <>
+      <Resizable
+        aria-label="Workspace and bottom panel"
+        orientation="vertical"
+        className={styles.workspaceMain}
+      >
+        <ResizablePanel minSize={20} className={styles.workspacePane}>
+          <ProjectPresenceScope>
+            <ProjectDock />
+          </ProjectPresenceScope>
+        </ResizablePanel>
+        {bottomOpen && (
+          <>
+            <ResizableHandle
+              aria-label="Resize bottom panel"
+              className={dockStyles.splitHandle}
+            />
+            <ResizablePanel
+              defaultSize={30}
+              minSize={12}
+              className={styles.workspacePane}
+            >
+              <ProjectBottomPanel />
+            </ResizablePanel>
+          </>
+        )}
+      </Resizable>
+      <ProjectFooter commands={commands} />
+    </>
+  );
+}
+
+/** Keys that the source and visual editors handle themselves. */
+const editorKeys = new Set<WorkspaceCommandId>([
+  "editor.find",
+  "editor.bold",
+  "editor.italic",
+  "editor.code",
+]);
+
+function WorkspaceHotkeys({ commands }: { commands: WorkspaceCommands }) {
+  const workspace = useWorkspace();
+  const isFollowing = useWorkspaceState((state) =>
+    Boolean(state.followingName),
+  );
+  useHotkeys(
+    [
+      ...commands.list.flatMap(({ id, scope, hotkey }) =>
+        hotkey && !editorKeys.has(id)
+          ? [
+              {
+                hotkey,
+                callback: (event: KeyboardEvent) => {
+                  if (commands.run(id)) event.preventDefault();
+                },
+                options: { ignoreInputs: scope === "editor" },
+              },
+            ]
+          : [],
+      ),
+      {
+        hotkey: "Escape",
+        callback: () => workspace.stopFollowing(),
+        options: { enabled: isFollowing, ignoreInputs: true },
+      },
+    ],
+    { preventDefault: false },
+  );
+  return null;
+}

@@ -1,4 +1,4 @@
-# Texfolia Web (SvelteKit)
+# Texfolia Web
 
 ## Run locally for free
 
@@ -13,29 +13,28 @@ bun run dev:web
 
 No paid services or hosted credentials are required locally:
 
-- **Workers:** the web Worker and the three internal ones ([collaboration](workers/collaboration), [runtime](workers/runtime) and [streams](workers/streams)) start together, each on its own port. Each has a `cloudflare.config.ts`, and [cloudflare.shared.ts](cloudflare.shared.ts) holds what they share.
-- **Email OTP:** Set `ORIGIN` to the exact URL you open in the browser. The local email binding writes sign-in messages to `.svelte-kit/cloudflare/.wrangler/tmp/email` inside this app, or `.cloudflare/tmp/email` in the preview below.
+- **Worker:** one Worker, [src/server.ts](src/server.ts), serves the app, exports its Durable Objects and runs the hourly job. [cloudflare.config.ts](cloudflare.config.ts) holds its bindings. Vite runs all of it in the Workers runtime.
+- **Email OTP:** Set `ORIGIN` to the exact URL you open in the browser. The local email binding writes sign-in messages to `.cloudflare/tmp/email` inside this app.
 - **Storage and builds:** MinIO and the local Go TeX Live compiler run in Docker via `compose.yaml`.
-- **Production build:** `bunx turbo run preview --filter=web` builds and runs every Worker in the Workers runtime, with the web app on port 3000. The browser tests use it.
+- **Production build:** `bunx turbo run preview --filter=web` builds the app and runs it in the Workers runtime on port 3000. The browser tests use it.
 - **Agent:** configure `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` for the Workers AI account catalog and REST inference. A Worker with an AI binding still needs catalog access. `AGENT_MARKUP_PERCENT` defaults to 20.
 - **Git and Stripe:** Git supports HTTPS GitHub and GitLab remotes. Stripe billing tests use local Postgres and test doubles for Stripe API calls.
 
 ## Configure hosted object storage
 
-Set `S3_ENDPOINT`, `S3_REGION`, `S3_FORCE_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `SOURCES_BUCKET` and `ARTIFACTS_BUCKET` on the web, collaboration and runtime Workers and on the compiler. For Cloudflare R2, the endpoint is `https://<account-id>.r2.cloudflarestorage.com`, the region is `auto`, and path-style URLs are off. Scope the credentials to that environment's two buckets.
+Set `S3_ENDPOINT`, `S3_REGION`, `S3_FORCE_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `SOURCES_BUCKET` and `ARTIFACTS_BUCKET` on the Worker and on the compiler. For Cloudflare R2, the endpoint is `https://<account-id>.r2.cloudflarestorage.com`, the region is `auto`, and path-style URLs are off. Scope the credentials to that environment's two buckets.
 
 ## Deploy
 
-| Worker                       | Job                                                                       |
-| ---------------------------- | ------------------------------------------------------------------------- |
-| `texfolia-web`               | The app and its HTTP endpoints                                            |
-| `texfolia-web-collaboration` | Live documents, one Durable Object per open file                          |
-| `texfolia-web-runtime`       | Agent runs, one Durable Object per conversation, and hourly usage billing |
-| `texfolia-web-streams`       | The Durable Streams that carry agent replies to the browser               |
+`bun run deploy --filter=web` from the repository root builds and deploys `texfolia-web`. Staging is `texfolia-web-staging`.
 
-Staging uses the same names with `texfolia-web-staging`. The internal Workers have no public address: the web Worker reaches them through Durable Object and service bindings.
+| Durable Object         | Job                                                         |
+| ---------------------- | ----------------------------------------------------------- |
+| `ProjectCollaboration` | A live document, one object per open file                   |
+| `AgentRuns`            | Agent runs, one object per conversation                     |
+| `StreamObject`         | The Durable Streams that carry agent replies to the browser |
 
-`bun run deploy --filter=web` from the repository root deploys the internal Workers first, then the web Worker. PostgreSQL holds the conversation history, and a reply's stream expires after a day.
+Every hour the Worker settles usage billing, fails builds that were lost, and deletes files that nothing refers to. PostgreSQL holds the conversation history, and a reply's stream expires after a day.
 
 ## Verify the app
 

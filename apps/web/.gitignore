@@ -1,12 +1,8 @@
 node_modules
 
 # Output
-.output
-.vercel
-.netlify
 .cloudflare
-/.svelte-kit
-/build
+.tanstack
 
 # OS
 .DS_Store

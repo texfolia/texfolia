@@ -6,7 +6,7 @@ import {
   compileNanosPerHour,
   includedLimits,
   type PlanTier,
-} from "#lib/server/billing/pricing.ts";
+} from "#lib/billing/pricing.ts";
 import type { RefillClient } from "#lib/server/billing/stripe.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import {

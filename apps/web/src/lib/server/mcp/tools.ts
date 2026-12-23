@@ -1,5 +1,6 @@
 import { toolDefinition } from "@tanstack/ai";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
+import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
@@ -15,6 +16,7 @@ import {
 } from "#lib/server/projects/access.ts";
 import { createProjectWithFiles } from "#lib/server/projects/lifecycle.ts";
 import { projectTools } from "#lib/server/projects/tools.ts";
+import type { Services } from "#lib/server/services.ts";
 
 const text = v.pipe(v.string(), v.regex(/\S/));
 const artifact = v.object({
@@ -24,11 +26,11 @@ const artifact = v.object({
 
 /** The project tools an agent has, and the ones that reach across projects. */
 export async function remoteProjectTools(
-  locals: App.Locals,
+  services: Services,
   userId: string,
   canWriteScope: boolean,
 ) {
-  const { db, s3, bindings } = locals;
+  const { db, s3 } = services;
   const [actor] = await db
     .select({ id: user.id, name: user.name, email: user.email })
     .from(user)
@@ -74,9 +76,8 @@ export async function remoteProjectTools(
       }),
     ),
   }).server(async ({ name, organizationId, files }) => {
-    const allowed = await bindings?.MCP_PROJECT_CREATES?.limit({ key: userId });
-    if (allowed && !allowed.success)
-      throw new Error("Project creation rate limit exceeded.");
+    const { success } = await env.MCP_PROJECT_CREATES.limit({ key: userId });
+    if (!success) throw new Error("Project creation rate limit exceeded.");
     const organization = await resolveUserOrganization(
       db,
       userId,
@@ -102,13 +103,12 @@ export async function remoteProjectTools(
 
   return [
     ...projectTools({
-      services: locals,
+      services,
       actor: { ...actor, agent: false },
       decide: () => (canWriteScope ? "allow" : "deny"),
       beforeBuild: async () => {
-        const allowed = await bindings?.MCP_COMPILES?.limit({ key: userId });
-        if (allowed && !allowed.success)
-          throw new Error("Compile rate limit exceeded.");
+        const { success } = await env.MCP_COMPILES.limit({ key: userId });
+        if (!success) throw new Error("Compile rate limit exceeded.");
       },
     }),
     toolDefinition({

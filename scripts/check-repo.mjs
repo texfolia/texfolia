@@ -89,9 +89,9 @@ for (const file of files.filter(
     existsSync(resolve(root, file)),
 )) {
   if (file.endsWith(".module.css")) continue;
-  if (file !== "apps/web/src/routes/layout.css") {
+  if (file !== "apps/web/src/styles.css") {
     errors.push(
-      `${file}: use a CSS module for component styles or routes/layout.css for global theme tokens`,
+      `${file}: use a CSS module for component styles or styles.css for global theme tokens`,
     );
     continue;
   }
@@ -130,7 +130,7 @@ for (const file of files.filter(
     )
       continue;
     errors.push(
-      `${relative(root, node.source.input.file)}:${node.source.start.line}: use Tailwind classes; layout.css allows only imports, theme tokens, base styles, font setup, and @utility`,
+      `${relative(root, node.source.input.file)}:${node.source.start.line}: use Tailwind classes; styles.css allows only imports, theme tokens, base styles, font setup, and @utility`,
     );
   }
 }

@@ -44,14 +44,6 @@
           "arguments": ["fmt", "--stdin-filepath", "{buffer_path}"]
         }
       }
-    },
-    "Svelte": {
-      "formatter": {
-        "external": {
-          "command": "bun",
-          "arguments": ["fmt", "--stdin-filepath", "{buffer_path}"]
-        }
-      }
     }
   }
 }

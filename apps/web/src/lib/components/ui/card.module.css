@@ -1,0 +1,77 @@
+@layer components {
+  .card {
+    --card-spacing: 1rem;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--card-spacing);
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background-color: var(--card);
+    color: var(--card-foreground);
+    padding-block: var(--card-spacing);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    box-shadow: var(--nova-ring-border);
+
+    &:has(> .footer) {
+      padding-bottom: 0;
+    }
+
+    &[data-size="sm"] {
+      --card-spacing: 0.75rem;
+    }
+  }
+
+  .header {
+    display: grid;
+    grid-template-rows: auto auto;
+    align-items: start;
+    gap: 0.25rem;
+    padding-inline: var(--card-spacing);
+
+    &:has(.action) {
+      grid-template-columns: 1fr auto;
+    }
+  }
+
+  .title {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.375;
+    font-weight: 500;
+
+    .card[data-size="sm"] & {
+      font-size: 0.875rem;
+    }
+  }
+
+  .description {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--muted-foreground);
+  }
+
+  .action {
+    grid-column-start: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+    justify-self: end;
+  }
+
+  .panel {
+    padding-inline: var(--card-spacing);
+  }
+
+  .footer {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: var(--card-spacing);
+    border-top: 1px solid var(--border);
+    border-bottom-left-radius: var(--radius-xl);
+    border-bottom-right-radius: var(--radius-xl);
+    background-color: color-mix(in oklab, var(--muted) 50%, transparent);
+  }
+}

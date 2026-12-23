@@ -81,6 +81,7 @@ const s3 = Object.assign(new S3Client({ region: "none" }), {
 void mock.module("../storage", () => ({ createS3Client: () => s3 }));
 void mock.module("cloudflare:workers", () => ({
   env: { DATABASE_URL, SOURCES_BUCKET: "sources", ARTIFACTS_BUCKET: "builds" },
+  exports: {},
 }));
 
 const rooms = new Map<string, Promise<ProjectCollaboration>>();

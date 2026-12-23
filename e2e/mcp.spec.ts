@@ -153,10 +153,12 @@ test("a read-only MCP client can read, refresh and be revoked, but not write", a
   expect(await denied.json()).toMatchObject({ error: "invalid_grant" });
 });
 
-test("OAuth forms are only exempt from the origin check without a browser", async ({
+test("OAuth forms need no origin, except from a signed-in browser", async ({
   page,
   baseURL,
 }) => {
+  const cookies = await page.context().cookies();
+  const Cookie = cookies.map(({ name, value }) => `${name}=${value}`).join(";");
   const send = (path: string, headers: Record<string, string> = {}) =>
     fetch(new URL(path, baseURL), {
       method: "POST",
@@ -166,12 +168,23 @@ test("OAuth forms are only exempt from the origin check without a browser", asyn
   for (const endpoint of ["token", "revoke", "introspect"]) {
     const path = `/api/auth/oauth2/${endpoint}`;
     expect(await send(path)).not.toBe(403);
-    expect(await send(path, { Origin: "https://evil.example" })).toBe(403);
-    expect(await send(path, { Origin: "null" })).toBe(403);
-    expect(await send(path, { Cookie: "session=1" })).toBe(403);
+    expect(await send(path, { Cookie })).toBe(403);
+    expect(await send(path, { Cookie, Origin: "null" })).toBe(403);
+    expect(await send(path, { Cookie, Origin: "https://evil.example" })).toBe(
+      403,
+    );
   }
-  expect(await send("/api/auth/oauth2/consent")).toBe(403);
-  expect(await send("/projects")).toBe(403);
+  expect(await send("/projects", { Cookie })).toBe(403);
+  const consent = await fetch(new URL("/api/auth/oauth2/consent", baseURL), {
+    method: "POST",
+    headers: {
+      Cookie,
+      Origin: "https://evil.example",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ accept: true }),
+  });
+  expect(consent.status).toBe(403);
 
   // A signed-in person's browser cannot be made to submit a form either.
   await page.route("https://evil.example/", (route) =>

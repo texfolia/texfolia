@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 
-import type { Page, WebSocketRoute } from "@playwright/test";
+import type { WebSocketRoute } from "@playwright/test";
 
 import {
   article,

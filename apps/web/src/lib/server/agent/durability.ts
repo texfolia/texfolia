@@ -1,12 +1,16 @@
+import { createStreamsHandler } from "@durable-streams/server-cloudflare";
 import { durableStream } from "@tanstack/ai-durable-stream";
+import { exports } from "cloudflare:workers";
 
 /** Finished runs are read from Postgres, so their logs only serve reconnects. */
 const LOG_TTL_SECONDS = 24 * 60 * 60;
 
-/** The log of one run in the Durable Streams Worker. */
+/** Reached only through `runLog`, so the streams have no public address. */
+const streams = createStreamsHandler({ cors: false });
+
+/** The log of one run, a Durable Stream. */
 export function runLog(
   source: Request | { runId: string },
-  streams: Pick<Fetcher, "fetch">,
   threadId: string,
   opts: { producerEpoch?: number } = {},
 ) {
@@ -14,7 +18,9 @@ export function runLog(
     ...opts,
     streamPrefix: `chat-runs/${threadId}`,
     headers: { "Stream-TTL": String(LOG_TTL_SECONDS) },
-    // Bun's global types add `preconnect` to `typeof fetch`.
-    fetch: streams.fetch.bind(streams) as typeof fetch,
+    fetch: ((input, init) =>
+      streams(new Request(input, init), {
+        STREAMS: exports.StreamObject,
+      })) as typeof fetch,
   });
 }

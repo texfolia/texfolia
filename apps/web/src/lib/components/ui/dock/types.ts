@@ -73,7 +73,4 @@ export type DockOptions = {
     layout: DockLayout,
     details: ChangeDetails<DockChangeReason>,
   ) => void;
-  onActivePanelChange?: (panelId: string | null) => void;
 };
-
-/** The event a drag source outside the dock sends to drag a panel into it. */

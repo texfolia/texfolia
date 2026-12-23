@@ -1,12 +1,10 @@
 @layer components {
-  .visualSource {
-    min-height: 0px;
-    flex: 1;
+  .surface {
+    height: 100%;
     overflow: auto;
     padding-inline: 1.5rem;
     padding-block: 1.25rem;
     font-size: 0.875rem;
-    line-height: 1.625;
     line-height: 1.625;
     & :global(.ProseMirror) {
       margin-inline: auto;
@@ -62,9 +60,9 @@
         margin-block: 0.5rem;
         border-inline-start-style: solid;
         border-inline-start-width: 2px;
-        border-color: var(--ui-border);
+        border-color: var(--border);
         padding-inline-start: 0.75rem;
-        color: var(--ui-muted-foreground);
+        color: var(--muted-foreground);
         font-style: italic;
       }
       & pre {
@@ -73,21 +71,11 @@
         border-radius: 0.25rem;
         border-style: solid;
         border-width: 1px;
-        border-color: var(--ui-border);
+        border-color: var(--border);
         background-color: var(--chrome-panel);
         padding-inline: 0.75rem;
         padding-block: 0.5rem;
-        font-family: var(
-          --font-mono,
-          ui-monospace,
-          SFMono-Regular,
-          Menlo,
-          Monaco,
-          Consolas,
-          "Liberation Mono",
-          "Courier New",
-          monospace
-        );
+        font-family: var(--font-mono);
         font-size: 0.75rem;
         line-height: 1rem;
       }
@@ -96,17 +84,7 @@
         background-color: var(--chrome-panel);
         padding-inline: 0.25rem;
         padding-block: 0.125rem;
-        font-family: var(
-          --font-mono,
-          ui-monospace,
-          SFMono-Regular,
-          Menlo,
-          Monaco,
-          Consolas,
-          "Liberation Mono",
-          "Courier New",
-          monospace
-        );
+        font-family: var(--font-mono);
         font-size: 0.9em;
       }
       & pre code {
@@ -114,7 +92,7 @@
         padding: 0px;
       }
       & a {
-        color: var(--ui-primary);
+        color: var(--primary);
         text-decoration-line: underline;
         text-underline-offset: 2px;
       }
@@ -126,16 +104,16 @@
           content: attr(data-marker);
           position: absolute;
           inset-inline-start: 0rem;
-          color: var(--ui-muted-foreground);
+          color: var(--muted-foreground);
         }
       }
-      & .rt-inline {
+      & :global(.rt-inline) {
         display: inline-flex;
         align-items: baseline;
         border-radius: 0.25rem;
         border-style: solid;
         border-width: 1px;
-        border-color: var(--ui-border);
+        border-color: var(--border);
         background-color: var(--chrome-panel);
         padding-inline: 0.25rem;
         padding-block: 0.125rem;
@@ -157,46 +135,26 @@
         }
         &[data-kind="cite"],
         &[data-kind="ref"] {
-          font-family: var(
-            --font-mono,
-            ui-monospace,
-            SFMono-Regular,
-            Menlo,
-            Monaco,
-            Consolas,
-            "Liberation Mono",
-            "Courier New",
-            monospace
-          );
+          font-family: var(--font-mono);
           font-size: 11px;
-          color: var(--ui-primary);
+          color: var(--primary);
         }
         &[data-kind="comment"] {
-          font-family: var(
-            --font-mono,
-            ui-monospace,
-            SFMono-Regular,
-            Menlo,
-            Monaco,
-            Consolas,
-            "Liberation Mono",
-            "Courier New",
-            monospace
-          );
+          font-family: var(--font-mono);
           font-size: 11px;
-          color: var(--ui-muted-foreground);
+          color: var(--muted-foreground);
           font-style: italic;
         }
-        &.is-selected {
-          box-shadow: 0 0 0 1px var(--ui-primary);
+        &:global(.is-selected) {
+          box-shadow: 0 0 0 1px var(--primary);
         }
       }
-      & .rt-block {
+      & :global(.rt-block) {
         margin-block: 0.625rem;
         border-radius: 0.25rem;
         border-style: solid;
         border-width: 1px;
-        border-color: var(--ui-border);
+        border-color: var(--border);
         background-color: var(--chrome-panel);
         padding: 0.625rem;
         font-size: 0.75rem;
@@ -213,47 +171,37 @@
           padding-inline: 0px;
           padding-block: 0.25rem;
         }
-        &.is-selected {
-          box-shadow: 0 0 0 1px var(--ui-primary);
+        &:global(.is-selected) {
+          box-shadow: 0 0 0 1px var(--primary);
         }
       }
-      & .rt-label {
+      & :global(.rt-label) {
         margin-inline-end: 0.5rem;
         display: inline-block;
-        font-family: var(
-          --font-mono,
-          ui-monospace,
-          SFMono-Regular,
-          Menlo,
-          Monaco,
-          Consolas,
-          "Liberation Mono",
-          "Courier New",
-          monospace
-        );
+        font-family: var(--font-mono);
         font-size: 11px;
         font-weight: 500;
         letter-spacing: 0.025em;
-        color: var(--ui-muted-foreground);
+        color: var(--muted-foreground);
         text-transform: uppercase;
       }
-      & .rt-block figure img {
+      & :global(.rt-block) figure img {
         width: auto;
         max-width: 100%;
         max-height: 24rem;
         margin-inline: auto;
         margin-block-end: 0.625rem;
       }
-      & .rt-block table {
+      & :global(.rt-block) table {
         width: 100%;
         margin-block-start: 0.625rem;
         border-collapse: collapse;
       }
-      & .rt-block td {
+      & :global(.rt-block) td {
         padding: 0.25rem 0.5rem;
         border: 1px solid var(--border);
       }
-      & .rt-summary {
+      & :global(.rt-summary) {
         display: flex;
         width: 100%;
         align-items: center;
@@ -265,52 +213,32 @@
         text-align: left;
         font-size: 0.75rem;
         line-height: 1rem;
-        color: var(--ui-foreground);
+        color: var(--foreground);
       }
-      & .rt-key {
+      & :global(.rt-key) {
         margin-inline-start: 0.375rem;
-        font-family: var(
-          --font-mono,
-          ui-monospace,
-          SFMono-Regular,
-          Menlo,
-          Monaco,
-          Consolas,
-          "Liberation Mono",
-          "Courier New",
-          monospace
-        );
+        font-family: var(--font-mono);
         font-size: 11px;
         font-weight: 400;
-        color: var(--ui-muted-foreground);
+        color: var(--muted-foreground);
       }
-      & .rt-formula {
+      & :global(.rt-formula) {
         overflow-x: auto;
         padding-block: 0.25rem;
       }
-      & .rt-source {
+      & :global(.rt-source) {
         width: 100%;
         resize: vertical;
         border-radius: 0.25rem;
         border-style: solid;
         border-width: 1px;
-        border-color: var(--ui-border);
-        background-color: var(--ui-background);
+        border-color: var(--border);
+        background-color: var(--background);
         padding: 0.375rem;
-        font-family: var(
-          --font-mono,
-          ui-monospace,
-          SFMono-Regular,
-          Menlo,
-          Monaco,
-          Consolas,
-          "Liberation Mono",
-          "Courier New",
-          monospace
-        );
+        font-family: var(--font-mono);
         font-size: 0.75rem;
         line-height: 1rem;
-        color: var(--ui-foreground);
+        color: var(--foreground);
         &:focus {
           outline-style: none;
         }

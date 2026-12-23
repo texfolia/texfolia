@@ -1,4 +1,4 @@
-import { ChatClient, fetchServerSentEvents } from "@tanstack/ai-svelte";
+import { ChatClient, fetchServerSentEvents } from "@tanstack/ai-react";
 
 import {
   type AgentRequest,

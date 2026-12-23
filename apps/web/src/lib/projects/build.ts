@@ -1,17 +1,25 @@
 import { loadSyncTex } from "#lib/editor/latex/synctex.ts";
-import { remoteErrorMessage } from "#lib/remote-error.ts";
+import { requestErrorMessage } from "#lib/request-error.ts";
 
-import { compileSources } from "./compile.remote.ts";
-import type { ProjectWorkspaceState } from "./workspace-state.svelte.ts";
+import {
+  pdfPathOf,
+  previewBuildOf,
+  type ProjectWorkspaceState,
+} from "./workspace-state.ts";
+import { compileSources } from "./workspace.functions.ts";
 
 /**
  * Waits until the server has every edit made here, so that what follows, such as
  * a build or a Git operation, includes them. Overlapping calls share one wait.
  */
 export function saveProject(workspace: ProjectWorkspaceState) {
-  workspace.pendingSave ??= flushSessions(workspace).finally(() => {
-    workspace.pendingSave = null;
-  });
+  if (!workspace.pendingSave) {
+    workspace.update({ saving: true });
+    workspace.pendingSave = flushSessions(workspace).finally(() => {
+      workspace.pendingSave = null;
+      workspace.update({ saving: false });
+    });
+  }
   return workspace.pendingSave;
 }
 
@@ -20,38 +28,41 @@ async function flushSessions(workspace: ProjectWorkspaceState) {
     await Promise.all(
       [...workspace.sessions].map((session) => session.flush()),
     );
-    workspace.statusText = "Saved";
+    workspace.update({ statusText: "Saved" });
     return true;
   } catch (cause) {
-    workspace.statusText = remoteErrorMessage(cause, "Save failed");
+    workspace.update({ statusText: requestErrorMessage(cause, "Save failed") });
     return false;
   }
 }
 
 /** Compiles the live project, including the edits just made here. */
 export async function compileProject(workspace: ProjectWorkspaceState) {
-  if (workspace.compiling) return;
-  workspace.compiling = true;
+  if (workspace.state.compiling) return;
+  workspace.update({ compiling: true });
   try {
     if (!(await saveProject(workspace))) return;
     const { projectId } = workspace;
     workspace.editedSinceBuild = false;
     let build = await compileSources({
-      projectId,
-      fast: workspace.settings.compile.fastPreview,
+      data: { projectId, fast: workspace.settings.compile.fastPreview },
     });
     if (showBuild(workspace, build) && build.needsConvergence) {
       build = await compileSources({
-        projectId,
-        fast: false,
-        expectedSourceRevision: build.sourceRevision,
+        data: {
+          projectId,
+          fast: false,
+          expectedSourceRevision: build.sourceRevision,
+        },
       });
       showBuild(workspace, build);
     }
   } catch (cause) {
-    workspace.statusText = remoteErrorMessage(cause, "Compile failed");
+    workspace.update({
+      statusText: requestErrorMessage(cause, "Compile failed"),
+    });
   } finally {
-    workspace.compiling = false;
+    workspace.update({ compiling: false });
   }
 }
 
@@ -60,14 +71,16 @@ function showBuild(
   build: Awaited<ReturnType<typeof compileSources>>,
 ) {
   if (build.status === "failed") {
-    workspace.statusText = build.error ?? "Compile failed";
+    workspace.update({ statusText: build.error ?? "Compile failed" });
     workspace.openBottomPanel("output");
     return false;
   }
-  workspace.statusText = build.stale
-    ? "Compiled. Newer edits are not in this PDF."
-    : "Compilation complete.";
-  workspace.openOutput(workspace.pdfPath);
+  workspace.update({
+    statusText: build.stale
+      ? "Compiled. Newer edits are not in this PDF."
+      : "Compilation complete.",
+  });
+  workspace.openOutput(pdfPathOf(workspace.project));
   // A second pass only helps while it would read the same sources.
   return !build.stale;
 }
@@ -76,20 +89,21 @@ function showBuild(
 export function compileWhenIdle(workspace: ProjectWorkspaceState) {
   clearTimeout(workspace.idleCompile);
   const seconds = workspace.settings.compile.afterIdle;
-  if (!seconds || !workspace.canWrite) return;
+  if (!seconds || !workspace.project.canWrite) return;
   workspace.idleCompile = setTimeout(() => {
-    if (workspace.compiling || workspace.saving) compileWhenIdle(workspace);
+    if (workspace.state.compiling || workspace.state.saving)
+      compileWhenIdle(workspace);
     else if (workspace.editedSinceBuild) void compileProject(workspace);
   }, seconds * 1000);
 }
 
 async function previewSyncTex(workspace: ProjectWorkspaceState) {
-  const url = workspace.previewBuild?.synctexUrl;
+  const url = previewBuildOf(workspace.project)?.synctexUrl;
   const response = url && (await fetch(url));
   if (!response || !response.ok) return;
   return loadSyncTex(
     response,
-    workspace.nodes.flatMap(({ kind, path }) =>
+    workspace.project.nodes.flatMap(({ kind, path }) =>
       kind === "folder" ? [] : [path],
     ),
   );
@@ -104,9 +118,8 @@ export async function showSourceInPdf(
   const synctex = await previewSyncTex(workspace).catch(() => undefined);
   const hit = synctex?.forward(path, line)[0];
   if (!hit) return;
-  workspace.synctexTarget = hit;
-  workspace.mobilePage = "pdf";
-  workspace.openOutput(workspace.pdfPath);
+  workspace.update({ synctexTarget: hit, mobilePage: "pdf" });
+  workspace.openOutput(pdfPathOf(workspace.project));
 }
 
 export async function showPdfInSource(

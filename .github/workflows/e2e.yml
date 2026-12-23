@@ -36,7 +36,7 @@ jobs:
         run: |
           docker compose up --wait --quiet-pull &
           services=$!
-          bun install --frozen-lockfile --filter=texfolia --filter=web --filter="./apps/web/workers/*"
+          bun install --frozen-lockfile --filter=texfolia --filter=web
           bun scripts/copy-env-examples.ts
           bun run playwright install chromium --only-shell
           wait $services

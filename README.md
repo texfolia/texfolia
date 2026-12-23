@@ -59,7 +59,7 @@ bun dev
 `bun dev` creates local `.env` files from the examples, starts Postgres,
 MinIO, and the compiler in Docker, applies the schema, and runs the
 apps. Sign in at [localhost:5173](http://localhost:5173) using an email code
-from `apps/web/.svelte-kit/cloudflare/.wrangler/tmp/email`, create a project, and press Cmd/Ctrl+S to
+from `apps/web/.cloudflare/tmp/email`, create a project, and press Cmd/Ctrl+S to
 save and compile.
 
 | App                                 | Run on its own        | URL                                     |
@@ -91,28 +91,28 @@ trace in `test-results`.
 
 ## System design
 
-- **Web app:** SvelteKit and UI SDK on Cloudflare Workers (`texfolia.com`). It serves the public pages and the workspace. The workspace reads and changes projects through SvelteKit remote functions in `apps/web/src/lib/**/*.remote.ts`, which call the operations in `src/lib/server`. The agent and the MCP server call the same operations.
+- **Web app:** React, TanStack Start and UI SDK in one Cloudflare Worker (`texfolia.com`). It serves the public pages and the workspace, and holds the Durable Objects below. The workspace reads and changes projects through server functions in `apps/web/src/lib/**/*.functions.ts`, which call the operations in `src/lib/server`. The agent and the MCP server call the same operations.
 - **Editor:** CodeMirror in `src/lib/editor`, with Web Workers for LaTeX linting and formatting.
 - **Collaboration:** each open file is a Yjs document in a `ProjectCollaboration` Durable Object, which holds the live draft. Saving, compiling, and Git first store the draft as a revision.
 - **Storage:** PostgreSQL holds accounts, the file tree, build records, conversations, and billing. R2 holds file revisions and compiled PDFs. Local development uses MinIO.
-- **Agent:** Workers AI models with TanStack AI. A Durable Streams Worker keeps a log of each run, so a reloaded page rejoins it.
+- **Agent:** Workers AI models with TanStack AI. A Durable Stream keeps a log of each run, so a reloaded page rejoins it.
 - **Compiler:** a Go service in a container image that runs latexmk with TeX Live for pdfLaTeX, XeLaTeX or LuaLaTeX, as each project chooses. It runs several compiles at once, each in a slot that keeps one project's sources and cache and runs TeX as its own account.
 
 ```mermaid
 flowchart TD
     Browser["CodeMirror workspace"]
-    App["SvelteKit Worker"]
+    App["TanStack Start Worker"]
     Room["ProjectCollaboration Durable Object"]
-    Streams["Durable Streams Worker"]
+    Streams["AgentRuns and Durable Streams"]
     DB[("PostgreSQL")]
     R2[("R2 sources and PDFs")]
     Compiler["Go compiler with TeX Live"]
     AI["Workers AI"]
 
-    Browser <-->|Remote functions, files, and agent events| App
+    Browser <-->|Server functions, files, and agent events| App
     Browser <-->|One WebSocket per open file| Room
     App <-->|Read drafts and send saved changes| Room
-    App <-->|Run logs| Streams
+    App <-->|Runs and their logs| Streams
     App <--> DB
     App <--> R2
     Room -->|Load the first revision| R2
@@ -130,10 +130,10 @@ apps/
   compiler/            Compile service: Go, latexmk and TeX Live in one container image
   docs/                docs.texfolia.com: user guides and package docs (Next.js + Fumadocs)
   vscode/              VS Code extension and VSIX packaging
-  web/                 SvelteKit app: public pages, auth, and the project workspace
-    src/routes/        Pages, form actions, and HTTP endpoints
+  web/                 TanStack Start app: public pages, auth, and the project workspace
+    src/routes/        Pages and HTTP endpoints
     src/lib/components/ Site, workspace, and reusable UI components
-    src/lib/projects/  Workspace state and project remote functions
+    src/lib/projects/  Workspace state and project server functions
     src/lib/editor/    CodeMirror, LaTeX analysis, themes, and visual editing
     src/lib/server/    Database, auth, billing, compile, Git, agent, and collaboration
   zed/                 Zed dev extension for the Texfolia language server

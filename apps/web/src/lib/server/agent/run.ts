@@ -17,6 +17,7 @@ import {
 import { withPersistence } from "@tanstack/ai-persistence";
 import { and, eq } from "drizzle-orm";
 
+import { agentCostNanos, type AgentTokenRates } from "#lib/billing/pricing.ts";
 import {
   type AgentAction,
   type AgentDecision,
@@ -29,10 +30,6 @@ import {
 import { agentPersistence } from "#lib/server/agent/persistence.ts";
 import { scholarlyLookup } from "#lib/server/agent/tools.ts";
 import { reserveAgentBudget, settleUsage } from "#lib/server/billing/ledger.ts";
-import {
-  agentCostNanos,
-  type AgentTokenRates,
-} from "#lib/server/billing/pricing.ts";
 import type { RefillClient } from "#lib/server/billing/stripe.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { aiInterrupt, aiRun } from "#lib/server/db/schema.ts";
@@ -42,6 +39,7 @@ import {
   type ProjectRole,
 } from "#lib/server/projects/access.ts";
 import { projectTools } from "#lib/server/projects/tools.ts";
+import type { Services } from "#lib/server/services.ts";
 
 /** Tool results longer than this are not worth keeping for a crash. */
 const JOURNAL_RESULT_CHARACTERS = 20_000;
@@ -125,7 +123,7 @@ export function closeToolCalls(
  */
 export function streamRun<Offset extends string>(opts: {
   run: AdmittedRun;
-  services: Pick<App.Locals, "db" | "auth" | "s3">;
+  services: Services;
   adapter: AnyTextAdapter;
   log: StreamDurability<Offset>;
   journal: RunJournal;

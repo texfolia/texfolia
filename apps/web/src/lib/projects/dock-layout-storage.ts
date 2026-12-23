@@ -1,9 +1,9 @@
-import type { DockLayout } from "../components/ui/dock/index.ts";
+import type { DockLayout } from "../components/ui/dock/types.ts";
 import {
   restoreDockLayout,
   type RestoreDockLayoutContext,
   serializeDockLayout,
-} from "./dock-layout";
+} from "./dock-layout.ts";
 
 export function projectDockLayoutPrefix(userId: string) {
   return `texfolia:dock:${userId}:`;

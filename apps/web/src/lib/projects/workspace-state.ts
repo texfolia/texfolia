@@ -1,0 +1,622 @@
+import { hashKey, type QueryClient } from "@tanstack/react-query";
+import { Store } from "@tanstack/react-store";
+import type { Config } from "@texfolia/latex";
+
+import type { EditorDiagnostic } from "#lib/components/editor/code-editor.tsx";
+import type { EditorActions } from "#lib/components/editor/editor-actions.ts";
+import { startDockPanelDrag } from "#lib/components/ui/dock/dock-primitive.ts";
+import {
+  findDockGroupByPanel,
+  listDockGroups,
+} from "#lib/components/ui/dock/layout.ts";
+import {
+  addDockPanel,
+  keepDockPanel,
+  previewDockPanel,
+  setDockPanelTitle,
+  toggleDockPanel,
+} from "#lib/components/ui/dock/operations.ts";
+import type {
+  DockLayout,
+  OpenDockPanelOptions,
+} from "#lib/components/ui/dock/types.ts";
+import type { CollabPeer, CollabSession } from "#lib/editor/collab-session.ts";
+import {
+  emptyAnalysis,
+  type LatexAnalysis,
+} from "#lib/editor/latex/analysis/analysis.ts";
+import type { OutlineEntry } from "#lib/editor/latex/analysis/outline.ts";
+import type { SourceSelectionRange } from "#lib/editor/source-annotations.ts";
+import { createAnchor, type TextAnchor } from "#lib/review/anchor.ts";
+import { viewerQuery } from "#lib/settings/viewer.functions.ts";
+
+import { createDockLayoutPersistence } from "./dock-layout-storage.ts";
+import {
+  defaultProjectDockLayout,
+  filePanel,
+  isToolPanelId,
+  outputPanel,
+  previewPanel,
+  toolPanel,
+  type ToolPanelId,
+  toolPanels,
+} from "./dock-layout.ts";
+import { readProjectSources } from "./files.functions.ts";
+import {
+  type ProjectWorkspace,
+  projectWorkspaceQuery,
+} from "./workspace.functions.ts";
+
+export type WorkspaceNode = ProjectWorkspace["nodes"][number];
+
+export type MobilePage =
+  | Exclude<ToolPanelId, "project" | "settings">
+  | "files"
+  | "editor"
+  | "pdf"
+  | "problems";
+
+export type DraftReview = TextAnchor & {
+  kind: "comment" | "suggestion";
+  nodeId: string;
+};
+
+function documentTarget(layout: DockLayout): OpenDockPanelOptions {
+  const groups = listDockGroups(layout.root);
+  const active = groups.find((g) => g.id === layout.activeGroupId);
+  if (active?.tabs.some((id) => !isToolPanelId(id))) {
+    return { groupId: active.id, position: "center" };
+  }
+  const docGroup = groups.find((g) => g.tabs.some((id) => !isToolPanelId(id)));
+  if (docGroup) return { groupId: docGroup.id, position: "center" };
+  if (groups[0]) return { groupId: groups[0].id, position: "left" };
+  return { position: "center" };
+}
+
+function toolTarget(layout: DockLayout, id: ToolPanelId): OpenDockPanelOptions {
+  const spec = toolPanels[id];
+  if (spec.position === "center") return documentTarget(layout);
+  const groups = listDockGroups(layout.root);
+  const sameSide = groups.find((g) =>
+    g.tabs.some(
+      (tabId) =>
+        isToolPanelId(tabId) && toolPanels[tabId].position === spec.position,
+    ),
+  );
+  if (sameSide) {
+    return { groupId: sameSide.id, position: "center" };
+  }
+  const anchor = spec.position === "left" ? groups[0] : groups.at(-1);
+  if (anchor) {
+    return {
+      groupId: anchor.id,
+      position: spec.position,
+      size: spec.size,
+    };
+  }
+  return { position: "center" };
+}
+
+interface WorkspaceState {
+  layout: DockLayout;
+  compact: boolean;
+  mobilePage: MobilePage;
+  bottomOpen: boolean;
+  bottomTab: "problems" | "output";
+  commandPaletteOpen: boolean;
+  shareDialogOpen: boolean;
+  settingsDialogOpen: boolean;
+  createEntryRequest: { kind: "text" | "folder"; groupId?: string } | null;
+  /** What commands can do in each open editor. */
+  actionsByFile: Record<string, EditorActions | null>;
+  /** The file that was active before a tool panel took focus. */
+  lastFileId: string | null;
+  cursor: { line: number; col: number } | null;
+  fileSelection: string[];
+  diagnosticsByPath: Record<string, EditorDiagnostic[]>;
+  collaborators: CollabPeer[];
+  followingName: string | null;
+  /** The project's `texfolia.toml` as it reads now, once it has been parsed. */
+  config: Config | undefined;
+  /** Files with edits that the server has not confirmed yet. */
+  unsaved: ReadonlySet<string>;
+  saving: boolean;
+  compiling: boolean;
+  statusText: string;
+  reveal: { nodeId: string; line: number; seq: number } | null;
+  synctexTarget: {
+    page: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null;
+  draftReview: DraftReview | null;
+  selectedAnnotationId: string | null;
+  agentThreadId: string;
+}
+
+/** The newest text of a file, from its live document while it is open here. */
+interface SourceText {
+  text: string;
+  open: boolean;
+}
+
+/** Enough to stay well inside a Worker's memory in one request. */
+const maxSourcesPerRequest = 50;
+
+export function mainNodeOf({ nodes, mainFile }: ProjectWorkspace) {
+  return (
+    nodes.find((node) => node.path === mainFile) ??
+    nodes.find((node) => node.kind === "text") ??
+    null
+  );
+}
+
+/** The last good PDF stays visible when a later compile fails. */
+export function previewBuildOf({ builds }: ProjectWorkspace) {
+  return builds.find(({ pdfUrl }) => pdfUrl);
+}
+
+export function pdfPathOf({ mainFile }: ProjectWorkspace) {
+  return mainFile.replace(/\.tex$/i, ".pdf");
+}
+
+export function activeFileId({ layout }: Pick<WorkspaceState, "layout">) {
+  const panel = layout.activePanelId
+    ? layout.panels[layout.activePanelId]
+    : undefined;
+  return panel?.component === "editor" ? panel.id : null;
+}
+
+/** Everything the editors have reported, with the file it is in. */
+export function problemsOf(
+  diagnosticsByPath: Record<string, EditorDiagnostic[]>,
+) {
+  return Object.entries(diagnosticsByPath).flatMap(([path, found]) =>
+    found.map((problem) => ({ ...problem, path })),
+  );
+}
+
+function fileRefs({ nodes }: ProjectWorkspace) {
+  return nodes.flatMap(({ id, path, kind }) =>
+    kind === "folder" ? [] : [{ id, path, kind }],
+  );
+}
+
+function defaultLayout(project: ProjectWorkspace) {
+  return defaultProjectDockLayout(
+    fileRefs(project),
+    mainNodeOf(project)?.id ?? null,
+  );
+}
+
+export interface WorkspaceOptions {
+  queryClient: QueryClient;
+  projectId: string;
+  userId: string;
+  userName: string;
+  /** The main file's text, so that it shows before the rest has loaded. */
+  mainSource?: { nodeId: string; text: string };
+}
+
+/**
+ * What one person sees and does in an open project. The project itself lives in
+ * the query cache; components read it with `useProject`, and the state here
+ * with `useWorkspaceState`.
+ */
+export class ProjectWorkspaceState {
+  readonly projectId: string;
+  readonly userId: string;
+  readonly userName: string;
+  readonly store: Store<WorkspaceState>;
+  /** Changes on every keystroke, so it is kept apart from the rest. */
+  readonly texts: Store<Record<string, SourceText | undefined>>;
+  readonly analysis = new Store<{
+    analysis: LatexAnalysis;
+    outline: OutlineEntry[];
+  }>({ analysis: emptyAnalysis, outline: [] });
+
+  /** Documents that are open here, connected to their live text. */
+  readonly sessions = new Set<CollabSession>();
+  pendingSave: Promise<boolean> | null = null;
+  editedSinceBuild = false;
+  idleCompile: ReturnType<typeof setTimeout> | undefined;
+
+  readonly #queryClient: QueryClient;
+  readonly #persistence: ReturnType<typeof createDockLayoutPersistence>;
+  readonly #requested = new Set<string>();
+  #revealSeq = 0;
+
+  constructor(options: WorkspaceOptions) {
+    const { queryClient, projectId, userId, userName, mainSource } = options;
+    this.#queryClient = queryClient;
+    this.projectId = projectId;
+    this.userId = userId;
+    this.userName = userName;
+    this.#persistence = createDockLayoutPersistence({ userId, projectId });
+    this.texts = new Store<Record<string, SourceText | undefined>>(
+      mainSource
+        ? { [mainSource.nodeId]: { text: mainSource.text, open: false } }
+        : {},
+    );
+    this.store = new Store<WorkspaceState>({
+      layout: defaultLayout(this.project),
+      compact: false,
+      mobilePage: "editor",
+      bottomOpen: false,
+      bottomTab: "problems",
+      commandPaletteOpen: false,
+      shareDialogOpen: false,
+      settingsDialogOpen: false,
+      createEntryRequest: null,
+      actionsByFile: {},
+      lastFileId: null,
+      cursor: null,
+      fileSelection: [],
+      diagnosticsByPath: {},
+      collaborators: [],
+      followingName: null,
+      config: undefined,
+      unsaved: new Set<string>(),
+      saving: false,
+      compiling: false,
+      statusText: "Ready",
+      reveal: null,
+      synctexTarget: null,
+      draftReview: null,
+      selectedAnnotationId: null,
+      agentThreadId: crypto.randomUUID(),
+    });
+  }
+
+  get project(): ProjectWorkspace {
+    const { queryKey } = projectWorkspaceQuery(this.projectId);
+    const project = this.#queryClient.getQueryData(queryKey);
+    if (!project) throw new Error("The project is not loaded.");
+    return project;
+  }
+
+  /** Calls back when the server's copy of the project has changed. */
+  onProjectChange(listener: () => void) {
+    const { queryKey } = projectWorkspaceQuery(this.projectId);
+    const key = hashKey(queryKey);
+    return this.#queryClient.getQueryCache().subscribe((event) => {
+      if (
+        event.type === "updated" &&
+        event.action.type === "success" &&
+        event.query.queryHash === key
+      )
+        listener();
+    });
+  }
+
+  get settings() {
+    const viewer = this.#queryClient.getQueryData(viewerQuery.queryKey);
+    if (!viewer) throw new Error("The settings are not loaded.");
+    return viewer.settings;
+  }
+
+  get state() {
+    return this.store.state;
+  }
+
+  update(changes: Partial<WorkspaceState>) {
+    this.store.setState((state) => ({ ...state, ...changes }));
+  }
+
+  hydrateBrowser() {
+    this.update({
+      layout: this.#persistence.restore(
+        {
+          filesById: new Map(
+            fileRefs(this.project).map((file) => [file.id, file]),
+          ),
+          outputPaths: new Set(
+            previewBuildOf(this.project) ? [pdfPathOf(this.project)] : [],
+          ),
+          isToolPanelAllowed: (id) => id !== "settings",
+        },
+        () => defaultLayout(this.project),
+      ),
+    });
+    this.selectAgentThread(
+      localStorage.getItem(this.#agentThreadKey) ?? this.state.agentThreadId,
+    );
+
+    const query = window.matchMedia("(width < 48rem)");
+    const syncCompact = () => this.update({ compact: query.matches });
+    syncCompact();
+    query.addEventListener("change", syncCompact);
+
+    const onPageHide = () => this.#persistence.flush();
+    window.addEventListener("pagehide", onPageHide);
+
+    return () => {
+      clearTimeout(this.idleCompile);
+      query.removeEventListener("change", syncCompact);
+      window.removeEventListener("pagehide", onPageHide);
+      this.#persistence.dispose();
+    };
+  }
+
+  node(nodeId: string): WorkspaceNode | undefined {
+    return this.project.nodes.find(({ id }) => id === nodeId);
+  }
+
+  /** The newest text of a file, for event handlers. */
+  async loadText({ id, draft }: WorkspaceNode) {
+    const known = this.texts.state[id];
+    // Others can be typing in a draft that is not open here.
+    if (!known || (draft && !known.open)) await this.#fetchTexts([id]);
+    return this.texts.state[id]?.text ?? "";
+  }
+
+  /** Loads the text of files that have not been read yet. */
+  async loadMissingTexts() {
+    const missing = this.project.nodes.flatMap(({ id, kind }) =>
+      kind === "text" && !this.texts.state[id] && !this.#requested.has(id)
+        ? [id]
+        : [],
+    );
+    for (const id of missing) this.#requested.add(id);
+    try {
+      await this.#fetchTexts(missing);
+    } finally {
+      for (const id of missing) this.#requested.delete(id);
+    }
+  }
+
+  async #fetchTexts(nodeIds: string[]) {
+    for (let from = 0; from < nodeIds.length; from += maxSourcesPerRequest) {
+      const sources = await readProjectSources({
+        data: {
+          projectId: this.projectId,
+          nodeIds: nodeIds.slice(from, from + maxSourcesPerRequest),
+        },
+      });
+      this.texts.setState((texts) => {
+        const next = { ...texts };
+        for (const { nodeId, text } of sources)
+          if (!next[nodeId]?.open) next[nodeId] = { text, open: false };
+        return next;
+      });
+    }
+  }
+
+  edit(nodeId: string, text: string, isLocal: boolean) {
+    const known = this.texts.state[nodeId];
+    if (known?.open && known.text === text) return;
+    this.texts.setState((texts) => ({
+      ...texts,
+      [nodeId]: { text, open: true },
+    }));
+    if (isLocal) this.editedSinceBuild = true;
+  }
+
+  setUnsaved(nodeId: string, isUnsaved: boolean) {
+    if (this.state.unsaved.has(nodeId) === isUnsaved) return;
+    const unsaved = new Set(this.state.unsaved);
+    if (isUnsaved) unsaved.add(nodeId);
+    else unsaved.delete(nodeId);
+    this.update({ unsaved });
+  }
+
+  /** Follows the server's copy of a file again once its editor has closed. */
+  async release(nodeId: string, session: CollabSession) {
+    await session.close();
+    this.sessions.delete(session);
+    if ([...this.sessions].some(({ provider }) => provider.roomname === nodeId))
+      return;
+    this.setUnsaved(nodeId, false);
+    this.texts.setState((texts) => {
+      const known = texts[nodeId];
+      return known ? { ...texts, [nodeId]: { ...known, open: false } } : texts;
+    });
+    // Without a connection the last text stays until the project reloads.
+    if (this.node(nodeId)) await this.#fetchTexts([nodeId]).catch(() => {});
+  }
+
+  /** Reloads the project, and the text of files that changed in it. */
+  async refresh() {
+    const before = new Map(this.project.nodes.map((node) => [node.id, node]));
+    await this.#queryClient.refetchQueries(
+      projectWorkspaceQuery(this.projectId),
+      { throwOnError: true },
+    );
+    const changed = this.project.nodes.flatMap(({ id, objectKey, draft }) => {
+      const known = before.get(id);
+      return known &&
+        (known.objectKey !== objectKey || known.draft || draft) &&
+        this.texts.state[id]?.open === false
+        ? [id]
+        : [];
+    });
+    await this.#fetchTexts(changed);
+  }
+
+  /**
+   * What commands do to the file being edited. A focused tool panel, such as
+   * Symbols, acts on the file that was active before it.
+   */
+  get editorActions(): EditorActions | null {
+    const { state } = this;
+    const id =
+      activeFileId(state) ??
+      state.lastFileId ??
+      mainNodeOf(this.project)?.id ??
+      "";
+    return state.actionsByFile[id] ?? null;
+  }
+
+  registerEditorActions(nodeId: string, actions: EditorActions | null) {
+    this.update({
+      actionsByFile: { ...this.state.actionsByFile, [nodeId]: actions },
+    });
+  }
+
+  setLayout(next: DockLayout) {
+    this.update({
+      layout: next,
+      lastFileId: activeFileId(this.state) ?? this.state.lastFileId,
+    });
+    this.#persistence.scheduleSave(next);
+  }
+
+  openBottomPanel(tab?: "problems" | "output") {
+    this.update({ bottomOpen: true, ...(tab && { bottomTab: tab }) });
+  }
+
+  openToolPanel(id: ToolPanelId, groupId?: string) {
+    const { compact, layout } = this.state;
+    if (compact) {
+      if (id !== "settings")
+        this.update({ mobilePage: id === "project" ? "files" : id });
+      return;
+    }
+    const options = groupId
+      ? { groupId, position: "center" as const }
+      : toolTarget(layout, id);
+    this.setLayout(addDockPanel(layout, toolPanel(id), options));
+  }
+
+  toggleToolPanel(id: ToolPanelId) {
+    const options = toolTarget(this.state.layout, id);
+    this.setLayout(toggleDockPanel(this.state.layout, toolPanel(id), options));
+  }
+
+  dragToolPanel(id: ToolPanelId, event: PointerEvent, el: HTMLElement) {
+    startDockPanelDrag(el, toolPanel(id), event);
+  }
+
+  openFile(id: string, keep = false, groupId?: string) {
+    const node = this.node(id);
+    if (!node || node.kind === "folder") return;
+    const panel = filePanel({ id: node.id, path: node.path, kind: node.kind });
+    const options = groupId
+      ? { groupId, position: "center" as const }
+      : documentTarget(this.state.layout);
+    const next = keep
+      ? addDockPanel(this.state.layout, panel, options)
+      : previewDockPanel(this.state.layout, panel, options);
+    this.setLayout(next);
+    this.update({ mobilePage: "editor", fileSelection: [id] });
+  }
+
+  keepFile(id: string) {
+    this.setLayout(keepDockPanel(this.state.layout, id));
+  }
+
+  dragFile(node: WorkspaceNode, event: PointerEvent, el: HTMLElement) {
+    if (node.kind === "folder") return;
+    startDockPanelDrag(
+      el,
+      filePanel({ id: node.id, path: node.path, kind: node.kind }),
+      event,
+    );
+  }
+
+  previewSource(id: string) {
+    const node = this.node(id);
+    if (!node || node.kind === "folder") return;
+    const panel = previewPanel({
+      id: node.id,
+      path: node.path,
+      kind: node.kind,
+    });
+    this.setLayout(
+      addDockPanel(this.state.layout, panel, { position: "right" }),
+    );
+  }
+
+  openOutput(path: string, keep = false) {
+    const panel = outputPanel(path);
+    const docTarget = documentTarget(this.state.layout);
+    const options: OpenDockPanelOptions = {
+      groupId: docTarget.groupId,
+      position: "right",
+      size: 46,
+    };
+    const existing = findDockGroupByPanel(this.state.layout.root, panel.id);
+    if (existing) {
+      this.setLayout(
+        addDockPanel(this.state.layout, panel, { groupId: existing.id }),
+      );
+      return;
+    }
+    const next = keep
+      ? addDockPanel(this.state.layout, panel, options)
+      : previewDockPanel(this.state.layout, panel, options);
+    this.setLayout(next);
+  }
+
+  dragOutput(path: string, event: PointerEvent, el: HTMLElement) {
+    startDockPanelDrag(el, outputPanel(path), event);
+  }
+
+  renamePanelTitle(id: string, path: string) {
+    let next = setDockPanelTitle(this.state.layout, id, path);
+    next = setDockPanelTitle(next, `preview:${id}`, `Preview ${path}`);
+    this.setLayout(next);
+  }
+
+  toggleBottomPanel(tab?: "problems" | "output") {
+    const { bottomOpen, bottomTab } = this.state;
+    if (tab && tab !== bottomTab) this.openBottomPanel(tab);
+    else this.update({ bottomOpen: !bottomOpen });
+  }
+
+  revealSource(path: string, line: number) {
+    const node = this.project.nodes.find(
+      (n) => n.path === path && n.kind === "text",
+    );
+    if (!node) return;
+    this.openFile(node.id, true);
+    this.#revealSeq += 1;
+    this.update({
+      reveal: { nodeId: node.id, line, seq: this.#revealSeq },
+    });
+  }
+
+  startReviewDraft(
+    kind: "comment" | "suggestion",
+    node: WorkspaceNode,
+    range: SourceSelectionRange,
+  ) {
+    this.update({
+      draftReview: {
+        ...createAnchor(range.source, range.from, range.to),
+        kind,
+        nodeId: node.id,
+      },
+    });
+    this.openToolPanel("review");
+  }
+
+  get #agentThreadKey() {
+    return `texfolia:agent-thread:${this.userId}:${this.projectId}`;
+  }
+
+  selectAgentThread(threadId: string = crypto.randomUUID()) {
+    this.update({ agentThreadId: threadId });
+    localStorage.setItem(this.#agentThreadKey, threadId);
+  }
+
+  toggleFollow(name: string) {
+    const { followingName } = this.state;
+    this.update({ followingName: followingName === name ? null : name });
+  }
+
+  stopFollowing() {
+    this.update({ followingName: null });
+  }
+
+  setDiagnostics(path: string, diagnostics: EditorDiagnostic[]) {
+    this.update({
+      diagnosticsByPath: {
+        ...this.state.diagnosticsByPath,
+        [path]: diagnostics,
+      },
+    });
+  }
+}

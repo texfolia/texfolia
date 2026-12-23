@@ -8,7 +8,6 @@ import {
 import type {
   DocumentEdit,
   DocumentResult,
-  ProjectCollaboration,
 } from "#lib/server/collaboration/room.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { projectNode } from "#lib/server/db/schema.ts";
@@ -25,17 +24,13 @@ import {
 
 type Failure = { ok: false; status: number; error: string };
 
-/** Connects to a room of the collaboration Worker by name. */
+/** Connects to a collaboration room by name. */
 export async function collaborationRoom(name: string) {
-  const [{ env }, { getServerByName }] = await Promise.all([
+  const [{ exports }, { getServerByName }] = await Promise.all([
     import("cloudflare:workers"),
     import("partyserver"),
   ]);
-  return getServerByName(
-    // The binding names a class in another Worker, so its type is not inferred.
-    env.COLLABORATION as unknown as DurableObjectNamespace<ProjectCollaboration>,
-    name,
-  );
+  return getServerByName(exports.ProjectCollaboration, name);
 }
 
 const documentRoom = (projectId: string, nodeId: string) =>

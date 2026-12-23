@@ -1,9 +1,9 @@
 import type { SourceAnnotationResolver } from "#lib/editor/source-annotations.ts";
 import { resolveAnchor } from "#lib/review/anchor.ts";
-import type { projectReviews } from "#lib/review/reviews.remote.ts";
+import type { ProjectReviews } from "#lib/review/reviews.functions.ts";
 
 export function reviewAnnotations(
-  threads: Awaited<ReturnType<typeof projectReviews>>,
+  threads: ProjectReviews,
   nodeId: string,
   selectedId: string | null,
 ): SourceAnnotationResolver | null {

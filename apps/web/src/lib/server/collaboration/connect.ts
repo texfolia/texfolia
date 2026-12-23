@@ -1,5 +1,7 @@
+import { parseCookies } from "better-auth/cookies";
 import { and, eq, isNull } from "drizzle-orm";
 
+import { createAuth } from "#lib/server/auth.ts";
 import { collaborationRoom } from "#lib/server/collaboration.ts";
 import {
   documentRoomName,
@@ -9,12 +11,40 @@ import {
   type CollaborationIdentity,
   IDENTITY_HEADER,
 } from "#lib/server/collaboration/identity.ts";
-import type { Db } from "#lib/server/db/index.ts";
+import { type Db, withDb } from "#lib/server/db/index.ts";
 import { projectNode } from "#lib/server/db/schema.ts";
-import { resolveProjectAccess } from "#lib/server/projects/access.ts";
+import {
+  resolveProjectAccess,
+  SHARE_COOKIE,
+} from "#lib/server/projects/access.ts";
+
+const ROOM_PATH = /^\/api\/collaboration\/([^/]+)\/([^/]+)$/;
+
+/** Connects a WebSocket to the room it asks for. Leaves other requests alone. */
+export async function collaborate(request: Request) {
+  const room = ROOM_PATH.exec(new URL(request.url).pathname);
+  if (!room) return;
+  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
+    return new Response("Expected WebSocket upgrade", { status: 426 });
+  return withDb(async (db) => {
+    const session = await createAuth(db).api.getSession({
+      headers: request.headers,
+    });
+    const cookies = parseCookies(request.headers.get("Cookie") ?? "");
+    return connectToRoom(
+      db,
+      request,
+      { projectId: room[1]!, nodeId: room[2]! },
+      {
+        userId: session?.user.id ?? null,
+        shareToken: cookies.get(SHARE_COOKIE) ?? null,
+      },
+    );
+  });
+}
 
 /** Forwards an authorized WebSocket upgrade to the room it names. */
-export async function connectToRoom(
+async function connectToRoom(
   db: Db,
   request: Request,
   params: { projectId: string; nodeId: string },

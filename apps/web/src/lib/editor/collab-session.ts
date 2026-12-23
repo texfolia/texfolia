@@ -6,7 +6,7 @@ import { ACCESS_REVOKED } from "./protocol.ts";
 /** Edits are confirmed once typing pauses for this long. */
 const CONFIRM_AFTER_MS = 500;
 
-interface CollabPeer {
+export interface CollabPeer {
   clientId: string;
   userId: string;
   name: string;

@@ -1,15 +1,40 @@
 import { fileURLToPath } from "node:url";
 
-import adapter from "@sveltejs/adapter-cloudflare";
-import { sveltekit } from "@sveltejs/kit/vite";
-import { svelteDevtools } from "@sveltejs/vite-devtools-svelte";
+import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
-import { mdsvex } from "mdsvex";
-import { defineConfig, searchForWorkspaceRoot } from "vite";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig, type Plugin, searchForWorkspaceRoot } from "vite";
 
-import { localPorts } from "./cloudflare.shared.ts";
+const isServerCondition = (condition: string) => condition !== "browser";
+
+/**
+ * Cloudflare resolves the `browser` export condition in Workers, under which
+ * the AWS SDK mixes incompatible builds.
+ */
+const serverConditions: Plugin = {
+  name: "texfolia-server-conditions",
+  apply: (_, { isPreview }) => !isPreview,
+  config: {
+    order: "post",
+    handler({ environments }) {
+      const { resolve, optimizeDeps } = environments!.ssr!;
+      resolve!.conditions = resolve!.conditions!.filter(isServerCondition);
+      const dependencies = optimizeDeps!.rolldownOptions!.resolve!;
+      dependencies.conditionNames =
+        dependencies.conditionNames!.filter(isServerCondition);
+    },
+  },
+};
+
+/** Finds every dependency at the start, not at the first visit to a page. */
+const optimizeDeps = {
+  entries: ["src/server.ts", "src/routes/**/*.{ts,tsx}", "src/**/*.worker.ts"],
+};
 
 export default defineConfig({
+  optimizeDeps,
+  environments: { ssr: { optimizeDeps } },
   server: {
     fs: {
       allow: [
@@ -20,31 +45,12 @@ export default defineConfig({
         fileURLToPath(new URL("../../packages/fmt/dist/wasm", import.meta.url)),
       ],
     },
-    // SvelteKit's development server cannot upgrade a connection to a WebSocket.
-    proxy: {
-      "/api/collaboration": {
-        target: `http://localhost:${localPorts.collaboration}`,
-        ws: true,
-      },
-    },
   },
-  // The built Worker upgrades its own connections.
-  preview: { proxy: {} },
   plugins: [
-    svelteDevtools(),
-    mdsvex(),
+    cloudflare(),
+    serverConditions,
     tailwindcss(),
-    sveltekit({
-      experimental: { remoteFunctions: true },
-      compilerOptions: {
-        // Force runes mode for the project, except for libraries. Can be removed in svelte 6.
-        runes: ({ filename }) =>
-          filename.split(/[/\\]/).includes("node_modules") ? undefined : true,
-      },
-      // `src/lib/server/csrf.ts` checks the origin of forms instead.
-      csrf: { trustedOrigins: ["*"] },
-      adapter: adapter(),
-    }),
+    tanstackStart(),
+    react(),
   ],
-  devtools: { apply: "serve", clientAuth: true },
 });
