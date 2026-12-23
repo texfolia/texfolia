@@ -18,7 +18,7 @@
     "lint": "bun lint --no-script",
     "lint:fix": "bun lint --no-script --fix",
     "prepare": "svelte-kit sync || echo ''",
-    "preview": "bun scripts/preview-config.ts && wrangler dev --local --config .cloudflare/wrangler.preview.json --config wrangler.collaboration.json --config wrangler.streams.json --env-file \"$PWD/.dev.vars\"",
+    "preview": "bun scripts/preview-config.ts && wrangler dev --local --config .cloudflare/wrangler.preview.json --config wrangler.collaboration.json --config wrangler.streams.json --env-file \"$PWD/.env\"",
     "test": "bun test --conditions=@texfolia/source --parallel",
     "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
