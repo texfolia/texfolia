@@ -1172,15 +1172,29 @@ Agent target.
     );
     assert.equal(fixture.requests.length, 5);
 
+    await page
+      .getByRole("navigation", { name: "Project navigation" })
+      .getByRole("button", { name: /^(Worktree|main)$/ })
+      .click();
+    const git = page.getByRole("region", { name: "Git repository" });
+    await git.getByRole("tab", { name: /^Changes\b/ }).click();
+    await git.getByRole("button", { name: "Suggest message" }).click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector<HTMLTextAreaElement>(
+          '[placeholder="Describe your changes…"]',
+        )?.value === "Revise the target sentence",
+    );
+
     await page.goto(new URL("/settings/usage", origin).href);
     const charge = (prompts: number) =>
       page.getByRole("cell", {
         name: `$-${(prompts * promptCharge).toFixed(4)}`,
       });
     await charge(3).waitFor();
-    await charge(1).waitFor();
+    await charge(1).first().waitFor();
     console.log(
-      "The agent proposed an edit, resumed after a reload, stopped on request, and recorded usage.",
+      "The agent proposed an edit, resumed after a reload, stopped on request, suggested a commit message, and recorded usage.",
     );
     await page.goto(new URL("/projects", origin).href);
   } finally {

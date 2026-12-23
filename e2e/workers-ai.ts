@@ -82,7 +82,9 @@ async function* completion({ messages }: ChatRequest) {
   const prompt = JSON.stringify(messages[asked]?.content);
   const results = messages.slice(asked).filter(({ role }) => role === "tool");
   let finish = "stop";
-  if (prompt.includes("slowly")) {
+  if (prompt.includes("Git commit message")) {
+    yield chunk({ content: "Revise the target sentence" });
+  } else if (prompt.includes("slowly")) {
     for (let index = 1; index <= slowChunks; index++) {
       yield chunk({ content: `part ${index} ` });
       await Bun.sleep(400);

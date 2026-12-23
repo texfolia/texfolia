@@ -1,8 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { FolderKanban, Settings, Trash2 } from "@lucide/svelte";
-  import type { Snippet } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
+  import { onMount, type Snippet } from "svelte";
 
   import { setAppShellContext } from "#lib/components/app-shell-context.ts";
   import LogoMark from "#lib/components/icons/logo-mark.svelte";
@@ -26,11 +25,14 @@
   let { mode, userName, recentProjects, usageMeters, children }: Props =
     $props();
 
-  const desktop = new MediaQuery("min-width: 48rem");
-  /** Crossing the breakpoint closes the drawer. */
-  let mobileOpen = $derived.by((): boolean => {
-    void desktop.current;
-    return false;
+  let mobileOpen = $state(false);
+  onMount(() => {
+    const desktop = window.matchMedia("(min-width: 48rem)");
+    const close = () => {
+      if (desktop.matches) mobileOpen = false;
+    };
+    desktop.addEventListener("change", close);
+    return () => desktop.removeEventListener("change", close);
   });
 
   setAppShellContext({
