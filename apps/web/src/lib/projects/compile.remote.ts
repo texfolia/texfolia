@@ -2,8 +2,7 @@ import { command } from "$app/server";
 import { error } from "@sveltejs/kit";
 import * as v from "valibot";
 
-import { DraftRevisionConflict } from "#lib/server/collaboration.ts";
-import { compileProject, CompileRevisionChanged } from "#lib/server/compile.ts";
+import { compileProject, CompileRefused } from "#lib/server/compile.ts";
 import { canWrite } from "#lib/server/projects/access.ts";
 import { requireProject } from "#lib/server/projects/request.ts";
 
@@ -22,17 +21,12 @@ export const compileSources = command(
     const result = await compileProject({
       db: locals.db,
       sources: locals.s3,
-      bindings: locals.bindings,
       projectId,
       userId: locals.user?.id,
       fast,
       expectedSourceRevision,
     }).catch((cause: unknown) => {
-      if (
-        cause instanceof CompileRevisionChanged ||
-        cause instanceof DraftRevisionConflict
-      )
-        error(409, cause.message);
+      if (cause instanceof CompileRefused) error(409, cause.message);
       throw cause;
     });
     await projectWorkspace(projectId).refresh();

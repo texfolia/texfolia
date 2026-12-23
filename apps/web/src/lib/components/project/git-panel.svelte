@@ -19,7 +19,8 @@
   import * as Select from "#lib/components/ui/select/index.ts";
   import * as Tabs from "#lib/components/ui/tabs/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
-  import { collectAgentText } from "#lib/projects/agent-chat.ts";
+  import { suggestCommitMessage } from "#lib/projects/agent-chat.ts";
+  import { saveProject } from "#lib/projects/build.ts";
   import { changeGit, gitStatus } from "#lib/projects/git.remote.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
   import { remoteErrorMessage } from "#lib/remote-error.ts";
@@ -51,12 +52,8 @@
     body: Omit<Parameters<typeof changeGit>[0], "projectId">,
   ) {
     if (loading) return;
-    if (
-      ["switchBranch", "pull"].includes(String(body.action)) &&
-      workspace.hasUnsavedEdits
-    ) {
-      error =
-        "Save and commit your edits before switching branches or pulling.";
+    if (!(await saveProject(workspace))) {
+      error = workspace.statusText;
       return;
     }
     loading = true;
@@ -88,23 +85,12 @@
     }
   }
 
-  async function suggestCommitMessage() {
+  async function fillCommitMessage() {
     suggesting = true;
     error = "";
     const originalMessage = commitMessage;
     try {
-      const suggestion = await collectAgentText({
-        projectId: workspace.projectId,
-        threadId: crypto.randomUUID(),
-        prompt:
-          "Use git_status and git_diff to inspect the staged changes. Return only a concise Git commit message.",
-        forwardedProps: {
-          title: "Commit message suggestion",
-          mode: "review",
-          visibility: "private",
-          editPolicy: "deny",
-        },
-      });
+      const suggestion = await suggestCommitMessage(workspace.projectId);
       if (commitMessage === originalMessage) commitMessage = suggestion;
     } catch (err) {
       error =
@@ -228,7 +214,7 @@
                       variant="outline"
                       loading={suggesting}
                       disabled={loading}
-                      onclick={suggestCommitMessage}
+                      onclick={fillCommitMessage}
                     >
                       Suggest message
                     </Button>

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import {
@@ -549,21 +549,38 @@ export async function hasInFlightAutoRefill(
   return rows.some((r) => r.details?.auto === true);
 }
 
+/** Long enough for any model call. A run that is lost settles its own hold. */
+const AGENT_HOLD_MS = 60 * 60_000;
+
+/**
+ * Holds `maximumNanos` for everything a run has used and its next model call.
+ * Call it before each one: it raises the run's hold rather than adding another.
+ */
 export async function reserveAgentBudget(
   db: Db,
   opts: {
     organizationId: string;
     userId: string;
     projectId: string;
-    turnId: string;
+    runId: string;
     maximumNanos: bigint;
     rates: AgentTokenRates;
   },
 ) {
+  const id = `ai:${opts.runId}`;
   return db.transaction(async (tx) => {
     await lockOrganizationWallet(tx, opts.organizationId);
     const now = new Date();
-    const periodStart = startOfCurrentBillingMonth(now);
+    const [held] = await tx
+      .select()
+      .from(creditEntry)
+      .where(eq(creditEntry.id, id));
+    if (
+      held &&
+      (held.accountId !== opts.organizationId || held.state !== "pending")
+    )
+      return false;
+    const periodStart = held?.periodStart ?? startOfCurrentBillingMonth(now);
     const plan = await getOrganizationPlanTier(tx, opts.organizationId);
     const [accountUsage] = await tx
       .select({
@@ -576,6 +593,7 @@ export async function reserveAgentBudget(
           eq(creditEntry.accountId, opts.organizationId),
           eq(creditEntry.meter, "ai"),
           eq(creditEntry.periodStart, periodStart),
+          ne(creditEntry.id, id),
           sql`(${creditEntry.state} = 'settled' or (${creditEntry.state} = 'pending' and ${creditEntry.holdUntil} > ${now.toISOString()}::timestamptz))`,
         ),
       );
@@ -590,29 +608,39 @@ export async function reserveAgentBudget(
       BigInt(accountUsage?.included ?? 0);
     const overage = opts.maximumNanos - (included > 0n ? included : 0n);
     const reserved = overage > 0n ? overage : 0n;
-    if (
-      reserved > 0n &&
-      (await getAvailablePrepaidBalanceNanos(tx, opts.organizationId, now)) <
-        reserved
-    )
-      return false;
-    await tx.insert(creditEntry).values({
-      id: `ai:${opts.turnId}`,
-      accountId: opts.organizationId,
-      kind: "usage",
-      state: "pending",
-      meter: "ai",
+    if (reserved > 0n) {
+      const available = await getAvailablePrepaidBalanceNanos(
+        tx,
+        opts.organizationId,
+        now,
+      );
+      const ownHold =
+        held?.holdUntil && held.holdUntil > now ? -held.amountNanos : 0n;
+      if (available + ownHold < reserved) return false;
+    }
+    const hold = {
       amountNanos: -reserved,
       quotedNanos: opts.maximumNanos,
-      periodStart,
-      holdUntil: new Date(now.getTime() + 180_000),
-      units: 0n,
-      includedUnits: 0n,
-      userId: opts.userId,
-      projectId: opts.projectId,
-      turnId: opts.turnId,
-      details: opts.rates,
-    });
+      holdUntil: new Date(now.getTime() + AGENT_HOLD_MS),
+    };
+    await tx
+      .insert(creditEntry)
+      .values({
+        ...hold,
+        id,
+        accountId: opts.organizationId,
+        kind: "usage",
+        state: "pending",
+        meter: "ai",
+        periodStart,
+        units: 0n,
+        includedUnits: 0n,
+        userId: opts.userId,
+        projectId: opts.projectId,
+        runId: opts.runId,
+        details: opts.rates,
+      })
+      .onConflictDoUpdate({ target: creditEntry.id, set: hold });
     return true;
   });
 }
@@ -620,7 +648,7 @@ export async function reserveAgentBudget(
 export async function settleAgentBudget(
   db: Db,
   organizationId: string,
-  turnId: string,
+  runId: string,
   usage: {
     inputTokens: number;
     outputTokens: number;
@@ -631,7 +659,7 @@ export async function settleAgentBudget(
 ) {
   const chargedNanos = await db.transaction(async (tx) => {
     await lockOrganizationWallet(tx, organizationId);
-    const id = `ai:${turnId}`;
+    const id = `ai:${runId}`;
     const [hold] = await tx
       .select()
       .from(creditEntry)

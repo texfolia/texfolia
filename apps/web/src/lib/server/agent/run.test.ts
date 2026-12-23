@@ -1,19 +1,27 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 
 import type { S3Client } from "@aws-sdk/client-s3";
-import { EventType, type StreamChunk, type TextOptions } from "@tanstack/ai";
-import { BaseTextAdapter } from "@tanstack/ai/adapters";
-import { eq } from "drizzle-orm";
+import {
+  memoryStream,
+  type ModelMessage,
+  resumeServerSentEventsResponse,
+} from "@tanstack/ai";
+import { and, eq } from "drizzle-orm";
+import * as Y from "yjs";
 
 import {
-  getAvailablePrepaidBalanceNanos,
-  reserveAgentBudget,
-} from "../billing/ledger";
-import { agentCostNanos, freeLimits } from "../billing/pricing";
+  type AgentPermissions,
+  agentPermissions,
+  riskBasedPermissions,
+} from "#lib/projects/agent-settings.ts";
+
+import { agentCostNanos } from "../billing/pricing";
+import { planEdits, replaceText } from "../collaboration/doc";
 import { createDb, type Db } from "../db/index";
 import {
+  aiInterrupt,
+  aiRun,
   aiThread,
-  aiTurn,
   creditEntry,
   member,
   organization,
@@ -22,50 +30,67 @@ import {
   user,
 } from "../db/schema";
 import { DATABASE_URL, runDbTests } from "../db/testing";
+import { sha256Hex } from "../projects/access";
+import type { AgentModel } from "./catalog";
+import { callTool, readUntil, say, ScriptedModel, stepUsage } from "./testing";
 
-// SvelteKit and the Workers runtime provide these outside bun test.
-void mock.module("$app/env/private", () => ({}));
-void mock.module("cloudflare:workers", () => ({ env: {} }));
-const { decideProposal } = await import("./proposals");
-const { runProjectAgent } = await import("./run");
+/** Live documents by room name, with the calls of the collaboration Worker. */
+const documents = new Map<string, Y.Doc>();
+const text = (name: string) =>
+  documents.get(name)!.getText("content").toString();
+const current = async (name: string) => ({
+  ok: true,
+  text: text(name),
+  revision: await sha256Hex(text(name)),
+});
+void mock.module("cloudflare:workers", () => ({
+  DurableObject: class {},
+  WorkerEntrypoint: class {},
+  env: {
+    COLLABORATION: {
+      idFromName: (name: string) => ({ name }),
+      get: ({ name }: { name: string }) => ({
+        setName: async () => {},
+        fetch: async () => new Response(),
+        announce: async () => {},
+        read: () => current(name),
+        edit: async ({ edits }: { edits: Parameters<typeof planEdits>[1] }) => {
+          const plan = planEdits(text(name), edits);
+          if (!plan.ok) return { ok: false, status: 409, error: plan.error };
+          replaceText(documents.get(name)!, plan.text);
+          return current(name);
+        },
+      }),
+    },
+  },
+}));
+const { admitRun } = await import("./admission");
+const { abandonRun, openJournal, recoverRun, streamRun } =
+  await import("./run");
+const { agentPersistence } = await import("./persistence");
 
-const usage = { promptTokens: 1000, completionTokens: 500, totalTokens: 1500 };
-const rates = {
-  inputNanosPerMillion: 1_200_000_000,
-  outputNanosPerMillion: 2_400_000_000,
+const model: AgentModel = {
+  id: "@cf/test/scripted",
+  label: "Scripted",
+  pinned: false,
+  contextLength: 100_000,
+  outputLimit: 1000,
+  rates: {
+    inputNanosPerMillion: 1_200_000_000,
+    outputNanosPerMillion: 2_400_000_000,
+  },
 };
 const callCost = agentCostNanos(
-  rates,
-  usage.promptTokens,
-  usage.completionTokens,
+  model.rates,
+  stepUsage.promptTokens,
+  stepUsage.completionTokens,
 );
-
-/** Replies in process with one scripted step per model call. */
-class ScriptedModel extends BaseTextAdapter<
-  string,
-  Record<string, unknown>,
-  readonly ["text"],
-  never
-> {
-  readonly name = "scripted";
-  calls = 0;
-
-  constructor(
-    private steps: ((options: TextOptions) => AsyncIterable<StreamChunk>)[],
-  ) {
-    super({}, "scripted");
-  }
-
-  chatStream(options: TextOptions) {
-    const step = this.steps[this.calls++];
-    if (!step) throw new Error("The run called the model too many times");
-    return step(options);
-  }
-
-  structuredOutput(): never {
-    throw new Error("The agent does not use structured output");
-  }
-}
+const edit = (toolCallId: string, oldText = "old") =>
+  callTool(
+    "edit_file",
+    { path: "main.tex", edits: [{ oldText, newText: "new" }] },
+    toolCallId,
+  );
 
 describe.skipIf(!runDbTests)("agent runs", () => {
   let db: Db;
@@ -104,269 +129,408 @@ describe.skipIf(!runDbTests)("agent runs", () => {
     await db.$client.end();
   });
 
-  /** Starts a turn on a new project whose main.tex is at `revision-1`. */
-  async function startTurn() {
-    const [{ id: projectId }] = await db
+  /** A new project whose main.tex is open in the editor, and a new chat. */
+  async function startChat() {
+    const [created] = await db
       .insert(project)
       .values({ organizationId, name: crypto.randomUUID() })
       .returning();
+    const projectId = created!.id;
     const [file] = await db
       .insert(projectNode)
       .values({
         projectId,
         name: "main.tex",
         kind: "text",
-        objectKey: "revision-1",
+        draft: true,
+        objectKey: "saved",
         sizeBytes: 5n,
       })
       .returning();
-    const [thread] = await db
-      .insert(aiThread)
-      .values({ projectId, userId })
-      .returning();
-    const [turn] = await db
-      .insert(aiTurn)
-      .values({
-        threadId: thread.id,
-        userId,
-        model: "scripted",
-        clientRunId: "run-1",
-        position: 1,
-        prompt: {
-          text: "Revise main.tex",
-          editPolicy: "ask",
-          permissionMode: "custom",
-          allowBuild: false,
-          allowReview: false,
-          allowGit: false,
-        },
-      })
-      .returning();
-    expect(
-      await reserveAgentBudget(db, {
-        organizationId,
-        userId,
-        projectId,
-        turnId: turn.id,
-        maximumNanos: 5n * callCost,
-        rates,
-      }),
-    ).toBe(true);
+    const room = `${projectId}:${file!.id}`;
+    const document = new Y.Doc();
+    replaceText(document, "the old text");
+    documents.set(room, document);
 
-    const saved: unknown[] = [];
-    const locals = {
-      db,
-      s3: {
-        send: async ({ input }: { input: { Body: Uint8Array } }) => {
-          saved.push(new TextDecoder().decode(input.Body));
-        },
-      } as unknown as S3Client,
-    } as App.Locals;
-    return {
-      saved,
-      run: (adapter: ScriptedModel) =>
-        runProjectAgent({
-          locals,
-          adapter,
+    const threadId = crypto.randomUUID();
+    const start = async (
+      adapter: ScriptedModel,
+      input: {
+        prompt?: string;
+        resume?: { interruptId: string; approved: boolean };
+        permissions?: AgentPermissions;
+      } = {},
+    ) => {
+      const runId = `run-${crypto.randomUUID()}`;
+      const run = await admitRun(
+        db,
+        {
           projectId,
-          organizationId,
           userId,
-          threadId: thread.id,
-          turnId: turn.id,
-          runId: turn.clientRunId,
-          outputLimit: 1000,
-          rates,
-          messages: [{ role: "user", content: turn.prompt.text }],
-          editPolicy: "ask",
-          mode: "edit",
-          allowBuild: false,
-          allowReview: false,
-          allowGit: false,
-        }),
-      decide: (proposalId: string, accept: boolean, as = userId) =>
-        decideProposal(locals, {
-          projectId,
-          threadId: thread.id,
-          userId: as,
-          proposalId,
-          accept,
-        }),
-      // What the Stop button does.
-      cancel: () =>
+          params: {
+            runId,
+            threadId,
+            messages: input.resume
+              ? []
+              : [{ role: "user", content: input.prompt ?? "Revise main.tex" }],
+            forwardedProps: {
+              permissions: input.permissions ?? riskBasedPermissions,
+            },
+            ...(input.resume && {
+              resume: [
+                {
+                  interruptId: input.resume.interruptId,
+                  status: "resolved",
+                  payload: { approved: input.resume.approved },
+                },
+              ],
+            }),
+          } as unknown as Parameters<typeof admitRun>[1]["params"],
+        },
+        [model],
+      );
+      const journal = openJournal(run);
+      // What the object's storage would hold if the Worker stopped.
+      let stored = structuredClone(journal);
+      const abortController = new AbortController();
+      const { response, finished } = streamRun({
+        run,
+        services: { db, s3: {} as S3Client } as App.Locals,
+        adapter,
+        log: memoryStream({ runId }),
+        journal,
+        saveJournal: async () => {
+          stored = structuredClone(journal);
+        },
+        abortController,
+      });
+      return {
+        runId,
+        response,
+        finished,
+        abortController,
+        stored: () => stored,
+      };
+    };
+
+    return {
+      threadId,
+      start,
+      text: () => text(room),
+      write: (next: string) => replaceText(document, next),
+      /** Starts a run and reads it to its end. */
+      run: async (...args: Parameters<typeof start>) => {
+        const run = await start(...args);
+        const events = await run.response.text();
+        await run.finished;
+        return { ...run, events };
+      },
+      status: async (runId: string) =>
+        (await db.select().from(aiRun).where(eq(aiRun.id, runId)))[0]?.status,
+      pending: () =>
         db
-          .update(aiTurn)
-          .set({ status: "aborted" })
-          .where(eq(aiTurn.id, turn.id)),
-      changeFile: () =>
-        db
-          .update(projectNode)
-          .set({ objectKey: "revision-2" })
-          .where(eq(projectNode.id, file.id)),
-      turn: async () =>
-        (await db.select().from(aiTurn).where(eq(aiTurn.id, turn.id)))[0],
-      file: async () =>
-        (
-          await db.select().from(projectNode).where(eq(projectNode.id, file.id))
-        )[0],
-      charge: async () =>
+          .select()
+          .from(aiInterrupt)
+          .where(
+            and(
+              eq(aiInterrupt.threadId, threadId),
+              eq(aiInterrupt.status, "pending"),
+            ),
+          ),
+      transcript: () =>
+        agentPersistence(db, threadId).stores.messages.loadThread(threadId),
+      charge: async (runId: string) =>
         (
           await db
             .select()
             .from(creditEntry)
-            .where(eq(creditEntry.id, `ai:${turn.id}`))
+            .where(eq(creditEntry.id, `ai:${runId}`))
         )[0],
     };
   }
 
-  async function* proposeEdit({ threadId, runId = "" }: TextOptions) {
-    const toolCallId = crypto.randomUUID();
-    yield { type: EventType.RUN_STARTED, threadId, runId } as const;
-    yield {
-      type: EventType.TOOL_CALL_START,
-      toolCallId,
-      toolCallName: "replace_file",
-    } as const;
-    yield {
-      type: EventType.TOOL_CALL_ARGS,
-      toolCallId,
-      delta: JSON.stringify({
-        path: "main.tex",
-        revision: "revision-1",
-        content: "Revised",
-        summary: "Revise the text",
-      }),
-    } as const;
-    yield { type: EventType.TOOL_CALL_END, toolCallId } as const;
-    yield {
-      type: EventType.RUN_FINISHED,
-      threadId,
-      runId,
-      finishReason: "tool_calls",
-      usage,
-    } as const;
-  }
-
-  async function* reply({ threadId, runId = "" }: TextOptions) {
-    const messageId = crypto.randomUUID();
-    yield { type: EventType.RUN_STARTED, threadId, runId } as const;
-    yield {
-      type: EventType.TEXT_MESSAGE_START,
-      messageId,
-      role: "assistant",
-    } as const;
-    yield {
-      type: EventType.TEXT_MESSAGE_CONTENT,
-      messageId,
-      delta: "Please review.",
-    } as const;
-    yield { type: EventType.TEXT_MESSAGE_END, messageId } as const;
-    yield {
-      type: EventType.RUN_FINISHED,
-      threadId,
-      runId,
-      finishReason: "stop",
-      usage,
-    } as const;
-  }
-
-  async function finish(events: AsyncIterable<StreamChunk>) {
-    for await (const _event of events);
-  }
-
-  test("an edit waits for its owner's approval and is saved once", async () => {
-    const chat = await startTurn();
-    const model = new ScriptedModel([proposeEdit, reply]);
-    await finish(chat.run(model));
-
-    expect(model.calls).toBe(2);
-    const turn = await chat.turn();
-    expect(turn).toMatchObject({
-      status: "succeeded",
-      reply: {
-        text: "Please review.",
-        proposals: [{ path: "main.tex", status: "pending" }],
-      },
-    });
-    expect((await chat.file()).objectKey).toBe("revision-1");
-    expect(chat.saved).toEqual([]);
-
-    const { id } = turn.reply!.proposals[0];
-    const unavailable = { status: 409 };
-    await expect(chat.decide(id, true, "someone-else")).rejects.toMatchObject(
-      unavailable,
+  const toolResults = (messages: readonly ModelMessage[]) =>
+    messages.flatMap(({ role, content }) =>
+      role === "tool" ? [String(content)] : [],
     );
-    await chat.decide(id, true);
-    expect(chat.saved).toEqual(["Revised"]);
-    expect((await chat.file()).objectKey).not.toBe("revision-1");
-    expect((await chat.turn()).reply!.proposals[0].status).toBe("accepted");
-    await expect(chat.decide(id, true)).rejects.toMatchObject(unavailable);
-    expect(chat.saved).toHaveLength(1);
-  });
 
-  test("rejected and outdated edits leave the file alone", async () => {
-    for (const outdated of [false, true]) {
-      const chat = await startTurn();
-      await finish(chat.run(new ScriptedModel([proposeEdit, reply])));
-      const { id } = (await chat.turn()).reply!.proposals[0];
-      if (outdated) {
-        await chat.changeFile();
-        await expect(chat.decide(id, true)).rejects.toMatchObject({
-          status: 409,
-        });
-      } else {
-        await chat.decide(id, false);
-        await expect(chat.decide(id, true)).rejects.toMatchObject({
-          status: 409,
-        });
-      }
-      expect(chat.saved).toEqual([]);
-      expect((await chat.turn()).reply!.proposals[0].status).toBe(
-        outdated ? "pending" : "rejected",
-      );
-    }
-  });
-
-  test("a finished run is charged for every model call", async () => {
-    const before = await getAvailablePrepaidBalanceNanos(db, organizationId);
-    const chat = await startTurn();
-    await finish(chat.run(new ScriptedModel([proposeEdit, reply])));
-    expect(await chat.charge()).toMatchObject({
+  test("an edit pauses the run until it is approved, and applies once", async () => {
+    const chat = await startChat();
+    const asking = new ScriptedModel([edit("call_0")]);
+    const paused = await chat.run(asking);
+    expect(asking.calls).toBe(1);
+    expect(chat.text()).toBe("the old text");
+    expect(await chat.status(paused.runId)).toBe("interrupted");
+    const [approval] = await chat.pending();
+    expect(approval?.payload).toMatchObject({ toolCallId: "call_0" });
+    expect(await chat.charge(paused.runId)).toMatchObject({
       state: "settled",
-      quotedNanos: 2n * callCost,
-      units: BigInt(2 * usage.totalTokens),
+      quotedNanos: callCost,
       holdUntil: null,
     });
-    // The plan's allowance covers it.
-    expect(2n * callCost).toBeLessThan(BigInt(freeLimits.aiNanos));
-    expect(await getAvailablePrepaidBalanceNanos(db, organizationId)).toBe(
-      before,
-    );
+    await expect(
+      chat.start(new ScriptedModel([]), { prompt: "Something else" }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // Someone edits elsewhere in the file while the agent waits.
+    chat.write("Intro: the old text");
+    const answering = new ScriptedModel([say(["Done."])]);
+    const answer = { interruptId: approval!.id, approved: true };
+    const resumed = await chat.run(answering, { resume: answer });
+    expect(chat.text()).toBe("Intro: the new text");
+    expect(answering.calls).toBe(1);
+    expect(await chat.status(resumed.runId)).toBe("completed");
+    expect(await chat.status(paused.runId)).toBe("completed");
+    expect(await chat.pending()).toEqual([]);
+    expect(await chat.charge(resumed.runId)).toMatchObject({
+      state: "settled",
+      quotedNanos: callCost,
+    });
+
+    await expect(
+      chat.start(new ScriptedModel([]), { resume: answer }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(chat.text()).toBe("Intro: the new text");
   });
 
-  test("stopping a run aborts the model and releases its hold", async () => {
-    const chat = await startTurn();
-    let stopped = false;
-    const model = new ScriptedModel([
-      async function* ({ threadId, runId = "", request }) {
-        yield { type: EventType.RUN_STARTED, threadId, runId };
-        const signal = request!.signal!;
-        await chat.cancel();
-        // Without the abort, this would never end.
-        await new Promise((resolve) => {
-          signal.addEventListener("abort", resolve);
-        });
-        stopped = true;
-      },
-    ]);
-    await finish(chat.run(model));
+  test("a rejected edit does not run, and the agent is told", async () => {
+    const chat = await startChat();
+    await chat.run(new ScriptedModel([edit("call_0")]));
+    const [approval] = await chat.pending();
+    const answering = new ScriptedModel([say(["Understood."])]);
+    await chat.run(answering, {
+      resume: { interruptId: approval!.id, approved: false },
+    });
+    expect(chat.text()).toBe("the old text");
+    expect(answering.requests[0]?.messages.at(-1)?.role).toBe("tool");
+  });
 
-    expect(stopped).toBe(true);
-    expect(model.calls).toBe(1);
-    expect((await chat.turn()).status).toBe("aborted");
-    expect(await chat.charge()).toMatchObject({
+  test("an approved edit whose passage is gone reports a conflict", async () => {
+    const chat = await startChat();
+    await chat.run(new ScriptedModel([edit("call_0")]));
+    const [approval] = await chat.pending();
+    chat.write("someone rewrote this");
+    const answering = new ScriptedModel([say(["It changed."])]);
+    await chat.run(answering, {
+      resume: { interruptId: approval!.id, approved: true },
+    });
+    expect(chat.text()).toBe("someone rewrote this");
+    expect(
+      toolResults(answering.requests[0]!.messages as ModelMessage[]).join(),
+    ).toContain("no longer contains");
+  });
+
+  test("a model that numbers its calls from zero can ask again", async () => {
+    const chat = await startChat();
+    for (const oldText of ["old", "text"]) {
+      await chat.run(new ScriptedModel([edit("call_0", oldText)]));
+      const [approval] = await chat.pending();
+      expect(approval).toBeDefined();
+      await chat.run(new ScriptedModel([say(["Done."])]), {
+        resume: { interruptId: approval!.id, approved: true },
+      });
+    }
+    expect(chat.text()).toBe("the new new");
+  });
+
+  test("access settings decide what the agent is offered", async () => {
+    const chat = await startChat();
+    const full = new ScriptedModel([edit("call_0"), say(["Done."])]);
+    await chat.run(full, {
+      permissions: agentPermissions({
+        access: "full",
+        permissions: riskBasedPermissions,
+      }),
+    });
+    expect(full.calls).toBe(2);
+    expect(chat.text()).toBe("the new text");
+
+    const reading = new ScriptedModel([say(["Looks good."])]);
+    await chat.run(reading, {
+      permissions: agentPermissions({
+        access: "read-only",
+        permissions: riskBasedPermissions,
+      }),
+    });
+    const offered = reading.requests[0]!.tools!.map(({ name }) => name);
+    expect(offered).toContain("read_file");
+    expect(offered).not.toContain("edit_file");
+    expect(offered).not.toContain("git_sync");
+  });
+
+  test("a chat remembers its whole conversation", async () => {
+    const chat = await startChat();
+    const long = "x".repeat(10_000);
+    for (let turn = 0; turn < 14; turn++)
+      await chat.run(new ScriptedModel([say([`Answer ${turn}`])]), {
+        prompt: turn === 0 ? long : `Question ${turn}`,
+      });
+    const last = new ScriptedModel([say(["Yes."])]);
+    await chat.run(last, { prompt: "Do you remember?" });
+    expect(last.requests[0]!.messages).toHaveLength(29);
+    expect(JSON.stringify(last.requests[0]!.messages)).toContain(long);
+  });
+
+  test("a run outlives its reader, and a new one follows the same run", async () => {
+    const chat = await startChat();
+    const left = Promise.withResolvers<void>();
+    const adapter = new ScriptedModel([
+      say(["Hello", " again"], (piece) =>
+        piece === 1 ? left.promise : Promise.resolve(),
+      ),
+    ]);
+    const run = await chat.start(adapter);
+    const { lastEventId, leave } = await readUntil(run.response, "Hello");
+    await leave();
+
+    const rejoined = resumeServerSentEventsResponse({
+      adapter: memoryStream({ runId: run.runId, offset: lastEventId }),
+    }).text();
+    left.resolve();
+    const rest = await rejoined;
+    await run.finished;
+    expect(rest).toContain(" again");
+    expect(rest).not.toContain('"Hello"');
+    expect(adapter.calls).toBe(1);
+    expect(await chat.status(run.runId)).toBe("completed");
+    expect(await chat.charge(run.runId)).toMatchObject({
+      state: "settled",
+      quotedNanos: callCost,
+    });
+    expect(JSON.stringify(await chat.transcript())).toContain("Hello again");
+  });
+
+  test("stopping a run aborts the model, keeps its text and releases its hold", async () => {
+    const chat = await startChat();
+    const adapter = new ScriptedModel([
+      // Without the abort, the second piece would never come.
+      say(["Partial", " never"], async (piece, signal) => {
+        if (piece === 1)
+          await new Promise((resolve) =>
+            signal.addEventListener("abort", resolve),
+          );
+      }),
+    ]);
+    const run = await chat.start(adapter);
+    await readUntil(run.response, "Partial");
+    run.abortController.abort();
+    await run.finished;
+    expect(await chat.status(run.runId)).toBe("aborted");
+    expect(await chat.charge(run.runId)).toMatchObject({
       state: "failed",
       amountNanos: 0n,
       quotedNanos: 0n,
+      holdUntil: null,
     });
+    expect(JSON.stringify(await chat.transcript())).toContain("Partial");
+  });
+
+  test("stopping a run that waits for approval leaves the chat usable", async () => {
+    const chat = await startChat();
+    const paused = await chat.run(new ScriptedModel([edit("call_0")]));
+    await abandonRun(db, paused.runId);
+    expect(await chat.status(paused.runId)).toBe("aborted");
+    expect(await chat.pending()).toEqual([]);
+    const next = new ScriptedModel([say(["Hi."])]);
+    await chat.run(next, { prompt: "Never mind" });
+    expect(
+      toolResults(next.requests[0]!.messages as ModelMessage[]).join(),
+    ).toContain("It did not run");
+    expect(chat.text()).toBe("the old text");
+  });
+
+  test("a run whose Worker stopped is ended and charged, and not run again", async () => {
+    const chat = await startChat();
+    const hang = Promise.withResolvers<void>();
+    const adapter = new ScriptedModel([
+      edit("call_0"),
+      say(["Never"], () => hang.promise),
+    ]);
+    const lost = await chat.start(adapter, {
+      permissions: agentPermissions({
+        access: "full",
+        permissions: riskBasedPermissions,
+      }),
+    });
+    void lost.response.text().catch(() => {});
+    while (adapter.calls < 2) await Bun.sleep(5);
+
+    // The object that starts next only has what was stored.
+    const log = memoryStream({ runId: lost.runId });
+    await recoverRun(db, lost.stored(), log);
+    await recoverRun(db, lost.stored(), log);
+    expect(await chat.status(lost.runId)).toBe("failed");
+    expect(await chat.charge(lost.runId)).toMatchObject({
+      state: "settled",
+      quotedNanos: callCost,
+    });
+    expect(chat.text()).toBe("the new text");
+
+    const next = new ScriptedModel([say(["Continuing."])]);
+    await chat.run(next, { prompt: "Go on" });
+    expect(
+      toolResults(next.requests[0]!.messages as ModelMessage[]),
+    ).toHaveLength(1);
+    expect(chat.text()).toBe("the new text");
+    hang.resolve();
+    await lost.finished.catch(() => {});
+  });
+
+  test("a run without allowance for another step stops", async () => {
+    const chat = await startChat();
+    const costly: AgentModel = {
+      ...model,
+      rates: {
+        inputNanosPerMillion: 10 ** 15,
+        outputNanosPerMillion: 10 ** 15,
+      },
+    };
+    await expect(
+      admitRun(
+        db,
+        {
+          projectId: (
+            await db
+              .insert(project)
+              .values({ organizationId, name: "Costly" })
+              .returning()
+          )[0]!.id,
+          userId,
+          params: {
+            runId: `run-${crypto.randomUUID()}`,
+            threadId: crypto.randomUUID(),
+            messages: [{ role: "user", content: "Hi" }],
+            forwardedProps: { permissions: riskBasedPermissions },
+          } as unknown as Parameters<typeof admitRun>[1]["params"],
+        },
+        [costly],
+      ),
+    ).rejects.toMatchObject({ status: 402 });
+    expect(await chat.pending()).toEqual([]);
+  });
+
+  test("another person cannot use the chat", async () => {
+    const chat = await startChat();
+    await chat.run(new ScriptedModel([say(["Hi."])]));
+    const [thread] = await db
+      .select()
+      .from(aiThread)
+      .where(eq(aiThread.id, chat.threadId));
+    await expect(
+      admitRun(
+        db,
+        {
+          projectId: thread!.projectId,
+          userId: "someone-else",
+          params: {
+            runId: `run-${crypto.randomUUID()}`,
+            threadId: chat.threadId,
+            messages: [{ role: "user", content: "Hi" }],
+            forwardedProps: { permissions: riskBasedPermissions },
+          } as unknown as Parameters<typeof admitRun>[1]["params"],
+        },
+        [model],
+      ),
+    ).rejects.toMatchObject({ status: 404 });
   });
 });

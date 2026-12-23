@@ -1,61 +1,20 @@
-import {
-  memoryStream,
-  resumeServerSentEventsResponse,
-  type StreamChunk,
-  type StreamDurability,
-  toServerSentEventsResponse,
-} from "@tanstack/ai";
 import { durableStream } from "@tanstack/ai-durable-stream";
-import { waitUntil } from "cloudflare:workers";
 
-type Run = {
-  request: Request;
-  bindings: App.Locals["bindings"];
-  threadId: string;
-};
+/** Finished runs are read from Postgres, so their logs only serve reconnects. */
+const LOG_TTL_SECONDS = 24 * 60 * 60;
 
-/** Clients choose run IDs, so the thread keeps one chat from naming another's log. */
-function durableRun(
-  { request, threadId }: Run,
+/** The log of one run in the Durable Streams Worker. */
+export function runLog(
+  source: Request | { runId: string },
   streams: Pick<Fetcher, "fetch">,
+  threadId: string,
+  opts: { producerEpoch?: number } = {},
 ) {
-  return durableStream(request, {
+  return durableStream(source, {
+    ...opts,
     streamPrefix: `chat-runs/${threadId}`,
+    headers: { "Stream-TTL": String(LOG_TTL_SECONDS) },
     // Bun's global types add `preconnect` to `typeof fetch`.
     fetch: streams.fetch.bind(streams) as typeof fetch,
-  });
-}
-
-export function resumeRun(run: Run) {
-  const streams = run.bindings?.DURABLE_STREAMS;
-  return streams
-    ? resumeServerSentEventsResponse({ adapter: durableRun(run, streams) })
-    : resumeServerSentEventsResponse({ adapter: memoryStream(run.request) });
-}
-
-/**
- * Streams a run to the caller and to its log. The Worker stays alive until the
- * log closes, so a reader who reconnects sees how the run ended.
- */
-export function streamRun(run: Run, events: AsyncIterable<StreamChunk>) {
-  const streams = run.bindings?.DURABLE_STREAMS;
-  return streams
-    ? respond(durableRun(run, streams), events)
-    : respond(memoryStream(run.request), events);
-}
-
-function respond<Offset extends string>(
-  log: StreamDurability<Offset>,
-  events: AsyncIterable<StreamChunk>,
-) {
-  const closed = Promise.withResolvers<void>();
-  waitUntil(closed.promise);
-  return toServerSentEventsResponse(events, {
-    durability: {
-      adapter: {
-        ...log,
-        close: () => log.close().finally(closed.resolve),
-      },
-    },
   });
 }

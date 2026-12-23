@@ -2,8 +2,9 @@ import { command } from "$app/server";
 import { error } from "@sveltejs/kit";
 import * as v from "valibot";
 
-import { notifyProjectChanged } from "#lib/server/collaboration.ts";
+import { announce } from "#lib/server/collaboration.ts";
 import { canWrite } from "#lib/server/projects/access.ts";
+import { collectGarbage } from "#lib/server/projects/garbage.ts";
 import { requireProject } from "#lib/server/projects/request.ts";
 import {
   createNodeSchema,
@@ -51,8 +52,10 @@ export const changeProjectNode = command(
           ? await renameOrMoveProjectNode(locals.db, projectId, operation)
           : await deleteProjectNode(locals.db, projectId, operation.nodeId);
       if (!result.ok) error(result.status, result.error);
+      if (operation.action === "delete")
+        await collectGarbage(locals.db, locals.s3, projectId);
     }
-    await notifyProjectChanged(locals.bindings, projectId);
+    await announce(projectId, "project-changed");
     await projectWorkspace(projectId).refresh();
     return nodeId;
   },
@@ -78,7 +81,7 @@ export const uploadProjectFiles = command(
       });
       if (!created.ok) error(created.status, created.error);
     }
-    await notifyProjectChanged(locals.bindings, projectId);
+    await announce(projectId, "project-changed");
     await projectWorkspace(projectId).refresh();
   },
 );

@@ -325,6 +325,24 @@ impl LatexDocument {
     }
 }
 
+/// The syntax tree of a document as eight numbers per node, in source order
+/// and parents first: its kind, its span, the span inside its delimiters, the
+/// span of its name, and the index of the first node after its descendants.
+#[wasm_bindgen(js_name = parseSyntax)]
+pub fn parse_syntax(text: Vec<u16>) -> Vec<u32> {
+    let nodes = Document::new(text).syntax();
+    let mut out = Vec::with_capacity(nodes.len() * 8);
+    for node in nodes {
+        out.push(node.kind as u32);
+        for span in [node.span, node.inner, node.name] {
+            out.push(span.from as u32);
+            out.push(span.to as u32);
+        }
+        out.push(node.next as u32);
+    }
+    out
+}
+
 /// Lint a spliced multi-file buffer in a single pass, attributing diagnostics
 /// and fixes back to their originating files.
 ///
@@ -527,6 +545,13 @@ fn serialize_symbols(syms: &DocumentSymbols) -> String {
             out.push(',');
         }
         write_json_str(&mut out, pkg);
+    }
+    out.push_str("],\"commands\":[");
+    for (i, command) in syms.commands.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_json_str(&mut out, command);
     }
     out.push_str("],\"outline\":[");
     for (i, item) in syms.outline.iter().enumerate() {

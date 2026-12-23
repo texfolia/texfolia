@@ -57,7 +57,7 @@ services:
       - path: apps/compiler/.env
         required: false
     environment:
-      R2_ACCOUNT_ID: http://storage:9000
+      S3_ENDPOINT: http://storage:9000
     # The compiler creates the shared buckets when it starts.
     depends_on:
       storage:

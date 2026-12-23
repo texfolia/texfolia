@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { initLint } from "@texfolia/lint";
   import {
     SegmentedControl,
     SegmentedControlItem,
   } from "@ui-sdk/svelte/segmented-control";
-  import { onMount } from "svelte";
+  import { type ComponentProps, onMount } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import {
@@ -14,10 +15,6 @@
     FileDiagnostic,
     LatexAnalysis,
   } from "#lib/editor/latex/analysis/analysis.ts";
-  import {
-    applyTextChanges,
-    textChanges,
-  } from "#lib/editor/rich-text/binding.ts";
   import { visualModeFor } from "#lib/editor/rich-text/visual-mode.ts";
   import type {
     SourceAnnotationResolver,
@@ -33,7 +30,6 @@
     nodeId,
     filename,
     content = "",
-    collaborative,
     readOnly = false,
     vimMode = false,
     fontSize = 13.5,
@@ -45,6 +41,13 @@
     imageUrls,
     projectAnalysis = null as LatexAnalysis | null,
     projectDiagnostics = [] as FileDiagnostic[],
+    equationPreview,
+    lintDelay,
+    lintRules,
+    spelling,
+    dictionary,
+    onAddWord,
+    onNotice,
     reveal = null as { line: number; seq: number } | null,
     onChange,
     onDiagnostics,
@@ -55,12 +58,23 @@
     onReview,
     onRegisterActions,
     onResolveDraft,
-  }: {
+    onOpen,
+    onClose,
+    onPendingChange,
+  }: Pick<
+    ComponentProps<typeof CodeEditor>,
+    | "equationPreview"
+    | "lintDelay"
+    | "lintRules"
+    | "spelling"
+    | "dictionary"
+    | "onAddWord"
+    | "onNotice"
+  > & {
     projectId: string;
     nodeId: string;
     filename: string;
     content?: string;
-    collaborative: boolean;
     readOnly?: boolean;
     vimMode?: boolean;
     fontSize?: number;
@@ -87,6 +101,10 @@
     ) => void;
     onRegisterActions?: (handlers: EditorActions | null) => void;
     onResolveDraft?: (keep: "draft" | "saved") => void;
+    onOpen: (session: CollabSession) => void;
+    /** Takes over the session, which may still have edits to deliver. */
+    onClose: (session: CollabSession) => void;
+    onPendingChange?: (pending: boolean) => void;
   } = $props();
 
   const visualMode = $derived(visualModeFor(filename));
@@ -97,15 +115,11 @@
   let synchronized = $state(false);
   let draftConflict = $state(false);
   let initialSelection = $state.raw<{ anchor: number; head: number }>();
-  let lastContent: string;
 
   onMount(() => {
-    lastContent = content;
     const file = createCollabSession({
       projectId,
       nodeId,
-      initialContent: content,
-      collaborative,
       onReady: () => {
         synchronized = true;
       },
@@ -116,22 +130,12 @@
         draftConflict = conflicted;
       },
       onTextChange: (next, local) => onChange?.(next, local),
+      onPendingChange,
       onPeersChange: (peers) => onCollaboratorsChange?.(peers),
     });
     session = file;
-    return () => file.destroy();
-  });
-
-  $effect(() => {
-    const next = content;
-    if (collaborative || !session || next === lastContent) return;
-    lastContent = next;
-    const current = session.ytext.toString();
-    if (current === next) return;
-    const file = session;
-    file.doc.transact(() => {
-      applyTextChanges(file.ytext, textChanges(current, next));
-    }, "external-write");
+    onOpen(file);
+    return () => onClose(file);
   });
 
   export function insertText(snippet: string) {
@@ -176,31 +180,43 @@
     </div>
   {/if}
   {#if session && synchronized && viewMode === "visual" && visualMode}
-    <VisualEditor
-      mode={visualMode}
-      bind:this={visualEditor}
-      {session}
-      {initialSelection}
-      resolveImage={(path) => {
-        const relative = path.replace(/^\.\//, "");
-        const base = filename.slice(0, filename.lastIndexOf("/") + 1);
-        return (
-          imageUrls.get(relative) ??
-          imageUrls.get(base + relative) ??
-          [...imageUrls].find(
-            ([candidate]) =>
-              candidate.replace(/\.[^.]+$/, "") === relative ||
-              candidate.replace(/\.[^.]+$/, "") === base + relative,
-          )?.[1]
-        );
-      }}
-      {resolveAnnotations}
-      {onSelectAnnotation}
-      {readOnly}
-      {onLocate}
-      {onReview}
-      {onRegisterActions}
-    />
+    <!-- The LaTeX parser is WebAssembly, which loads on first use. -->
+    {#await visualMode === "latex" ? initLint() : undefined}
+      <p class="text-muted-foreground p-4 text-sm" role="status">
+        Opening the visual editor…
+      </p>
+    {:then}
+      <VisualEditor
+        mode={visualMode}
+        bind:this={visualEditor}
+        {session}
+        {initialSelection}
+        resolveImage={(path) => {
+          const relative = path.replace(/^\.\//, "");
+          const base = filename.slice(0, filename.lastIndexOf("/") + 1);
+          return (
+            imageUrls.get(relative) ??
+            imageUrls.get(base + relative) ??
+            [...imageUrls].find(
+              ([candidate]) =>
+                candidate.replace(/\.[^.]+$/, "") === relative ||
+                candidate.replace(/\.[^.]+$/, "") === base + relative,
+            )?.[1]
+          );
+        }}
+        {resolveAnnotations}
+        {onSelectAnnotation}
+        {readOnly}
+        {onLocate}
+        {onReview}
+        {onRegisterActions}
+      />
+    {:catch}
+      <p class="text-destructive p-4 text-sm" role="alert">
+        The visual editor could not load. Check your connection, then try again
+        from Source.
+      </p>
+    {/await}
   {:else if session && synchronized}
     <CodeEditor
       bind:this={codeEditor}
@@ -215,6 +231,13 @@
       {projectPaths}
       {projectAnalysis}
       {projectDiagnostics}
+      {equationPreview}
+      {lintDelay}
+      {lintRules}
+      {spelling}
+      {dictionary}
+      {onAddWord}
+      {onNotice}
       {reveal}
       {onDiagnostics}
       {onCursorChange}

@@ -579,7 +579,7 @@ describe.skipIf(!runDbTests)(
           name: "Agent pricing",
         })
         .returning();
-      const turnId = crypto.randomUUID();
+      const runId = crypto.randomUUID();
       const rates = {
         inputNanosPerMillion: 420_000_000,
         outputNanosPerMillion: 900_000_000,
@@ -590,7 +590,7 @@ describe.skipIf(!runDbTests)(
             organizationId: personalOrgId,
             userId: testUserId,
             projectId: workspace.id,
-            turnId,
+            runId,
             maximumNanos: agentCostNanos(rates, 5000, 1000),
             rates,
           }),
@@ -602,12 +602,12 @@ describe.skipIf(!runDbTests)(
           reported: true,
         };
         expect(usage.costNanos).toBe(484_620n);
-        await settleAgentBudget(db, personalOrgId, turnId, usage);
-        await settleAgentBudget(db, personalOrgId, turnId, usage);
+        await settleAgentBudget(db, personalOrgId, runId, usage);
+        await settleAgentBudget(db, personalOrgId, runId, usage);
         const [entry] = await db
           .select()
           .from(creditEntry)
-          .where(eq(creditEntry.id, `ai:${turnId}`));
+          .where(eq(creditEntry.id, `ai:${runId}`));
         expect(entry.quotedNanos).toBe(484_620n);
         expect(entry.amountNanos).toBe(0n);
         expect(entry.details).toEqual({
@@ -616,7 +616,7 @@ describe.skipIf(!runDbTests)(
           outputTokens: 20,
         });
       } finally {
-        await db.delete(creditEntry).where(eq(creditEntry.id, `ai:${turnId}`));
+        await db.delete(creditEntry).where(eq(creditEntry.id, `ai:${runId}`));
         await db.delete(project).where(eq(project.id, workspace.id));
       }
     });
@@ -659,14 +659,14 @@ describe.skipIf(!runDbTests)(
             quotedNanos: 0n,
           },
         ]);
-        const turnId = crypto.randomUUID();
+        const runId = crypto.randomUUID();
         const reservationId = `compile:${organizationId}`;
         const [ai, compile] = await Promise.all([
           reserveAgentBudget(db, {
             organizationId,
             userId: testUserId,
             projectId: crypto.randomUUID(),
-            turnId,
+            runId,
             maximumNanos: NANOS_PER_CENT,
             rates: {
               inputNanosPerMillion: 420_000_000,
@@ -684,7 +684,7 @@ describe.skipIf(!runDbTests)(
           0n,
         );
         if (ai) {
-          await settleAgentBudget(db, organizationId, turnId, {
+          await settleAgentBudget(db, organizationId, runId, {
             inputTokens: 0,
             outputTokens: 0,
             costNanos: NANOS_PER_CENT,

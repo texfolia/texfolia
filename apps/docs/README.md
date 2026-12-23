@@ -1,8 +1,8 @@
 # Documentation site
 
 The Next.js and Fumadocs app exports to `./out`. The `texfolia-docs` Worker
-serves the export at [docs.texfolia.com](https://docs.texfolia.com). Local
-Wrangler runs use `texfolia-docs-local`.
+serves the export at [docs.texfolia.com](https://docs.texfolia.com). [cloudflare.config.ts](cloudflare.config.ts)
+configures it.
 
 The site has two parts, shown as sidebar tabs:
 
@@ -46,16 +46,16 @@ fragments.
 - Client-side static search backed by `/api/search` (generated at build time)
 - `/llms.txt`, grouped by part, `/llms-full.txt`, and per-page processed
   Markdown under `/llms.mdx/*.md`
-- Trailing-slash URLs (for example `/sharing/`); Wrangler's static asset handler
-  redirects non-trailing-slash paths automatically
+- Trailing-slash URLs (for example `/sharing/`); Cloudflare's static asset
+  handler redirects non-trailing-slash paths automatically
 
 ## Commands
 
 ```sh
 bun run --cwd apps/docs dev          # Start local Next.js dev server on port 4322
 bun run --cwd apps/docs build        # Export static site to ./out
-bun run --cwd apps/docs preview      # Serve ./out locally via Wrangler on port 4322
-bun run --cwd apps/docs test         # Smoke-test ./out with the local Wrangler runtime
+bun run --cwd apps/docs preview      # Serve ./out in the local Workers runtime on port 4322
+bun run --cwd apps/docs test         # Smoke-test ./out in the local Workers runtime
 bun run --cwd apps/docs typecheck    # Generate Fumadocs and Next.js types and check TypeScript
 bun run --cwd apps/docs lint         # Run Bun lint
 bun fmt --check apps/docs           # Check docs formatting from the repository root

@@ -12,7 +12,7 @@ import {
   readAutoRefillConfig,
   saveAutoRefillConfig,
 } from "#lib/server/billing/ledger.ts";
-import { stripeClient as stripe } from "#lib/server/billing/stripe-client.ts";
+import { getStripeClient } from "#lib/server/billing/stripe-client.ts";
 import {
   startPrepaidTopUpCheckout,
   syncOrganizationSeats,
@@ -59,7 +59,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
         paymentMethod: null,
         lastError: null,
       },
-      stripeEnabled: Boolean(stripe),
+      stripeEnabled: Boolean(getStripeClient()),
     };
   }
 
@@ -102,7 +102,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       activeSub?.stripeCustomerId ?? orgRow?.stripeCustomerId ?? null,
     balanceUsd: (Number(balanceNanos) / 1e9).toFixed(2),
     autoRefill,
-    stripeEnabled: Boolean(stripe),
+    stripeEnabled: Boolean(getStripeClient()),
   };
 };
 
@@ -131,6 +131,7 @@ export const actions: Actions = {
     const priceId =
       plan === "team" ? STRIPE_TEAM_PRICE_ID : STRIPE_PRO_PRICE_ID;
 
+    const stripe = getStripeClient();
     if (!stripe || !priceId) {
       return fail(400, {
         error:
@@ -160,6 +161,7 @@ export const actions: Actions = {
 
   portal: async ({ request, locals }) => {
     if (!locals.user) return fail(401, { error: "Unauthorized" });
+    const stripe = getStripeClient();
     if (!stripe) return fail(400, { error: "Stripe is not configured." });
     const form = await request.formData();
     const org = await requireAdminOrg(locals.db, locals.user.id, form);
@@ -195,6 +197,7 @@ export const actions: Actions = {
     if (!org) {
       return fail(403, { error: "Only organization admins can sync seats." });
     }
+    const stripe = getStripeClient();
     if (!stripe || !STRIPE_TEAM_PRICE_ID) {
       return fail(400, { error: "Stripe Team price is not configured." });
     }
@@ -209,6 +212,7 @@ export const actions: Actions = {
 
   topUp: async ({ request, locals }) => {
     if (!locals.user) return fail(401, { error: "Unauthorized" });
+    const stripe = getStripeClient();
     if (!stripe) return fail(400, { error: "Stripe is not configured." });
     const form = await request.formData();
     const org = await requireAdminOrg(locals.db, locals.user.id, form);

@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseEnv } from "node:util";
+
 import { defineConfig, devices } from "@playwright/test";
 
 const origin = "http://localhost:3000";
@@ -16,11 +20,21 @@ export default defineConfig({
     actionTimeout: 15_000,
     trace: "retain-on-failure",
   },
-  // The production build from `bun run build`, with the development defaults.
+  // The production build of every Worker, with the development defaults.
   webServer: {
-    command: `bun run preview --ip localhost --port 3000 --env-file "$PWD/.env.example" --var ORIGIN:${origin}`,
-    cwd: "../apps/web",
+    command: "bunx turbo run preview --filter=web",
+    cwd: "..",
     url: `${origin}/api/health`,
+    env: {
+      ...parseEnv(
+        readFileSync(
+          join(import.meta.dirname, "../apps/web/.env.example"),
+          "utf8",
+        ),
+      ),
+      ORIGIN: origin,
+    },
+    timeout: 180_000,
     reuseExistingServer: !process.env.CI,
   },
 });

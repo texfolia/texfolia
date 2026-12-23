@@ -1,6 +1,5 @@
 import {
   article,
-  compile,
   createProject,
   expect,
   openPanel,
@@ -56,14 +55,49 @@ test("a reviewer follows comments live but cannot edit", async ({
   await expect(peerNote).toBeVisible();
 });
 
+test("changing a role or removing someone takes effect while they edit", async ({
+  page,
+  colleague: { page: peer, email },
+}) => {
+  const editor = await createProject(page, "Revoked", article(sentence));
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Share this project" });
+  const invite = async (role: string) => {
+    await dialog.getByLabel("Collaborator email").fill(email);
+    await dialog.getByLabel("Collaborator role").click();
+    await page.getByRole("option", { name: role, exact: true }).click();
+    await dialog.getByRole("button", { name: "Invite", exact: true }).click();
+    await expect(
+      dialog.getByText(role.toLowerCase(), { exact: true }),
+    ).toBeVisible();
+  };
+  await invite("Editor");
+
+  await peer.goto(page.url());
+  const peerEditor = peer.getByLabel("Source for main.tex");
+  await peerEditor.locator(".cm-line").nth(2).click();
+  await peer.keyboard.press("End");
+  await peer.keyboard.type(" Written as an editor.");
+  await expect(editor).toContainText("Written as an editor.");
+
+  // The colleague's page stays open and its sockets connected throughout.
+  await invite("Reviewer");
+  await expect(peer.locator('.cm-content[contenteditable="true"]')).toHaveCount(
+    0,
+  );
+  await expect(peer.getByText("Written as an editor.")).toBeVisible();
+
+  await dialog.getByRole("button", { name: /^Remove\b/ }).click();
+  await expect(peer.getByText("Written as an editor.")).toHaveCount(0);
+});
+
 test("a view link opens for guests until it is revoked", async ({
   page,
   browser,
   baseURL,
 }) => {
-  // Guests read saved revisions, not the live draft.
+  // Guests read the live text, which nothing has saved yet.
   await createProject(page, "Shared", article(sentence));
-  await compile(page);
   await page.getByRole("button", { name: "Share", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Share this project" });
   await dialog.getByRole("button", { name: "Copy link" }).click();

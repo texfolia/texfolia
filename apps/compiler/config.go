@@ -24,9 +24,7 @@ type config struct {
 	// Each slot's TeX runs as uidBase+slot. Zero runs TeX as the service user.
 	uidBase int
 
-	r2AccountID     string
-	r2AccessKey     string
-	r2SecretKey     string
+	storage         storageConfig
 	sourcesBucket   string
 	artifactsBucket string
 }
@@ -47,19 +45,34 @@ func loadConfig(getenv func(string) string) (config, error) {
 		return c, fmt.Errorf("COMPILER_TOKEN must have at least %d characters", minTokenLength)
 	}
 	// The app's buckets, which the compiler reads sources from.
-	c.r2AccountID = getenv("R2_ACCOUNT_ID")
-	c.r2AccessKey, c.r2SecretKey = getenv("R2_ACCESS_KEY_ID"), getenv("R2_SECRET_ACCESS_KEY")
-	for name, value := range map[string]string{"R2_ACCOUNT_ID": c.r2AccountID, "R2_ACCESS_KEY_ID": c.r2AccessKey, "R2_SECRET_ACCESS_KEY": c.r2SecretKey} {
+	c.storage = storageConfig{
+		endpoint:  getenv("S3_ENDPOINT"),
+		region:    getenv("S3_REGION"),
+		accessKey: getenv("S3_ACCESS_KEY_ID"),
+		secretKey: getenv("S3_SECRET_ACCESS_KEY"),
+	}
+	for name, value := range map[string]string{
+		"S3_ENDPOINT":          c.storage.endpoint,
+		"S3_REGION":            c.storage.region,
+		"S3_ACCESS_KEY_ID":     c.storage.accessKey,
+		"S3_SECRET_ACCESS_KEY": c.storage.secretKey,
+	} {
 		if value == "" {
 			return c, fmt.Errorf("set %s", name)
 		}
+	}
+	var err error
+	if c.storage.forcePathStyle, err = boolSetting(getenv, "S3_FORCE_PATH_STYLE"); err != nil {
+		return c, err
+	}
+	if c.storage.createBuckets, err = boolSetting(getenv, "S3_CREATE_BUCKETS"); err != nil {
+		return c, err
 	}
 	c.sourcesBucket = cmp.Or(getenv("SOURCES_BUCKET"), "texfolia-sources")
 	c.artifactsBucket = cmp.Or(getenv("ARTIFACTS_BUCKET"), "texfolia-compilations")
 	if c.workDir == "" {
 		c.workDir = filepath.Join(os.TempDir(), "texfolia-compiler")
 	}
-	var err error
 	if c.slots, err = intSetting(getenv, "COMPILE_SLOTS", runtime.NumCPU(), 1, 64); err != nil {
 		return c, err
 	}
@@ -84,6 +97,19 @@ func loadConfig(getenv func(string) string) (config, error) {
 		return c, fmt.Errorf("COMPILE_SANDBOX must be uid or none, not %q", sandbox)
 	}
 	return c, nil
+}
+
+// boolSetting is false when the setting is unset.
+func boolSetting(getenv func(string) string, name string) (bool, error) {
+	raw := getenv(name)
+	if raw == "" {
+		return false, nil
+	}
+	value, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, fmt.Errorf("%s must be true or false, not %q", name, raw)
+	}
+	return value, nil
 }
 
 func intSetting(getenv func(string) string, name string, fallback, minimum, maximum int) (int, error) {

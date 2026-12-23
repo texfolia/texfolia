@@ -61,6 +61,24 @@ The agent has read-only access to the [scratchpad](/collaboration/#scratchpad).
 It can also check Git status and diffs. In **Edit** mode, you can explicitly ask
 it to commit, push, pull, or switch branches.
 
+Replies keep running on Texfolia's servers. Close the tab or lose your
+connection, and the chat catches up when you come back. **Stop** ends a reply
+wherever it's running, and so does losing access to the project.
+
+## What it may do
+
+Each chat has an access level, and **Settings → AI** sets the default:
+
+- **Read only.** The agent can read and answer, and nothing else.
+- **Ask for risky changes.** It comments and compiles on its own, and asks
+  before it changes files or uses Git.
+- **Full access.** It doesn't ask.
+- **Custom.** Choose **Allow**, **Ask first**, or **Never** for each kind of
+  action.
+
+When the agent asks, the chat shows the exact change. **Approve** runs it and
+**Reject** tells the agent you declined. Either way, the agent then continues.
+
 ## Review and undo changes
 
 File edits save immediately and appear as diffs in the chat. Choose **Revert

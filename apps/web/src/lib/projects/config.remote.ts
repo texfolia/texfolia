@@ -2,10 +2,7 @@ import { command } from "$app/server";
 import { error } from "@sveltejs/kit";
 import * as v from "valibot";
 
-import {
-  notifyCollaborationExternalWrite,
-  notifyProjectChanged,
-} from "#lib/server/collaboration.ts";
+import { announce } from "#lib/server/collaboration.ts";
 import { canManage, canWrite } from "#lib/server/projects/access.ts";
 import {
   projectConfigPatchSchema,
@@ -27,19 +24,10 @@ export const changeProjectConfig = command(
       locals.s3,
       projectId,
       patch,
-      {
-        canRename: canManage(access.role),
-        onExternalWrite: (nodeId, text) =>
-          notifyCollaborationExternalWrite(
-            locals.bindings,
-            projectId,
-            nodeId,
-            text,
-          ),
-      },
+      { canRename: canManage(access.role) },
     );
     if (!result.ok) error(result.status, result.error);
-    await notifyProjectChanged(locals.bindings, projectId);
+    await announce(projectId, "project-changed");
     await projectWorkspace(projectId).refresh();
   },
 );

@@ -10,7 +10,7 @@
     "packages/cli",
     "packages/lint",
     "packages/codemirror-lang-latex",
-    "packages/latex-prose",
+    "packages/prose",
     "packages/synctex",
     "packages/fmt"
   ]

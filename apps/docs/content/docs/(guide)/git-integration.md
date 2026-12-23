@@ -39,9 +39,10 @@ owners, and organization owners and admins, can link and unlink.
 
 ## Commit, push, and pull
 
-The **Git** view shows your changes and their diffs.
+The **Git** view shows your changes and their diffs, including text you typed a
+moment ago. Stage the files you want in the next commit.
 
-- **Commit** records the changes. **Generate message** uses AI to draft a
+- **Commit** records the staged changes in the project. It doesn't push. **Generate message** uses AI to draft a
   message from your Git diff. You can edit the draft before committing.
   Message generation is available on Pro and Team and uses AI credit.
 - **Push** sends commits to the host. It never force-pushes.

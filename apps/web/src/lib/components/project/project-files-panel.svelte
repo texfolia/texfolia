@@ -351,7 +351,7 @@
               >
                 {node.name}
               </span>
-              {#if workspace.buffers[node.id]?.dirty}
+              {#if workspace.unsaved.has(node.id)}
                 <span
                   class={styles.dirtyDot}
                   title="Unsaved changes"

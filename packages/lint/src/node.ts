@@ -14,6 +14,7 @@ import {
   wasmLint,
   wasmLintSplicedFiles,
   wasmParseConfigFile,
+  wasmSyntaxTree,
 } from "./shared.js";
 import type {
   AnalysisDocument,
@@ -26,6 +27,7 @@ import type {
   OffsetEdit,
   SplicedFileInput,
   SplicedSegment,
+  SyntaxNode,
 } from "./types.js";
 import initWasm, { initSync } from "./wasm/texfolia_wasm.js";
 
@@ -57,6 +59,8 @@ export type {
   SplicedFileInput,
   SplicedSegment,
   SymbolAt,
+  SyntaxKind,
+  SyntaxNode,
 } from "./types.js";
 
 type NativeDocument = {
@@ -239,6 +243,15 @@ export function createLintDocument(text: string): LintSession {
 export function createAnalysisDocument(text: string): AnalysisDocument {
   ensureWasmSync();
   return createWasmAnalysisDocument(text);
+}
+
+/**
+ * Parses a LaTeX document into the Rust core's syntax tree, whose leaves cover
+ * the source exactly.
+ */
+export function parseSyntax(text: string): SyntaxNode[] {
+  ensureWasmSync();
+  return wasmSyntaxTree(text);
 }
 
 /**

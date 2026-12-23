@@ -5,6 +5,11 @@ import type { Auth } from "#lib/server/auth.ts";
 import type { Db } from "#lib/server/db/index.ts";
 
 declare global {
+  /** What only the runtime Worker is bound to. */
+  interface RuntimeEnv extends Cloudflare.Env {
+    AI?: Ai;
+  }
+
   namespace App {
     interface Locals {
       bindings?: Cloudflare.Env;

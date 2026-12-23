@@ -21,6 +21,7 @@ export const latexdocument_symbols: (a: number, b: number) => void;
 export const latexdocument_syntaxDiagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
 export const lintSpliced: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
 export const parseConfig: (a: number, b: number, c: number, d: number, e: number) => void;
+export const parseSyntax: (a: number, b: number, c: number) => void;
 export const rules: (a: number) => void;
 export const latexdocument_scannedUnits: (a: number) => number;
 export const __wbindgen_export: (a: number, b: number) => number;

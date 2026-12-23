@@ -8,8 +8,9 @@ import {
   createAnchor,
 } from "#lib/review/anchor.ts";
 import {
-  notifyCollaborationExternalWrite,
-  notifyProjectReviewsChanged,
+  announce,
+  readDocument,
+  reviseDocument,
 } from "#lib/server/collaboration.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import {
@@ -22,7 +23,6 @@ import {
   canWrite,
   type ProjectAccess,
 } from "#lib/server/projects/access.ts";
-import { readNodeText, saveNodeContent } from "#lib/server/projects/tree.ts";
 import { applySuggestionReplacement } from "#lib/suggestions/apply.ts";
 
 export async function listProjectReviews(db: Db, projectId: string) {
@@ -144,11 +144,10 @@ export const reviewOperationSchema = v.variant("action", [
 type ReviewOperation = v.InferOutput<typeof reviewOperationSchema>;
 
 export async function applyReviewOperation(
-  { db, s3: sources, bindings }: App.Locals,
+  { db, s3: sources }: Pick<App.Locals, "db" | "s3">,
   access: ProjectAccess,
   actor: ReviewActor,
   operation: ReviewOperation,
-  allowDraft = false,
 ) {
   const { action } = operation;
   const projectId = access.project.id;
@@ -164,27 +163,14 @@ export async function applyReviewOperation(
       operation.threadId,
     );
     if (!accepted.ok) return accepted;
-    await notifyCollaborationExternalWrite(
-      bindings,
-      projectId,
-      accepted.nodeId,
-      accepted.updatedText,
-    );
-    await notifyProjectReviewsChanged(bindings, projectId);
+    await announce(projectId, "reviews-changed");
     return { ...accepted, action };
   }
   const result = await (async () => {
     switch (action) {
       case "comment":
       case "suggest":
-        return createReviewThread(
-          db,
-          sources,
-          access,
-          actor,
-          operation,
-          allowDraft,
-        );
+        return createReviewThread(db, sources, access, actor, operation);
       case "reply":
         return replyToReviewThread(db, access, actor, operation);
       case "delete":
@@ -207,7 +193,7 @@ export async function applyReviewOperation(
   })();
 
   if (!result.ok) return result;
-  await notifyProjectReviewsChanged(bindings, projectId);
+  await announce(projectId, "reviews-changed");
   return { ...result, action };
 }
 
@@ -237,7 +223,6 @@ async function createReviewThread(
   access: ProjectAccess,
   actor: ReviewActor,
   operation: Extract<ReviewOperation, { action: "comment" | "suggest" }>,
-  allowDraft: boolean,
 ): Promise<
   { ok: true; threadId: string } | { ok: false; status: number; error: string }
 > {
@@ -270,33 +255,13 @@ async function createReviewThread(
     } = input;
     let anchor;
     if (quote) {
-      const text = await readNodeText(sources, node.objectKey);
+      const { text } = await readDocument(tx, sources, projectId, node);
       if (
         fromOffset != null &&
         toOffset != null &&
         text.slice(fromOffset, toOffset) === quote
       ) {
         anchor = createAnchor(text, fromOffset, toOffset);
-      } else if (
-        allowDraft &&
-        canWrite(access.role) &&
-        fromOffset != null &&
-        toOffset === fromOffset + quote.length &&
-        startLine != null &&
-        endLine != null &&
-        endLine >= startLine &&
-        contextBefore != null &&
-        contextAfter != null
-      ) {
-        anchor = {
-          quote,
-          fromOffset,
-          toOffset,
-          startLine,
-          endLine,
-          contextBefore,
-          contextAfter,
-        };
       } else {
         const selection = anchorFromQuote(text, quote, startLine ?? undefined);
         if (!selection.ok) {
@@ -481,8 +446,8 @@ async function deleteReviewThread(
 }
 
 /**
- * Applies a typed suggestion via a checked write to R2 + PostgreSQL and ONLY
- * marks the suggestion `"accepted"` after the write succeeds.
+ * Applies a typed suggestion to the live document, and marks it accepted only
+ * once that edit was made.
  */
 async function acceptTypedSuggestion(
   db: Db,
@@ -491,7 +456,7 @@ async function acceptTypedSuggestion(
   actor: ReviewActor,
   threadId: string,
 ): Promise<
-  | { ok: true; nodeId: string; updatedText: string; objectKey: string }
+  | { ok: true; nodeId: string; revision: string }
   | { ok: false; status: number; error: string; reason?: string }
 > {
   if (!canWrite(access.role)) {
@@ -517,7 +482,8 @@ async function acceptTypedSuggestion(
     if (!thread) {
       return { ok: false as const, status: 404, error: "Suggestion not found" };
     }
-    if (thread.kind !== "suggestion" || thread.suggestedText === null) {
+    const { suggestedText } = thread;
+    if (thread.kind !== "suggestion" || suggestedText === null) {
       return {
         ok: false as const,
         status: 400,
@@ -545,51 +511,38 @@ async function acceptTypedSuggestion(
       };
     }
 
-    const currentText = await readNodeText(sources, node.objectKey);
-    const applied = applySuggestionReplacement(
-      currentText,
-      {
-        quote: thread.quote,
-        contextBefore: thread.contextBefore,
-        contextAfter: thread.contextAfter,
-        fromOffset: thread.fromOffset,
-        toOffset: thread.toOffset,
-      },
-      thread.suggestedText,
-    );
-
-    if (!applied.ok) {
-      return {
-        ok: false as const,
-        status: 409,
-        reason: applied.reason,
-        error:
-          applied.reason === "ambiguous"
-            ? "Suggestion matches multiple places in the file and cannot be safely applied"
-            : "The original passage has changed since this suggestion was created",
-      };
-    }
-
-    const writeResult = await saveNodeContent(
+    const written = await reviseDocument(
       tx,
       sources,
       access.project.id,
-      node.id,
-      applied.updatedText,
-      "text/plain; charset=utf-8",
-      {
-        expectedObjectKey: node.objectKey,
+      node,
+      (text) => {
+        const applied = applySuggestionReplacement(
+          text,
+          {
+            quote: thread.quote,
+            contextBefore: thread.contextBefore,
+            contextAfter: thread.contextAfter,
+            fromOffset: thread.fromOffset,
+            toOffset: thread.toOffset,
+          },
+          suggestedText,
+        );
+        if (applied.ok) return { ok: true, text: applied.updatedText };
+        return {
+          ok: false,
+          status: 409,
+          reason: applied.reason,
+          error:
+            applied.reason === "ambiguous"
+              ? "Suggestion matches multiple places in the file and cannot be safely applied"
+              : "The original passage has changed since this suggestion was created",
+        };
       },
     );
-    if (!writeResult.ok) {
-      return {
-        ok: false as const,
-        status: writeResult.status,
-        error: writeResult.error,
-      };
-    }
+    if (!written.ok) return written;
 
-    // Only mark accepted AFTER the checked write succeeded.
+    // Mark accepted only after the live edit succeeded.
     await tx
       .update(projectCommentThread)
       .set({
@@ -608,8 +561,7 @@ async function acceptTypedSuggestion(
     return {
       ok: true as const,
       nodeId: node.id,
-      updatedText: applied.updatedText,
-      objectKey: writeResult.objectKey,
+      revision: written.revision,
     };
   });
 }

@@ -1,11 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import { MATH_ENVS } from "@texfolia/codemirror-lang-latex";
-import {
-  maskLatexSource,
-  scanBalanced,
-  skipSpace,
-} from "@texfolia/latex-prose";
+import { parseSyntax, type SyntaxNode as LatexNode } from "@texfolia/lint";
 
 type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]>;
 
@@ -222,60 +218,51 @@ export function mathRangeAt(
   return range;
 }
 
-function readMacroName(
-  source: string,
-  index: number,
-): { name: string; next: number } | null {
-  const i = skipSpace(source, index);
-  if (source[i] === "{") {
-    const braced = scanBalanced(source, i);
-    if (!braced) return null;
-    const trimmed = braced.text.trim();
-    if (!/^\\[a-zA-Z@]+$/.test(trimmed)) return null;
-    return { name: trimmed, next: braced.end };
-  }
-  const match = /^\\[a-zA-Z@]+/.exec(source.slice(i));
-  if (!match) return null;
-  return { name: match[0], next: i + match[0].length };
-}
+const definitions = new Set([
+  "newcommand",
+  "renewcommand",
+  "providecommand",
+  "DeclareMathOperator",
+]);
+const spacing = new Set(["space", "newline", "comment"]);
 
+/**
+ * The macros the source defines, for the math renderer. In a browser,
+ * `initLint` from `@texfolia/lint` has to finish first.
+ */
 export function extractLatexMacros(source: string): LatexMacroMap {
-  const masked = maskLatexSource(source);
   const macros: LatexMacroMap = {};
-
-  const pattern =
-    /\\(newcommand|renewcommand|providecommand|DeclareMathOperator)(\*?)(?![a-zA-Z@])/g;
-
-  for (const match of masked.matchAll(pattern)) {
-    const kind = match[1];
-    const starred = match[2] === "*";
-    let cursor = match.index + match[0].length;
-
-    const macroName = readMacroName(masked, cursor);
-    if (!macroName) continue;
-    cursor = skipSpace(masked, macroName.next);
-
-    if (kind === "DeclareMathOperator") {
-      const body = scanBalanced(masked, cursor);
-      if (!body) continue;
-      const op = starred ? "\\operatorname*" : "\\operatorname";
-      macros[macroName.name] = `${op}{${body.text}}`;
-      continue;
+  const visit = (nodes: readonly LatexNode[]) => {
+    for (const [index, node] of nodes.entries()) {
+      if (node.kind !== "command" || !definitions.has(node.name)) {
+        visit(node.children);
+        continue;
+      }
+      // Arguments after a space are siblings, not children.
+      const [first, ...others] = [
+        ...node.children,
+        ...nodes.slice(index + 1, index + 8),
+      ].filter(({ kind }) => !spacing.has(kind));
+      const name = first?.kind === "group" ? first.children[0] : first;
+      if (!first || name?.kind !== "command") continue;
+      // `\newcommand\name{...}` makes the rest arguments of `\name`.
+      const rest = name === first ? [...name.children, ...others] : others;
+      const at = rest.findIndex(({ kind }) => kind === "group");
+      const body = rest[at];
+      // KaTeX has no optional arguments, so only `[1]` may come between.
+      const between = rest
+        .slice(0, Math.max(at, 0))
+        .map(({ from, to }) => source.slice(from, to))
+        .join("");
+      if (!body || !/^\s*(?:\[\s*\d+\s*\]\s*)?$/.test(between)) continue;
+      const text = source.slice(body.inner.from, body.inner.to);
+      const starred = source[node.from + node.name.length + 1] === "*";
+      macros[`\\${name.name}`] =
+        node.name === "DeclareMathOperator"
+          ? `\\operatorname${starred ? "*" : ""}{${text}}`
+          : text;
     }
-
-    if (masked[cursor] === "[") {
-      const argCount = scanBalanced(masked, cursor, "[", "]");
-      if (!argCount) continue;
-      if (!/^\s*\d+\s*$/.test(argCount.text)) continue;
-      cursor = skipSpace(masked, argCount.end);
-
-      if (masked[cursor] === "[") continue;
-    }
-
-    const body = scanBalanced(masked, cursor);
-    if (!body) continue;
-    macros[macroName.name] = body.text;
-  }
-
+  };
+  visit(parseSyntax(source));
   return macros;
 }

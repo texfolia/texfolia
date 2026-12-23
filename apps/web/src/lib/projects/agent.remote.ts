@@ -3,27 +3,20 @@ import { error } from "@sveltejs/kit";
 import { and, desc, eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { agentModes } from "#lib/projects/agent-settings.ts";
 import { agentCatalog } from "#lib/server/agent/catalog.ts";
-import { decideProposal } from "#lib/server/agent/proposals.ts";
-import {
-  isRunning,
-  visibleThreads,
-  visibleTurns,
-} from "#lib/server/agent/threads.ts";
-import { notifyCollaborationExternalWrite } from "#lib/server/collaboration.ts";
-import { aiThread, aiTurn } from "#lib/server/db/schema.ts";
-import { canWrite } from "#lib/server/projects/access.ts";
+import { visibleThreads } from "#lib/server/agent/runs.ts";
+import { aiRun, aiThread, user } from "#lib/server/db/schema.ts";
 import { requireProject } from "#lib/server/projects/request.ts";
-
-import { projectWorkspace } from "./workspace.remote.ts";
+import { parseSettings } from "#lib/settings/settings.schema.ts";
 
 const id = v.pipe(v.string(), v.uuid());
 const thread = { projectId: id, threadId: id };
 
 async function requireAgent(projectId: string) {
-  const { locals, access } = await requireProject(projectId);
+  const { locals } = await requireProject(projectId);
   if (!locals.user) error(401, "Sign in to use the agent");
-  return { locals, access, userId: locals.user.id };
+  return { db: locals.db, userId: locals.user.id };
 }
 
 export const agentModels = query(async () => {
@@ -31,9 +24,21 @@ export const agentModels = query(async () => {
   return (await agentCatalog()).map(({ id, label }) => ({ value: id, label }));
 });
 
+/** What the person lets agents do, which follows them between projects. */
+export const agentPreferences = query(async () => {
+  const { locals } = getRequestEvent();
+  if (!locals.user) error(401, "Unauthorized");
+  const [row] = await locals.db
+    .select({ settings: user.settings })
+    .from(user)
+    .where(eq(user.id, locals.user.id));
+  const { access, permissions } = parseSettings(row?.settings).ai;
+  return { access, permissions };
+});
+
 export const agentThreads = query(id, async (projectId) => {
-  const { locals, userId } = await requireAgent(projectId);
-  const threads = await locals.db
+  const { db, userId } = await requireAgent(projectId);
+  const threads = await db
     .select()
     .from(aiThread)
     .where(visibleThreads(projectId, userId))
@@ -49,16 +54,6 @@ export const agentThreads = query(id, async (projectId) => {
   }));
 });
 
-/** PostgreSQL holds the approval state of each edit the agent proposed. */
-export const agentProposals = query(
-  v.object(thread),
-  async ({ projectId, threadId }) => {
-    const { locals, userId } = await requireAgent(projectId);
-    const turns = await visibleTurns(locals.db, projectId, userId, threadId);
-    return turns.flatMap((turn) => turn.reply?.proposals ?? []);
-  },
-);
-
 export const changeAgentThread = command(
   v.variant("action", [
     v.object({
@@ -67,74 +62,39 @@ export const changeAgentThread = command(
       title: v.optional(
         v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
       ),
-      mode: v.picklist(["edit", "research", "review"]),
+      mode: v.picklist(agentModes),
       visibility: v.picklist(["private", "shared"]),
     }),
-    v.object({ ...thread, action: v.literal("cancel") }),
     v.object({ ...thread, action: v.literal("delete") }),
   ]),
   async (change) => {
     const { projectId, threadId } = change;
-    const {
-      locals: { db },
-      userId,
-    } = await requireAgent(projectId);
+    const { db, userId } = await requireAgent(projectId);
     const owned = and(
       eq(aiThread.id, threadId),
       eq(aiThread.projectId, projectId),
       eq(aiThread.userId, userId),
     );
-    const [existing] = await db.select().from(aiThread).where(owned);
+    const [existing] = await db
+      .select({ id: aiThread.id })
+      .from(aiThread)
+      .where(owned);
     if (!existing) error(404, "Chat not found");
 
     if (change.action === "settings") {
+      const { title, mode, visibility } = change;
       await db
         .update(aiThread)
-        .set({
-          title: change.title,
-          mode: change.mode,
-          visibility: change.visibility,
-          updatedAt: new Date(),
-        })
+        .set({ title, mode, visibility, updatedAt: new Date() })
         .where(owned);
-    } else if (change.action === "cancel") {
-      await db
-        .update(aiTurn)
-        .set({ status: "aborted", finishedAt: new Date() })
-        .where(
-          and(eq(aiTurn.threadId, threadId), eq(aiTurn.status, "running")),
-        );
     } else {
-      const turns = await visibleTurns(db, projectId, userId, threadId);
-      if (turns.some(isRunning))
-        error(409, "Stop the run before deleting the chat");
+      const [running] = await db
+        .select({ id: aiRun.id })
+        .from(aiRun)
+        .where(and(eq(aiRun.threadId, threadId), eq(aiRun.status, "running")));
+      if (running) error(409, "Stop the run before deleting the chat");
       await db.delete(aiThread).where(owned);
     }
     await agentThreads(projectId).refresh();
-  },
-);
-
-export const decideAgentProposal = command(
-  v.object({ ...thread, proposalId: id, accept: v.boolean() }),
-  async ({ projectId, threadId, proposalId, accept }) => {
-    const { locals, access, userId } = await requireAgent(projectId);
-    if (!canWrite(access.role)) error(403, "Write access required");
-    const written = await decideProposal(locals, {
-      projectId,
-      threadId,
-      userId,
-      proposalId,
-      accept,
-    });
-    if (written) {
-      await notifyCollaborationExternalWrite(
-        locals.bindings,
-        projectId,
-        written.nodeId,
-        written.text,
-      );
-      await projectWorkspace(projectId).refresh();
-    }
-    await agentProposals({ projectId, threadId }).refresh();
   },
 );

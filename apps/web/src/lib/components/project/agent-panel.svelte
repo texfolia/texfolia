@@ -1,20 +1,11 @@
 <script lang="ts">
-  import {
-    ArrowUp,
-    Check,
-    Plus,
-    Sparkles,
-    Square,
-    Trash2,
-    X,
-  } from "@lucide/svelte";
+  import { ArrowUp, Plus, Sparkles, Square, Trash2 } from "@lucide/svelte";
   import { createChat, fetchServerSentEvents } from "@tanstack/ai-svelte";
   import { Textarea as UiTextarea } from "@ui-sdk/svelte/textarea";
   import { untrack } from "svelte";
 
   import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts";
   import * as Alert from "#lib/components/ui/alert/index.ts";
-  import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Collapsible from "#lib/components/ui/collapsible/index.ts";
   import * as Empty from "#lib/components/ui/empty/index.ts";
@@ -23,19 +14,22 @@
   import * as ScrollArea from "#lib/components/ui/scroll-area/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
   import {
-    type AgentChatSettings,
-    type AgentFilePolicy,
-    type AgentPermissionMode,
+    type AgentAccess,
+    agentAccessModes,
+    agentPermissions,
+    type AgentRequest,
   } from "#lib/projects/agent-settings.ts";
   import {
     agentModels,
-    agentProposals,
+    agentPreferences,
     agentThreads,
     changeAgentThread,
-    decideAgentProposal,
   } from "#lib/projects/agent.remote.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
   import { remoteErrorMessage } from "#lib/remote-error.ts";
+  import { updateSettings } from "#lib/settings/settings.remote.ts";
+
+  import AgentApproval from "./agent-approval.svelte";
 
   import styles from "./agent-panel.module.css";
 
@@ -64,8 +58,8 @@
   }
 
   const threads = agentThreads(projectId);
-  const proposals = agentProposals(target);
   const catalog = agentModels();
+  const preferences = agentPreferences();
   let error = $state("");
 
   const chat = createChat({
@@ -73,11 +67,11 @@
     connection: fetchServerSentEvents(`/api/ai/${projectId}`, {
       // Bun's global types add `preconnect` to `typeof fetch`.
       fetchClient: fetchRun as typeof fetch,
+      cancelUrl: `/api/ai/${projectId}/cancel`,
     }),
     persistence: true,
     onFinish: () => {
       void threads.refresh().catch(() => {});
-      void proposals.refresh().catch(() => {});
     },
   });
 
@@ -89,27 +83,40 @@
   const messages = $derived(
     chat.messages.filter(({ role }) => role !== "system"),
   );
-  const proposalsById = $derived(
-    new Map((proposals.current ?? []).map((item) => [item.id, item])),
+  const approvals = $derived(
+    chat.interrupts.filter((item) => item.kind === "server-tool-approval"),
   );
+  const paused = $derived(chat.hasPendingInterrupts);
 
   let selectedModel = $derived(thread?.model ?? null);
   let input = $state("");
-  let filePolicy = $state<AgentFilePolicy | null>("ask");
-  let selectedMode = $derived<AgentChatSettings["mode"] | null>(
+  let selectedMode = $derived<NonNullable<AgentRequest["mode"]> | null>(
     thread?.mode ?? "edit",
   );
-  let selectedVisibility = $derived<AgentChatSettings["visibility"] | null>(
-    thread?.visibility ?? "private",
-  );
+  let selectedVisibility = $derived<NonNullable<
+    AgentRequest["visibility"]
+  > | null>(thread?.visibility ?? "private");
   let titleDraft = $derived(thread?.title ?? "New chat");
-  let permissionMode = $state<AgentPermissionMode | null>("custom");
-  let allowBuild = $state(false);
-  let allowReview = $state(false);
-  let allowGit = $state(false);
+  const ready = $derived(
+    owned &&
+      !streaming &&
+      !paused &&
+      !chat.isHydrating &&
+      Boolean(preferences.current),
+  );
   let deleteOpen = $state(false);
   let history = $state<string[]>([]);
   let historyIndex = $state(-1);
+
+  const problem = $derived(
+    error ||
+      refusal ||
+      chat.error?.message ||
+      chat.interruptErrors[0]?.message ||
+      (preferences.error || threads.error
+        ? "Could not load the agent settings."
+        : ""),
+  );
 
   function resultOf(
     message: (typeof messages)[number],
@@ -124,9 +131,11 @@
       : JSON.stringify(part.content);
   }
 
-  function proposalOf(result: string | undefined) {
-    const id = result && /"proposalId":"([^"]+)"/.exec(result)?.[1];
-    return id ? proposalsById.get(id) : undefined;
+  function callStatus(toolCallId: string, result: string | undefined) {
+    if (result !== undefined) return "Finished";
+    if (approvals.some((item) => item.toolCallId === toolCallId))
+      return "Waiting for approval";
+    return streaming ? "Running" : "Stopped";
   }
 
   async function run(work: () => Promise<unknown>) {
@@ -138,31 +147,43 @@
     }
   }
 
-  function decide(proposal: { id: string; path: string }, accept: boolean) {
-    const node = workspace.nodes.find(({ path }) => path === proposal.path);
-    if (accept && node && workspace.buffers[node.id]?.dirty) {
-      error = "Save your changes before approving this proposal.";
-      return;
-    }
-    return run(() =>
-      decideAgentProposal({ ...target, proposalId: proposal.id, accept }),
-    );
+  function stop() {
+    const waiting = approvals[0]?.interruptedRunId;
+    chat.stop();
+    // The chat client only cancels a run that it is following.
+    if (!waiting) return;
+    return run(async () => {
+      const response = await fetch(`/api/ai/${projectId}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ runId: waiting, threadId: initialThreadId }),
+      });
+      if (!response.ok) throw new Error("Could not stop the agent.");
+    });
   }
 
-  function stop() {
-    chat.stop();
-    return run(() => changeAgentThread({ ...target, action: "cancel" }));
+  function changeAccess(access: AgentAccess) {
+    return run(async () => {
+      await updateSettings({ ai: { access } });
+      await preferences.refresh();
+    });
+  }
+
+  function chatSettings() {
+    return {
+      title:
+        titleDraft.trim() && titleDraft !== "New chat" ? titleDraft : undefined,
+      mode: selectedMode ?? ("edit" as const),
+      visibility: selectedVisibility ?? ("private" as const),
+    };
   }
 
   function saveSettings() {
-    const { title, mode, visibility } = workingSettings();
     return run(() =>
       changeAgentThread({
         ...target,
         action: "settings",
-        title,
-        mode,
-        visibility,
+        ...chatSettings(),
       }),
     );
   }
@@ -170,32 +191,19 @@
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed || streaming || !owned) return;
+    if (!trimmed || !ready) return;
     history = [trimmed, ...history.slice(0, 49)];
     historyIndex = -1;
     input = "";
     error = "";
     await chat.sendMessage(trimmed, {
       body: {
-        ...workingSettings(),
-        editPolicy: filePolicy ?? "deny",
+        ...chatSettings(),
+        model: selectedModel || undefined,
+        permissions: agentPermissions(preferences.current!),
         activePath: workspace.activeFileNode?.path,
-      },
+      } satisfies AgentRequest,
     });
-  }
-
-  function workingSettings(): AgentChatSettings {
-    return {
-      title:
-        titleDraft.trim() && titleDraft !== "New chat" ? titleDraft : undefined,
-      model: selectedModel || undefined,
-      mode: selectedMode ?? "edit",
-      visibility: selectedVisibility ?? "private",
-      permissionMode: permissionMode ?? "read-only",
-      allowBuild,
-      allowReview,
-      allowGit,
-    };
   }
 
   function handleComposerKeyDown(e: KeyboardEvent) {
@@ -234,11 +242,11 @@
     </div>
   </header>
 
-  {#if error || chat.error}
+  {#if problem}
     <div class={styles.alertWrap}>
       <Alert.Root variant="error">
         <Alert.Description>
-          {error || refusal || chat.error?.message}
+          {problem}
         </Alert.Description>
       </Alert.Root>
     </div>
@@ -331,7 +339,9 @@
     <ScrollArea.Viewport>
       <ScrollArea.Content>
         <ol aria-label="Chat messages" class={styles.messages}>
-          {#if messages.length === 0}
+          {#if chat.isHydrating}
+            <li class={styles.messageMeta} role="status">Loading chat…</li>
+          {:else if messages.length === 0}
             <li class={styles.emptyWrap}>
               <Empty.Root>
                 <Empty.Media>
@@ -375,60 +385,16 @@
                     </div>
                   {:else if part.type === "tool-call"}
                     {const result = $derived(resultOf(msg, part.id))}
-                    {const proposal = $derived(proposalOf(result))}
-                    {#if proposal}
-                      <div class={styles.proposalCard}>
-                        <div class={styles.proposalHeader}>
-                          <span class={styles.proposalPath}
-                            >{proposal.path}</span
-                          >
-                          {#if proposal.status === "accepted"}
-                            <Badge variant="success" size="sm">Applied</Badge>
-                          {:else if proposal.status === "rejected"}
-                            <Badge variant="secondary" size="sm">
-                              Rejected
-                            </Badge>
-                          {:else if owned && workspace.canWrite && !streaming}
-                            <div class={styles.proposalActions}>
-                              <Button
-                                type="button"
-                                size="xs"
-                                onclick={() => decide(proposal, true)}
-                              >
-                                <Check aria-hidden="true" />
-                                <span>Approve</span>
-                              </Button>
-                              <Button
-                                type="button"
-                                size="xs"
-                                variant="ghost"
-                                onclick={() => decide(proposal, false)}
-                              >
-                                <X aria-hidden="true" />
-                                <span>Reject</span>
-                              </Button>
-                            </div>
-                          {/if}
-                        </div>
-                        <p class={styles.proposalSummary}>{proposal.summary}</p>
-                        <details>
-                          <summary>Proposed file content</summary>
-                          <pre
-                            class="break-all whitespace-pre-wrap">{proposal.content}</pre>
-                        </details>
-                      </div>
-                    {:else}
-                      <details>
-                        <summary>
-                          {part.name.replaceAll("_", " ")} · {result ===
-                          undefined
-                            ? "Running"
-                            : "Finished"}
-                        </summary>
-                        {#if result}<pre
-                            class="break-all whitespace-pre-wrap">{result}</pre>{/if}
-                      </details>
-                    {/if}
+                    <details>
+                      <summary>
+                        {part.name.replaceAll("_", " ")} · {callStatus(
+                          part.id,
+                          result,
+                        )}
+                      </summary>
+                      {#if result}<pre
+                          class="break-all whitespace-pre-wrap">{result}</pre>{/if}
+                    </details>
                   {/if}
                 {/each}
               </div>
@@ -440,11 +406,35 @@
     <ScrollArea.Scrollbar orientation="vertical" />
   </ScrollArea.Root>
 
+  {#if approvals.length}
+    <div class={styles.approvals} aria-label="Approvals" role="group">
+      {#each approvals as approval (approval.id)}
+        <AgentApproval
+          {workspace}
+          toolName={approval.toolName}
+          input={approval.originalArgs}
+          disabled={!owned || chat.resuming || !approval.canResolve}
+          onDecide={(approved) => approval.resolveInterrupt(approved)}
+        />
+      {/each}
+      {#if chat.interruptErrors.length}
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          disabled={chat.resuming}
+          onclick={() => chat.retryInterrupts()}
+        >
+          Try again
+        </Button>
+      {/if}
+    </div>
+  {/if}
+
   <form class={styles.composerWrap} onsubmit={handleSubmit}>
     <div class={styles.composer}>
       <UiTextarea
         bind:value={input}
-        maxlength={12000}
         disabled={!owned}
         required
         rows={3}
@@ -453,38 +443,6 @@
         class={styles.composerInput}
         onkeydown={handleComposerKeyDown}
       />
-      {#if owned && permissionMode === "custom" && (workspace.canWrite || workspace.canReview)}
-        <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-          {#if workspace.canWrite}
-            <label class="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                bind:checked={allowBuild}
-                disabled={streaming}
-              />
-              Run builds
-            </label>
-            <label class="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                bind:checked={allowGit}
-                disabled={streaming}
-              />
-              Allow Git actions
-            </label>
-          {/if}
-          {#if workspace.canReview}
-            <label class="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                bind:checked={allowReview}
-                disabled={streaming}
-              />
-              Post review findings
-            </label>
-          {/if}
-        </div>
-      {/if}
       <div class={styles.composerFooter}>
         <div class={styles.composerMeta}>
           <Select.Root
@@ -516,51 +474,29 @@
             </Select.Content>
           </Select.Root>
           {#if owned && (workspace.canWrite || workspace.canReview)}
-            <Select.Root bind:value={permissionMode} disabled={streaming}>
+            <Select.Root
+              value={preferences.current?.access ?? null}
+              disabled={streaming || !preferences.current}
+              onValueChange={(access) => {
+                if (access) void changeAccess(access as AgentAccess);
+              }}
+            >
               <Select.Trigger
                 size="sm"
                 aria-label="Agent access"
                 class={styles.modelSelect}
               >
-                <Select.Value />
+                <Select.Value placeholder="Agent access" />
               </Select.Trigger>
               <Select.Content>
-                <Select.Item value="read-only" label="Read only"
-                  >Read only</Select.Item
-                >
-                <Select.Item value="custom" label="Custom access"
-                  >Custom access</Select.Item
-                >
-                <Select.Item value="full" label="Full access"
-                  >Full access</Select.Item
-                >
-              </Select.Content>
-            </Select.Root>
-          {/if}
-          {#if workspace.canWrite && owned && selectedMode === "edit" && permissionMode === "custom"}
-            <Select.Root bind:value={filePolicy} disabled={streaming}>
-              <Select.Trigger
-                size="sm"
-                aria-label="Agent file permissions"
-                class={styles.modelSelect}
-              >
-                <Select.Value />
-              </Select.Trigger>
-              <Select.Content>
-                <Select.Item value="deny" label="Read only"
-                  >Read only</Select.Item
-                >
-                <Select.Item value="ask" label="Approve file edits"
-                  >Approve file edits</Select.Item
-                >
-                <Select.Item value="allow" label="Allow file edits"
-                  >Allow file edits</Select.Item
-                >
+                {#each Object.entries(agentAccessModes) as [value, label] (value)}
+                  <Select.Item {value} {label}>{label}</Select.Item>
+                {/each}
               </Select.Content>
             </Select.Root>
           {/if}
         </div>
-        {#if streaming}
+        {#if streaming || paused}
           <Button
             type="button"
             size="xs"
@@ -576,7 +512,7 @@
             type="submit"
             size="icon-sm"
             aria-label="Send message"
-            disabled={!input.trim()}
+            disabled={!ready || !input.trim()}
           >
             <ArrowUp aria-hidden="true" />
           </Button>

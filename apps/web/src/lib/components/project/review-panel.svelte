@@ -72,12 +72,8 @@
   }
 
   async function accept(thread: (typeof threads)[number]) {
-    // The server checks the suggestion against the saved revision.
-    if (
-      workspace.buffers[thread.nodeId]?.dirty &&
-      !(await saveProject(workspace))
-    )
-      return;
+    // The server applies the suggestion to the live text.
+    if (!(await saveProject(workspace))) return;
     const { projectId } = workspace;
     if (await change({ projectId, threadId: thread.id, action: "accept" }))
       workspace.statusText = "Suggestion applied";
@@ -90,6 +86,7 @@
     const { kind, ...anchor } = draft;
     const body = draftBody.trim();
     if (kind === "comment" && !body) return;
+    if (!(await saveProject(workspace))) return;
     const saved = await change(
       kind === "comment"
         ? { ...anchor, projectId, action: "comment", body }

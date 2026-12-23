@@ -62,7 +62,7 @@ const handle: RequestHandler = ({ request, locals }) =>
         name: "texfolia",
         version: "1.0.0",
         sessions: "stateless",
-        tools: remoteProjectTools(locals, userId, canWrite),
+        tools: await remoteProjectTools(locals, userId, canWrite),
       });
       return server.handle(verifiedRequest, {
         authInfo: {

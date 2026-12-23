@@ -2,231 +2,61 @@ import { toolDefinition } from "@tanstack/ai";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
-import { commitLiveProjectText } from "#lib/server/collaboration.ts";
-import { compileProject } from "#lib/server/compile.ts";
-import { runGitOperation } from "#lib/server/git.ts";
-import {
-  canComment,
-  canWrite,
-  resolveProjectAccess,
-} from "#lib/server/projects/access.ts";
-import { applyReviewOperation } from "#lib/server/projects/reviews.ts";
-import {
-  projectGitActionTool,
-  projectInspectionTools,
-} from "#lib/server/projects/tools.ts";
-import { listProjectNodes } from "#lib/server/projects/tree.ts";
+const crossrefWork = v.object({
+  title: v.optional(v.array(v.string())),
+  DOI: v.optional(v.string()),
+  author: v.optional(v.array(v.object({ family: v.optional(v.string()) }))),
+  published: v.optional(
+    v.object({
+      "date-parts": v.optional(v.array(v.array(v.nullable(v.number())))),
+    }),
+  ),
+});
 
-const pathSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(1024));
-
-export interface AgentProposal {
-  id: string;
-  path: string;
-  summary: string;
-  content: string;
-  revision: string;
-  status: "pending" | "accepted" | "rejected";
-}
-
-export function projectAgentTools(opts: {
-  locals: App.Locals;
-  projectId: string;
-  userId: string;
-  editPolicy: "deny" | "ask" | "allow";
-  research: boolean;
-  allowBuild: boolean;
-  allowReview: boolean;
-  allowGit: boolean;
-  addProposal: (proposal: AgentProposal) => Promise<void>;
-}) {
-  const { locals, projectId, userId } = opts;
-  const nodes = async () => {
-    if (!(await resolveProjectAccess(locals.db, projectId, userId))) {
-      throw new Error("Project access revoked.");
-    }
-    return listProjectNodes(locals.db, projectId);
-  };
-  const gitDiff = toolDefinition({
-    name: "git_diff",
-    description: "Read the staged Git diff for a commit message or review.",
-    inputSchema: toStandardJsonSchema(v.object({})),
-  }).server(async () => {
-    await nodes();
-    const result = await runGitOperation(locals, {
-      projectId,
-      action: "diff",
-      staged: true,
-    });
-    return typeof result.diff === "string" ? result.diff.slice(0, 12_000) : "";
-  });
-  const edit = toolDefinition({
-    name: "replace_file",
-    description:
-      "Replace a saved text file using the exact revision from read_file. Approval may be required.",
-    inputSchema: toStandardJsonSchema(
-      v.object({
-        path: pathSchema,
-        revision: v.pipe(v.string(), v.minLength(1)),
-        content: v.pipe(v.string(), v.maxLength(20_000)),
-        summary: v.pipe(v.string(), v.minLength(1), v.maxLength(240)),
-      }),
-    ),
-  }).server(async ({ path, revision, content, summary }, ctx) => {
-    ctx?.abortSignal?.throwIfAborted();
-    const access = await resolveProjectAccess(locals.db, projectId, userId);
-    if (!access || !canWrite(access.role) || opts.editPolicy === "deny") {
-      return { error: "File edits are disabled for this run." };
-    }
-    const file = (await listProjectNodes(locals.db, projectId)).find(
-      (node) => node.path === path.trim() && node.kind === "text",
-    );
-    if (!file || file.objectKey !== revision)
-      return { error: "File changed. Read the current revision." };
-    if (opts.editPolicy === "ask") {
-      const proposal = {
-        id: crypto.randomUUID(),
-        path,
-        revision,
-        content,
-        summary,
-        status: "pending",
-      } as const;
-      await opts.addProposal(proposal);
-      return { status: "awaiting human approval", proposalId: proposal.id };
-    }
-    const saved = await commitLiveProjectText({
-      bindings: locals.bindings,
-      db: locals.db,
-      sources: locals.s3,
-      projectId,
-      nodeId: file.id,
-      content,
-      expectedObjectKey: revision,
-    });
-    if (!saved.ok) return { error: saved.error };
-    return { status: "saved", path, revision: saved.objectKey };
-  });
-  const scholarly = toolDefinition({
-    name: "scholarly_lookup",
-    description:
-      "Find scholarly citations by title or DOI. Send a bibliographic query, never unpublished manuscript text.",
-    inputSchema: toStandardJsonSchema(
-      v.object({
-        query: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
-      }),
-    ),
-  }).server(async ({ query }, ctx) => {
-    const doi = query.trim().replace(/^https:\/\/doi\.org\//i, "");
-    const byDoi = /^10\.\d{4,9}\/[!-~]+$/.test(doi);
-    const url = new URL(
-      byDoi
-        ? `https://api.crossref.org/works/${encodeURIComponent(doi)}`
-        : "https://api.crossref.org/works",
-    );
-    if (!byDoi) {
-      url.searchParams.set("query.bibliographic", query);
-      url.searchParams.set("rows", "5");
-    }
-    const timeout = AbortSignal.timeout(8000);
-    const signal = ctx?.abortSignal
+export const scholarlyLookup = toolDefinition({
+  name: "scholarly_lookup",
+  description:
+    "Find scholarly citations by title or DOI. Send a bibliographic query, never unpublished manuscript text.",
+  inputSchema: toStandardJsonSchema(
+    v.object({
+      query: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
+    }),
+  ),
+}).server(async ({ query }, ctx) => {
+  const doi = query.trim().replace(/^https:\/\/doi\.org\//i, "");
+  const byDoi = /^10\.\d{4,9}\/[!-~]+$/.test(doi);
+  const url = new URL(
+    byDoi
+      ? `https://api.crossref.org/works/${encodeURIComponent(doi)}`
+      : "https://api.crossref.org/works",
+  );
+  if (!byDoi) {
+    url.searchParams.set("query.bibliographic", query);
+    url.searchParams.set("rows", "5");
+  }
+  const timeout = AbortSignal.timeout(8000);
+  const response = await fetch(url, {
+    signal: ctx?.abortSignal
       ? AbortSignal.any([timeout, ctx.abortSignal])
-      : timeout;
-    const res = await fetch(url, { signal });
-    if (!res.ok)
-      return { error: `Crossref lookup returned HTTP ${res.status}` };
-    type Citation = {
-      title?: string[];
-      DOI?: string;
-      author?: { family?: string }[];
-      published?: { "date-parts"?: number[][] };
-    };
-    const { message } = (await res.json()) as {
-      message: Citation & { items?: Citation[] };
-    };
-    return (byDoi ? [message] : (message.items ?? [])).map((item) => ({
-      title: item.title?.[0],
-      source: item.DOI
-        ? `https://doi.org/${encodeURIComponent(item.DOI).replace("%2F", "/")}`
-        : undefined,
-      year: item.published?.["date-parts"]?.[0]?.[0],
-      authors: item.author?.slice(0, 8).map((person) => person.family),
-    }));
+      : timeout,
   });
-  const build = toolDefinition({
-    name: "compile_project",
-    description:
-      "Compile the saved project using its configured engine and main file.",
-    inputSchema: toStandardJsonSchema(v.object({})),
-  }).server(async (_input, ctx) => {
-    const access = await resolveProjectAccess(locals.db, projectId, userId);
-    if (!opts.allowBuild || !access || !canWrite(access.role))
-      return { error: "Compile permission required." };
-    const result = await compileProject({
-      db: locals.db,
-      sources: locals.s3,
-      bindings: locals.bindings,
-      projectId,
-      userId,
-      signal: ctx?.abortSignal,
-    });
-    return { ...result, log: result.log.slice(-6000) };
-  });
-  const postFinding = toolDefinition({
-    name: "post_review_finding",
-    description: "Post an anchored review finding for human collaborators.",
-    inputSchema: toStandardJsonSchema(
-      v.object({
-        path: pathSchema,
-        quote: v.pipe(v.string(), v.minLength(1), v.maxLength(1200)),
-        startLine: v.pipe(v.number(), v.integer(), v.minValue(1)),
-        body: v.pipe(v.string(), v.minLength(1), v.maxLength(2000)),
-      }),
-    ),
-  }).server(async ({ path, quote, startLine, body }, ctx) => {
-    ctx?.abortSignal?.throwIfAborted();
-    const access = await resolveProjectAccess(locals.db, projectId, userId);
-    if (!opts.allowReview || !access || !canComment(access.role))
-      return { error: "Review permission required." };
-    const node = (await listProjectNodes(locals.db, projectId)).find(
-      (node) => node.path === path.trim() && node.kind === "text",
-    );
-    if (!node) return { error: "File not found." };
-    return applyReviewOperation(
-      locals,
-      access,
-      {
-        id: userId,
-        name: `Texfolia Agent · ${locals.user?.name ?? "Collaborator"}`,
-        agent: true,
-      },
-      {
-        action: "comment",
-        projectId,
-        nodeId: node.id,
-        quote,
-        body,
-        startLine,
-      },
-    );
-  });
-  return [
-    ...projectInspectionTools(locals, userId, projectId),
-    gitDiff,
-    ...(opts.editPolicy !== "deny" ? [edit] : []),
-    ...(opts.research ? [scholarly] : []),
-    ...(opts.allowBuild ? [build] : []),
-    ...(opts.allowReview ? [postFinding] : []),
-    ...(opts.allowGit
-      ? [
-          projectGitActionTool({
-            locals,
-            userId,
-            boundProjectId: projectId,
-            enabled: true,
-            authorName: `${locals.user?.name ?? "Collaborator"} (Texfolia Agent)`,
-            authorEmail: locals.user?.email,
-          }),
-        ]
-      : []),
-  ];
-}
+  if (!response.ok)
+    throw new Error(`Crossref lookup returned HTTP ${response.status}`);
+  const { message } = v.parse(
+    v.object({
+      message: v.union([
+        v.object({ items: v.array(crossrefWork) }),
+        crossrefWork,
+      ]),
+    }),
+    await response.json(),
+  );
+  return ("items" in message ? message.items : [message]).map((work) => ({
+    title: work.title?.[0],
+    source: work.DOI
+      ? `https://doi.org/${encodeURIComponent(work.DOI).replace("%2F", "/")}`
+      : undefined,
+    year: work.published?.["date-parts"]?.[0]?.[0],
+    authors: work.author?.slice(0, 8).map((person) => person.family),
+  }));
+});

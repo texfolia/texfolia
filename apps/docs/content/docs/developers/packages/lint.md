@@ -149,6 +149,24 @@ it. Each code in `[lint.rules]` that no rule has is a `config` warning, code
 for a newer version works with an older one. See
 [`texfolia.toml`](/developers/packages/latex/#texfoliatoml) for every key.
 
+## Read the syntax tree
+
+`parseSyntax(text)` returns the tree the linter reads, for tools that need the
+structure of a document. The nodes cover the source from start to end without
+gaps, so joining `text.slice(from, to)` of the top-level nodes gives back the
+text exactly, whatever mistakes it has.
+
+```ts
+import { parseSyntax } from "@texfolia/lint";
+
+for (const { kind, name, from, to } of parseSyntax(text))
+  console.log(kind, name, text.slice(from, to));
+```
+
+`children` holds what is inside a group, an environment, math, or a command's
+arguments, and `inner` the range between its delimiters. A delimiter without a
+partner is a node of its own, of kind `stray`.
+
 ## Suppress problems
 
 A `% texfolia-ignore` comment names the rules it suppresses, separated by

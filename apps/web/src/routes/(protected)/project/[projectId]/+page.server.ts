@@ -1,8 +1,9 @@
 import { redirect } from "@sveltejs/kit";
 
 import { projectWorkspace } from "#lib/projects/workspace.remote.ts";
+import { readDocument } from "#lib/server/collaboration.ts";
 import { resolveProjectAccess } from "#lib/server/projects/access.ts";
-import { pickMainFile, readNodeText } from "#lib/server/projects/tree.ts";
+import { pickMainFile } from "#lib/server/projects/tree.ts";
 
 import type { PageServerLoad } from "./$types";
 
@@ -30,12 +31,10 @@ export const load: PageServerLoad = async ({
     userId: locals.user?.id ?? "guest",
     userName: locals.user?.name ?? "Guest",
     isGuest: !locals.user,
-    collaborative: Boolean(locals.bindings?.COLLABORATION),
     workspace,
     mainSource: main && {
       nodeId: main.id,
-      objectKey: main.objectKey,
-      text: await readNodeText(locals.s3, main.objectKey),
+      text: (await readDocument(locals.db, locals.s3, projectId, main)).text,
     },
   };
 };

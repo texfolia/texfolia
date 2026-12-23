@@ -4,7 +4,12 @@ import {
   LineIndex,
   rangeOf,
 } from "@texfolia/latex";
-import { maskLatexSource } from "@texfolia/latex-prose";
+import type {
+  AnalysisDocument,
+  IncludeSymbol,
+  OutlineItem,
+  SymbolAt,
+} from "@texfolia/lint";
 
 import { bibEntryKeys, similarKeys } from "./bibtex";
 import type { OutlineEntry } from "./outline";
@@ -42,17 +47,17 @@ export function unusedImagePath(
   return diagnostic.code === "unused-image" ? diagnostic.path : undefined;
 }
 
-type SymbolAt = { key: string; from: number; to: number };
 export type FileSymbols = {
   text: string;
   labels: string[];
   citations: SymbolAt[];
   references: SymbolAt[];
   bibliography: SymbolAt[];
-  includes: Array<SymbolAt & { command: string }>;
+  includes: IncludeSymbol[];
   graphicsPaths: string[];
   packages: string[];
   commands: string[];
+  outline: OutlineItem[];
 };
 
 export type LatexAnalysis = {
@@ -69,83 +74,38 @@ export const emptyAnalysis: LatexAnalysis = {
   problems: [],
 };
 
-const citeCommand = /^(?:[a-z]*cite[a-z]*|nocite)\*?$/i;
-const refCommand = /^(?:ref|eqref|autoref|pageref|cref)\*?$/i;
 const texFile = /\.(?:tex|ltx|sty|cls)$/i;
 
-export function scanFile(path: string, text: string): FileSymbols {
-  const symbols: FileSymbols = {
+export const isTexPath = (path: string) => texFile.test(path);
+
+/**
+ * What a file defines and uses. `document` is the parsed file, if it is LaTeX.
+ */
+export function fileSymbols(
+  path: string,
+  text: string,
+  document: AnalysisDocument | undefined,
+): FileSymbols {
+  if (document) return { text, bibliography: [], ...document.symbols() };
+  return {
     text,
     labels: [],
     citations: [],
     references: [],
-    bibliography: [],
+    // Commented-out entries keep their length, so offsets stay right.
+    bibliography: /\.bib$/i.test(path)
+      ? bibEntryKeys(
+          text.replace(/\\%|%.*/g, (match) =>
+            match === "\\%" ? match : " ".repeat(match.length),
+          ),
+        )
+      : [],
     includes: [],
     graphicsPaths: [],
     packages: [],
     commands: [],
+    outline: [],
   };
-  if (!texFile.test(path) && !/\.bib$/i.test(path)) return symbols;
-
-  const source = maskLatexSource(text);
-
-  if (/\.bib$/i.test(path)) {
-    symbols.bibliography = bibEntryKeys(source);
-    return symbols;
-  }
-
-  for (const [, command] of source.matchAll(
-    /(?:^|[^\\])(?:\\\\)*\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator)\*?\s*\{?\s*(\\[A-Za-z@]+)/g,
-  )) {
-    if (command) symbols.commands.push(command);
-  }
-
-  for (const match of source.matchAll(
-    /\\graphicspath\s*\{((?:\s*\{[^{}\r\n]*\}\s*)+)\}/g,
-  )) {
-    const body = match[1];
-    if (!body) continue;
-    for (const dirMatch of body.matchAll(/\{([^{}\r\n]*)\}/g)) {
-      const raw = dirMatch[1]?.trim();
-      if (raw === undefined) continue;
-      const cleaned = raw.replace(/^(?:\.\/)+/, "");
-      const dir = cleaned && !cleaned.endsWith("/") ? `${cleaned}/` : cleaned;
-      symbols.graphicsPaths.push(dir);
-    }
-  }
-
-  for (const match of source.matchAll(
-    /\\\\|\\([a-zA-Z]+\*?)\s*(?:\[[^\]\r\n]*\]\s*){0,2}\{([^{}\r\n]*)\}/g,
-  )) {
-    const [, command, argument] = match;
-    if (!command || argument === undefined) continue;
-    const from = match.index + match[0].lastIndexOf("{") + 1;
-    for (const part of argument.matchAll(/[^,]+/g)) {
-      const key = part[0].trim();
-      if (!key) continue;
-      const start = from + part.index + part[0].indexOf(key);
-      const symbol = { key, from: start, to: start + key.length };
-      if (command === "label") symbols.labels.push(key);
-      else if (refCommand.test(command)) symbols.references.push(symbol);
-      else if (citeCommand.test(command)) symbols.citations.push(symbol);
-      else if (command === "usepackage" || command === "RequirePackage")
-        symbols.packages.push(key);
-      else if (
-        [
-          "input",
-          "include",
-          "includegraphics",
-          "bibliography",
-          "addbibresource",
-        ].includes(command.replace(/\*$/, ""))
-      )
-        symbols.includes.push({
-          ...symbol,
-          command: command.replace(/\*$/, ""),
-        });
-    }
-  }
-  return symbols;
 }
 
 const imageExtension = /\.(?:pdf|png|jpe?g|eps|svg|webp|bmp|tiff?)$/i;
@@ -370,7 +330,7 @@ export type TextDelta = {
 export type AnalyzeRequest = {
   revision: number;
   paths: string[];
-  /** Root file for the word count. */
+  /** The file the outline starts from. */
   main?: string;
   updates: Array<[path: string, text: string]>;
   /** Incremental UTF-16 change deltas for files the worker already holds. */

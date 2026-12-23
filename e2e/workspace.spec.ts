@@ -7,37 +7,19 @@ import {
   compile,
   createProject,
   expect,
+  fileTree,
+  newFile,
   openPanel,
   openTab,
   runCommand,
   saved,
   test,
+  treeMenu,
 } from "./support.ts";
 
 test.beforeEach(({ account: _account }) => {});
 
 const sentence = "A sentence to work on.";
-
-function fileTree(page: Page) {
-  return page.getByRole("tree", { name: "Project files" });
-}
-
-async function treeMenu(page: Page, item: string, action: string) {
-  await fileTree(page)
-    .getByRole("treeitem", { name: item, exact: true })
-    .click({ button: "right" });
-  await page.getByRole("menuitem", { name: action, exact: true }).click();
-}
-
-async function newFile(page: Page, name: string) {
-  await treeMenu(page, "main.tex", "New file…");
-  const input = page.getByLabel("New file name", { exact: true });
-  await input.fill(name);
-  await input.press("Enter");
-  const editor = page.getByLabel(`Source for ${name}`);
-  await editor.waitFor();
-  return editor;
-}
 
 test("files stay read-only until they sync, then edits reach every tab", async ({
   page,
@@ -144,6 +126,38 @@ test("a compiled PDF reaches other tabs and links to its source both ways", asyn
   await expect
     .poll(() => page.evaluate(() => getSelection()?.toString()))
     .toContain(sentence);
+});
+
+test("a failed build keeps the last PDF, and the next good one replaces it", async ({
+  page,
+}) => {
+  const pdfs: string[] = [];
+  page.on("request", (request) => {
+    const address = request.url();
+    if (address.includes("/api/pdf/") && !pdfs.includes(address))
+      pdfs.push(address);
+  });
+  const stored = async (pdf: string) => (await page.request.get(pdf)).status();
+
+  const editor = await createProject(page, "Rebuilt", article(sentence));
+  const source = page.getByRole("tab", { name: "main.tex", exact: true });
+  await compile(page);
+  await expect.poll(() => pdfs.length).toBe(1);
+
+  await source.click();
+  await editor.fill(article(String.raw`\input{missing}`));
+  await page.getByRole("button", { name: "Compile", exact: true }).click();
+  await expect(page.getByText(/missing\.tex/).first()).toBeVisible({
+    timeout: 45_000,
+  });
+  expect(await stored(pdfs[0]!)).toBe(200);
+
+  await source.click();
+  await editor.fill(article("A second version."));
+  await compile(page);
+  await expect.poll(() => pdfs.length).toBe(2);
+  expect(await stored(pdfs[1]!)).toBe(200);
+  expect(await stored(pdfs[0]!)).toBe(404);
 });
 
 test("compiling after inactivity uses the latest edit", async ({ page }) => {

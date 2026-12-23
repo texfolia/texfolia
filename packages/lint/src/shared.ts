@@ -16,12 +16,15 @@ import type {
   OffsetDiagnostic,
   SplicedFileInput,
   SplicedSegment,
+  SyntaxKind,
+  SyntaxNode,
 } from "./types.js";
 import {
   fix as wasmFixText,
   LatexDocument as WasmLatexDocument,
   lintSpliced as wasmLintSpliced,
   parseConfig as wasmParseConfig,
+  parseSyntax as wasmParseSyntax,
 } from "./wasm/texfolia_wasm.js";
 
 export { rules, rulesByCode };
@@ -288,6 +291,7 @@ export function createWasmAnalysisDocument(text: string): AnalysisDocument {
           includes: [],
           graphicsPaths: [],
           packages: [],
+          commands: [],
           outline: [],
         };
       }
@@ -299,6 +303,50 @@ export function createWasmAnalysisDocument(text: string): AnalysisDocument {
       doc.free();
     },
   };
+}
+
+// In the order of `SyntaxKind` in crates/texfolia_core/src/syntax.rs.
+const syntaxKinds: readonly SyntaxKind[] = [
+  "text",
+  "space",
+  "newline",
+  "blank",
+  "comment",
+  "escape",
+  "line-break",
+  "accent",
+  "verbatim",
+  "command",
+  "group",
+  "option",
+  "environment",
+  "math-environment",
+  "inline-math",
+  "display-math",
+  "stray",
+];
+
+/** The syntax tree of a document, parsed with WebAssembly. */
+export function wasmSyntaxTree(text: string): SyntaxNode[] {
+  const numbers = wasmParseSyntax(stringToUtf16(text));
+  let index = 0;
+  const siblings = (end: number) => {
+    const nodes: SyntaxNode[] = [];
+    while (index < end) {
+      const at = index * 8;
+      index++;
+      nodes.push({
+        kind: syntaxKinds[numbers[at]!]!,
+        from: numbers[at + 1]!,
+        to: numbers[at + 2]!,
+        inner: { from: numbers[at + 3]!, to: numbers[at + 4]! },
+        name: text.slice(numbers[at + 5], numbers[at + 6]),
+        children: siblings(numbers[at + 7]!),
+      });
+    }
+    return nodes;
+  };
+  return siblings(numbers.length / 8);
 }
 
 /** Lints a document with WebAssembly. */

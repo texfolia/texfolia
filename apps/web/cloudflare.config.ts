@@ -1,65 +1,48 @@
-import { bindings, defineConfig, triggers } from "cf/config";
+import { bindings, defineConfig } from "cf/config";
+
+import {
+  databaseAndStorage,
+  integrations,
+  isDeployed,
+  workerName,
+} from "./cloudflare.shared.ts";
 
 export default defineConfig(({ mode }) => {
-  const isStaging = mode === "staging";
-  const isLocal = !isStaging && mode !== "production";
-
-  const name = isStaging ? "texfolia-web-staging" : "texfolia-web";
-  const hasWorkerBundle = mode === "production" || isStaging;
+  const deployed = isDeployed(mode);
   return {
     worker: {
-      name,
-      ...(hasWorkerBundle && {
-        triggers: [triggers.scheduled({ schedule: "0 * * * *" })],
-      }),
+      name: workerName(mode),
       compatibilityDate: "2026-10-31",
       compatibilityFlags: ["nodejs_compat"],
       env: {
-        ...(hasWorkerBundle && { AI: bindings.ai({ dev: { remote: false } }) }),
-        ORIGIN: bindings.secret(),
-        BETTER_AUTH_SECRET: bindings.secret(),
-        DATABASE_URL: bindings.secret(),
-        COMPILER_URL: bindings.secret(),
-        COMPILER_TOKEN: bindings.secret(),
-        R2_ACCOUNT_ID: bindings.secret(),
-        R2_ACCESS_KEY_ID: bindings.secret(),
-        R2_SECRET_ACCESS_KEY: bindings.secret(),
-        SOURCES_BUCKET: bindings.secret(),
-        ARTIFACTS_BUCKET: bindings.secret(),
-        ...(hasWorkerBundle && {
-          COLLABORATION: bindings.durableObject({
-            exportName: "ProjectCollaboration",
-            worker: `${name}-collaboration`,
-          }),
-          DURABLE_STREAMS: bindings.worker({
-            worker: `${name}-streams`,
-          }),
+        ...databaseAndStorage(mode),
+        ...integrations(mode),
+        COLLABORATION: bindings.durableObject({
+          exportName: "ProjectCollaboration",
+          worker: workerName(mode, "-collaboration"),
         }),
-        HYPERDRIVE: bindings.hyperdrive({
-          id: isStaging
-            ? "<staging-hyperdrive-id>"
-            : "<production-hyperdrive-id>",
-          dev: {
-            connectionString:
-              process.env.DATABASE_URL ??
-              "postgres://postgres:postgres@localhost:5432/postgres",
-          },
+        AGENTS: bindings.durableObject({
+          exportName: "AgentRuns",
+          worker: workerName(mode, "-runtime"),
+        }),
+        DURABLE_STREAMS: bindings.worker({
+          worker: workerName(mode, "-streams"),
         }),
         EMAIL: bindings.sendEmail(),
         COMPILE_LIMIT: bindings.rateLimit({
-          namespace: isLocal ? "244" : "243",
+          namespace: deployed ? "243" : "244",
           simple: { limit: 2, period: 10 },
         }),
         MCP_REQUESTS: bindings.rateLimit({
-          namespace: isLocal ? "4961" : "4960",
+          namespace: deployed ? "4960" : "4961",
           simple: { limit: 120, period: 60 },
         }),
         MCP_PROJECT_CREATES: bindings.rateLimit({
-          namespace: isLocal ? "4963" : "4962",
+          namespace: deployed ? "4962" : "4963",
           simple: { limit: 5, period: 60 },
         }),
         MCP_COMPILES: bindings.rateLimit({
-          namespace: isLocal ? "4965" : "4964",
+          namespace: deployed ? "4964" : "4965",
           simple: { limit: 20, period: 60 },
         }),
       },

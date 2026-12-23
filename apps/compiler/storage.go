@@ -80,19 +80,22 @@ type bucket struct {
 	name   string
 }
 
-func r2Endpoint(accountID string) string {
-	if strings.HasPrefix(accountID, "http://") || strings.HasPrefix(accountID, "https://") {
-		return accountID
-	}
-	return fmt.Sprintf("https://%s.r2.cloudflarestorage.com", accountID)
+// storageConfig reaches the S3 API that holds both buckets: R2 when hosted,
+// MinIO in development.
+type storageConfig struct {
+	endpoint       string
+	region         string
+	accessKey      string
+	secretKey      string
+	forcePathStyle bool
+	// Creates missing buckets at startup, so a fresh MinIO volume needs no setup.
+	createBuckets bool
 }
 
-// newBuckets connects to R2, or to any S3 API such as MinIO in development.
-func newBuckets(accountID, accessKey, secretKey string, names ...string) ([]objects, error) {
-	endpoint := r2Endpoint(accountID)
-	parsed, err := url.Parse(endpoint)
-	if err != nil || parsed.Host == "" {
-		return nil, fmt.Errorf("R2_ACCOUNT_ID must be a Cloudflare account ID or URL, not %q", accountID)
+func newBuckets(config storageConfig, names ...string) ([]objects, error) {
+	parsed, err := url.Parse(config.endpoint)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return nil, fmt.Errorf("S3_ENDPOINT must be an HTTP URL, not %q", config.endpoint)
 	}
 	secure := parsed.Scheme == "https"
 	transport, err := minio.DefaultTransport(secure)
@@ -102,11 +105,15 @@ func newBuckets(accountID, accessKey, secretKey string, names ...string) ([]obje
 	// Every slot may have storageConcurrency requests in flight; keep their
 	// connections for the next compile instead of handshaking again.
 	transport.MaxIdleConnsPerHost = 4 * storageConcurrency
+	lookup := minio.BucketLookupDNS
+	if config.forcePathStyle {
+		lookup = minio.BucketLookupPath
+	}
 	client, err := minio.New(parsed.Host, &minio.Options{
-		Creds:        credentials.NewStaticV4(accessKey, secretKey, ""),
+		Creds:        credentials.NewStaticV4(config.accessKey, config.secretKey, ""),
 		Secure:       secure,
-		Region:       "auto",
-		BucketLookup: minio.BucketLookupPath,
+		Region:       config.region,
+		BucketLookup: lookup,
 		Transport:    transport,
 	})
 	if err != nil {
@@ -119,19 +126,14 @@ func newBuckets(accountID, accessKey, secretKey string, names ...string) ([]obje
 	return buckets, nil
 }
 
-// createLocalBuckets creates missing buckets when R2_ACCOUNT_ID is a URL, as
-// for MinIO in local development, so a fresh volume needs no setup step. Real
-// R2 buckets are provisioned with the account and never created here.
-func createLocalBuckets(ctx context.Context, accountID string, buckets []objects) error {
-	if !strings.HasPrefix(accountID, "http://") && !strings.HasPrefix(accountID, "https://") {
-		return nil
-	}
+// createBuckets creates the buckets that do not exist yet.
+func createBuckets(ctx context.Context, region string, buckets []objects) error {
 	for _, store := range buckets {
 		b, ok := store.(bucket)
 		if !ok {
 			continue
 		}
-		err := b.client.MakeBucket(ctx, b.name, minio.MakeBucketOptions{Region: "auto"})
+		err := b.client.MakeBucket(ctx, b.name, minio.MakeBucketOptions{Region: region})
 		if err != nil {
 			if code := minio.ToErrorResponse(err).Code; code != "BucketAlreadyOwnedByYou" && code != "BucketAlreadyExists" {
 				return fmt.Errorf("creating bucket %s: %w", b.name, err)

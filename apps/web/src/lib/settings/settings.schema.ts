@@ -6,12 +6,26 @@ import {
   appearanceSchema,
   defaultAppearance,
 } from "#lib/editor/themes/appearance.ts";
+import {
+  agentAccessSchema,
+  agentPermissionsSchema,
+  riskBasedPermissions,
+} from "#lib/projects/agent-settings.ts";
 
 export const editorFontSizes = { min: 10, max: 24 } as const;
 export const editorLintDelays = [0, 150, 300, 600, 1000] as const;
 export const autoCompileDelays = [0, 1, 2, 5, 10] as const;
 export const maxPersonalWords = 2000;
-const personalWordPattern = /^[\p{L}\p{M}'-]{1,64}$/u;
+/** A word of the personal dictionary. */
+export const personalWordSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.normalize("NFC"),
+  v.regex(
+    /^[\p{L}\p{M}'-]{1,64}$/u,
+    "Use only letters, hyphens and apostrophes, without spaces.",
+  ),
+);
 
 const editorSettingsSchema = v.object({
   fontSize: v.pipe(
@@ -33,15 +47,17 @@ const compileSettingsSchema = v.object({
 });
 
 const spellingSettingsSchema = v.object({
-  words: v.pipe(
-    v.array(v.pipe(v.string(), v.regex(personalWordPattern))),
-    v.maxLength(maxPersonalWords),
-  ),
+  words: v.pipe(v.array(personalWordSchema), v.maxLength(maxPersonalWords)),
   language: v.optional(v.picklist(spellingLanguages), "en-US"),
   grammar: v.optional(v.boolean(), true),
 });
 
-const aiSettingsSchema = v.object({ defaultModel: v.string() });
+const aiSettingsSchema = v.object({
+  defaultModel: v.string(),
+  access: v.optional(agentAccessSchema, "risk"),
+  permissions: v.optional(agentPermissionsSchema, riskBasedPermissions),
+});
+const defaultAiSettings = v.parse(aiSettingsSchema, { defaultModel: "" });
 
 export const settingsSchema = v.object({
   editor: editorSettingsSchema,
@@ -52,7 +68,7 @@ export const settingsSchema = v.object({
     grammar: true,
   }),
   appearance: v.optional(appearanceSchema, defaultAppearance),
-  ai: v.optional(aiSettingsSchema, { defaultModel: "" }),
+  ai: v.optional(aiSettingsSchema, defaultAiSettings),
 });
 
 export const settingsPatchSchema = v.strictObject({
@@ -62,7 +78,7 @@ export const settingsPatchSchema = v.strictObject({
     v.partial(v.strictObject(spellingSettingsSchema.entries)),
   ),
   appearance: v.optional(appearanceSchema),
-  ai: v.optional(v.strictObject(aiSettingsSchema.entries)),
+  ai: v.optional(v.partial(v.strictObject(aiSettingsSchema.entries))),
 });
 
 export type Settings = v.InferOutput<typeof settingsSchema>;
@@ -78,7 +94,7 @@ export const defaultSettings: Settings = {
   compile: { onSave: true, fastPreview: true, afterIdle: 0 },
   spelling: { words: [], language: "en-US", grammar: true },
   appearance: defaultAppearance,
-  ai: { defaultModel: "" },
+  ai: defaultAiSettings,
 };
 
 const recordSchema = v.record(v.string(), v.unknown());

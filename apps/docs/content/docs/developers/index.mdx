@@ -11,7 +11,7 @@ build tool, CI, or service.
 <Callout title="Not every package is on npm yet">
   `texfolia`, `@texfolia/latex`, `@texfolia/lint`, `@texfolia/fmt`, and
   `@texfolia/codemirror-lang-latex` are on npm as alphas: install them with the
-  `alpha` tag, such as `npm install texfolia@alpha`. `@texfolia/latex-prose` and
+  `alpha` tag, such as `npm install texfolia@alpha`. `@texfolia/prose` and
   `@texfolia/synctex` are not published yet; their pages describe the API they
   will be published with.
 </Callout>
@@ -40,9 +40,9 @@ build tool, CI, or service.
     href="/developers/packages/codemirror-lang-latex/"
   />
   <Card
-    title="@texfolia/latex-prose"
+    title="@texfolia/prose"
     description="Extract a document's prose with source ranges, for word counts and spell checking."
-    href="/developers/packages/latex-prose/"
+    href="/developers/packages/prose/"
   />
   <Card
     title="@texfolia/synctex"
@@ -59,7 +59,7 @@ build tool, CI, or service.
 `@texfolia/latex` takes Lezer as a peer dependency for its parser, and
 `@texfolia/codemirror-lang-latex` builds on it and takes CodeMirror as a peer
 dependency. `@texfolia/lint` builds on `@texfolia/latex`'s parser.
-`@texfolia/latex-prose` and `@texfolia/synctex` have no dependencies. These
+`@texfolia/prose` and `@texfolia/synctex` have no dependencies. These
 three run in browsers, Node, Bun, and Workers.
 
 Report bugs and request features in

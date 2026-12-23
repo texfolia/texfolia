@@ -59,7 +59,7 @@ bun dev
 `bun dev` creates local `.env` files from the examples, starts Postgres,
 MinIO, and the compiler in Docker, applies the schema, and runs the
 apps. Sign in at [localhost:5173](http://localhost:5173) using an email code
-from Wrangler's local email output, create a project, and press Cmd/Ctrl+S to
+from `apps/web/.svelte-kit/cloudflare/.wrangler/tmp/email`, create a project, and press Cmd/Ctrl+S to
 save and compile.
 
 | App                                 | Run on its own        | URL                                     |
@@ -142,8 +142,8 @@ packages/
   codemirror-lang-latex/ LaTeX and BibTeX language support for CodeMirror
   fmt/                 LaTeX formatter: the Rust formatter as WebAssembly
   latex/               Toolchain core: Lezer parser, texfolia.toml config, diagnostics format
-  latex-prose/         LaTeX prose extraction with source ranges, word counts
   lint/                LaTeX linter with safe and unsafe fixes
+  prose/               LaTeX prose extraction and word counts: Rust as WebAssembly
   synctex/             SyncTeX reader for forward and inverse search
   tsconfig/            TypeScript settings every workspace extends
 ```

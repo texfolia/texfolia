@@ -1,40 +1,28 @@
-import {
-  BETTER_AUTH_SECRET,
-  GITHUB_CLIENT_ID,
-  GITHUB_CLIENT_SECRET,
-  GITLAB_CLIENT_ID,
-  GITLAB_CLIENT_SECRET,
-  GOOGLE_CLIENT_ID,
-  GOOGLE_CLIENT_SECRET,
-  MICROSOFT_CLIENT_ID,
-  MICROSOFT_CLIENT_SECRET,
-  ORIGIN,
-  STRIPE_PRO_PRICE_ID,
-  STRIPE_SECRET_KEY,
-  STRIPE_TEAM_PRICE_ID,
-  STRIPE_WEBHOOK_SECRET,
-} from "$app/env/private";
-import { getRequestEvent } from "$app/server";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { mcp } from "@better-auth/mcp";
 import { stripe as betterAuthStripe } from "@better-auth/stripe";
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { jwt } from "better-auth/plugins/jwt";
 import { organization } from "better-auth/plugins/organization";
-import { sveltekitCookies } from "better-auth/svelte-kit";
 import { env } from "cloudflare:workers";
 
 import { proPlan, teamPlan } from "#lib/server/billing/pricing.ts";
+import { getStripeClient } from "#lib/server/billing/stripe-client.ts";
 import {
   assertBillingScope,
-  createStripeClient,
   handleStripeCreditEvent,
 } from "#lib/server/billing/stripe.ts";
 import type { Db } from "#lib/server/db/index.ts";
 import * as schema from "#lib/server/db/schema.ts";
 import { isOrganizationAdmin } from "#lib/server/organizations.ts";
+import {
+  accessChanged,
+  discardOrganization,
+  organizationAccessChanged,
+  projectsOpenTo,
+} from "#lib/server/projects/membership.ts";
 
 async function sendAuthEmail(to: string, subject: string, text: string) {
   if (!env.EMAIL) throw new Error("Email delivery is unavailable.");
@@ -46,11 +34,25 @@ async function sendAuthEmail(to: string, subject: string, text: string) {
   });
 }
 
-export function createAuth(db: Db) {
-  const stripeClient = createStripeClient(
-    STRIPE_SECRET_KEY,
+/** `plugins` are those that only the web request handler can provide. */
+export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
+  const {
+    BETTER_AUTH_SECRET,
+    GITHUB_CLIENT_ID,
+    GITHUB_CLIENT_SECRET,
+    GITLAB_CLIENT_ID,
+    GITLAB_CLIENT_SECRET,
+    GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET,
+    MICROSOFT_CLIENT_ID,
+    MICROSOFT_CLIENT_SECRET,
+    ORIGIN,
+    STRIPE_PRO_PRICE_ID,
+    STRIPE_TEAM_PRICE_ID,
     STRIPE_WEBHOOK_SECRET,
-  );
+  } = env;
+  const stripeClient = getStripeClient();
+  let openProjects: string[] = [];
   const auth = betterAuth({
     appName: "Texfolia",
     baseURL: ORIGIN,
@@ -84,6 +86,14 @@ export function createAuth(db: Db) {
       before: createAuthMiddleware(async (ctx) => {
         assertBillingScope(ctx);
       }),
+      after: createAuthMiddleware(async (ctx) => {
+        // Leaving is the one membership change without an organization hook.
+        if (
+          ctx.path === "/organization/leave" &&
+          !(ctx.context.returned instanceof Error)
+        )
+          await organizationAccessChanged(db, ctx.body.organizationId);
+      }),
     },
     disabledPaths: ["/token"],
     user: {
@@ -99,6 +109,12 @@ export function createAuth(db: Db) {
       },
       deleteUser: {
         enabled: true,
+        async beforeDelete({ id }) {
+          openProjects = await projectsOpenTo(db, id);
+        },
+        async afterDelete() {
+          await accessChanged(db, openProjects);
+        },
         async sendDeleteAccountVerification({ user, url }) {
           await sendAuthEmail(
             user.email,
@@ -132,6 +148,22 @@ export function createAuth(db: Db) {
     plugins: [
       organization({
         teams: { enabled: true },
+        organizationHooks: {
+          afterAddMember: ({ organization }) =>
+            organizationAccessChanged(db, organization.id),
+          afterRemoveMember: ({ organization }) =>
+            organizationAccessChanged(db, organization.id),
+          afterUpdateMemberRole: ({ organization }) =>
+            organizationAccessChanged(db, organization.id),
+          afterAddTeamMember: ({ organization }) =>
+            organizationAccessChanged(db, organization.id),
+          afterRemoveTeamMember: ({ organization }) =>
+            organizationAccessChanged(db, organization.id),
+          afterDeleteTeam: ({ organization }) =>
+            organizationAccessChanged(db, organization.id),
+          beforeDeleteOrganization: ({ organization }) =>
+            discardOrganization(db, organization.id),
+        },
         async sendInvitationEmail(data) {
           const inviteUrl = `${ORIGIN}/accept-invitation/${data.id}`;
           await sendAuthEmail(
@@ -203,7 +235,7 @@ export function createAuth(db: Db) {
             }),
           ]
         : []),
-      sveltekitCookies(getRequestEvent),
+      ...plugins,
     ],
     advanced: {
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },

@@ -1,6 +1,8 @@
 import { defineEnvVars } from "@sveltejs/kit/env";
 import * as v from "valibot";
 
+import { markupPercentSchema } from "./lib/server/billing/pricing.ts";
+
 const optionalString = v.optional(v.string());
 const requiredString = v.pipe(v.string(), v.nonEmpty());
 
@@ -75,16 +77,7 @@ export const variables = defineEnvVars({
   },
   AGENT_MARKUP_PERCENT: {
     description: "Percentage added to Workers AI provider token rates.",
-    schema: v.optional(
-      v.pipe(
-        v.string(),
-        v.decimal(),
-        v.transform(Number),
-        v.minValue(0),
-        v.maxValue(100),
-      ),
-      "20",
-    ),
+    schema: markupPercentSchema,
   },
   CLOUDFLARE_ACCOUNT_ID: {
     description: "Cloudflare account ID for Workers AI.",

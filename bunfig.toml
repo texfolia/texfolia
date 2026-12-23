@@ -20,6 +20,7 @@ ignorePatterns = [
   "packages/codemirror-lang-latex/src/syntax/bibtex-parser.terms.js",
   "packages/fmt/src/wasm/*",
   "packages/lint/src/wasm/*",
+  "packages/prose/src/wasm/*",
   "apps/compiler/testdata/latexlog/golden/*",
   # Exact texfolia.toml inputs, some invalid, and cargo test's results for them.
   "packages/latex/test/config/*/*",

@@ -12,9 +12,15 @@
     foldKeymap,
     indentOnInput,
   } from "@codemirror/language";
-  import { type Diagnostic, linter, lintGutter } from "@codemirror/lint";
+  import { linter, lintGutter } from "@codemirror/lint";
   import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
-  import { Compartment, EditorState, type Extension } from "@codemirror/state";
+  import {
+    Compartment,
+    EditorState,
+    type Extension,
+    StateEffect,
+    type Text,
+  } from "@codemirror/state";
   import {
     drawSelection,
     EditorView,
@@ -25,6 +31,7 @@
   } from "@codemirror/view";
   import { latex } from "@texfolia/codemirror-lang-latex";
   import { formatLatex, initTexFmt } from "@texfolia/fmt";
+  import type { LintOptions } from "@texfolia/lint";
   import { onMount } from "svelte";
   import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 
@@ -40,6 +47,7 @@
     type LatexAnalysis,
   } from "#lib/editor/latex/analysis/analysis.ts";
   import { latexCompletion } from "#lib/editor/latex/analysis/completion.ts";
+  import { toEditorDiagnostic } from "#lib/editor/latex/lint-diagnostics.ts";
   import { lintSource } from "#lib/editor/latex/linter.ts";
   import { cachedLatexMacros, mathPreview } from "#lib/editor/math/preview.ts";
   import {
@@ -49,6 +57,12 @@
     type SourceSelectionRange,
   } from "#lib/editor/source-annotations.ts";
   import { sourceExtensions } from "#lib/editor/source-extensions.ts";
+  import { browserProseChecker } from "#lib/editor/spelling/checker.ts";
+  import {
+    personalDictionaryChanged,
+    spellcheck,
+  } from "#lib/editor/spelling/editor.ts";
+  import type { SpellingSettings } from "#lib/editor/spelling/languages.ts";
   import { getThemeContext } from "#lib/editor/themes/theme-context.ts";
   import { editorTheme } from "#lib/editor/themes/theme-extensions.ts";
 
@@ -76,6 +90,13 @@
     projectPaths,
     projectAnalysis = null as LatexAnalysis | null,
     projectDiagnostics = [] as FileDiagnostic[],
+    equationPreview = true,
+    lintDelay = 150,
+    lintRules,
+    spelling = null,
+    dictionary = [],
+    onAddWord,
+    onNotice,
     reveal = null as { line: number; seq: number } | null,
     onDiagnostics,
     onCursorChange,
@@ -95,6 +116,15 @@
     projectPaths: readonly string[];
     projectAnalysis?: LatexAnalysis | null;
     projectDiagnostics?: FileDiagnostic[];
+    equationPreview?: boolean;
+    lintDelay?: number;
+    /** The project's `[lint.rules]`. */
+    lintRules?: LintOptions["rules"];
+    spelling?: SpellingSettings | null;
+    /** Words the spelling checker accepts. */
+    dictionary?: readonly string[];
+    onAddWord?: (word: string) => void;
+    onNotice?: (message: string) => void;
     reveal?: { line: number; seq: number } | null;
     onDiagnostics?: (diagnostics: EditorDiagnostic[]) => void;
     onCursorChange?: (line: number, col: number) => void;
@@ -117,6 +147,79 @@
   const prefsComp = new Compartment();
   const themeComp = new Compartment();
   const labelComp = new Compartment();
+  const lintComp = new Compartment();
+  const spellingComp = new Compartment();
+  const previewComp = new Compartment();
+
+  const profile = $derived(fileProfile(filename));
+  const words = $derived(new Set(dictionary));
+  const lintInputsChanged = StateEffect.define<void>();
+  /** The text that `projectDiagnostics` were found in. */
+  let analyzedDoc: Text | undefined;
+
+  function lintExtension(delay: number): Extension {
+    return linter(
+      async (editorView) => {
+        const { doc } = editorView.state;
+        const own =
+          profile.language === "latex"
+            ? await lintSource(doc.toString(), lintRules).catch(() => [])
+            : [];
+        if (editorView.state.doc !== doc) return [];
+        const editable = !editorView.state.readOnly;
+        const found = [
+          ...own.map((issue) => toEditorDiagnostic(doc, issue, editable)),
+          ...projectDiagnostics.map((issue) =>
+            toEditorDiagnostic(doc, issue, editable && analyzedDoc === doc),
+          ),
+        ];
+        onDiagnostics?.(
+          found.map(({ from, to, severity, message, source }) => ({
+            from,
+            to,
+            line: doc.lineAt(from).number,
+            severity: severity === "hint" ? "info" : severity,
+            message,
+            source,
+          })),
+        );
+        return found;
+      },
+      {
+        delay,
+        needsRefresh: ({ transactions }) =>
+          transactions.some(({ effects }) =>
+            effects.some((effect) => effect.is(lintInputsChanged)),
+          ),
+      },
+    );
+  }
+
+  function spellingExtension(
+    settings: SpellingSettings | null,
+    delay: number,
+    canEdit: boolean,
+  ): Extension {
+    if (!settings || settings.language === "off" || !profile.spelling)
+      return [];
+    return spellcheck({
+      language: settings.language,
+      grammar: settings.grammar,
+      checker: browserProseChecker(),
+      delay,
+      // Lowercase entries also accept capitalized and uppercase forms.
+      isKnown: (word) => words.has(word) || words.has(word.toLowerCase()),
+      addWord: canEdit ? onAddWord : undefined,
+      onError: onNotice,
+    });
+  }
+
+  function previewExtension(enabled: boolean): Extension {
+    if (!enabled || profile.language !== "latex") return [];
+    return mathPreview({
+      getMacros: cachedLatexMacros(() => view?.state.doc.toString() ?? ""),
+    });
+  }
 
   function prefsExtension(size: number, wrap: boolean): Extension {
     return [
@@ -160,7 +263,6 @@
 
   export async function formatDocument(): Promise<boolean> {
     if (!view || readOnly) return false;
-    const profile = fileProfile(filename);
     if (profile.language !== "latex") return false;
     const src = view.state.doc.toString();
     try {
@@ -198,47 +300,9 @@
     if (!host) return;
     const { ytext: text, undoManager: um, awareness } = session;
 
-    const profile = fileProfile(filename);
-
-    const texLinter = linter(
-      async (editorView) => {
-        const { doc } = editorView.state;
-        const own =
-          profile.language === "latex"
-            ? await lintSource(doc.toString()).catch(() => [])
-            : [];
-        if (editorView.state.doc !== doc) return [];
-        const reported = [...own, ...projectDiagnostics].map((issue) => {
-          const line = Math.max(1, Math.min(issue.line, doc.lines));
-          const lineInfo = doc.line(line);
-          const from = Math.min(
-            lineInfo.from + Math.max(0, (issue.column ?? 1) - 1),
-            lineInfo.to,
-          );
-          const severity =
-            issue.severity === "error" || issue.severity === "warning"
-              ? issue.severity
-              : "info";
-          return {
-            from,
-            to: Math.min(lineInfo.to, from + 1),
-            line,
-            severity,
-            message: issue.message,
-            source: issue.code,
-          } satisfies EditorDiagnostic;
-        });
-        onDiagnostics?.(reported);
-        return reported satisfies Diagnostic[];
-      },
-      { delay: 250 },
-    );
-
     const langExt: Extension[] = [];
     if (profile.language === "latex") {
-      const macros = cachedLatexMacros(() => view?.state.doc.toString() ?? "");
       langExt.push(latex());
-      langExt.push(mathPreview({ getMacros: macros }));
       langExt.push(
         autocompletion({
           activateOnTypingDelay: 0,
@@ -275,7 +339,9 @@
         search({ createPanel: createSourceSearchPanel }),
         themeComp.of(editorTheme(themeCtx.theme)),
         lintGutter(),
-        texLinter,
+        lintComp.of(lintExtension(lintDelay)),
+        spellingComp.of(spellingExtension(spelling, lintDelay, !readOnly)),
+        previewComp.of(previewExtension(equationPreview)),
         keymapHistory.of({
           undo: () => {
             um.undo();
@@ -442,6 +508,38 @@
     view.dispatch({
       effects: setSourceAnnotationsEffect.of(resolver),
     });
+  });
+
+  $effect(() => {
+    const extension = lintExtension(lintDelay);
+    view?.dispatch({ effects: lintComp.reconfigure(extension) });
+  });
+
+  $effect(() => {
+    const extension = spellingExtension(spelling, lintDelay, !readOnly);
+    view?.dispatch({ effects: spellingComp.reconfigure(extension) });
+  });
+
+  $effect(() => {
+    const extension = previewExtension(equationPreview);
+    view?.dispatch({ effects: previewComp.reconfigure(extension) });
+  });
+
+  $effect(() => {
+    void words;
+    view?.dispatch({ effects: personalDictionaryChanged.of() });
+  });
+
+  $effect(() => {
+    void lintRules;
+    view?.dispatch({ effects: lintInputsChanged.of() });
+  });
+
+  $effect(() => {
+    void projectDiagnostics;
+    if (!view) return;
+    analyzedDoc = view.state.doc;
+    view.dispatch({ effects: lintInputsChanged.of() });
   });
 
   $effect(() => {
