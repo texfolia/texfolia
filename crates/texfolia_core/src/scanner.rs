@@ -1,4 +1,4 @@
-mod commands;
+pub(crate) mod commands;
 pub(crate) mod lint;
 
 use alloc::vec::Vec;

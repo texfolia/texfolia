@@ -1,22 +1,24 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
 import { staticClient } from "fumadocs-core/search/client/orama-static";
-import { unstable_startWorker } from "wrangler";
+import { preview } from "vite";
 
 assert.ok(
   existsSync(new URL("../out/index.html", import.meta.url)),
   "apps/docs/out/index.html is missing. Run `bun run --cwd apps/docs build` first.",
 );
 
-const worker = await unstable_startWorker({
-  config: fileURLToPath(new URL("../wrangler.jsonc", import.meta.url)),
-  dev: { server: { port: 0 }, inspector: false },
+const server = await preview({
+  root: new URL("..", import.meta.url).pathname,
+  mode: "preview",
+  preview: { port: 0 },
 });
 
 try {
-  const baseUrl = (await worker.url).origin;
+  const local = server.resolvedUrls?.local[0];
+  assert.ok(local, "the preview server should have a local URL");
+  const baseUrl = new URL(local).origin;
   // 1. User guides and developer pages render with 200.
   const expectedPages: Array<[string, string]> = [
     ["/", "Texfolia Documentation"],
@@ -52,7 +54,7 @@ try {
     ],
     ["/developers/packages/codemirror-lang-latex/api/", "API reference"],
     ["/developers/packages/latex/", "@texfolia/latex"],
-    ["/developers/packages/latex-prose/", "@texfolia/latex-prose"],
+    ["/developers/packages/prose/", "@texfolia/prose"],
     ["/developers/packages/lint/", "@texfolia/lint"],
     ["/developers/packages/synctex/", "@texfolia/synctex"],
     ["/developers/packages/fmt/", "@texfolia/fmt"],
@@ -177,5 +179,5 @@ try {
     `Docs smoke check passed (${expectedPages.length} pages, redirects, search queries, llms.txt, llms-full.txt, ${mdLinks.length} markdown routes, and static cache headers).`,
   );
 } finally {
-  await worker.dispose();
+  await server.close();
 }

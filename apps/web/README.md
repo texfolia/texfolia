@@ -13,23 +13,29 @@ bun run dev:web
 
 No paid services or hosted credentials are required locally:
 
-- **Email OTP:** Set `ORIGIN` to the exact URL you open in the browser. Wrangler preview writes sign-in messages to `.cloudflare/.wrangler/tmp/email` inside this app.
+- **Workers:** the web Worker and the three internal ones ([collaboration](workers/collaboration), [runtime](workers/runtime) and [streams](workers/streams)) start together, each on its own port. Each has a `cloudflare.config.ts`, and [cloudflare.shared.ts](cloudflare.shared.ts) holds what they share.
+- **Email OTP:** Set `ORIGIN` to the exact URL you open in the browser. The local email binding writes sign-in messages to `.svelte-kit/cloudflare/.wrangler/tmp/email` inside this app, or `.cloudflare/tmp/email` in the preview below.
 - **Storage and builds:** MinIO and the local Go TeX Live compiler run in Docker via `compose.yaml`.
-- **Collaboration:** after building, `bun run --cwd apps/web preview --port 5173` runs the web, collaboration, and Durable Streams Workers in one local Wrangler session. The web Worker connects to the collaboration Worker through a Durable Object binding and to the streams Worker through a service binding.
+- **Production build:** `bunx turbo run preview --filter=web` builds and runs every Worker in the Workers runtime, with the web app on port 3000. The browser tests use it.
 - **Agent:** configure `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` for the Workers AI account catalog and REST inference. A Worker with an AI binding still needs catalog access. `AGENT_MARKUP_PERCENT` defaults to 20.
 - **Git and Stripe:** Git supports HTTPS GitHub and GitLab remotes. Stripe billing tests use local Postgres and test doubles for Stripe API calls.
 
 ## Configure hosted object storage
 
-Set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SOURCES_BUCKET`, and `ARTIFACTS_BUCKET` on each hosted Worker before deploying. Scope the R2 S3 credentials to that environment’s source and artifact buckets. The web Worker writes source objects and reads both buckets. The compiler also needs its own S3 access to read sources and write artifacts.
+Set `S3_ENDPOINT`, `S3_REGION`, `S3_FORCE_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `SOURCES_BUCKET` and `ARTIFACTS_BUCKET` on the web, collaboration and runtime Workers and on the compiler. For Cloudflare R2, the endpoint is `https://<account-id>.r2.cloudflarestorage.com`, the region is `auto`, and path-style URLs are off. Scope the credentials to that environment's two buckets.
 
-## Deploy collaboration
+## Deploy
 
-The SvelteKit Worker binds to `texfolia-web-collaboration` in production and `texfolia-web-staging-collaboration` in staging. The collaboration Worker's Wrangler configuration is `wrangler.collaboration.json`. Provision its R2 configuration above before publishing the web Worker that binds to it.
+| Worker                       | Job                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------- |
+| `texfolia-web`               | The app and its HTTP endpoints                                            |
+| `texfolia-web-collaboration` | Live documents, one Durable Object per open file                          |
+| `texfolia-web-runtime`       | Agent runs, one Durable Object per conversation, and hourly usage billing |
+| `texfolia-web-streams`       | The Durable Streams that carry agent replies to the browser               |
 
-Agent replies use Durable Streams on `texfolia-web-streams` (`wrangler.streams.json`) and `texfolia-web-staging-streams` in staging. The web Worker reaches that Worker through the `DURABLE_STREAMS` service binding. PostgreSQL remains the source of truth for conversation history.
+Staging uses the same names with `texfolia-web-staging`. The internal Workers have no public address: the web Worker reaches them through Durable Object and service bindings.
 
-For a new environment, deploy the collaboration and streams Workers before deploying the web Worker. For an existing environment, first check whether the web Worker owns a `ProjectCollaboration` namespace. Transfer any existing namespace to the collaboration Worker using Cloudflare's phased deployment procedure so that saved live drafts carry over. The repository configuration describes the destination after the transfer. [Transfer a Durable Object class between Workers](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/#transfer-a-durable-object-class-between-workers)
+`bun run deploy --filter=web` from the repository root deploys the internal Workers first, then the web Worker. PostgreSQL holds the conversation history, and a reply's stream expires after a day.
 
 ## Verify the app
 

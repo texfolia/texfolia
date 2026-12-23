@@ -1,271 +1,264 @@
 import type { S3Client } from "@aws-sdk/client-s3";
-import * as v from "valibot";
+import { and, eq, isNull } from "drizzle-orm";
 
 import {
-  applyExternalTextToYDoc,
-  collaborationRoomName,
-  parseCollaborationRoomName,
+  documentRoomName,
+  projectRoomName,
 } from "#lib/server/collaboration/doc.ts";
-import type { Db } from "#lib/server/db/index.ts";
+import type {
+  DocumentEdit,
+  DocumentResult,
+  ProjectCollaboration,
+} from "#lib/server/collaboration/room.ts";
+import type { Db, Transaction } from "#lib/server/db/index.ts";
+import { projectNode } from "#lib/server/db/schema.ts";
+import { sha256Hex } from "#lib/server/projects/access.ts";
 import {
+  createProjectNode,
+  ensureFolderPath,
   listProjectNodes,
+  MissingSourceObject,
+  normalizeRelativePath,
   readNodeText,
   saveNodeContent,
 } from "#lib/server/projects/tree.ts";
 
-export {
-  applyExternalTextToYDoc,
-  collaborationRoomName,
-  parseCollaborationRoomName,
-};
+type Failure = { ok: false; status: number; error: string };
 
-const draftSchema = v.object({ text: v.string(), base: v.string() });
+/** Connects to a room of the collaboration Worker by name. */
+export async function collaborationRoom(name: string) {
+  const [{ env }, { getServerByName }] = await Promise.all([
+    import("cloudflare:workers"),
+    import("partyserver"),
+  ]);
+  return getServerByName(
+    // The binding names a class in another Worker, so its type is not inferred.
+    env.COLLABORATION as unknown as DurableObjectNamespace<ProjectCollaboration>,
+    name,
+  );
+}
+
+const documentRoom = (projectId: string, nodeId: string) =>
+  collaborationRoom(documentRoomName(projectId, nodeId));
 
 /**
- * Pushes a committed external write (REST, Git, MCP, suggestion accept, or
- * `texfolia.toml` update) into the active PartyServer Yjs room so open editor
- * sessions converge immediately.
+ * Reads the current text of a file. Its live document has it while there are
+ * edits that no build or Git operation has stored, and storage has it otherwise.
  */
-export async function notifyCollaborationExternalWrite(
-  platformEnv: Cloudflare.Env | undefined,
+export async function readDocument(
+  db: Db | Transaction,
+  sources: S3Client,
+  projectId: string,
+  node: { id: string; objectKey: string | null; draft: boolean },
+): Promise<{ text: string; revision: string }> {
+  if (node.draft) {
+    const live: DocumentResult = await (
+      await documentRoom(projectId, node.id)
+    ).read();
+    if (!live.ok) throw new Error(live.error);
+    return { text: live.text, revision: live.revision };
+  }
+  try {
+    const text = await readNodeText(sources, node.objectKey);
+    return { text, revision: await sha256Hex(text) };
+  } catch (error) {
+    if (!(error instanceof MissingSourceObject)) throw error;
+    // The file may have a newer revision than the one the caller listed.
+    const [current] = await db
+      .select({
+        id: projectNode.id,
+        objectKey: projectNode.objectKey,
+        draft: projectNode.draft,
+      })
+      .from(projectNode)
+      .where(and(eq(projectNode.id, node.id), isNull(projectNode.deletedAt)));
+    if (!current || (current.objectKey === node.objectKey && !current.draft))
+      throw error;
+    return readDocument(db, sources, projectId, current);
+  }
+}
+
+/** Changes the live document, or explains why the change no longer applies. */
+export async function editDocument(
   projectId: string,
   nodeId: string,
-  text: string,
-): Promise<void> {
-  const ns = platformEnv?.COLLABORATION;
-  if (!ns) return;
-  try {
-    const stub = ns.getByName(collaborationRoomName(projectId, nodeId));
-    const response = await stub.fetch(
-      new Request("https://internal/external-write", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-      }),
-    );
-    if (response.status === 409) {
-      console.warn(
-        "[collaboration] live draft conflicted with a saved revision",
-      );
-    }
-    await notifyProjectChanged(platformEnv, projectId);
-  } catch (err) {
-    console.warn("[collaboration] external write sync failed:", err);
-  }
+  change: DocumentEdit,
+): Promise<DocumentResult> {
+  const room = await documentRoom(projectId, nodeId);
+  return (await room.edit(change)) as DocumentResult;
 }
 
-export class DraftRevisionConflict extends Error {
-  constructor(path: string) {
-    super(`The live draft for ${path} conflicts with its saved revision.`);
+/**
+ * Computes a change from the current text and applies it. An edit that arrives
+ * in between only means computing it again, so `revise` alone decides whether
+ * the change still fits.
+ */
+export async function reviseDocument<Refusal extends Failure>(
+  db: Db | Transaction,
+  sources: S3Client,
+  projectId: string,
+  node: { id: string; objectKey: string | null; draft: boolean },
+  revise: (text: string) => { ok: true; text: string } | Refusal,
+): Promise<DocumentResult | Refusal> {
+  let current = await readDocument(db, sources, projectId, node);
+  for (;;) {
+    const revised = revise(current.text);
+    if (!revised.ok) return revised;
+    const edited = await editDocument(projectId, node.id, {
+      text: revised.text,
+      revision: current.revision,
+    });
+    if (edited.ok || edited.status !== 409) return edited;
+    const latest = await readDocument(db, sources, projectId, {
+      ...node,
+      draft: true,
+    });
+    if (latest.revision === current.revision) return edited;
+    current = latest;
   }
 }
 
 /**
- * Persist a text revision, then merge it into the live Yjs draft.
- * Agent, MCP, REST, and accepted suggestions share this path.
- * A live conflict keeps the unsaved draft and still records the saved revision.
+ * Creates a file, or replaces one whose `revision` the caller has read. Text is
+ * replaced in its live document.
  */
-export async function commitLiveProjectText(opts: {
-  bindings: App.Locals["bindings"];
-  db: Db;
-  sources: S3Client;
-  projectId: string;
-  nodeId: string;
-  content: string;
-  expectedObjectKey?: string | null;
-}): Promise<
-  | { ok: true; objectKey: string; sizeBytes: number; updatedAt: Date }
-  | { ok: false; status: number; error: string }
-> {
-  return saveNodeContent(
-    opts.db,
-    opts.sources,
-    opts.projectId,
-    opts.nodeId,
-    opts.content,
-    "text/plain; charset=utf-8",
-    {
-      expectedObjectKey: opts.expectedObjectKey,
-      onExternalWrite: (nodeId, text) =>
-        notifyCollaborationExternalWrite(
-          opts.bindings,
-          opts.projectId,
-          nodeId,
-          text,
-        ),
-    },
+export async function writeFile(
+  db: Db,
+  sources: S3Client,
+  projectId: string,
+  file: {
+    path: string;
+    content: string | Uint8Array;
+    /** Null when the caller expects no file at this path. */
+    revision: string | null;
+  },
+): Promise<{ ok: true; path: string; revision: string } | Failure> {
+  const path = normalizeRelativePath(file.path);
+  if (!path) return { ok: false, status: 400, error: "Invalid file path" };
+  const kind = typeof file.content === "string" ? "text" : "binary";
+  const node = (await listProjectNodes(db, projectId)).find(
+    (item) => item.path === path,
   );
+  if (!node) {
+    if (file.revision !== null)
+      return { ok: false, status: 409, error: `${path} no longer exists.` };
+    const folders = path.split("/");
+    const name = folders.pop()!;
+    const created = await createProjectNode(db, sources, projectId, {
+      name,
+      kind,
+      parentId: await ensureFolderPath(db, projectId, folders.join("/")),
+      content: file.content,
+    });
+    if (!created.ok) return created;
+    return { ok: true, path, revision: storedRevision(created.node) };
+  }
+  if (node.kind !== kind)
+    return {
+      ok: false,
+      status: 409,
+      error: `${path} is a ${node.kind === "folder" ? "folder" : `${node.kind} file`}.`,
+    };
+  if (file.revision === null)
+    return { ok: false, status: 409, error: `${path} already exists.` };
+
+  if (typeof file.content === "string") {
+    const edited = await editDocument(projectId, node.id, {
+      text: file.content,
+      revision: file.revision,
+    });
+    return edited.ok ? { ok: true, path, revision: edited.revision } : edited;
+  }
+  if (storedRevision(node) !== file.revision)
+    return {
+      ok: false,
+      status: 409,
+      error: "The file changed since it was read. Read it again.",
+    };
+  const saved = await saveNodeContent(
+    db,
+    sources,
+    projectId,
+    node.id,
+    file.content,
+    "application/octet-stream",
+    { expectedObjectKey: node.objectKey },
+  );
+  return saved.ok ? { ok: true, path, revision: storedRevision(saved) } : saved;
+}
+
+/** Objects are named by the hash of their content. */
+export function storedRevision({ objectKey }: { objectKey: string | null }) {
+  return objectKey?.split("/").at(-1) ?? "";
 }
 
 /**
- * Persist the latest synchronized Yjs drafts as saved revisions so save,
- * compile and Git operate on the same source collaborators currently see.
+ * Stores the live text of every file that has unstored edits, so that builds
+ * and Git read what collaborators see. Files without edits are not touched.
  */
-export async function checkpointProjectDrafts(opts: {
-  bindings: App.Locals["bindings"];
-  db: Db;
-  sources: S3Client;
-  projectId: string;
-  nodeId?: string;
-}) {
-  const revisions: {
-    nodeId: string;
-    objectKey: string | null;
-    text: string;
-  }[] = [];
-  const namespace = opts.bindings?.COLLABORATION;
-  if (!namespace) return revisions;
-
-  const nodes = await listProjectNodes(opts.db, opts.projectId);
-  let changed = false;
-  for (const node of nodes) {
-    if (node.kind !== "text") continue;
-    if (opts.nodeId && node.id !== opts.nodeId) continue;
-    const room = namespace.getByName(
-      collaborationRoomName(opts.projectId, node.id),
-    );
-    const payload = await readDraft(room, node);
-    const saved = await readNodeText(opts.sources, node.objectKey);
-    if (payload.text === saved && payload.base === saved) {
-      revisions.push({
-        nodeId: node.id,
-        objectKey: node.objectKey,
-        text: saved,
-      });
-      continue;
-    }
-    if (payload.base !== saved && payload.text !== saved) {
-      // The room may have missed this revision. Offer it again so it merges or
-      // asks the editors to choose.
-      await notifyCollaborationExternalWrite(
-        opts.bindings,
-        opts.projectId,
-        node.id,
-        saved,
-      );
-      throw new DraftRevisionConflict(node.path);
-    }
-    let objectKey = node.objectKey;
-    if (payload.text !== saved) {
-      const written = await saveNodeContent(
-        opts.db,
-        opts.sources,
-        opts.projectId,
-        node.id,
-        payload.text,
-        "text/plain; charset=utf-8",
-        { expectedObjectKey: node.objectKey },
-      );
-      if (!written.ok) {
-        if (written.status === 409) throw new DraftRevisionConflict(node.path);
-        throw new Error(written.error);
-      }
-      objectKey = written.objectKey;
-      changed = true;
-    }
-    await setDraftBase(room, node.path, payload.base, payload.text);
-    revisions.push({ nodeId: node.id, objectKey, text: payload.text });
-  }
-  if (changed) await notifyProjectChanged(opts.bindings, opts.projectId);
-  return revisions;
-}
-
-async function readDraft(
-  room: DurableObjectStub,
-  node: { path: string; objectKey: string | null },
-) {
-  const url = new URL("https://internal/snapshot");
-  if (node.objectKey) url.searchParams.set("objectKey", node.objectKey);
-  const response = await room.fetch(new Request(url));
-  if (!response.ok)
-    throw new Error(`Could not read the live draft for ${node.path}`);
-  return v.parse(draftSchema, await response.json());
-}
-
-async function setDraftBase(
-  room: DurableObjectStub,
-  path: string,
-  base: string,
-  text: string,
-) {
-  const response = await room.fetch(
-    new Request("https://internal/checkpointed", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ base, text }),
+export async function checkpointDrafts(
+  db: Db,
+  projectId: string,
+): Promise<{ ok: true; stored: number } | Failure> {
+  const drafts = (await listProjectNodes(db, projectId)).filter(
+    ({ draft }) => draft,
+  );
+  const results = await Promise.all(
+    drafts.map(async (node) => {
+      const room = await documentRoom(projectId, node.id);
+      const result = (await room.checkpoint()) as { ok: true } | Failure;
+      return { node, result };
     }),
   );
-  if (response.status === 409) throw new DraftRevisionConflict(path);
-  if (!response.ok)
-    throw new Error(`Could not acknowledge the saved draft for ${path}`);
+  for (const { node, result } of results)
+    if (!result.ok)
+      return { ...result, error: `${node.path}: ${result.error}` };
+  return { ok: true, stored: drafts.length };
 }
 
 /**
- * Settles a draft that could not merge with a newer saved revision. Keeping the
- * draft makes it the next revision. Keeping the saved revision replaces it.
+ * Brings live documents to the revisions Git wrote. Returns the files whose live
+ * edits conflict with them, for someone to settle in the editor.
  */
-export async function resolveDraftConflict(opts: {
-  bindings: App.Locals["bindings"];
-  db: Db;
-  sources: S3Client;
-  projectId: string;
-  nodeId: string;
-  keep: "draft" | "saved";
-}) {
-  const namespace = opts.bindings?.COLLABORATION;
-  const node = (await listProjectNodes(opts.db, opts.projectId)).find(
-    ({ id, kind }) => id === opts.nodeId && kind === "text",
+export async function reconcileDocuments(
+  projectId: string,
+  files: { nodeId: string; path: string }[],
+) {
+  const settled = await Promise.all(
+    files.map(async ({ nodeId }) =>
+      (await documentRoom(projectId, nodeId)).revisionWritten(),
+    ),
   );
-  if (!namespace || !node) throw new Error("File not found");
-  const room = namespace.getByName(
-    collaborationRoomName(opts.projectId, node.id),
-  );
-  const draft = await readDraft(room, node);
-  const saved = await readNodeText(opts.sources, node.objectKey);
-  await setDraftBase(
-    room,
-    node.path,
-    draft.base,
-    opts.keep === "draft" ? saved : draft.text,
-  );
-  if (opts.keep === "saved")
-    await notifyCollaborationExternalWrite(
-      opts.bindings,
-      opts.projectId,
-      node.id,
-      saved,
-    );
+  return files.flatMap(({ path }, i) => (settled[i] ? [] : [path]));
 }
 
-export async function notifyProjectReviewsChanged(
-  bindings: App.Locals["bindings"],
+export async function resolveDraftConflict(
   projectId: string,
+  nodeId: string,
+  keep: "draft" | "saved",
 ) {
-  await notifyProjectRoom(bindings, projectId, "reviews-changed");
+  await (await documentRoom(projectId, nodeId)).resolveConflict(keep);
 }
 
-export async function notifyProjectChanged(
-  bindings: App.Locals["bindings"],
-  projectId: string,
-) {
-  await notifyProjectRoom(bindings, projectId, "project-changed");
+/** Deletes the live documents of files that were deleted. */
+export async function discardDocuments(projectId: string, nodeIds: string[]) {
+  await Promise.all(
+    nodeIds.map(async (nodeId) =>
+      (await documentRoom(projectId, nodeId)).discard(),
+    ),
+  );
 }
 
-async function notifyProjectRoom(
-  bindings: App.Locals["bindings"],
+/** Tells everyone in the project to refresh what changed. */
+export async function announce(
   projectId: string,
-  path: "reviews-changed" | "project-changed",
+  change: "project-changed" | "reviews-changed",
 ) {
-  const namespace = bindings?.COLLABORATION;
-  if (!namespace) return;
   try {
-    const stub = namespace.getByName(
-      collaborationRoomName(projectId, "reviews"),
-    );
-    await stub.fetch(
-      new Request(`https://internal/${path}`, { method: "POST" }),
-    );
-  } catch (err) {
-    console.warn(`[collaboration] ${path} notification failed:`, err);
+    const room = await collaborationRoom(projectRoomName(projectId));
+    await room.announce(change);
+  } catch (error) {
+    // Clients also refresh when they reconnect or return to the tab.
+    console.warn("Project change was not announced", projectId, error);
   }
 }

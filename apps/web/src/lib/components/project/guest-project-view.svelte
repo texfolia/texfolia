@@ -19,11 +19,10 @@
       files[0],
   );
   const source = $derived(
-    active?.kind === "text" && active.objectKey
+    active?.kind === "text"
       ? projectSource({
           projectId,
           nodeId: active.id,
-          objectKey: active.objectKey,
         })
       : undefined,
   );
@@ -72,9 +71,7 @@
     >
       {#if active}
         {#if active.kind === "text"}
-          <pre class={styles.preLog}>{source
-              ? (source.current ?? "Loading…")
-              : ""}</pre>
+          <pre class={styles.preLog}>{source?.current?.text ?? "Loading…"}</pre>
         {:else}
           <Button
             href="/api/sources/{projectId}/{active.id}"

@@ -543,6 +543,29 @@ export function parseConfig(text, path) {
 }
 
 /**
+ * The syntax tree of a document as eight numbers per node, in source order
+ * and parents first: its kind, its span, the span inside its delimiters, the
+ * span of its name, and the index of the first node after its descendants.
+ * @param {Uint16Array} text
+ * @returns {Uint32Array}
+ */
+export function parseSyntax(text) {
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passArray16ToWasm0(text, wasm.__wbindgen_export);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.parseSyntax(retptr, ptr0, len0);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var v2 = getArrayU32FromWasm0(r0, r1).slice();
+        wasm.__wbindgen_export3(r0, r1 * 4, 4);
+        return v2;
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+}
+
+/**
  * @returns {string}
  */
 export function rules() {

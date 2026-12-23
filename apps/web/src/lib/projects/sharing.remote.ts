@@ -10,6 +10,7 @@ import {
   user,
 } from "#lib/server/db/schema.ts";
 import { canManage, sha256Hex } from "#lib/server/projects/access.ts";
+import { accessChanged } from "#lib/server/projects/membership.ts";
 import { requireProject } from "#lib/server/projects/request.ts";
 
 const id = v.pipe(v.string(), v.uuid());
@@ -106,7 +107,14 @@ export const changeSharing = command(
       await db
         .insert(projectCollaborator)
         .values({ projectId, userId: target.id, role: change.role })
-        .onConflictDoNothing();
+        .onConflictDoUpdate({
+          target: [
+            projectCollaborator.projectId,
+            projectCollaborator.userId,
+            projectCollaborator.shareLinkId,
+          ],
+          set: { role: change.role },
+        });
     } else {
       await db
         .delete(projectCollaborator)
@@ -117,6 +125,7 @@ export const changeSharing = command(
           ),
         );
     }
+    await accessChanged(db, [projectId]);
     await projectSharing(projectId).refresh();
   },
 );

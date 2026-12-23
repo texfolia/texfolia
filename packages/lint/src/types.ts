@@ -129,6 +129,8 @@ export type DocumentSymbols = {
   includes: IncludeSymbol[];
   graphicsPaths: string[];
   packages: string[];
+  /** Commands the document defines, with their backslash. */
+  commands: string[];
   outline: OutlineItem[];
 };
 
@@ -142,10 +144,56 @@ export type AnalysisDocument = {
   setText(text: string): void;
   /** Replace the UTF-16 range `[from, to)` with `text` and incrementally rescan. */
   replace(from: number, to: number, text: string): void;
-  /** Extract labels, refs, citations, includes, graphicsPaths, packages, and outline items. */
+  /** Extract labels, refs, citations, includes, graphicsPaths, packages, commands, and outline items. */
   symbols(): DocumentSymbols;
   /** Release the underlying document memory. */
   dispose(): void;
+};
+
+/** What a syntax node is. */
+export type SyntaxKind =
+  /** Words, numbers, punctuation and the spaces after them. */
+  | "text"
+  | "space"
+  /** A line break and the next line's indentation. */
+  | "newline"
+  /** White space with a blank line in it, which ends a paragraph. */
+  | "blank"
+  | "comment"
+  /** A control symbol, such as `\%`. */
+  | "escape"
+  /** `\\`, with its star and option. */
+  | "line-break"
+  /** An accent with what it applies to, such as `\'e`. */
+  | "accent"
+  /** `\verb` and the like, or the body of a verbatim environment. */
+  | "verbatim"
+  /** A command. Its arguments are its children. */
+  | "command"
+  | "group"
+  /** An optional argument in brackets. */
+  | "option"
+  /** Its arguments are its first children, before `inner`. */
+  | "environment"
+  | "math-environment"
+  | "inline-math"
+  | "display-math"
+  /** A brace, math delimiter, `\begin` or `\end` without its other half. */
+  | "stray";
+
+/** A node of a LaTeX syntax tree, in UTF-16 offsets. Siblings touch. */
+export type SyntaxNode = {
+  kind: SyntaxKind;
+  from: number;
+  to: number;
+  /**
+   * What is between the delimiters, after a command's name or after an
+   * environment's arguments.
+   */
+  inner: { from: number; to: number };
+  /** The name of a command, without its star, or of an environment. */
+  name: string;
+  children: SyntaxNode[];
 };
 
 /** One contiguous slice of a spliced multi-file buffer. */

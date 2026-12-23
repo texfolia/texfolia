@@ -107,7 +107,7 @@ const runtimes: Runtime[] = [
   {
     name: "workerd",
     run: async () => {
-      // The binary that Wrangler and Miniflare run.
+      // The binary that Miniflare runs.
       const miniflare = resolve("miniflare");
       const path = miniflare && resolve("workerd", miniflare);
       if (!path) return null;

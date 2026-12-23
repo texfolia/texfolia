@@ -1,3 +1,5 @@
+import * as v from "valibot";
+
 export const storageNanosPerGbMonth = 100_000_000n;
 export const bytesPerGb = 1_000_000_000n;
 export const compileNanosPerHour = 100_000_000n;
@@ -33,6 +35,18 @@ export function includedLimits(plan: PlanTier) {
   if (plan === teamPlan.name) return teamPlan.limits;
   return freeLimits;
 }
+
+/** The agreed percentage added to Workers AI provider token rates. */
+export const markupPercentSchema = v.optional(
+  v.pipe(
+    v.string(),
+    v.decimal(),
+    v.transform(Number),
+    v.minValue(0),
+    v.maxValue(100),
+  ),
+  "20",
+);
 
 export type AgentTokenRates = {
   inputNanosPerMillion: number;

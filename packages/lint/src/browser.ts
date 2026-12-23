@@ -13,6 +13,7 @@ import {
   wasmLint,
   wasmLintSplicedFiles,
   wasmParseConfigFile,
+  wasmSyntaxTree,
 } from "./shared.js";
 import type {
   AnalysisDocument,
@@ -23,6 +24,7 @@ import type {
   LintSession,
   SplicedFileInput,
   SplicedSegment,
+  SyntaxNode,
 } from "./types.js";
 import initWasm, { type InitInput, initSync } from "./wasm/texfolia_wasm.js";
 
@@ -54,6 +56,8 @@ export type {
   SplicedFileInput,
   SplicedSegment,
   SymbolAt,
+  SyntaxKind,
+  SyntaxNode,
 } from "./types.js";
 
 let ready = false;
@@ -182,6 +186,15 @@ export function lintSpliced(
 ): Diagnostic[] {
   assertReady();
   return wasmLintSplicedFiles(combined, segments, files);
+}
+
+/**
+ * Parses a LaTeX document into the Rust core's syntax tree, whose leaves cover
+ * the source exactly. In browsers, call `await initLint()` once first.
+ */
+export function parseSyntax(text: string): SyntaxNode[] {
+  assertReady();
+  return wasmSyntaxTree(text);
 }
 
 /**

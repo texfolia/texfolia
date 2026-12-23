@@ -14,6 +14,22 @@ export async function createDb(connectionString: string) {
   });
 }
 
+/** Connects to the database of the Worker. The caller ends the connection. */
+export async function connectDb() {
+  const { env } = await import("cloudflare:workers");
+  return createDb(env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL);
+}
+
+/** Connects to Postgres for one unit of work outside a web request. */
+export async function withDb<T>(use: (db: Db) => Promise<T>) {
+  const db = await connectDb();
+  try {
+    return await use(db);
+  } finally {
+    await db.$client.end();
+  }
+}
+
 export type Db = Awaited<ReturnType<typeof createDb>>;
 
 export type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];

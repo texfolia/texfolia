@@ -26,17 +26,23 @@ import * as v from "valibot";
 
 import type { Auth } from "#lib/server/auth.ts";
 import {
-  checkpointProjectDrafts,
-  notifyCollaborationExternalWrite,
-  notifyProjectChanged,
+  announce,
+  checkpointDrafts,
+  reconcileDocuments,
 } from "#lib/server/collaboration.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { account, project, projectNode } from "#lib/server/db/schema.ts";
 import { sha256Hex } from "#lib/server/projects/access.ts";
 import {
+  collectGarbage,
+  discardObjects,
+  withProjectObjects,
+} from "#lib/server/projects/garbage.ts";
+import {
   deleteProjectNode,
   listProjectNodes,
   type ProjectNodeWithPath,
+  readNodeBytes,
   writeProjectFileByPath,
 } from "#lib/server/projects/tree.ts";
 
@@ -246,27 +252,25 @@ async function writeProjectWorktreeToFs(
     }
     const target = join(dir, file.path);
     await mkdir(dirname(target), { recursive: true });
-    if (file.objectKey) {
-      const { Body } = await sources.send(
-        new GetObjectCommand({
-          Bucket: env.SOURCES_BUCKET,
-          Key: file.objectKey,
-        }),
-      );
-      if (!Body) throw new Error(`Saved source missing: ${file.path}`);
-      await writeFile(target, await Body.transformToByteArray());
-    } else {
-      await writeFile(target, "");
-    }
+    await writeFile(target, await readNodeBytes(sources, file.objectKey));
   }
   return nodes;
 }
+
+/** A file that Git wrote, which live documents and cleanup need to know of. */
+type WrittenFile = {
+  nodeId: string;
+  path: string;
+  objectKey: string;
+  kind: "text" | "binary";
+};
 
 export async function syncWorktreeToProject(
   db: Db | Transaction,
   sources: S3Client,
   projectId: string,
   files: Map<string, Uint8Array>,
+  written: WrittenFile[],
   snapshot?: ProjectNodeWithPath[],
 ) {
   if (snapshot) {
@@ -289,7 +293,6 @@ export async function syncWorktreeToProject(
   const existing = await listProjectNodes(db, projectId);
   const byPath = new Map(existing.map((n) => [n.path, n]));
 
-  const changes: { nodeId: string; text: string }[] = [];
   if (
     snapshot &&
     (snapshot.length !== existing.length ||
@@ -324,7 +327,7 @@ export async function syncWorktreeToProject(
       continue;
     if (node && node.kind !== kind)
       throw new Error(`Cannot replace file type for ${relPath}.`);
-    const written = await writeProjectFileByPath(
+    const saved = await writeProjectFileByPath(
       db,
       sources,
       projectId,
@@ -332,9 +335,8 @@ export async function syncWorktreeToProject(
       payload,
       { kind, expectedObjectKey: node?.objectKey },
     );
-    if (!written.ok) throw new Error(written.error);
-    if (typeof payload === "string")
-      changes.push({ nodeId: written.nodeId, text: payload });
+    if (!saved.ok) throw new Error(saved.error);
+    written.push({ ...saved, kind });
   }
 
   for (const [relPath, node] of byPath) {
@@ -342,7 +344,6 @@ export async function syncWorktreeToProject(
       await deleteProjectNode(db, projectId, node.id);
     }
   }
-  return changes;
 }
 
 export const gitOperationSchema = v.object({
@@ -374,45 +375,67 @@ type GitOperation = Omit<v.InferOutput<typeof gitOperationSchema>, "action"> & {
   authorEmail?: string;
 };
 
+/** Runs Git on the live project: what collaborators see is the working tree. */
 export async function runGitOperation(
-  {
-    db,
-    auth,
-    s3: sources,
-    bindings,
-  }: Pick<App.Locals, "db" | "auth" | "s3" | "bindings">,
+  { db, auth, s3: sources }: Pick<App.Locals, "db" | "auth" | "s3">,
   opts: GitOperation,
 ) {
-  if (opts.action !== "status" && opts.action !== "diff") {
-    await checkpointProjectDrafts({
-      bindings,
-      db,
-      sources,
-      projectId: opts.projectId,
-    });
-  }
+  const { projectId, action } = opts;
+  const stored = await checkpointDrafts(db, projectId);
+  if (!stored.ok) throw new Error(stored.error);
+
+  const reads = action === "status" || action === "diff";
   const dir = await mkdtemp(join(tmpdir(), "texfolia-git-"));
-  const updates: { nodeId: string; text: string }[] = [];
-  const result = await (async () => {
-    if (opts.action === "status" || opts.action === "diff") {
-      return executeGitOperation(db, auth, sources, dir, opts, updates);
-    }
-    return db.transaction(async (tx) => {
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtextextended(${`git:${opts.projectId}`}, 0))`,
-      );
-      return executeGitOperation(tx, auth, sources, dir, opts, updates);
+  const written: WrittenFile[] = [];
+  let result;
+  try {
+    result = await withProjectObjects(db, projectId, async (tx) => {
+      if (!reads)
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`git:${projectId}`}, 0))`,
+        );
+      return executeGitOperation(tx, auth, sources, dir, opts, written);
     });
-  })().finally(() => rm(dir, { recursive: true, force: true }));
-  await Promise.all(
-    updates.map(({ nodeId, text }) =>
-      notifyCollaborationExternalWrite(bindings, opts.projectId, nodeId, text),
-    ),
-  );
-  if (opts.action !== "status" && opts.action !== "diff") {
-    await notifyProjectChanged(bindings, opts.projectId);
+  } catch (error) {
+    await discardWritten(db, projectId, written);
+    throw error;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
-  return result;
+  if (reads) return result;
+
+  // People may have typed while Git ran. Their edits merge with its files.
+  const conflicts = await reconcileDocuments(
+    projectId,
+    written.filter(({ kind }) => kind === "text"),
+  );
+  await collectGarbage(db, sources, projectId);
+  await announce(projectId, "project-changed");
+  if (!conflicts.length) return result;
+  return {
+    ...result,
+    note: `Edits made during this operation conflict in ${conflicts.join(", ")}. Open each file to choose which text to keep.`,
+  };
+}
+
+/** Queues files whose rows were rolled back. Those still in use are kept. */
+async function discardWritten(
+  db: Db,
+  projectId: string,
+  written: WrittenFile[],
+) {
+  if (!written.length) return;
+  const [owner] = await db
+    .select({ organizationId: project.organizationId })
+    .from(project)
+    .where(eq(project.id, projectId));
+  if (owner)
+    await discardObjects(db, {
+      ...owner,
+      projectId,
+      bucket: "sources",
+      keys: written.map(({ objectKey }) => objectKey),
+    });
 }
 
 async function executeGitOperation(
@@ -421,7 +444,7 @@ async function executeGitOperation(
   sources: S3Client,
   dir: string,
   opts: GitOperation,
-  updates: { nodeId: string; text: string }[] = [],
+  written: WrittenFile[],
 ) {
   const [repo] = await db
     .select({
@@ -673,14 +696,13 @@ async function executeGitOperation(
     );
     await requireCleanWorktree(gitOptions);
     await git.checkout({ ...gitOptions, ref: next });
-    updates.push(
-      ...(await syncWorktreeToProject(
-        db,
-        sources,
-        opts.projectId,
-        await listFiles(dir, { worktree: true }),
-        snapshot,
-      )),
+    await syncWorktreeToProject(
+      db,
+      sources,
+      opts.projectId,
+      await listFiles(dir, { worktree: true }),
+      written,
+      snapshot,
     );
     await saveGitFs(sources, opts.projectId, dir);
     await db
@@ -748,14 +770,13 @@ async function executeGitOperation(
         await writeFile(join(dir, mergeState), JSON.stringify(merge));
       }
     }
-    updates.push(
-      ...(await syncWorktreeToProject(
-        db,
-        sources,
-        opts.projectId,
-        await listFiles(dir, { worktree: true }),
-        snapshot,
-      )),
+    await syncWorktreeToProject(
+      db,
+      sources,
+      opts.projectId,
+      await listFiles(dir, { worktree: true }),
+      written,
+      snapshot,
     );
     await saveGitFs(sources, opts.projectId, dir);
     return {
@@ -867,7 +888,7 @@ export async function cloneRemoteIntoProject(
     const branch =
       (await git.currentBranch({ fs, dir })) || opts.branch || "main";
     const files = await listFiles(dir, { worktree: true });
-    await syncWorktreeToProject(db, sources, opts.projectId, files);
+    await syncWorktreeToProject(db, sources, opts.projectId, files, []);
     await saveGitFs(sources, opts.projectId, dir);
     await db
       .update(project)

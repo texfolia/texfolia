@@ -9,6 +9,7 @@ import {
 } from "#lib/server/git.ts";
 import { resolveUserOrganization } from "#lib/server/organizations.ts";
 import { listUserProjects } from "#lib/server/projects/access.ts";
+import { discardProject } from "#lib/server/projects/garbage.ts";
 import {
   createProjectWithFiles,
   duplicateProject,
@@ -229,10 +230,13 @@ export const actions: Actions = {
         userId: locals.user.id,
       });
     } catch (err) {
-      await locals.db
-        .update(project)
-        .set({ deletedAt: new Date() })
-        .where(eq(project.id, created.id));
+      await locals.db.transaction(async (tx) => {
+        await discardProject(tx, {
+          organizationId: org.id,
+          projectId: created.id,
+        });
+        await tx.delete(project).where(eq(project.id, created.id));
+      });
       return fail(400, {
         error:
           err instanceof Error

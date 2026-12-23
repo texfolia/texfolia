@@ -1,200 +1,525 @@
-import { GetObjectCommand } from "@aws-sdk/client-s3";
-import { env } from "cloudflare:workers";
-import type { Connection, ConnectionContext } from "partyserver";
+import { and, eq, isNull } from "drizzle-orm";
+import {
+  type Connection,
+  type ConnectionContext,
+  getServerByName,
+  type WSMessage,
+} from "partyserver";
 import { YServer } from "y-partyserver";
 import * as Y from "yjs";
 
+import { ACCESS_REVOKED } from "#lib/editor/protocol.ts";
 import {
-  applyExternalTextToYDoc,
-  mergeExternalDraft,
-  parseCollaborationRoomName,
+  documentRoomName,
+  mergeExternalRevision,
+  parseRoomName,
+  planEdits,
+  projectRoomName,
+  replaceText,
+  savedRevision,
+  type TextEdit,
 } from "#lib/server/collaboration/doc.ts";
+import {
+  type CollaborationIdentity,
+  IDENTITY_HEADER,
+} from "#lib/server/collaboration/identity.ts";
+import { type Db, withDb } from "#lib/server/db/index.ts";
+import { projectNode } from "#lib/server/db/schema.ts";
+import {
+  canWrite,
+  resolveProjectAccess,
+  sha256Hex,
+} from "#lib/server/projects/access.ts";
+import { collectGarbage } from "#lib/server/projects/garbage.ts";
+import {
+  MAX_TEXT_FILE_BYTES,
+  MissingSourceObject,
+  readNodeText,
+  saveNodeContent,
+} from "#lib/server/projects/tree.ts";
 import { createS3Client } from "#lib/server/storage.ts";
 
-export interface CollaborationConnectionState {
-  readOnly: boolean;
-  reviews?: boolean;
-  userId: string;
-  name: string;
-}
+type ConnectionState = CollaborationIdentity & { readOnly: boolean };
 
-const YJS_STATE_KEY = "yjs";
-const OBJECT_KEY = "objectKey";
-const SAVED_TEXT_KEY = "savedText";
+export type DocumentEdit =
+  { edits: TextEdit[]; revision?: string } | { text: string; revision: string };
+export type DocumentResult =
+  | { ok: true; text: string; revision: string }
+  | { ok: false; status: number; error: string };
+
+const YJS_PREFIX = "yjs:";
+const BASE_KEY = "base";
+const DRAFT_KEY = "draft";
 const CONFLICT_KEY = "conflict";
+const OPEN_PREFIX = "open:";
+// A stored value holds at most 2 MB, and a document may be larger.
+const CHUNK_BYTES = 1_500_000;
+
+const conflictError = {
+  ok: false,
+  status: 409,
+  error:
+    "This file has live edits that conflict with a revision from Git. Someone must choose which to keep in the editor.",
+} as const;
 
 /**
- * PartyServer + y-partyserver Durable Object for live Yjs document sync.
- * One room per `(projectId, nodeId)`. The Durable Object owns the durable live
- * draft; PostgreSQL and S3 own immutable saved revisions.
+ * One live Yjs document, or one project's change feed. A document's text here is
+ * authoritative: the object in storage is the last revision a build or Git read,
+ * and `project_node.draft` says that this room has newer text.
  */
 export class ProjectCollaboration extends YServer {
-  static override options = {
-    hibernate: true,
-  };
+  static override options = { hibernate: true };
 
-  override async onConnect(
-    connection: Connection,
-    ctx: ConnectionContext,
-  ): Promise<void> {
-    const readOnly =
-      ctx.request.headers.get("X-Collaboration-ReadOnly") === "true";
-    const userId =
-      ctx.request.headers.get("X-Collaboration-User-Id") ?? "guest";
-    const name =
-      ctx.request.headers.get("X-Collaboration-User-Name") ?? "Guest";
-    const reviews =
-      ctx.request.headers.get("X-Collaboration-Reviews") === "true";
-    connection.setState({
-      readOnly,
-      reviews,
-      userId,
-      name,
-    } satisfies CollaborationConnectionState);
-    if (!reviews) {
-      const key = await this.ctx.storage.get<string>(OBJECT_KEY);
-      await this.#seedDraft(key ?? null);
-      await super.onConnect(connection, ctx);
-      if (await this.ctx.storage.get<boolean>(CONFLICT_KEY))
-        this.sendCustomMessage(connection, "draft-conflict");
-    }
+  /** The object the document was last equal to. Undefined until it is seeded. */
+  #base: string | null | undefined;
+  #draft = false;
+  /** PostgreSQL knows about the draft. */
+  #marked = false;
+  #version = 0;
+  #savedVersion = 0;
+  #discarded = false;
+  /** Storage, S3 and database steps run one at a time. */
+  #queue: Promise<unknown> = Promise.resolve();
+
+  get #room() {
+    return parseRoomName(this.name);
   }
 
-  override isReadOnly(connection: Connection): boolean {
-    const state = connection.state as CollaborationConnectionState | null;
-    return state?.readOnly === true;
-  }
-
-  override async onStart(props?: Record<string, unknown>): Promise<void> {
-    if (typeof props?.objectKey === "string") {
-      await this.ctx.storage.put(OBJECT_KEY, props.objectKey);
-    }
-    await super.onStart();
-  }
-
-  override async onLoad(): Promise<void> {
-    if (this.#isReviewsRoom()) return;
-    const stored = await this.ctx.storage.get<Uint8Array>(YJS_STATE_KEY);
-    if (stored) {
-      Y.applyUpdate(this.document, stored);
-      return;
-    }
-    const key = await this.ctx.storage.get<string>(OBJECT_KEY);
-    if (key) await this.#seedDraft(key);
-  }
-
-  async #seedDraft(key: string | null) {
-    if ((await this.ctx.storage.get<string>(SAVED_TEXT_KEY)) !== undefined) {
-      return;
-    }
-
-    let savedText = "";
-    if (key) {
-      const { Body } = await createS3Client().send(
-        new GetObjectCommand({ Bucket: env.SOURCES_BUCKET, Key: key }),
-      );
-      if (!Body) throw new Error("Saved revision has no source body");
-      savedText = await Body.transformToString();
-      if ((await this.ctx.storage.get<string>(SAVED_TEXT_KEY)) !== undefined) {
-        return;
-      }
-    }
-    if (savedText) this.document.getText("content").insert(0, savedText);
-    await this.ctx.storage.put({
-      [SAVED_TEXT_KEY]: savedText,
-      [YJS_STATE_KEY]: Y.encodeStateAsUpdate(this.document),
-    });
-  }
-
-  override async onSave(): Promise<void> {
-    if (this.#isReviewsRoom()) return;
-    await this.ctx.storage.put(
-      YJS_STATE_KEY,
-      Y.encodeStateAsUpdate(this.document),
+  get #node() {
+    const { projectId, nodeId } = this.#room;
+    return and(
+      eq(projectNode.id, nodeId!),
+      eq(projectNode.projectId, projectId),
     );
   }
 
-  override async onMessage(
+  get #text() {
+    return this.document.getText("content").toString();
+  }
+
+  #enqueue<T>(step: () => Promise<T>): Promise<T> {
+    const run = this.#queue.then(step, step);
+    this.#queue = run.catch(() => {});
+    return run;
+  }
+
+  override async onLoad() {
+    if (this.#room.nodeId === null) return;
+    const [chunks, state] = await Promise.all([
+      this.ctx.storage.list<Uint8Array<ArrayBuffer>>({ prefix: YJS_PREFIX }),
+      this.ctx.storage.get<string | boolean | null>([BASE_KEY, DRAFT_KEY]),
+    ]);
+    if (chunks.size)
+      Y.applyUpdate(
+        this.document,
+        new Uint8Array(await new Blob([...chunks.values()]).arrayBuffer()),
+      );
+    this.#base = state.get(BASE_KEY) as string | null | undefined;
+    this.#draft = state.get(DRAFT_KEY) === true;
+    this.document.on("update", (_update: Uint8Array, origin: unknown) => {
+      this.#version++;
+      if (origin === savedRevision) return;
+      this.#draft = true;
+      if (!this.#marked)
+        this.#enqueue(() => this.#mark()).catch((error) =>
+          // The next edit, sync or save tries again.
+          console.error("Draft was not recorded", this.name, error),
+        );
+    });
+  }
+
+  /** Runs a couple of seconds after an edit. */
+  override async onSave() {
+    if (this.#room.nodeId !== null) await this.#enqueue(() => this.#persist());
+  }
+
+  async #persist() {
+    if (this.#discarded) return;
+    if (this.#draft) await this.#mark();
+    if (this.#savedVersion === this.#version) return;
+    const version = this.#version;
+    const state = Y.encodeStateAsUpdate(this.document);
+    const entries: Record<string, unknown> = {
+      [BASE_KEY]: this.#base ?? null,
+      [DRAFT_KEY]: this.#draft,
+    };
+    let chunk = 0;
+    for (; chunk * CHUNK_BYTES < state.byteLength; chunk++)
+      entries[YJS_PREFIX + String(chunk).padStart(4, "0")] = state.slice(
+        chunk * CHUNK_BYTES,
+        (chunk + 1) * CHUNK_BYTES,
+      );
+    const stored = await this.ctx.storage.list({ prefix: YJS_PREFIX });
+    await this.ctx.storage.transaction(async (tx) => {
+      await tx.delete(
+        [...stored.keys()].filter((key) => !Object.hasOwn(entries, key)),
+      );
+      await tx.put(entries);
+    });
+    this.#savedVersion = version;
+  }
+
+  async #mark() {
+    if (this.#marked || !this.#draft) return;
+    await withDb((db) =>
+      db.update(projectNode).set({ draft: true }).where(this.#node),
+    );
+    this.#marked = true;
+    await this.#projectRoom()
+      .then((room) => room.announce("project-changed"))
+      .catch((error: unknown) =>
+        console.warn("Draft was not announced", this.name, error),
+      );
+  }
+
+  /**
+   * Seeds a new document, and brings an older one to a revision that Git wrote.
+   * Only this room and Git change a text file's object. Returns false when that
+   * revision conflicts with live edits.
+   */
+  async #sync(db: Db): Promise<boolean> {
+    const [node] = await db
+      .select({
+        objectKey: projectNode.objectKey,
+        kind: projectNode.kind,
+        draft: projectNode.draft,
+      })
+      .from(projectNode)
+      .where(and(this.#node, isNull(projectNode.deletedAt)));
+    if (!node || node.kind !== "text") throw new Error("File not found");
+    if (node.objectKey === this.#base) {
+      if (await this.ctx.storage.delete(CONFLICT_KEY))
+        this.broadcastCustomMessage("draft-settled");
+      if (node.draft) await this.#unmark(db);
+      return true;
+    }
+
+    const s3 = createS3Client();
+    const incoming = await readNodeText(s3, node.objectKey);
+    const base =
+      this.#draft && this.#base !== undefined
+        ? await readNodeText(s3, this.#base).catch((error: unknown) => {
+            if (error instanceof MissingSourceObject) return null;
+            throw error;
+          })
+        : undefined;
+
+    // From here to the end the document and its base change together.
+    const live = this.#text;
+    const merged = !this.#draft
+      ? incoming
+      : live === incoming
+        ? live
+        : base == null
+          ? null
+          : mergeExternalRevision(live, base, incoming);
+    if (merged === null) {
+      await this.ctx.storage.put(CONFLICT_KEY, true);
+      this.broadcastCustomMessage("draft-conflict");
+      return false;
+    }
+    replaceText(this.document, merged, savedRevision);
+    this.#base = node.objectKey;
+    this.#draft = merged !== incoming;
+    this.#marked = node.draft;
+    this.#version++;
+    await this.ctx.storage.delete(CONFLICT_KEY);
+    this.broadcastCustomMessage("draft-settled");
+    await this.#persist();
+    if (node.draft) await this.#unmark(db);
+    return true;
+  }
+
+  /** Clears PostgreSQL's mark once the document equals its stored revision. */
+  async #unmark(db: Db) {
+    if (this.#draft) return;
+    this.#marked = false;
+    await db.update(projectNode).set({ draft: false }).where(this.#node);
+    // An edit during that update found the mark still set.
+    await this.#mark();
+  }
+
+  /** Brings the document up to date before anything reads or changes it. */
+  #ready() {
+    return this.#enqueue(() => withDb((db) => this.#sync(db)));
+  }
+
+  async #current(): Promise<DocumentResult> {
+    const text = this.#text;
+    return { ok: true, text, revision: await sha256Hex(text) };
+  }
+
+  /** The current document, including edits nobody has built or committed. */
+  async read(): Promise<DocumentResult> {
+    await this.#ready();
+    return this.#current();
+  }
+
+  /** Changes the live document if the caller's view of it still holds. */
+  async edit(change: DocumentEdit): Promise<DocumentResult> {
+    if (!(await this.#ready())) return conflictError;
+    const text = this.#text;
+    const revision = await sha256Hex(text);
+    // Hashing yields, so check that no edit arrived in the meantime.
+    if (text !== this.#text) return this.edit(change);
+    if (change.revision !== undefined && change.revision !== revision)
+      return {
+        ok: false,
+        status: 409,
+        error: "The file changed since it was read. Read it again.",
+      };
+    const plan =
+      "text" in change
+        ? { ok: true as const, changes: null, text: change.text }
+        : planEdits(text, change.edits);
+    if (!plan.ok) return { ok: false, status: 409, error: plan.error };
+    if (new TextEncoder().encode(plan.text).byteLength > MAX_TEXT_FILE_BYTES)
+      return { ok: false, status: 413, error: "The file would be too large." };
+    if (plan.changes) {
+      const ytext = this.document.getText("content");
+      this.document.transact(() => {
+        for (const { from, to, insert } of plan.changes.toReversed()) {
+          ytext.delete(from, to - from);
+          ytext.insert(from, insert);
+        }
+      }, "server");
+    } else replaceText(this.document, plan.text, "server");
+    const result = await this.#current();
+    await this.#enqueue(() => this.#persist());
+    return result;
+  }
+
+  /** Stores the live text as the revision that builds and Git read. */
+  async checkpoint(): Promise<
+    { ok: true } | { ok: false; status: number; error: string }
+  > {
+    const { projectId, nodeId } = this.#room;
+    return this.#enqueue(() =>
+      withDb(async (db) => {
+        if (!(await this.#sync(db))) return conflictError;
+        if (!this.#draft) return { ok: true };
+        const s3 = createS3Client();
+        const version = this.#version;
+        const saved = await saveNodeContent(
+          db,
+          s3,
+          projectId,
+          nodeId!,
+          this.#text,
+          "text/plain; charset=utf-8",
+          { expectedObjectKey: this.#base ?? null, storesDraft: true },
+        );
+        if (!saved.ok) return saved;
+        this.#base = saved.objectKey;
+        // Saving cleared the mark. Edits made meanwhile are a new draft.
+        this.#marked = false;
+        this.#draft = this.#version !== version;
+        this.#version++;
+        await this.#persist();
+        await collectGarbage(db, s3, projectId);
+        return { ok: true };
+      }),
+    );
+  }
+
+  /** Git wrote a new revision. A document nobody opened yet reads it later. */
+  async revisionWritten(): Promise<boolean> {
+    return this.#base === undefined || (await this.#ready());
+  }
+
+  /** Settles a conflict between live edits and a revision from Git. */
+  async resolveConflict(keep: "draft" | "saved") {
+    await this.#enqueue(() =>
+      withDb(async (db) => {
+        if (await this.#sync(db)) return;
+        const [node] = await db
+          .select({ objectKey: projectNode.objectKey })
+          .from(projectNode)
+          .where(this.#node);
+        const saved = await readNodeText(
+          createS3Client(),
+          node?.objectKey ?? null,
+        );
+        if (keep === "saved") replaceText(this.document, saved, savedRevision);
+        this.#base = node?.objectKey ?? null;
+        this.#draft = this.#text !== saved;
+        this.#marked = false;
+        this.#version++;
+        await this.#persist();
+        await this.#sync(db);
+      }),
+    );
+  }
+
+  /** Deletes the live document of a file that no longer exists. */
+  async discard() {
+    this.#discarded = true;
+    for (const connection of this.getConnections())
+      connection.close(ACCESS_REVOKED, "The file was deleted");
+    await this.#enqueue(() => this.ctx.storage.deleteAll());
+  }
+
+  /** Has the document ready before a client can ask for it. */
+  override async fetch(request: Request) {
+    const { nodeId } = this.#room;
+    if (nodeId !== null) {
+      // Registered first, so that an access change reaches this connection.
+      await this.#enqueue(async () =>
+        (await this.#projectRoom()).documentOpened(nodeId),
+      );
+      await this.#ready();
+    }
+    return super.fetch(request);
+  }
+
+  override async onConnect(
+    connection: Connection<ConnectionState>,
+    context: ConnectionContext,
+  ): Promise<void> {
+    const identity = JSON.parse(
+      decodeURIComponent(context.request.headers.get(IDENTITY_HEADER) ?? ""),
+    ) as CollaborationIdentity;
+    connection.setState({ ...identity, readOnly: true });
+    await this.#enqueue(() => this.#applyAccess([connection]));
+    if (this.#room.nodeId === null) return;
+    // Asks for the client's offline edits, now that it may be allowed to write.
+    super.onConnect(connection, context);
+    this.sendCustomMessage(connection, "ready");
+    if (await this.ctx.storage.get(CONFLICT_KEY))
+      this.sendCustomMessage(connection, "draft-conflict");
+  }
+
+  override async onClose(
     connection: Connection,
-    message: string | ArrayBuffer | ArrayBufferView,
+    code: number,
+    reason: string,
+    wasClean: boolean,
   ) {
-    const state = connection.state as CollaborationConnectionState | null;
-    if (!state?.reviews) await super.onMessage(connection, message);
+    super.onClose(connection, code, reason, wasClean);
+    const { nodeId } = this.#room;
+    const abandoned = () =>
+      [...this.getConnections()].every(({ id }) => id === connection.id);
+    if (nodeId === null || this.#discarded || !abandoned()) return;
+    // Nobody is editing, so what was typed becomes the stored revision.
+    const saved = await this.checkpoint().catch((error: unknown) => {
+      console.error("Closed draft was not stored", this.name, error);
+      return { ok: false };
+    });
+    await this.#enqueue(async () => {
+      const room = await this.#projectRoom();
+      if (abandoned()) await room.documentClosed(nodeId);
+      if (saved.ok) await room.announce("project-changed");
+    });
   }
 
-  override async onRequest(request: Request): Promise<Response> {
-    const url = new URL(request.url);
-    if (request.method === "POST" && url.pathname === "/reviews-changed") {
-      this.broadcast("reviews-changed");
-      return new Response(null, { status: 204 });
-    }
-    if (request.method === "POST" && url.pathname === "/project-changed") {
-      this.broadcast("project-changed");
-      return new Response(null, { status: 204 });
-    }
-    if (request.method === "GET" && url.pathname === "/snapshot") {
-      if (this.#isReviewsRoom()) {
-        return new Response("Not a document room", { status: 400 });
-      }
-      await this.#seedDraft(url.searchParams.get("objectKey"));
-      const base = await this.ctx.storage.get<string>(SAVED_TEXT_KEY);
-      return Response.json({
-        text: this.document.getText("content").toString(),
-        base,
-      });
-    }
-    if (request.method === "POST" && url.pathname === "/checkpointed") {
-      if (this.#isReviewsRoom()) {
-        return new Response("Not a document room", { status: 400 });
-      }
-      const body: { base?: unknown; text?: unknown } = await request.json();
-      if (typeof body.base !== "string" || typeof body.text !== "string") {
-        return new Response("Invalid checkpoint", { status: 400 });
-      }
-      const base = await this.ctx.storage.get<string>(SAVED_TEXT_KEY);
-      if (base !== body.base && base !== body.text) {
-        return new Response("Draft base changed", { status: 409 });
-      }
-      await this.ctx.storage.put({
-        [SAVED_TEXT_KEY]: body.text,
-        [YJS_STATE_KEY]: Y.encodeStateAsUpdate(this.document),
-      });
-      await this.#settleConflict();
-      return new Response(null, { status: 204 });
-    }
-    if (request.method === "POST" && url.pathname === "/external-write") {
-      if (this.#isReviewsRoom()) {
-        return new Response("Not a document room", { status: 400 });
-      }
-      const body = (await request.json()) as { text?: unknown };
-      if (typeof body.text !== "string") {
-        return new Response("Invalid text payload", { status: 400 });
-      }
-      const saved = await this.ctx.storage.get<string>(SAVED_TEXT_KEY);
-      const live = this.document.getText("content").toString();
-      const merged = mergeExternalDraft(live, saved ?? live, body.text);
-      if (merged === null) {
-        await this.ctx.storage.put(CONFLICT_KEY, true);
-        this.broadcastCustomMessage("draft-conflict");
-        return Response.json({ ok: false, conflict: true }, { status: 409 });
-      }
-      applyExternalTextToYDoc(this.document, merged);
-      await this.ctx.storage.put({
-        [SAVED_TEXT_KEY]: body.text,
-        [YJS_STATE_KEY]: Y.encodeStateAsUpdate(this.document),
-      });
-      await this.#settleConflict();
-      return Response.json({ ok: true });
-    }
-    return super.onRequest(request);
+  override isReadOnly(connection: Connection): boolean {
+    return (connection.state as ConnectionState | null)?.readOnly !== false;
   }
 
-  async #settleConflict() {
-    if (await this.ctx.storage.delete(CONFLICT_KEY))
-      this.broadcastCustomMessage("draft-settled");
+  override onMessage(connection: Connection, message: WSMessage) {
+    if (this.#room.nodeId !== null) super.onMessage(connection, message);
   }
 
-  #isReviewsRoom() {
-    return parseCollaborationRoomName(this.name)?.nodeId === "reviews";
+  /**
+   * A client asks whether its edits arrived. Messages keep their order, so every
+   * edit it sent before asking is in the document already.
+   */
+  override async onCustomMessage(connection: Connection, message: string) {
+    if (!message.startsWith("sync:")) return;
+    const stored = await this.#enqueue(() => this.#persist()).then(
+      () => true,
+      (error: unknown) => {
+        console.error("Edits were not stored", this.name, error);
+        return false;
+      },
+    );
+    this.sendCustomMessage(
+      connection,
+      message.replace("sync:", stored ? "synced:" : "sync-failed:"),
+    );
+  }
+
+  #projectRoom() {
+    return getServerByName(
+      this.#namespace,
+      projectRoomName(this.#room.projectId),
+    );
+  }
+
+  get #namespace() {
+    return (
+      this.ctx.exports as unknown as {
+        ProjectCollaboration: DurableObjectNamespace<ProjectCollaboration>;
+      }
+    ).ProjectCollaboration;
+  }
+
+  /** The project's room tracks open documents to reach them when access changes. */
+  async documentOpened(nodeId: string) {
+    await this.ctx.storage.put(OPEN_PREFIX + nodeId, true);
+  }
+
+  async documentClosed(nodeId: string) {
+    await this.ctx.storage.delete(OPEN_PREFIX + nodeId);
+  }
+
+  async announce(change: "project-changed" | "reviews-changed") {
+    this.broadcast(change);
+  }
+
+  /** Applies a sharing or role change to connections that are already open. */
+  async accessChanged(): Promise<void> {
+    const { projectId, nodeId } = this.#room;
+    // Sent first, so that it also reaches those who are about to be cut off.
+    if (nodeId === null) this.broadcast("project-changed");
+    // Queued with new connections, so the latest answer is applied last.
+    await this.#enqueue(() =>
+      this.#applyAccess([...this.getConnections<ConnectionState>()]),
+    );
+    if (nodeId !== null) return;
+    const open = await this.ctx.storage.list({ prefix: OPEN_PREFIX });
+    await Promise.all(
+      [...open.keys()].map(async (key) => {
+        const room = await getServerByName(
+          this.#namespace,
+          documentRoomName(projectId, key.slice(OPEN_PREFIX.length)),
+        );
+        await room.accessChanged();
+      }),
+    );
+  }
+
+  async #applyAccess(connections: Connection<ConnectionState>[]) {
+    if (!connections.length) return;
+    const { projectId } = this.#room;
+    const people = Map.groupBy(connections, ({ state }) =>
+      JSON.stringify([state?.userId, state?.shareToken]),
+    );
+    await withDb((db) =>
+      Promise.all(
+        [...people.values()].map(async (theirs) => {
+          const { state } = theirs[0]!;
+          const access =
+            state &&
+            (await resolveProjectAccess(
+              db,
+              projectId,
+              state.userId,
+              state.shareToken,
+            ));
+          for (const connection of theirs) {
+            if (!access) {
+              connection.close(ACCESS_REVOKED, "Access revoked");
+            } else {
+              // y-partyserver keeps its own fields in the same state.
+              connection.setState((previous) => ({
+                ...previous!,
+                readOnly: !canWrite(access.role),
+              }));
+            }
+          }
+        }),
+      ),
+    );
   }
 }

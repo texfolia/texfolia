@@ -82,6 +82,13 @@ export function lintSpliced(combined: string, segments: Uint32Array, file_texts:
  */
 export function parseConfig(text: string, path?: string | null): string;
 
+/**
+ * The syntax tree of a document as eight numbers per node, in source order
+ * and parents first: its kind, its span, the span inside its delimiters, the
+ * span of its name, and the index of the first node after its descendants.
+ */
+export function parseSyntax(text: Uint16Array): Uint32Array;
+
 export function rules(): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -108,6 +115,7 @@ export interface InitOutput {
     readonly latexdocument_syntaxDiagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly lintSpliced: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly parseConfig: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly parseSyntax: (a: number, b: number, c: number) => void;
     readonly rules: (a: number) => void;
     readonly latexdocument_scannedUnits: (a: number) => number;
     readonly __wbindgen_export: (a: number, b: number) => number;

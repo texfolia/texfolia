@@ -33,7 +33,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # Turborepo
 .turbo
-.wrangler
 
 # Screenshots and logs from browser test suites
 .audit/

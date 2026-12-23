@@ -46,10 +46,11 @@ The approval page shows the name the client gives itself, the site it's
 published from, and where Texfolia sends you back. Only approve a client you
 started connecting yourself. You can grant:
 
-- **View your projects** (`projects:read`): list projects, and read files,
-  compile results, and PDFs. Always included.
-- **Make changes** (`projects:write`): create projects; edit, create, rename,
-  and delete files; and compile. Uncheck it to connect a client that can only read.
+- **View your projects** (`mcp:read`): list projects, and read files, comments,
+  Git changes, compile results, and PDFs. Always included.
+- **Make changes** (`mcp:write`): create projects; edit, create, move, and
+  delete files; comment; compile; and use Git. Uncheck it to connect a client
+  that can only read, which isn't offered the tools that change anything.
 
 ## What a client can do
 
@@ -65,53 +66,49 @@ Projects you opened through a share link count, with the link's role.
 Organization projects follow your role in the organization, as in the app. Any
 member of an organization can create a project in it.
 
-Changes a client makes appear for your collaborators right away, under your
-name with "(MCP)" after it. Compiles count toward your plan's compile limits
+A client reads and edits the same live document as the people in the editor, so
+its changes appear for them right away, and it sees text nobody has compiled
+yet. An edit that no longer matches the current text is refused rather than
+applied over someone else's work. Compiles count toward your plan's compile limits
 exactly like compiles in the app. See [Plans and billing](/billing/).
 
 The tools are:
 
-| Tool                 | What it does                                                                                                                             |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_projects`      | Lists your projects and your role on each.                                                                                               |
-| `list_organizations` | Lists the organizations you belong to.                                                                                                   |
-| `create_project`     | Creates a project from files, or with a blank `main.tex`.                                                                                |
-| `list_files`         | Lists a project's files and folders, and marks the main document.                                                                        |
-| `read_file`          | Reads a text file, up to 64 KiB.                                                                                                         |
-| `search_project`     | Finds text across a project's files.                                                                                                     |
-| `edit_file`          | Replaces passages in a text file.                                                                                                        |
-| `create_file`        | Creates a text file and any folders on its path.                                                                                         |
-| `write_files`        | Creates or replaces up to 100 files, text or binary, in one call.                                                                        |
-| `rename_file`        | Renames or moves a file or folder.                                                                                                       |
-| `delete_file`        | Deletes a file or folder.                                                                                                                |
-| `compile`            | Compiles the saved project.                                                                                                              |
-| `read_compile_logs`  | Reads a compile's status, its errors and warnings, and a link to the PDF (and optionally its `.synctex.gz` with `includeSynctex: true`). |
-| `get_pdf`            | Returns a link to the latest successful PDF, or a given build's (and optionally its `.synctex.gz` with `includeSynctex: true`).          |
+| Tool                                                                                                     | What it does                                                                                        |
+| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `list_projects`                                                                                          | Lists the projects you can open.                                                                    |
+| `list_organizations`                                                                                     | Lists the organizations you belong to.                                                              |
+| `create_project`                                                                                         | Creates a project from files, or with a blank `main.tex`.                                           |
+| `list_files`, `search_files`                                                                             | List a project's files and folders, or find text in them.                                           |
+| `read_file`                                                                                              | Reads a file, with the revision that `replace_file` needs. Binary files are base64.                 |
+| `list_skills`                                                                                            | Finds the project's [`AGENTS.md` files and skills](/ai-assistant/#project-instructions-and-skills). |
+| `edit_file`                                                                                              | Replaces passages in a text file. All of the edits apply, or none do.                               |
+| `replace_file`                                                                                           | Replaces a whole file, if it hasn't changed since it was read.                                      |
+| `create_file`                                                                                            | Creates a text or binary file and any folders on its path.                                          |
+| `move_file`, `delete_file`                                                                               | Move, rename, or delete a file or folder.                                                           |
+| `compile`                                                                                                | Compiles the project as it is now, and returns the result and log.                                  |
+| `read_compile_logs`                                                                                      | Reads the log of the latest build, or of a given one.                                               |
+| `get_pdf`, `get_synctex`                                                                                 | Return the files of the latest successful build.                                                    |
+| `list_reviews`, `add_comment`, `suggest_change`, `reply_to_review`, `update_review`, `accept_suggestion` | Read and take part in comments and suggestions.                                                     |
+| `git_status`, `git_diff`                                                                                 | Read the project's Git changes, branches, and recent commits.                                       |
+| `git_action`                                                                                             | Stages, unstages, commits, or creates and switches branches.                                        |
+| `git_sync`, `git_remote`                                                                                 | Fetch, pull, or push, and link or unlink the repository.                                            |
 
 ## Compile LaTeX from an agent
 
 An agent doesn't need a project to exist first. It can turn a `.tex` file into
-a PDF in four calls:
+a PDF in three calls:
 
-1. `create_project` with a name and the starting files. Text files are sent as
-   text; images and other binary files as base64 with `"encoding": "base64"`.
-   The project is yours, or your organization's if you pass an
-   `organizationId` from `list_organizations`. It shows on your dashboard like
-   any other project.
-2. `write_files` to add or change files later, many in one call. Files whose
-   content hasn't changed are skipped.
-3. `compile`, which returns a job ID.
-4. `read_compile_logs` until the status is `succeeded` or `failed`. It
-   returns each error and warning with its file and line, and, once the build
-   succeeds, a link to the PDF.
+1. `create_project` with a name and the starting text files. The project is
+   yours, or your organization's if you pass an `organizationId` from
+   `list_organizations`. Add images with `create_file`, as base64 with
+   `"encoding": "base64"`.
+2. `compile`, which waits for the build and returns its job ID, its status, and
+   the log.
+3. `get_pdf` with that job ID.
 
-Compiling the same project again is fast: Texfolia keeps the project's files
-and LaTeX's auxiliary files warm on the compiler, and sends it only the files
-that changed.
-
-PDF and SyncTeX links work for 15 minutes, for anyone who has them, without
-signing in. Treat a link like the file itself. Call `get_pdf` (with
-`includeSynctex: true` if you need `.synctex.gz`) for a fresh one.
+Texfolia keeps the files of a project's latest successful build. A failed build
+leaves them in place, and the next successful one replaces them.
 
 Agent-created projects are ordinary projects: they count toward your plan's
 storage limits, and their compiles toward your compile limits. Delete them as
@@ -125,9 +122,6 @@ it again, connect it again from the app.
 
 ## Limits
 
-Each account can make 120 MCP requests a minute. Each connected app can also
-create 5 projects and start 20 compiles a minute for you. The full JSON request,
-including base64 content, can be up to 4 MiB. Split batches across multiple
-`write_files` calls. Upload a file that exceeds the request limit through the
-web app's Files panel, within your plan's storage limits. A client you don't use
+Each account can make 120 MCP requests a minute. Clients can also
+create 5 projects and start 20 compiles a minute for you. A client you don't use
 for 30 days has to sign in again.

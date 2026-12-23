@@ -1,0 +1,62 @@
+{
+  "name": "@texfolia/prose",
+  "version": "0.1.0-alpha.0",
+  "private": true,
+  "description": "Extracts the prose of LaTeX documents with source ranges, for word counts, spell checking and other prose tools.",
+  "keywords": [
+    "detex",
+    "latex",
+    "prose",
+    "source-map",
+    "spellcheck",
+    "tex",
+    "texcount",
+    "wasm",
+    "webassembly",
+    "word-count"
+  ],
+  "homepage": "https://docs.texfolia.com/developers/packages/prose/",
+  "bugs": {
+    "url": "https://github.com/texfolia/texfolia/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/texfolia/texfolia.git",
+    "directory": "packages/prose"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "@texfolia/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./prose_bg.wasm": {
+      "@texfolia/source": "./src/wasm/prose_bg.wasm",
+      "default": "./dist/wasm/prose_bg.wasm"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && bun run copy:wasm",
+    "build:wasm": "bash scripts/build-wasm.sh",
+    "copy:wasm": "bun -e 'const fs=require(\"node:fs\"); fs.mkdirSync(\"dist/wasm\",{recursive:true}); for (const f of [\"prose.js\",\"prose.d.ts\",\"prose_bg.wasm\",\"prose_bg.wasm.d.ts\"]) fs.copyFileSync(\"src/wasm/\"+f, \"dist/wasm/\"+f);'",
+    "lint": "bun lint --no-script",
+    "lint:fix": "bun lint --no-script --fix",
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "devDependencies": {
+    "@texfolia/tsconfig": "workspace:*",
+    "@types/bun": "^1.4.4",
+    "typescript": "^6.0.2"
+  }
+}

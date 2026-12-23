@@ -10,6 +10,7 @@ import { initLint, parseConfig } from "@texfolia/lint";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { readDocument, writeFile } from "#lib/server/collaboration.ts";
 import type { Db } from "#lib/server/db/index.ts";
 import { project } from "#lib/server/db/schema.ts";
 import {
@@ -17,8 +18,6 @@ import {
   normalizeRelativePath,
   pickMainFile,
   type ProjectNodeWithPath,
-  readNodeText,
-  writeProjectFileByPath,
 } from "#lib/server/projects/tree.ts";
 
 export const projectConfigPatchSchema = v.object({
@@ -36,6 +35,20 @@ export async function parseProjectConfigText(text: string) {
   return parseConfig(text, CONFIG_FILENAME);
 }
 
+/** What the project's TOML says to build, or the defaults for its files. */
+export async function compileSettings(
+  nodes: ProjectNodeWithPath[],
+  rawText: string,
+) {
+  const compile = rawText
+    ? (await parseProjectConfigText(rawText)).config?.compile
+    : undefined;
+  return {
+    engine: compile?.engine ?? "pdflatex",
+    mainFile: compile?.main ?? pickMainFile(nodes)?.path ?? "main.tex",
+  };
+}
+
 export async function loadProjectConfig(
   db: Db,
   sources: S3Client,
@@ -46,18 +59,16 @@ export async function loadProjectConfig(
   const configNode = nodes.find(
     (node) => node.kind === "text" && node.path === CONFIG_FILENAME,
   );
-  const rawText = configNode
-    ? await readNodeText(sources, configNode.objectKey)
-    : "";
-  const compile = configNode
-    ? (await parseProjectConfigText(rawText)).config?.compile
-    : undefined;
+  const document = configNode
+    ? await readDocument(db, sources, projectId, configNode)
+    : null;
+  const rawText = document?.text ?? "";
 
   return {
-    engine: compile?.engine ?? "pdflatex",
-    mainFile: compile?.main ?? pickMainFile(nodes)?.path ?? "main.tex",
+    ...(await compileSettings(nodes, rawText)),
     rawText,
-    configNode,
+    /** Null when the project has no configuration file. */
+    revision: document?.revision ?? null,
   };
 }
 
@@ -66,10 +77,7 @@ export async function updateProjectConfig(
   sources: S3Client,
   projectId: string,
   patch: v.InferOutput<typeof projectConfigPatchSchema>,
-  opts: {
-    canRename?: boolean;
-    onExternalWrite?: (nodeId: string, text: string) => Promise<void>;
-  } = {},
+  opts: { canRename?: boolean } = {},
 ): Promise<
   | { ok: true; config: Awaited<ReturnType<typeof loadProjectConfig>> }
   | { ok: false; status: number; error: string }
@@ -133,18 +141,12 @@ export async function updateProjectConfig(
       };
     }
 
-    if (nextText !== current.rawText || !current.configNode) {
-      const saved = await writeProjectFileByPath(
-        db,
-        sources,
-        projectId,
-        CONFIG_FILENAME,
-        nextText,
-        {
-          expectedObjectKey: current.configNode?.objectKey ?? null,
-          onExternalWrite: opts.onExternalWrite,
-        },
-      );
+    if (nextText !== current.rawText || current.revision === null) {
+      const saved = await writeFile(db, sources, projectId, {
+        path: CONFIG_FILENAME,
+        content: nextText,
+        revision: current.revision,
+      });
       if (!saved.ok) return saved;
     }
   }

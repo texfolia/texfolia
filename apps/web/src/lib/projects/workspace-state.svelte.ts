@@ -1,3 +1,6 @@
+import type { Config } from "@texfolia/latex";
+import { SvelteSet } from "svelte/reactivity";
+
 import type { EditorDiagnostic } from "#lib/components/editor/code-editor.svelte";
 import type { EditorActions } from "#lib/components/editor/editor-actions.ts";
 import {
@@ -13,6 +16,7 @@ import {
   startDockPanelDrag,
   toggleDockPanel,
 } from "#lib/components/ui/dock/index.ts";
+import type { CollabSession } from "#lib/editor/collab-session.ts";
 import {
   emptyAnalysis,
   type LatexAnalysis,
@@ -39,13 +43,6 @@ import { projectWorkspace } from "./workspace.remote.ts";
 type ProjectWorkspace = Awaited<ReturnType<typeof projectWorkspace>>;
 export type WorkspaceNode = ProjectWorkspace["nodes"][number];
 type DockFileRef = { id: string; path: string; kind: "text" | "binary" };
-
-/** Text the editor holds for a file, on top of the saved revision it started from. */
-type SourceBuffer = {
-  text: string;
-  objectKey: string | null;
-  dirty: boolean;
-};
 
 export type MobilePage =
   | Exclude<ToolPanelId, "project" | "settings">
@@ -107,17 +104,15 @@ export interface WorkspaceData {
   projectId: string;
   userId: string;
   userName: string;
-  collaborative: boolean;
   settings: Settings;
   workspace: ProjectWorkspace;
-  mainSource?: { nodeId: string; objectKey: string | null; text: string };
+  mainSource?: { nodeId: string; text: string };
 }
 
 export class ProjectWorkspaceState {
   readonly projectId: string;
   readonly userId: string;
   readonly userName: string;
-  readonly collaborative: boolean;
   readonly settings = $derived.by(() => this.data().settings);
 
   readonly query = $derived.by(() => projectWorkspace(this.projectId));
@@ -130,6 +125,14 @@ export class ProjectWorkspaceState {
   readonly canWrite = $derived(this.#project.canWrite);
   readonly canReview = $derived(this.#project.canReview);
   readonly canManage = $derived(this.#project.canManage);
+  /** The project's `texfolia.toml` as it reads now, once it has been parsed. */
+  config = $state.raw<Config>();
+  /** The project's spelling settings, or this person's where it has none. */
+  readonly spelling = $derived.by(() => {
+    if (!this.config) return null;
+    const { language, grammar } = this.settings.spelling;
+    return { language, grammar, ...this.config.spelling };
+  });
   readonly gitBranch = $derived(this.#project.gitBranch);
   readonly nodes = $derived(this.#project.nodes);
   readonly builds = $derived(this.#project.builds);
@@ -138,12 +141,12 @@ export class ProjectWorkspaceState {
   /** SvelteKit evicts a query once its object is collected, so these are held. */
   readonly #sources = $derived(
     new Map(
-      this.nodes.flatMap(({ id: nodeId, kind, objectKey }) =>
-        kind === "text" && objectKey
+      this.nodes.flatMap(({ id: nodeId, kind }) =>
+        kind === "text"
           ? [
               [
                 nodeId,
-                projectSource({ projectId: this.projectId, nodeId, objectKey }),
+                projectSource({ projectId: this.projectId, nodeId }),
               ] as const,
             ]
           : [],
@@ -151,10 +154,13 @@ export class ProjectWorkspaceState {
     ),
   );
 
-  buffers = $state.raw<Record<string, SourceBuffer>>({});
-  readonly hasUnsavedEdits = $derived(
-    Object.values(this.buffers).some((buffer) => buffer.dirty),
-  );
+  /** Documents that are open here, connected to their live text. */
+  readonly sessions = new Set<CollabSession>();
+  #live = $state.raw<Record<string, string>>({});
+  /** Files with edits that the server has not confirmed yet. */
+  readonly unsaved = new SvelteSet<string>();
+  readonly hasUnsavedEdits = $derived(this.unsaved.size > 0);
+  editedSinceBuild = $state(false);
 
   layout = $state<DockLayout>(defaultProjectDockLayout([], null));
   compact = $state(false);
@@ -201,19 +207,10 @@ export class ProjectWorkspaceState {
   #revealSeq = 0;
 
   constructor(private readonly data: () => WorkspaceData) {
-    const { projectId, userId, userName, collaborative, mainSource } = data();
+    const { projectId, userId, userName } = data();
     this.projectId = projectId;
     this.userId = userId;
     this.userName = userName;
-    this.collaborative = collaborative;
-    if (mainSource)
-      this.buffers = {
-        [mainSource.nodeId]: {
-          text: mainSource.text,
-          objectKey: mainSource.objectKey,
-          dirty: false,
-        },
-      };
     this.#persistence = createDockLayoutPersistence({ userId, projectId });
     this.layout = this.#defaultLayout();
   }
@@ -270,43 +267,70 @@ export class ProjectWorkspaceState {
     );
   }
 
-  /** The newest text of a file, or undefined while its saved revision loads. */
+  /** The newest text of a file, or undefined while it loads. */
   text(nodeId: string): string | undefined {
-    const node = this.filesById.get(nodeId);
-    if (node?.kind !== "text") return;
+    if (this.filesById.get(nodeId)?.kind !== "text") return;
+    const { mainSource } = this.data();
     return (
-      this.#bufferedText(node) ??
-      this.#sources.get(nodeId)?.current ??
-      this.buffers[nodeId]?.text
+      this.#live[nodeId] ??
+      this.#sources.get(nodeId)?.current?.text ??
+      (mainSource?.nodeId === nodeId ? mainSource.text : undefined)
     );
   }
 
-  /** Like `text`, for event handlers, which cannot subscribe to a query. */
-  async loadText(node: WorkspaceNode) {
-    return this.#bufferedText(node) ?? (await this.#sources.get(node.id)) ?? "";
+  /** The text of a file that is open in an editor. */
+  openText(nodeId: string): string | undefined {
+    return this.#live[nodeId];
   }
 
-  #bufferedText({ id, objectKey }: WorkspaceNode) {
-    if (!objectKey) return this.buffers[id]?.text ?? "";
-    const buffer = this.buffers[id];
-    if (buffer && (buffer.dirty || buffer.objectKey === objectKey))
-      return buffer.text;
+  /** Like `text`, for event handlers, which cannot subscribe to a query. */
+  async loadText({ id, draft }: WorkspaceNode) {
+    const live = this.#live[id];
+    if (live !== undefined) return live;
+    const source = this.#sources.get(id);
+    // Others can be typing in a draft that is not open here.
+    if (draft) await source?.refresh();
+    return (await source)?.text ?? "";
   }
 
   edit(nodeId: string, text: string, isLocal: boolean) {
-    const buffer = this.buffers[nodeId];
-    if (buffer?.text === text) return;
-    const dirty = isLocal || (buffer?.dirty ?? false);
-    this.buffers = {
-      ...this.buffers,
-      [nodeId]: {
-        text,
-        dirty,
-        objectKey: buffer?.dirty
-          ? buffer.objectKey
-          : (this.filesById.get(nodeId)?.objectKey ?? null),
-      },
-    };
+    if (this.#live[nodeId] === text) return;
+    this.#live = { ...this.#live, [nodeId]: text };
+    if (isLocal) this.editedSinceBuild = true;
+  }
+
+  setUnsaved(nodeId: string, unsaved: boolean) {
+    if (unsaved) this.unsaved.add(nodeId);
+    else this.unsaved.delete(nodeId);
+  }
+
+  /** Follows the server's copy of a file again once its editor has closed. */
+  async release(nodeId: string, session: CollabSession) {
+    await session.close();
+    this.sessions.delete(session);
+    if ([...this.sessions].some(({ provider }) => provider.roomname === nodeId))
+      return;
+    this.setUnsaved(nodeId, false);
+    await this.#sources.get(nodeId)?.refresh();
+    const { [nodeId]: _closed, ...live } = this.#live;
+    this.#live = live;
+  }
+
+  /** Reloads the project, and the text of files that changed in it. */
+  async refresh() {
+    const before = this.filesById;
+    await this.query.refresh();
+    await Promise.all(
+      this.nodes.map(async ({ id, objectKey, draft }) => {
+        const known = before.get(id);
+        if (
+          known &&
+          (known.objectKey !== objectKey || known.draft || draft) &&
+          this.#live[id] === undefined
+        )
+          await this.#sources.get(id)?.refresh();
+      }),
+    );
   }
 
   get activePanel(): DockPanel | null {
@@ -336,16 +360,13 @@ export class ProjectWorkspaceState {
 
   get activeBuild() {
     return this.builds.find(
-      ({ stale, status }) =>
-        !stale && (status === "succeeded" || status === "failed"),
+      ({ status }) => status === "succeeded" || status === "failed",
     );
   }
 
   /** The last good PDF stays visible when a later compile fails. */
   get previewBuild() {
-    return this.builds.find(
-      ({ stale, status }) => !stale && status === "succeeded",
-    );
+    return this.builds.find(({ pdfUrl }) => pdfUrl);
   }
 
   get pdfPath() {

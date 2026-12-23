@@ -1,18 +1,15 @@
-import { COMPILER_TOKEN, COMPILER_URL } from "$app/env/private";
 import { GetObjectCommand, NoSuchKey, type S3Client } from "@aws-sdk/client-s3";
-import type { CompileEngineName } from "@texfolia/latex";
+import { type CompileEngineName, CONFIG_FILENAME } from "@texfolia/latex";
 import { env } from "cloudflare:workers";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, lt } from "drizzle-orm";
 
 import {
+  lockOrganizationWallet,
   reserveCompileBudget,
   settleUsage,
 } from "#lib/server/billing/ledger.ts";
-import { stripeClient } from "#lib/server/billing/stripe-client.ts";
-import {
-  checkpointProjectDrafts,
-  notifyProjectChanged,
-} from "#lib/server/collaboration.ts";
+import { getStripeClient } from "#lib/server/billing/stripe-client.ts";
+import { announce, checkpointDrafts } from "#lib/server/collaboration.ts";
 import {
   type CompileDiagnostic,
   parseCompilerResponse,
@@ -21,20 +18,28 @@ import {
 import type { Db } from "#lib/server/db/index.ts";
 import { project, projectJob } from "#lib/server/db/schema.ts";
 import { sha256Hex } from "#lib/server/projects/access.ts";
-import { loadProjectConfig } from "#lib/server/projects/config.ts";
-import { listProjectNodes, pickMainFile } from "#lib/server/projects/tree.ts";
+import { compileSettings } from "#lib/server/projects/config.ts";
+import {
+  BUILD_LOST_AFTER_MS,
+  collectGarbage,
+  discardObjects,
+} from "#lib/server/projects/garbage.ts";
+import {
+  listProjectNodes,
+  lockProjectStorage,
+  pickMainFile,
+  type ProjectNodeWithPath,
+  readNodeText,
+} from "#lib/server/projects/tree.ts";
 
 export type CompileEngine = CompileEngineName;
 
-export class CompileRevisionChanged extends Error {
-  constructor() {
-    super("Saved sources changed. Compile again for the latest PDF.");
-  }
-}
+/** The sources cannot be built as requested, for a reason to show the caller. */
+export class CompileRefused extends Error {}
 
 export function compilerConfig() {
-  const url = COMPILER_URL.split(",")[0]!.trim().replace(/\/+$/, "");
-  return { url, token: COMPILER_TOKEN };
+  const url = env.COMPILER_URL.split(",")[0]!.trim().replace(/\/+$/, "");
+  return { url, token: env.COMPILER_TOKEN };
 }
 
 export interface CompileResult {
@@ -122,7 +127,7 @@ async function executeBilledCompile(opts: {
         outcome: parsed.outcome,
         queueWaitMs: parsed.queueWaitMs,
       },
-      stripeClient,
+      getStripeClient(),
     );
 
     return { ok: true, response: parsed, wallMs };
@@ -177,7 +182,6 @@ export async function compileProject(opts: {
   db: Db;
   sources: S3Client;
   projectId: string;
-  bindings?: App.Locals["bindings"];
   userId?: string;
   engine?: CompileEngine;
   mainFile?: string;
@@ -186,60 +190,25 @@ export async function compileProject(opts: {
   expectedSourceRevision?: string;
   signal?: AbortSignal;
 }): Promise<CompileResult> {
-  const startedAt = new Date();
-  await checkpointProjectDrafts({
-    bindings: opts.bindings,
-    db: opts.db,
-    sources: opts.sources,
-    projectId: opts.projectId,
-  });
-  const [[projRow], paths] = await Promise.all([
-    opts.db
-      .select({ organizationId: project.organizationId })
-      .from(project)
-      .where(eq(project.id, opts.projectId))
-      .limit(1),
-    listProjectNodes(opts.db, opts.projectId),
-  ]);
-  if (!projRow) throw new Error("Project not found");
+  const { db, projectId } = opts;
+  const stored = await checkpointDrafts(db, projectId);
+  if (!stored.ok) throw new CompileRefused(stored.error);
 
-  const config =
-    opts.engine && opts.mainFile
-      ? undefined
-      : await loadProjectConfig(opts.db, opts.sources, opts.projectId, paths);
-  const requestedMainFile = opts.mainFile ?? config?.mainFile;
-  const chosen = pickMainFile(paths, requestedMainFile);
-  const mainFile = chosen?.path ?? requestedMainFile;
-  const engine = opts.engine ?? config?.engine;
-  if (!mainFile || !engine) throw new Error("Missing compile configuration");
-
-  const sourceList = compileSources(paths);
-
-  const sourceRevision = await sha256Hex(
-    JSON.stringify([engine, mainFile, sourceList]),
-  );
-  if (
-    opts.expectedSourceRevision &&
-    opts.expectedSourceRevision !== sourceRevision
-  ) {
-    throw new CompileRevisionChanged();
+  const { organizationId, job, nodes } = await pinSources(db, projectId);
+  await announce(projectId, "project-changed");
+  let build;
+  try {
+    build = await describeBuild(opts, nodes);
+  } catch (error) {
+    await db.delete(projectJob).where(eq(projectJob.id, job.id));
+    await announce(projectId, "project-changed");
+    throw error;
   }
-
-  const [job] = await opts.db
-    .insert(projectJob)
-    .values({
-      projectId: opts.projectId,
-      status: "running",
-      requestDigest: sourceRevision,
-      sizeBytes: 0n,
-      startedAt,
-    })
-    .returning();
-  await notifyProjectChanged(opts.bindings, opts.projectId);
+  const { engine, mainFile, sourceList, sourceRevision } = build;
 
   const exec = await executeBilledCompile({
     db: opts.db,
-    organizationId: projRow.organizationId,
+    organizationId,
     userId: opts.userId,
     projectId: opts.projectId,
     compileId: job.id,
@@ -258,16 +227,12 @@ export async function compileProject(opts: {
   });
 
   if (!exec.ok) {
-    await opts.db
-      .update(projectJob)
-      .set({
-        status: "failed",
-        error: exec.error,
-        finishedAt: new Date(),
-        durationMs: 0,
-      })
-      .where(eq(projectJob.id, job.id));
-    await notifyProjectChanged(opts.bindings, opts.projectId);
+    await finishBuild(opts, organizationId, job, {
+      status: "failed",
+      error: exec.error,
+      requestDigest: sourceRevision,
+      durationMs: 0,
+    });
     return {
       jobId: job.id,
       status: "failed",
@@ -281,7 +246,7 @@ export async function compileProject(opts: {
   }
 
   const parsed = exec.response;
-  const outputsPrefix = `projects/${opts.projectId}/builds/${job.id}/`;
+  const outputsPrefix = buildPrefix(job);
   const outputs =
     parsed.files?.filter(
       (file) => file.path && file.key === outputsPrefix + file.path,
@@ -292,35 +257,27 @@ export async function compileProject(opts: {
     /\.synctex(?:\.gz)?$/.test(path),
   )?.key;
   const succeeded = parsed.succeeded && objectKey !== null;
-  const sizeBytes = BigInt(parsed.pdfSize ?? 0);
   const error =
     parsed.error ??
     (succeeded
       ? undefined
       : "Compiler did not return a valid PDF artifact key");
 
+  const current = await listProjectNodes(db, projectId);
   const stale =
-    succeeded &&
-    JSON.stringify(sourceList) !==
-      JSON.stringify(
-        compileSources(await listProjectNodes(opts.db, opts.projectId)),
-      );
+    current.some(({ draft }) => draft) ||
+    JSON.stringify(sourceList) !== JSON.stringify(compileSources(current));
   const durationMs = parsed.compileMs > 0 ? parsed.compileMs : exec.wallMs;
-  await opts.db
-    .update(projectJob)
-    .set({
-      status: succeeded ? "succeeded" : "failed",
-      objectKey,
-      timeline: { synctexKey, stale },
-      sizeBytes,
-      log: parsed.log.slice(0, 512 * 1024),
-      diagnostics: parsed.diagnostics,
-      error: error ?? null,
-      finishedAt: new Date(),
-      durationMs,
-    })
-    .where(eq(projectJob.id, job.id));
-  await notifyProjectChanged(opts.bindings, opts.projectId);
+  await finishBuild(opts, organizationId, job, {
+    status: succeeded ? "succeeded" : "failed",
+    ...(succeeded ? { objectKey, sizeBytes: BigInt(parsed.pdfSize ?? 0) } : {}),
+    timeline: { synctexKey, stale },
+    log: parsed.log.slice(0, 512 * 1024),
+    diagnostics: parsed.diagnostics,
+    error: error ?? null,
+    requestDigest: sourceRevision,
+    durationMs,
+  });
 
   return {
     jobId: job.id,
@@ -336,10 +293,156 @@ export async function compileProject(opts: {
     sourceRevision,
     stale,
     pdfUrl: succeeded ? `/api/pdf/${opts.projectId}/${job.id}` : undefined,
-    synctexUrl: synctexKey
-      ? `/api/synctex/${opts.projectId}/${job.id}`
-      : undefined,
+    synctexUrl:
+      succeeded && synctexKey
+        ? `/api/synctex/${opts.projectId}/${job.id}`
+        : undefined,
   };
+}
+
+type Job = typeof projectJob.$inferSelect;
+
+const buildPrefix = ({ projectId, id }: Pick<Job, "projectId" | "id">) =>
+  `projects/${projectId}/builds/${id}/`;
+
+/**
+ * Takes one snapshot of the project's files for a build. Recording it with the
+ * running job keeps its objects while people go on editing.
+ */
+function pinSources(db: Db, projectId: string) {
+  return db.transaction(async (tx) => {
+    const organizationId = await lockProjectStorage(tx, projectId);
+    if (!organizationId) throw new CompileRefused("Project not found");
+    const nodes = await listProjectNodes(tx, projectId);
+    const [job] = await tx
+      .insert(projectJob)
+      .values({
+        projectId,
+        status: "running",
+        sizeBytes: 0n,
+        startedAt: new Date(),
+        sourceKeys: nodes.flatMap(({ objectKey }) => objectKey ?? []),
+      })
+      .returning();
+    return { organizationId, job: job!, nodes };
+  });
+}
+
+/** Reads the build settings from the snapshot, and names its revision. */
+async function describeBuild(
+  opts: Parameters<typeof compileProject>[0],
+  nodes: ProjectNodeWithPath[],
+) {
+  const toml = nodes.find(
+    ({ kind, path }) => kind === "text" && path === CONFIG_FILENAME,
+  );
+  const settings = await compileSettings(
+    nodes,
+    await readNodeText(opts.sources, toml?.objectKey ?? null),
+  );
+  const engine = opts.engine ?? settings.engine;
+  const wanted = opts.mainFile ?? settings.mainFile;
+  const mainFile = pickMainFile(nodes, wanted)?.path ?? wanted;
+  const sourceList = compileSources(nodes);
+  const sourceRevision = await sha256Hex(
+    JSON.stringify([engine, mainFile, sourceList]),
+  );
+  if (
+    opts.expectedSourceRevision &&
+    opts.expectedSourceRevision !== sourceRevision
+  )
+    throw new CompileRefused(
+      "Sources changed. Compile again for the latest PDF.",
+    );
+  return { engine, mainFile, sourceList, sourceRevision };
+}
+
+/**
+ * Records a result. A success replaces the artifacts of the build before it,
+ * and a failure leaves them in place.
+ */
+async function finishBuild(
+  { db, sources }: Pick<Parameters<typeof compileProject>[0], "db" | "sources">,
+  organizationId: string,
+  job: Job,
+  result: Partial<Job> & { status: "succeeded" | "failed" },
+) {
+  const { projectId } = job;
+  await db.transaction(async (tx) => {
+    await lockOrganizationWallet(tx, organizationId);
+    const discard = (jobs: Pick<Job, "projectId" | "id">[], after?: Date) =>
+      discardObjects(tx, {
+        organizationId,
+        projectId,
+        bucket: "artifacts",
+        keys: jobs.map(buildPrefix),
+        deleteAfter: after,
+      });
+    const built = await tx
+      .select({
+        id: projectJob.id,
+        projectId: projectJob.projectId,
+        createdAt: projectJob.createdAt,
+        timeline: projectJob.timeline,
+      })
+      .from(projectJob)
+      .where(
+        and(
+          eq(projectJob.projectId, projectId),
+          isNotNull(projectJob.objectKey),
+        ),
+      );
+    const superseded = built.some(
+      ({ createdAt }) => createdAt.getTime() > job.createdAt.getTime(),
+    );
+    const kept = result.status === "succeeded" && !superseded;
+    const [finished] = await tx
+      .update(projectJob)
+      .set({
+        ...result,
+        ...(kept ? {} : { objectKey: null, sizeBytes: 0n }),
+        sourceKeys: null,
+        finishedAt: new Date(),
+      })
+      .where(and(eq(projectJob.id, job.id), eq(projectJob.status, "running")))
+      .returning({ id: projectJob.id });
+    if (!finished || !kept) {
+      // A cancelled compiler may still be uploading.
+      await discard([job], new Date(Date.now() + BUILD_LOST_AFTER_MS));
+      return;
+    }
+    await discard(built);
+    for (const { id, timeline } of built)
+      await tx
+        .update(projectJob)
+        .set({
+          objectKey: null,
+          sizeBytes: 0n,
+          timeline: { ...timeline, synctexKey: undefined },
+        })
+        .where(eq(projectJob.id, id));
+  });
+  await collectGarbage(db, sources, projectId);
+  await announce(projectId, "project-changed");
+}
+
+/** Fails builds whose request ended before they could record a result. */
+export async function failLostBuilds(db: Db, sources: S3Client) {
+  const lost = await db
+    .select({ job: projectJob, organizationId: project.organizationId })
+    .from(projectJob)
+    .innerJoin(project, eq(project.id, projectJob.projectId))
+    .where(
+      and(
+        eq(projectJob.status, "running"),
+        lt(projectJob.createdAt, new Date(Date.now() - BUILD_LOST_AFTER_MS)),
+      ),
+    );
+  for (const { job, organizationId } of lost)
+    await finishBuild({ db, sources }, organizationId, job, {
+      status: "failed",
+      error: "The build was interrupted.",
+    });
 }
 
 export async function getCompileJob(db: Db, projectId: string, jobId: string) {

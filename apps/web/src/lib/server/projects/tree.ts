@@ -12,6 +12,7 @@ import { accountForStorage } from "#lib/server/billing/storage.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { project, projectNode } from "#lib/server/db/schema.ts";
 import { sha256Hex } from "#lib/server/projects/access.ts";
+import { discardObjects } from "#lib/server/projects/garbage.ts";
 
 export interface ProjectNodeRow {
   id: string;
@@ -20,6 +21,8 @@ export interface ProjectNodeRow {
   name: string;
   kind: "folder" | "text" | "binary";
   objectKey: string | null;
+  /** The live document has edits that `objectKey` does not hold yet. */
+  draft: boolean;
   sizeBytes: bigint;
   updatedAt: Date;
 }
@@ -82,6 +85,7 @@ export function buildNodePaths(nodes: ProjectNodeRow[]): ProjectNodeWithPath[] {
       name: node.name,
       kind: node.kind,
       objectKey: node.objectKey,
+      draft: node.draft,
       sizeBytes: Number(node.sizeBytes),
       updatedAt: node.updatedAt.toISOString(),
       path: pathOf(node),
@@ -122,21 +126,34 @@ export async function listProjectNodes(
   return buildNodePaths(rows);
 }
 
+/** A file points at a source object that storage does not have. */
+export class MissingSourceObject extends Error {
+  constructor(readonly objectKey: string) {
+    super(`Stored source is missing: ${objectKey}`);
+  }
+}
+
+async function readObject(sources: S3Client, objectKey: string) {
+  const { env } = await import("cloudflare:workers");
+  try {
+    const { Body } = await sources.send(
+      new GetObjectCommand({ Bucket: env.SOURCES_BUCKET, Key: objectKey }),
+    );
+    if (!Body) throw new MissingSourceObject(objectKey);
+    return Body;
+  } catch (error) {
+    if (error instanceof NoSuchKey) throw new MissingSourceObject(objectKey);
+    throw error;
+  }
+}
+
+/** A text file without an object was created empty and never written. */
 export async function readNodeText(
   sources: S3Client,
   objectKey: string | null,
 ): Promise<string> {
   if (!objectKey) return "";
-  try {
-    const { env } = await import("cloudflare:workers");
-    const { Body } = await sources.send(
-      new GetObjectCommand({ Bucket: env.SOURCES_BUCKET, Key: objectKey }),
-    );
-    return (await Body?.transformToString()) ?? "";
-  } catch (error) {
-    if (error instanceof NoSuchKey) return "";
-    throw error;
-  }
+  return (await readObject(sources, objectKey)).transformToString();
 }
 
 export async function readNodeBytes(
@@ -144,19 +161,13 @@ export async function readNodeBytes(
   objectKey: string | null,
 ): Promise<Uint8Array> {
   if (!objectKey) return new Uint8Array();
-  try {
-    const { env } = await import("cloudflare:workers");
-    const { Body } = await sources.send(
-      new GetObjectCommand({ Bucket: env.SOURCES_BUCKET, Key: objectKey }),
-    );
-    return (await Body?.transformToByteArray()) ?? new Uint8Array();
-  } catch (error) {
-    if (error instanceof NoSuchKey) return new Uint8Array();
-    throw error;
-  }
+  return (await readObject(sources, objectKey)).transformToByteArray();
 }
 
-async function lockProjectStorage(db: Db | Transaction, projectId: string) {
+export async function lockProjectStorage(
+  db: Db | Transaction,
+  projectId: string,
+) {
   const [row] = await db
     .select({ organizationId: project.organizationId })
     .from(project)
@@ -179,7 +190,8 @@ export async function saveNodeContent(
   contentType = "text/plain; charset=utf-8",
   opts: {
     expectedObjectKey?: string | null;
-    onExternalWrite?: (nodeId: string, text: string) => Promise<void>;
+    /** The content is the live text, so nothing is left to store. */
+    storesDraft?: boolean;
   } = {},
 ): Promise<
   | { ok: true; objectKey: string; sizeBytes: number; updatedAt: Date }
@@ -193,7 +205,7 @@ export async function saveNodeContent(
     return { ok: false, status: 413, error: "File exceeds maximum size limit" };
   }
 
-  const saved = await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const organizationId = await lockProjectStorage(tx, projectId);
     if (!organizationId)
       return { ok: false, status: 404, error: "Project not found" } as const;
@@ -239,21 +251,30 @@ export async function saveNodeContent(
 
     const hash = await sha256Hex(bytes);
     const objectKey = `projects/${projectId}/sources/${hash}`;
-    const { env } = await import("cloudflare:workers");
-    await sources.send(
-      new PutObjectCommand({
-        Bucket: env.SOURCES_BUCKET,
-        Key: objectKey,
-        Body: bytes,
-        ContentType: contentType,
-      }),
-    );
+    if (objectKey !== existing.objectKey) {
+      const { env } = await import("cloudflare:workers");
+      await sources.send(
+        new PutObjectCommand({
+          Bucket: env.SOURCES_BUCKET,
+          Key: objectKey,
+          Body: bytes,
+          ContentType: contentType,
+        }),
+      );
+      await discardObjects(tx, {
+        organizationId,
+        projectId,
+        bucket: "sources",
+        keys: [existing.objectKey],
+      });
+    }
 
     const now = new Date();
     const [updated] = await tx
       .update(projectNode)
       .set({
         objectKey,
+        ...(opts.storesDraft ? { draft: false } : {}),
         sizeBytes: BigInt(bytes.byteLength),
         updatedAt: now,
       })
@@ -286,16 +307,11 @@ export async function saveNodeContent(
 
     return {
       ok: true,
-      kind: existing.kind,
       objectKey,
       sizeBytes: bytes.byteLength,
       updatedAt: now,
     } as const;
   });
-  if (saved.ok && saved.kind === "text" && typeof content === "string") {
-    await opts.onExternalWrite?.(nodeId, content);
-  }
-  return saved;
 }
 
 async function assertValidParentFolder(
@@ -385,7 +401,6 @@ export async function createProjectNode(
     parentId?: string | null;
     content?: string | Uint8Array;
     contentType?: string;
-    onExternalWrite?: (nodeId: string, text: string) => Promise<void>;
   },
 ): Promise<
   | {
@@ -402,7 +417,7 @@ export async function createProjectNode(
   const kind = input.kind ?? "text";
   const parentId = input.parentId ?? null;
 
-  const created = await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const organizationId = await lockProjectStorage(tx, projectId);
     if (!organizationId)
       return { ok: false, status: 404, error: "Project not found" } as const;
@@ -466,10 +481,6 @@ export async function createProjectNode(
     const nodes = await listProjectNodes(tx, projectId);
     return { ok: true, node, nodes } as const;
   });
-  if (created.ok && kind === "text" && typeof input.content === "string") {
-    await input.onExternalWrite?.(created.node.id, input.content);
-  }
-  return created;
 }
 
 export async function writeProjectFileByPath(
@@ -482,7 +493,6 @@ export async function writeProjectFileByPath(
     kind?: "text" | "binary";
     contentType?: string;
     expectedObjectKey?: string | null;
-    onExternalWrite?: (nodeId: string, text: string) => Promise<void>;
   } = {},
 ): Promise<
   | {
@@ -528,10 +538,7 @@ export async function writeProjectFileByPath(
         (kind === "text"
           ? "text/plain; charset=utf-8"
           : "application/octet-stream"),
-      {
-        expectedObjectKey: opts.expectedObjectKey,
-        onExternalWrite: opts.onExternalWrite,
-      },
+      { expectedObjectKey: opts.expectedObjectKey },
     );
     if (!saved.ok) return saved;
     return {
@@ -561,7 +568,6 @@ export async function writeProjectFileByPath(
     parentId,
     content,
     contentType: opts.contentType,
-    onExternalWrite: opts.onExternalWrite,
   });
   if (!created.ok) return created;
 
@@ -703,6 +709,23 @@ export async function deleteProjectNode(
         ),
       );
 
+    await discardObjects(tx, {
+      organizationId,
+      projectId,
+      bucket: "sources",
+      keys: nodes.flatMap((node) =>
+        deleted.has(node.id) ? [node.objectKey] : [],
+      ),
+    });
+    await discardObjects(tx, {
+      organizationId,
+      projectId,
+      bucket: "documents",
+      keys: nodes.flatMap(({ id, kind }) =>
+        deleted.has(id) && kind === "text" ? [id] : [],
+      ),
+    });
+
     await tx
       .update(project)
       .set({ updatedAt: now })
@@ -714,55 +737,6 @@ export async function deleteProjectNode(
       nodes: await listProjectNodes(tx, projectId),
     };
   });
-}
-
-export async function deleteProjectFileByPath(
-  db: Db | Transaction,
-  projectId: string,
-  rawPath: string,
-): Promise<
-  | { ok: true; deletedIds: string[]; nodes: ProjectNodeWithPath[] }
-  | { ok: false; status: number; error: string }
-> {
-  const normalized = normalizeRelativePath(rawPath);
-  if (!normalized) {
-    return { ok: false, status: 400, error: "Invalid file path" };
-  }
-  const nodes = await listProjectNodes(db, projectId);
-  const target = nodes.find((n) => n.path === normalized);
-  if (!target) {
-    return { ok: false, status: 404, error: `File not found: ${normalized}` };
-  }
-  return deleteProjectNode(db, projectId, target.id);
-}
-
-export async function searchProjectFiles(
-  db: Db,
-  sources: S3Client,
-  projectId: string,
-  opts: { query: string; prefix: string; signal?: AbortSignal },
-) {
-  const needle = opts.query.toLowerCase();
-  const files = (await listProjectNodes(db, projectId)).filter(
-    (file) => file.kind === "text" && file.path.startsWith(opts.prefix),
-  );
-  const matches = [];
-  for (const file of files.slice(0, 50)) {
-    opts.signal?.throwIfAborted();
-    const text = (await readNodeText(sources, file.objectKey)).slice(
-      0,
-      200_000,
-    );
-    const index = text.toLowerCase().indexOf(needle);
-    if (index !== -1)
-      matches.push({
-        path: file.path,
-        line: text.slice(0, index).split("\n").length,
-        excerpt: text.slice(Math.max(0, index - 80), index + 160),
-      });
-    if (matches.length >= 12) break;
-  }
-  return { matches, truncated: files.length > 50 || matches.length === 12 };
 }
 
 export function projectAgentFiles(nodes: ProjectNodeWithPath[]) {

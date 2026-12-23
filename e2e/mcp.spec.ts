@@ -122,14 +122,16 @@ test("a read-only MCP client can read, refresh and be revoked, but not write", a
   expect(scopes).not.toContain("mcp:write");
   const read = await client.callTool({ name: "list_projects", arguments: {} });
   expect(read.isError).toBeFalsy();
-  const write = await client.callTool({
-    name: "create_project",
-    arguments: {
-      name: "Forbidden project",
-      files: [{ path: "main.tex", content: "Hello." }],
-    },
-  });
-  expect(write.isError).toBe(true);
+  const offered = (await client.listTools()).tools.map(({ name }) => name);
+  expect(offered).toContain("read_file");
+  for (const name of ["create_project", "edit_file", "delete_file", "git_sync"])
+    expect(offered).not.toContain(name);
+  await expect(
+    client.callTool({
+      name: "create_project",
+      arguments: { name: "Forbidden project" },
+    }),
+  ).rejects.toThrow();
   await client.close();
 
   const refresh = (refresh_token: string) =>
@@ -151,76 +153,105 @@ test("a read-only MCP client can read, refresh and be revoked, but not write", a
   expect(await denied.json()).toMatchObject({ error: "invalid_grant" });
 });
 
-test("external writes merge with live drafts, and conflicts wait for a choice", async ({
+test("OAuth forms are only exempt from the origin check without a browser", async ({
   page,
   baseURL,
 }) => {
-  const opened = page.waitForEvent("websocket", (socket) =>
-    /\/api\/collaboration\/[^/]+\/[0-9a-f-]+$/i.test(
-      new URL(socket.url()).pathname,
-    ),
+  const send = (path: string, headers: Record<string, string> = {}) =>
+    fetch(new URL(path, baseURL), {
+      method: "POST",
+      headers,
+      body: new URLSearchParams({ token: "unknown", client_id: "unknown" }),
+    }).then(({ status }) => status);
+  for (const endpoint of ["token", "revoke", "introspect"]) {
+    const path = `/api/auth/oauth2/${endpoint}`;
+    expect(await send(path)).not.toBe(403);
+    expect(await send(path, { Origin: "https://evil.example" })).toBe(403);
+    expect(await send(path, { Origin: "null" })).toBe(403);
+    expect(await send(path, { Cookie: "session=1" })).toBe(403);
+  }
+  expect(await send("/api/auth/oauth2/consent")).toBe(403);
+  expect(await send("/projects")).toBe(403);
+
+  // A signed-in person's browser cannot be made to submit a form either.
+  await page.route("https://evil.example/", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<form method="post" action="${baseURL}/settings/profile"><button>Go</button></form>`,
+    }),
   );
-  const editor = await createProject(page, "Drafts");
-  const [projectId, nodeId] = new URL((await opened).url()).pathname
-    .split("/")
-    .slice(-2);
-  const savedText = async () =>
-    (await page.request.get(`/api/sources/${projectId}/${nodeId}`)).text();
-  const original = await savedText();
+  await page.goto("https://evil.example/");
+  const [response] = await Promise.all([
+    page.waitForResponse((item) => item.request().method() === "POST"),
+    page.getByRole("button", { name: "Go" }).click(),
+  ]);
+  expect(response.status()).toBe(403);
+});
+
+test("an MCP client and people edit the same live document", async ({
+  page,
+  baseURL,
+}) => {
+  const editor = await createProject(
+    page,
+    "Live",
+    article("First sentence.\n\nSecond sentence."),
+  );
+  const projectId = new URL(page.url()).pathname.split("/").at(-1)!;
   const { client } = await authorize(page, baseURL!, "Allow");
-  const writeExternally = async (content: string) => {
-    const result = await client.callTool({
-      name: "write_files",
-      arguments: { projectId, files: [{ path: "main.tex", content }] },
+  const call = async (name: string, input: object) => {
+    const { content, isError } = await client.callTool({
+      name,
+      arguments: { projectId, ...input },
     });
-    expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+    const [first] = content as { type: string; text?: string }[];
+    return { isError: Boolean(isError), text: first?.text ?? "" };
   };
-  const peer = await page.context().newPage();
-  await peer.goto(page.url());
-  const peerEditor = peer.getByLabel("Source for main.tex");
-  await expect(peerEditor).toBeVisible();
+  const read = async () => {
+    const { text } = await call("read_file", { path: "main.tex" });
+    return JSON.parse(text) as { content: string; revision: string };
+  };
 
-  const draft = article("Checkpoint the synchronized draft.");
-  await editor.fill(draft);
-  await expect(peerEditor).toContainText("Checkpoint the synchronized draft.");
-  expect(await savedText()).toBe(original);
+  // Nothing has compiled or saved this text, and the client still sees it.
+  await expect.poll(async () => (await read()).content).toContain("Second");
+  const before = await read();
+  await editor.locator(".cm-line").nth(2).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Typed by a person.");
+  await expect
+    .poll(async () => (await read()).content)
+    .toContain("Typed by a person.");
+
+  const edited = await call("edit_file", {
+    path: "main.tex",
+    edits: [{ oldText: "Second sentence.", newText: "Written by a client." }],
+  });
+  expect(edited.isError, edited.text).toBe(false);
+  await expect(editor).toContainText("Written by a client.");
+  await expect(editor).toContainText("First sentence. Typed by a person.");
+
+  // Changes based on text that is gone are refused, not merged or dropped.
+  for (const stale of [
+    await call("edit_file", {
+      path: "main.tex",
+      edits: [{ oldText: "Second sentence.", newText: "Lost" }],
+    }),
+    await call("replace_file", {
+      path: "main.tex",
+      content: "Lost",
+      revision: before.revision,
+    }),
+  ])
+    expect(stale.isError).toBe(true);
+  await expect(editor).not.toContainText("Lost");
+
+  const replaced = await call("replace_file", {
+    path: "main.tex",
+    content: article("Replaced."),
+    revision: (await read()).revision,
+  });
+  expect(replaced.isError, replaced.text).toBe(false);
+  await expect(editor).toContainText("Replaced.");
   await compile(page);
-  expect(await savedText()).toBe(draft);
-
-  await editor.fill(article("Live edit."));
-  await expect(peerEditor).toContainText("Live edit.");
-  await writeExternally(draft.replace("{article}", "[11pt]{article}"));
-  await expect(peerEditor).toContainText(
-    String.raw`\documentclass[11pt]{article}`,
-  );
-  await expect(peerEditor).toContainText("Live edit.");
-
-  await editor.fill("Unsaved collaborator text.");
-  await expect(peerEditor).toContainText("Unsaved collaborator text.");
-  await writeExternally("External text.");
-  const conflictOn = (tab: Page) =>
-    tab.getByRole("alert").filter({ hasText: "The saved revision changed" });
-  const conflict = conflictOn(page);
-  await expect(conflict).toBeVisible();
-  await expect(editor).toContainText("Unsaved collaborator text.");
-  await page.getByRole("button", { name: "Compile", exact: true }).click();
-  await expect(
-    page.getByText(/conflicts with its saved revision/),
-  ).toBeVisible();
-  expect(await savedText()).toBe("External text.");
-  await peer.reload();
-  await expect(conflictOn(peer)).toBeVisible();
-  await conflict.getByRole("button", { name: "Keep live draft" }).click();
-  await expect(conflict).toBeHidden();
-  await expect(conflictOn(peer)).toBeHidden();
-  await expect.poll(savedText).toBe("Unsaved collaborator text.");
-
-  await editor.fill("Abandoned collaborator text.");
-  await expect(peerEditor).toContainText("Abandoned collaborator text.");
-  await writeExternally("Replacement text.");
-  await conflict.getByRole("button", { name: "Use saved revision" }).click();
-  await expect(editor).toContainText("Replacement text.");
-  await expect(peerEditor).toContainText("Replacement text.");
-  expect(await savedText()).toBe("Replacement text.");
   await client.close();
 });

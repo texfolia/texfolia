@@ -41,7 +41,7 @@ license is in `node_modules`, the Go module cache, or the engine image.
 - [Base UI](https://base-ui.com), [shadcn/ui](https://ui.shadcn.com),
   [Tailwind CSS](https://tailwindcss.com) and
   [Lucide](https://lucide.dev) (ISC).
-- [Cloudflare Workers](https://workers.cloudflare.com), Wrangler and workerd
+- [Cloudflare Workers](https://workers.cloudflare.com), the cf CLI and workerd
   (MIT, Apache-2.0).
 - [Better Auth](https://better-auth.com): accounts, organizations and Stripe
   billing (MIT).

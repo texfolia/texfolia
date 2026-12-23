@@ -20,6 +20,8 @@ export type SpellcheckOptions = {
   /** Whether grammar lints are shown as well as spelling. */
   grammar: boolean;
   checker: ProseChecker;
+  /** Milliseconds to wait after typing. CodeMirror uses its linters' longest. */
+  delay: number;
   /** Whether the personal dictionary accepts a word. */
   isKnown: (word: string) => boolean;
   /** Adds a word to the personal dictionary; omitted for read-only editors. */
@@ -181,7 +183,7 @@ export function spellcheck(options: SpellcheckOptions) {
         return toCodeMirrorDiagnostics(result.diagnostics);
       },
       {
-        delay: 500,
+        delay: options.delay,
         needsRefresh: (update) =>
           update.transactions.some((transaction) =>
             transaction.effects.some(

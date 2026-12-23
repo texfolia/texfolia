@@ -11,7 +11,7 @@
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": ["dist/**"],
+      "outputs": ["dist/**", ".cloudflare/output/**"],
       "outputLogs": "new-only"
     },
     "cloudflare:types": {
@@ -25,6 +25,11 @@
     },
     "dev": {
       "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["*"]
+    },
+    "preview": {
       "cache": false,
       "persistent": true,
       "passThroughEnv": ["*"]
@@ -177,7 +182,7 @@
       "cache": false
     },
     // The browser modules, for the parity check, the benchmark and the copies
-    // checked in to @texfolia/lint and @texfolia/fmt.
+    // checked in to @texfolia/lint, @texfolia/fmt and @texfolia/prose.
     "//#build:lint-wasm": {
       "command": [
         "sh",
@@ -195,6 +200,15 @@
       ],
       "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
       "outputs": ["target/texfolia-fmt-wasm/**"]
+    },
+    "//#build:prose-wasm": {
+      "command": [
+        "sh",
+        "-ec",
+        "cargo build --locked --package=texfolia_prose_wasm --profile=wasm --target=wasm32-unknown-unknown; rm -rf target/texfolia-prose-wasm; wasm-bindgen --target web --out-dir target/texfolia-prose-wasm --out-name prose target/wasm32-unknown-unknown/wasm/texfolia_prose_wasm.wasm"
+      ],
+      "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
+      "outputs": ["target/texfolia-prose-wasm/**"]
     },
     "//#latex-core:parity": {
       "dependsOn": [

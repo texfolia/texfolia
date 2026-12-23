@@ -2,8 +2,25 @@
   "$schema": "https://v2-11-13.turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
-    "build": {
-      "outputs": [".cloudflare/output/**"]
+    // The internal Workers run beside the web Worker, as they do when deployed.
+    "dev": {
+      "with": [
+        "@texfolia/web-collaboration#dev",
+        "@texfolia/web-runtime#dev",
+        "@texfolia/web-streams#dev"
+      ]
+    },
+    "preview": {
+      "dependsOn": ["^build"],
+      "with": [
+        "@texfolia/web-collaboration#preview",
+        "@texfolia/web-runtime#preview",
+        "@texfolia/web-streams#preview"
+      ]
+    },
+    // A Worker deploys after the ones it binds to.
+    "deploy": {
+      "dependsOn": ["build", "@texfolia/web-runtime#deploy"]
     },
     "test": {
       "inputs": [

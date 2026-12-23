@@ -1,8 +1,13 @@
-import { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } from "$app/env/private";
+import { env } from "cloudflare:workers";
 
 import { createStripeClient } from "#lib/server/billing/stripe.ts";
 
-export const stripeClient = createStripeClient(
-  STRIPE_SECRET_KEY,
-  STRIPE_WEBHOOK_SECRET,
-);
+let client: ReturnType<typeof createStripeClient>;
+
+/** Created on first use, because SvelteKit's build loads this without an env. */
+export function getStripeClient() {
+  return (client ??= createStripeClient(
+    env.STRIPE_SECRET_KEY,
+    env.STRIPE_WEBHOOK_SECRET,
+  ));
+}

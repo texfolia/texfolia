@@ -14,10 +14,7 @@ import {
 export { expect };
 
 // Miniflare writes each sent email's text part to a file here.
-const emailDir = join(
-  import.meta.dirname,
-  "../apps/web/.cloudflare/.wrangler/tmp/email",
-);
+const emailDir = join(import.meta.dirname, "../apps/web/.cloudflare/tmp/email");
 
 async function sentEmails() {
   const files = await readdir(emailDir, { recursive: true }).catch(
@@ -109,6 +106,27 @@ export async function createProject(page: Page, name: string, source?: string) {
   const editor = page.getByLabel("Source for main.tex");
   await editor.waitFor();
   if (source) await editor.fill(source);
+  return editor;
+}
+
+export function fileTree(page: Page) {
+  return page.getByRole("tree", { name: "Project files" });
+}
+
+export async function treeMenu(page: Page, item: string, action: string) {
+  await fileTree(page)
+    .getByRole("treeitem", { name: item, exact: true })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+export async function newFile(page: Page, name: string) {
+  await treeMenu(page, "main.tex", "New file…");
+  const input = page.getByLabel("New file name", { exact: true });
+  await input.fill(name);
+  await input.press("Enter");
+  const editor = page.getByLabel(`Source for ${name}`);
+  await editor.waitFor();
   return editor;
 }
 

@@ -4,6 +4,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { lockOrganizationWallet } from "#lib/server/billing/ledger.ts";
 import { accountForStorage } from "#lib/server/billing/storage.ts";
+import { checkpointDrafts } from "#lib/server/collaboration.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import {
   project,
@@ -15,6 +16,11 @@ import {
   canManage,
   resolveProjectAccess,
 } from "#lib/server/projects/access.ts";
+import {
+  discardProject,
+  withProjectObjects,
+} from "#lib/server/projects/garbage.ts";
+import { accessChanged } from "#lib/server/projects/membership.ts";
 import {
   listProjectNodes,
   readNodeBytes,
@@ -155,11 +161,13 @@ export async function createProjectWithFiles(
     gitBranch?: string;
   },
 ) {
-  return db.transaction(async (tx) => {
+  const id = crypto.randomUUID();
+  const creation = db.transaction(async (tx) => {
     await lockOrganizationWallet(tx, opts.organizationId);
     const [created] = await tx
       .insert(project)
       .values({
+        id,
         organizationId: opts.organizationId,
         name: opts.name.trim() || "Untitled Project",
         gitUrl: opts.gitUrl ?? null,
@@ -203,6 +211,16 @@ export async function createProjectWithFiles(
 
     return created;
   });
+  try {
+    return await creation;
+  } catch (error) {
+    // Files that were uploaded before the failure belong to no project.
+    await discardProject(db, {
+      organizationId: opts.organizationId,
+      projectId: id,
+    });
+    throw error;
+  }
 }
 
 export async function duplicateProject(
@@ -220,25 +238,21 @@ export async function duplicateProject(
     return { ok: false, status: 404, error: "Project not found" };
   }
 
-  const nodes = await listProjectNodes(db, sourceProjectId);
-  const files: StarterFile[] = [];
-
-  for (const node of nodes) {
-    if (node.kind === "folder") continue;
-    if (node.kind === "text") {
-      files.push({
-        path: node.path,
-        kind: "text",
-        content: await readNodeText(sources, node.objectKey),
-      });
-    } else {
-      files.push({
-        path: node.path,
-        kind: "binary",
-        content: await readNodeBytes(sources, node.objectKey),
-      });
-    }
-  }
+  const stored = await checkpointDrafts(db, sourceProjectId);
+  if (!stored.ok) return stored;
+  const files = await withProjectObjects(db, sourceProjectId, async (tx) => {
+    const nodes = await listProjectNodes(tx, sourceProjectId);
+    return Promise.all(
+      nodes.flatMap(({ kind, path, objectKey }) =>
+        kind === "folder"
+          ? []
+          : (kind === "text" ? readNodeText : readNodeBytes)(
+              sources,
+              objectKey,
+            ).then((content): StarterFile => ({ path, kind, content })),
+      ),
+    );
+  });
 
   const created = await createProjectWithFiles(db, sources, {
     organizationId: targetOrganizationId,
@@ -300,6 +314,7 @@ export async function trashProject(
       .returning({ id: project.id });
     if (updated) await accountForStorage(tx, organizationId);
   });
+  await accessChanged(db, [projectId]);
   return { ok: true };
 }
 
@@ -352,6 +367,7 @@ export async function permanentlyDeleteProject(
   await db.transaction(async (tx) => {
     const organizationId = access.project.organizationId;
     await lockOrganizationWallet(tx, organizationId);
+    await discardProject(tx, { organizationId, projectId });
     await tx.delete(project).where(eq(project.id, projectId));
     await accountForStorage(tx, organizationId);
   });

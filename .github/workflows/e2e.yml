@@ -32,14 +32,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
-      - name: Build the web app while the local services start
+      - name: Install while the local services start
         run: |
           docker compose up --wait --quiet-pull &
           services=$!
-          bun install --frozen-lockfile --filter=texfolia --filter=web
+          bun install --frozen-lockfile --filter=texfolia --filter=web --filter="./apps/web/workers/*"
           bun scripts/copy-env-examples.ts
           bun run playwright install chromium --only-shell
-          bun run build --filter=web
           wait $services
       - run: bun run db:push
       - run: bun run test:e2e

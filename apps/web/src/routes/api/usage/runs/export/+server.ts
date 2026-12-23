@@ -1,7 +1,7 @@
 import { error } from "@sveltejs/kit";
 import { desc, eq } from "drizzle-orm";
 
-import { aiThread, aiTurn, project } from "#lib/server/db/schema.ts";
+import { aiRun, aiThread, project } from "#lib/server/db/schema.ts";
 
 import type { RequestHandler } from "./$types";
 
@@ -10,19 +10,19 @@ export const GET: RequestHandler = async ({ locals }) => {
 
   const rows = await locals.db
     .select({
-      id: aiTurn.id,
-      createdAt: aiTurn.createdAt,
-      finishedAt: aiTurn.finishedAt,
-      status: aiTurn.status,
-      model: aiTurn.model,
+      id: aiRun.id,
+      createdAt: aiRun.startedAt,
+      finishedAt: aiRun.finishedAt,
+      status: aiRun.status,
+      model: aiRun.model,
       projectName: project.name,
       threadTitle: aiThread.title,
     })
-    .from(aiTurn)
-    .innerJoin(aiThread, eq(aiThread.id, aiTurn.threadId))
+    .from(aiRun)
+    .innerJoin(aiThread, eq(aiThread.id, aiRun.threadId))
     .innerJoin(project, eq(project.id, aiThread.projectId))
-    .where(eq(aiTurn.userId, locals.user.id))
-    .orderBy(desc(aiTurn.createdAt))
+    .where(eq(aiRun.userId, locals.user.id))
+    .orderBy(desc(aiRun.startedAt))
     .limit(500);
 
   const esc = (s: string) => `"${s.replaceAll('"', '""')}"`;

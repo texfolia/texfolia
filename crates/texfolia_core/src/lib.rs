@@ -10,10 +10,12 @@ mod document;
 pub mod format;
 pub mod includes;
 mod messages;
+pub mod prose;
 pub mod rules;
 mod scanner;
 mod suppressions;
 pub mod symbols;
+pub mod syntax;
 mod text;
 mod unicode;
 
@@ -26,4 +28,5 @@ pub use includes::{IncludeDirective, SplicedFile, SplicedSegment, find_includes,
 pub use rules::{Category, FixKind, RULES, Rule, RuleMeta};
 pub use scanner::{Delimiter, EnvironmentKind, Event, EventKind, Mode, Span};
 pub use symbols::{DocumentSymbols, IncludeSymbol, OutlineItem, SymbolAt};
+pub use syntax::{SyntaxKind, SyntaxNode};
 pub use text::Unit;

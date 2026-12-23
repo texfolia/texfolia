@@ -1,9 +1,4 @@
-import {
-  ProseDocument,
-  type ProseRun,
-  proseRuns,
-  proseRunSource,
-} from "@texfolia/latex-prose";
+import { initProse, ProseDocument, type ProseRun } from "@texfolia/prose";
 import { Dialect, LocalLinter, SuggestionKind } from "harper.js";
 import { binary } from "harper.js/binary";
 
@@ -12,7 +7,6 @@ import type {
   ProseRequest,
   ProseResponse,
   ProseSuggestion,
-  ProseTextDelta,
   SourceProseDiagnostic,
 } from "./checker";
 import type { SpellingDialect } from "./languages";
@@ -46,7 +40,7 @@ function mapSuggestionKind(kind: SuggestionKind): ProseSuggestion["kind"] {
 }
 
 /** Lints one run of prose, with UTF-16 offsets into it. */
-export async function lintText(
+async function lintText(
   linter: LocalLinter,
   text: string,
 ): Promise<ProseLint[]> {
@@ -83,10 +77,8 @@ const maxSuggestions = 5;
 const urgentMargin = 4_000;
 const spellingKinds = new Set(["Spelling", "Typo"]);
 const runCache = new LruCache<string, ProseLint[]>(20_000);
-const documents = new Map<
-  number,
-  { prose: ProseDocument; text: string; runs: ProseRun[] }
->();
+type OpenDocument = { prose: ProseDocument; text: string; runs: ProseRun[] };
+const documents = new Map<number, OpenDocument>();
 const generations = new Map<number, number>();
 
 function bumpGeneration(docId: number): number {
@@ -95,12 +87,10 @@ function bumpGeneration(docId: number): number {
   return next;
 }
 
-function applyTextDeltas(text: string, changes: readonly ProseTextDelta[]) {
-  let next = text;
-  for (const { from, to, insert } of changes) {
-    next = next.slice(0, from) + insert + next.slice(to);
-  }
-  return next;
+function openDocument(docId: number, text: string) {
+  documents.get(docId)?.prose.dispose();
+  const prose = new ProseDocument(text, { mode: "check" });
+  documents.set(docId, { prose, text, runs: prose.runs() });
 }
 
 /**
@@ -110,32 +100,20 @@ function applyTextDeltas(text: string, changes: readonly ProseTextDelta[]) {
 function syncDocumentState(
   request: Extract<ProseRequest, { type: "check-document" }>,
 ): boolean {
-  let state = documents.get(request.docId);
+  const state = documents.get(request.docId);
   if (request.text !== undefined) {
-    if (state) {
-      if (state.text !== request.text) {
-        state.prose.setText(request.text);
-        state.text = request.text;
-        state.runs = proseRuns(state.prose);
-      }
-    } else {
-      const prose = new ProseDocument(request.text, { mode: "check" });
-      state = { prose, text: request.text, runs: proseRuns(prose) };
-      documents.set(request.docId, state);
-    }
+    if (state?.text !== request.text) openDocument(request.docId, request.text);
     return true;
   }
-  if (request.changes && request.changes.length > 0) {
-    if (!state) return false;
-    const nextText = applyTextDeltas(state.text, request.changes);
-    if (nextText !== state.text) {
-      state.prose.setText(nextText);
-      state.text = nextText;
-      state.runs = proseRuns(state.prose);
+  if (!state) return false;
+  if (request.changes?.length) {
+    for (const { from, to, insert } of request.changes) {
+      state.prose.replace(from, to, insert);
+      state.text = state.text.slice(0, from) + insert + state.text.slice(to);
     }
-    return true;
+    state.runs = state.prose.runs();
   }
-  return state !== undefined;
+  return true;
 }
 
 /** Whether a flagged word is worth reporting: acronyms and numbers aren't. */
@@ -163,11 +141,12 @@ function nearPlaceholder(
 }
 
 function mapRunLint(
-  source: string,
-  run: ProseRun,
+  { prose, text: source, runs }: OpenDocument,
+  index: number,
   lint: ProseLint,
   grammar: boolean,
 ): SourceProseDiagnostic | undefined {
+  const run = runs[index]!;
   const spelling = spellingKinds.has(lint.kind);
   if (!spelling && !grammar) return undefined;
   // Placeholders stand for math and citations, whose words Harper can't
@@ -179,7 +158,7 @@ function mapRunLint(
     return undefined;
   const problem = run.text.slice(lint.from, lint.to);
   if (spelling && !checkable(problem)) return undefined;
-  const { from, to } = proseRunSource(run, lint.from, lint.to);
+  const { from, to } = prose.source(index, lint.from, lint.to);
   if (to <= from && lint.to > lint.from) return undefined;
   const exact = source.slice(from, to) === problem;
   const message = lint.message.replace(/`([^`]*)`/g, "“$1”");
@@ -212,21 +191,19 @@ async function checkDocument(
     };
   }
 
-  const { text, runs } = state;
+  const { runs } = state;
   const { language, grammar, viewportFrom, viewportTo, urgentOnly } = request;
   const onScreen: string[] = [];
   const offScreen: string[] = [];
   const seen = new Set<string>();
 
-  for (const run of runs) {
-    const key = `${language}\u0000${run.text}`;
-    if (runCache.get(key) !== undefined || seen.has(run.text)) continue;
-    seen.add(run.text);
-    const from = run.map[1] as number;
-    const to = run.map.at(-2) as number;
+  for (const { text, from, to } of runs) {
+    const key = `${language}\u0000${text}`;
+    if (runCache.get(key) !== undefined || seen.has(text)) continue;
+    seen.add(text);
     if (to >= viewportFrom - urgentMargin && from <= viewportTo + urgentMargin)
-      onScreen.push(run.text);
-    else offScreen.push(run.text);
+      onScreen.push(text);
+    else offScreen.push(text);
   }
 
   const toLint = urgentOnly ? onScreen : [...onScreen, ...offScreen];
@@ -247,11 +224,11 @@ async function checkDocument(
   }
 
   const diagnostics: SourceProseDiagnostic[] = [];
-  for (const run of runs) {
+  for (const [index, run] of runs.entries()) {
     const lints = runCache.get(`${language}\u0000${run.text}`);
     if (!lints) continue;
     for (const lint of lints) {
-      const mapped = mapRunLint(text, run, lint, grammar);
+      const mapped = mapRunLint(state, index, lint, grammar);
       if (mapped) diagnostics.push(mapped);
     }
   }
@@ -263,16 +240,10 @@ async function checkDocument(
   };
 }
 
-type QueuedWork =
-  | {
-      kind: "check";
-      request: Extract<ProseRequest, { type: "check-document" }>;
-      generation: number;
-    }
-  | {
-      kind: "texts";
-      request: Extract<ProseRequest, { texts: string[] }>;
-    };
+type QueuedWork = {
+  request: Extract<ProseRequest, { type: "check-document" }>;
+  generation: number;
+};
 
 const urgentQueue: QueuedWork[] = [];
 const backgroundQueue: QueuedWork[] = [];
@@ -282,7 +253,7 @@ function cancelQueuedChecks(docId: number) {
   for (const queue of [urgentQueue, backgroundQueue]) {
     for (let i = queue.length - 1; i >= 0; i--) {
       const item = queue[i]!;
-      if (item.kind === "check" && item.request.docId === docId) {
+      if (item.request.docId === docId) {
         queue.splice(i, 1);
         self.postMessage({
           id: item.request.id,
@@ -302,15 +273,7 @@ async function pumpQueue() {
       const item = urgentQueue.shift() ?? backgroundQueue.shift()!;
       let response: ProseResponse;
       try {
-        if (item.kind === "check") {
-          response = await checkDocument(item.request, item.generation);
-        } else {
-          const activeLinter = await harper(item.request.language);
-          const lints: ProseLint[][] = [];
-          for (const text of item.request.texts)
-            lints.push(await lintText(activeLinter, text));
-          response = { id: item.request.id, lints };
-        }
+        response = await checkDocument(item.request, item.generation);
       } catch (cause) {
         response = {
           id: item.request.id,
@@ -325,43 +288,46 @@ async function pumpQueue() {
   }
 }
 
-self.onmessage = ({ data }: MessageEvent<ProseRequest>) => {
-  if ("type" in data) {
-    if (data.type === "cancel-document") {
-      bumpGeneration(data.docId);
-      cancelQueuedChecks(data.docId);
-      self.postMessage({
-        id: data.id,
-        cancelled: true,
-      } satisfies ProseResponse);
-      return;
-    }
-    if (data.type === "close-document") {
-      bumpGeneration(data.docId);
-      cancelQueuedChecks(data.docId);
-      documents.delete(data.docId);
-      generations.delete(data.docId);
-      self.postMessage({ id: data.id, closed: true } satisfies ProseResponse);
-      return;
-    }
-    // Apply text/delta immediately in arrival order, then supersede older queued checks.
-    const hasDoc = syncDocumentState(data);
-    const generation = bumpGeneration(data.docId);
-    cancelQueuedChecks(data.docId);
-    if (!hasDoc) {
-      self.postMessage({
-        id: data.id,
-        diagnostics: [],
-        hasMore: false,
-        needsFullText: true,
-      } satisfies ProseResponse);
-      return;
-    }
-    const target = data.urgentOnly ? urgentQueue : backgroundQueue;
-    target.push({ kind: "check", request: data, generation });
-    void pumpQueue();
+// Requests wait for the same promise, so they are handled in order.
+self.onmessage = async ({ data }: MessageEvent<ProseRequest>) => {
+  try {
+    await initProse();
+  } catch (cause) {
+    self.postMessage({
+      id: data.id,
+      error: cause instanceof Error ? cause.message : "Harper failed to load.",
+    } satisfies ProseResponse);
     return;
   }
-  urgentQueue.push({ kind: "texts", request: data });
+  if (data.type === "cancel-document") {
+    bumpGeneration(data.docId);
+    cancelQueuedChecks(data.docId);
+    self.postMessage({ id: data.id, cancelled: true } satisfies ProseResponse);
+    return;
+  }
+  if (data.type === "close-document") {
+    bumpGeneration(data.docId);
+    cancelQueuedChecks(data.docId);
+    documents.get(data.docId)?.prose.dispose();
+    documents.delete(data.docId);
+    generations.delete(data.docId);
+    self.postMessage({ id: data.id, closed: true } satisfies ProseResponse);
+    return;
+  }
+  // Apply text/delta immediately in arrival order, then supersede older queued checks.
+  const hasDoc = syncDocumentState(data);
+  const generation = bumpGeneration(data.docId);
+  cancelQueuedChecks(data.docId);
+  if (!hasDoc) {
+    self.postMessage({
+      id: data.id,
+      diagnostics: [],
+      hasMore: false,
+      needsFullText: true,
+    } satisfies ProseResponse);
+    return;
+  }
+  const target = data.urgentOnly ? urgentQueue : backgroundQueue;
+  target.push({ request: data, generation });
   void pumpQueue();
 };

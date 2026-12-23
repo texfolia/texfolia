@@ -1,376 +1,141 @@
 import { toolDefinition } from "@tanstack/ai";
-import { compileEngines } from "@texfolia/latex";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import {
-  commitLiveProjectText,
-  notifyCollaborationExternalWrite,
-  notifyProjectChanged,
-} from "#lib/server/collaboration.ts";
-import { compileProject, getCompileArtifact } from "#lib/server/compile.ts";
+import { getCompileArtifact } from "#lib/server/compile.ts";
 import { user } from "#lib/server/db/schema.ts";
 import {
   listUserOrganizations,
   resolveUserOrganization,
 } from "#lib/server/organizations.ts";
 import {
-  canWrite,
   listUserProjects,
   resolveProjectAccess,
 } from "#lib/server/projects/access.ts";
 import { createProjectWithFiles } from "#lib/server/projects/lifecycle.ts";
-import {
-  applyReviewOperation,
-  reviewOperationSchema,
-} from "#lib/server/projects/reviews.ts";
-import {
-  projectGitActionTool,
-  projectIdField,
-  projectInspectionTools,
-} from "#lib/server/projects/tools.ts";
-import {
-  deleteProjectFileByPath,
-  listProjectNodes,
-  writeProjectFileByPath,
-} from "#lib/server/projects/tree.ts";
+import { projectTools } from "#lib/server/projects/tools.ts";
 
-const fileEntrySchema = v.object({
-  path: v.pipe(v.string(), v.regex(/\S/)),
-  content: v.string(),
+const text = v.pipe(v.string(), v.regex(/\S/));
+const artifact = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
+  jobId: v.pipe(v.string(), v.uuid()),
 });
 
-const createProjectArgsSchema = v.object({
-  name: v.pipe(v.string(), v.regex(/\S/), v.maxLength(160)),
-  organizationId: v.optional(v.pipe(v.string(), v.regex(/\S/))),
-  files: v.optional(v.array(fileEntrySchema)),
-});
-
-const projectIdArgsSchema = v.object({
-  projectId: projectIdField,
-});
-
-const readFileArgsSchema = v.object({
-  ...projectIdArgsSchema.entries,
-  path: v.pipe(v.string(), v.regex(/\S/)),
-});
-
-const writeFileEntrySchema = v.object({
-  ...fileEntrySchema.entries,
-  encoding: v.optional(v.picklist(["utf8", "base64"]), "utf8"),
-  expectedRevision: v.optional(v.nullable(v.string())),
-});
-
-const writeFilesArgsSchema = v.object({
-  projectId: projectIdField,
-  files: v.pipe(
-    v.array(writeFileEntrySchema),
-    v.minLength(1),
-    v.maxLength(200),
-  ),
-});
-
-const compileArgsSchema = v.object({
-  projectId: projectIdField,
-  engine: v.optional(v.picklist(compileEngines)),
-  mainFile: v.optional(v.pipe(v.string(), v.regex(/\S/))),
-  expectedSourceRevision: v.optional(
-    v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/)),
-  ),
-});
-
-function failTool(message: string): never {
-  throw new Error(message);
-}
-
-async function getToolActor(locals: App.Locals, userId: string) {
-  const [actor] = await locals.db
-    .select({ id: user.id, name: user.name, email: user.email })
-    .from(user)
-    .where(eq(user.id, userId));
-  if (!actor) throw new Error("User account no longer exists.");
-  return actor;
-}
-
-export function remoteProjectTools(
+/** The project tools an agent has, and the ones that reach across projects. */
+export async function remoteProjectTools(
   locals: App.Locals,
   userId: string,
   canWriteScope: boolean,
 ) {
-  const { bindings } = locals;
-  const requireWriteScope = () => {
-    if (!canWriteScope)
-      failTool("Insufficient scope: mcp:write is required for this tool.");
-  };
-  const projectAccess = async (projectId: string) => {
-    const access = await resolveProjectAccess(locals.db, projectId, userId);
-    if (!access) failTool("Project not found.");
-    return access;
+  const { db, s3, bindings } = locals;
+  const [actor] = await db
+    .select({ id: user.id, name: user.name, email: user.email })
+    .from(user)
+    .where(eq(user.id, userId));
+  if (!actor) throw new Error("User account no longer exists.");
+
+  const readArtifact = async (
+    { projectId, jobId }: v.InferOutput<typeof artifact>,
+    kind: "pdf" | "synctex",
+    mimeType: string,
+  ) => {
+    if (!(await resolveProjectAccess(db, projectId, userId)))
+      throw new Error("Project not found.");
+    const object = await getCompileArtifact(db, s3, projectId, jobId, kind);
+    if (!object)
+      throw new Error(
+        "This build has no output. Only the latest successful build is kept.",
+      );
+    return {
+      content: [
+        {
+          type: "resource" as const,
+          resource: {
+            uri: `texfolia://projects/${projectId}/builds/${jobId}/output.${kind}`,
+            mimeType,
+            blob: await object.transformToString("base64"),
+          },
+        },
+      ],
+    };
   };
 
+  const createProject = toolDefinition({
+    name: "create_project",
+    description: "Create a new LaTeX project from files.",
+    inputSchema: toStandardJsonSchema(
+      v.object({
+        name: v.pipe(text, v.maxLength(160)),
+        organizationId: v.optional(text),
+        files: v.optional(
+          v.array(v.object({ path: text, content: v.string() })),
+        ),
+      }),
+    ),
+  }).server(async ({ name, organizationId, files }) => {
+    const allowed = await bindings?.MCP_PROJECT_CREATES?.limit({ key: userId });
+    if (allowed && !allowed.success)
+      throw new Error("Project creation rate limit exceeded.");
+    const organization = await resolveUserOrganization(
+      db,
+      userId,
+      organizationId,
+    );
+    if (!organization)
+      throw new Error("You do not belong to the requested organization.");
+    const starting = files?.length
+      ? files
+      : [{ path: "main.tex", content: "" }];
+    const created = await createProjectWithFiles(db, s3, {
+      organizationId: organization.id,
+      name,
+      files: starting,
+    });
+    return {
+      projectId: created.id,
+      organizationId: created.organizationId,
+      name: created.name,
+      files: starting.map(({ path }) => path),
+    };
+  });
+
   return [
-    ...projectInspectionTools(locals, userId),
+    ...projectTools({
+      services: locals,
+      actor: { ...actor, agent: false },
+      decide: () => (canWriteScope ? "allow" : "deny"),
+      beforeBuild: async () => {
+        const allowed = await bindings?.MCP_COMPILES?.limit({ key: userId });
+        if (allowed && !allowed.success)
+          throw new Error("Compile rate limit exceeded.");
+      },
+    }),
     toolDefinition({
       name: "list_projects",
       description:
         "List the Texfolia projects you can open, most recently updated first.",
       inputSchema: toStandardJsonSchema(v.object({})),
-    }).server(async () => {
-      return {
-        projects: await listUserProjects(locals.db, userId),
-      };
-    }),
+    }).server(async () => ({ projects: await listUserProjects(db, userId) })),
     toolDefinition({
       name: "list_organizations",
       description: "List the organizations you belong to.",
       inputSchema: toStandardJsonSchema(v.object({})),
-    }).server(async () => {
-      return {
-        organizations: await listUserOrganizations(locals.db, userId),
-      };
-    }),
-    toolDefinition({
-      name: "create_project",
-      description: "Create a new LaTeX project from files.",
-      inputSchema: toStandardJsonSchema(createProjectArgsSchema),
-    }).server(async (input) => {
-      requireWriteScope();
-      const createLimiter = bindings?.MCP_PROJECT_CREATES;
-      if (createLimiter) {
-        const allowed = await createLimiter.limit({ key: userId });
-        if (!allowed.success) {
-          return failTool("Project creation rate limit exceeded.");
-        }
-      }
-      const org = await resolveUserOrganization(
-        locals.db,
-        userId,
-        input.organizationId,
-      );
-      if (!org) {
-        return failTool("You do not belong to the requested organization.");
-      }
-      const files =
-        input.files && input.files.length > 0
-          ? input.files
-          : [{ path: "main.tex", content: "" }];
-      const created = await createProjectWithFiles(locals.db, locals.s3, {
-        organizationId: org.id,
-        name: input.name,
-        files,
-      });
-      return {
-        projectId: created.id,
-        organizationId: created.organizationId,
-        name: created.name,
-        files: files.map((f) => f.path),
-      };
-    }),
-    toolDefinition({
-      name: "write_files",
-      description:
-        "Create or replace project files. Supply the revision returned by read_file for checked replacements.",
-      inputSchema: toStandardJsonSchema(writeFilesArgsSchema),
-    }).server(async ({ projectId, files: inputFiles }) => {
-      requireWriteScope();
-      const access = await projectAccess(projectId);
-      if (!canWrite(access.role)) return failTool("Write access required.");
-      const files = inputFiles.map((file) => ({
-        ...file,
-        bytes:
-          file.encoding === "base64"
-            ? Buffer.from(file.content, "base64")
-            : null,
-      }));
-      if (
-        files.some(
-          ({ bytes, content }) => bytes && bytes.toString("base64") !== content,
-        )
-      ) {
-        return failTool("Binary content must use standard padded base64.");
-      }
-      const written: string[] = [];
-      for (const file of files) {
-        if (!file.bytes) {
-          const existing = (await listProjectNodes(locals.db, projectId)).find(
-            (node) => node.path === file.path && node.kind === "text",
-          );
-          if (existing) {
-            const saved = await commitLiveProjectText({
-              bindings,
-              db: locals.db,
-              sources: locals.s3,
-              projectId,
-              nodeId: existing.id,
-              content: file.content,
-              expectedObjectKey: file.expectedRevision,
-            });
-            if (!saved.ok) {
-              return failTool(
-                written.length
-                  ? `${saved.error}. Files already written: ${written.join(", ")}.`
-                  : saved.error,
-              );
-            }
-            written.push(existing.path);
-            continue;
-          }
-        }
-        const res = await writeProjectFileByPath(
-          locals.db,
-          locals.s3,
-          projectId,
-          file.path,
-          file.bytes ?? file.content,
-          { expectedObjectKey: file.expectedRevision },
-        );
-        if (!res.ok) {
-          return failTool(
-            written.length
-              ? `${res.error}. Files already written: ${written.join(", ")}.`
-              : res.error,
-          );
-        }
-        if (!file.bytes) {
-          await notifyCollaborationExternalWrite(
-            bindings,
-            projectId,
-            res.nodeId,
-            file.content,
-          );
-        }
-        written.push(res.path);
-      }
-      await notifyProjectChanged(bindings, projectId);
-      return { files: written };
-    }),
-    toolDefinition({
-      name: "delete_file",
-      description: "Delete a file from a project.",
-      inputSchema: toStandardJsonSchema(readFileArgsSchema),
-    }).server(async ({ projectId, path }) => {
-      requireWriteScope();
-      const access = await projectAccess(projectId);
-      if (!canWrite(access.role)) return failTool("Write access required.");
-      const res = await deleteProjectFileByPath(locals.db, projectId, path);
-      if (!res.ok) return failTool(res.error);
-      await notifyProjectChanged(bindings, projectId);
-      return { deleted: path };
-    }),
-    toolDefinition({
-      name: "compile",
-      description: "Compile a saved project revision to PDF.",
-      inputSchema: toStandardJsonSchema(compileArgsSchema),
-    }).server(async ({ projectId, ...options }, ctx) => {
-      requireWriteScope();
-      const access = await projectAccess(projectId);
-      if (!canWrite(access.role)) return failTool("Write access required.");
-      const compileLimiter = bindings?.MCP_COMPILES;
-      if (compileLimiter) {
-        const allowed = await compileLimiter.limit({ key: userId });
-        if (!allowed.success) {
-          return failTool("Compile rate limit exceeded.");
-        }
-      }
-      const res = await compileProject({
-        db: locals.db,
-        sources: locals.s3,
-        bindings,
-        projectId,
-        userId,
-        engine: options.engine,
-        mainFile: options.mainFile?.trim(),
-        expectedSourceRevision: options.expectedSourceRevision,
-        signal: ctx?.abortSignal,
-      });
-      return res;
-    }),
-    toolDefinition({
-      name: "update_review",
-      description: "Create or update an anchored comment or suggestion.",
-      inputSchema: toStandardJsonSchema(reviewOperationSchema),
-    }).server(async (operation) => {
-      requireWriteScope();
-      const access = await projectAccess(operation.projectId);
-      const actor = await getToolActor(locals, userId);
-      const result = await applyReviewOperation(
-        locals,
-        access,
-        actor,
-        operation,
-      );
-      if (!result.ok) return failTool(result.error);
-      return result;
-    }),
-    projectGitActionTool({
-      locals,
-      userId,
-      requireWriteScope,
-    }),
+    }).server(async () => ({
+      organizations: await listUserOrganizations(db, userId),
+    })),
+    ...(canWriteScope ? [createProject] : []),
     toolDefinition({
       name: "get_pdf",
-      description: "Download PDF from a specific successful compile.",
-      inputSchema: toStandardJsonSchema(
-        v.object({
-          ...projectIdArgsSchema.entries,
-          jobId: v.pipe(v.string(), v.regex(/\S/)),
-        }),
-      ),
-    }).server(async ({ projectId, jobId }) => {
-      await projectAccess(projectId);
-      const object = await getCompileArtifact(
-        locals.db,
-        locals.s3,
-        projectId,
-        jobId,
-        "pdf",
-      );
-      if (!object) failTool("Build artifact not found.");
-      return {
-        content: [
-          {
-            type: "resource" as const,
-            resource: {
-              uri: `texfolia://projects/${projectId}/builds/${jobId}/output.pdf`,
-              mimeType: "application/pdf",
-              blob: await object.transformToString("base64"),
-            },
-          },
-        ],
-      };
-    }),
+      description: "Download the PDF of the latest successful build.",
+      inputSchema: toStandardJsonSchema(artifact),
+    }).server((input) => readArtifact(input, "pdf", "application/pdf")),
     toolDefinition({
       name: "get_synctex",
-      description: "Download SyncTeX data from a specific successful compile.",
-      inputSchema: toStandardJsonSchema(
-        v.object({
-          ...projectIdArgsSchema.entries,
-          jobId: v.pipe(v.string(), v.regex(/\S/)),
-        }),
-      ),
-    }).server(async ({ projectId, jobId }) => {
-      await projectAccess(projectId);
-      const object = await getCompileArtifact(
-        locals.db,
-        locals.s3,
-        projectId,
-        jobId,
-        "synctex",
-      );
-      if (!object) failTool("Build artifact not found.");
-      return {
-        content: [
-          {
-            type: "resource" as const,
-            resource: {
-              uri: `texfolia://projects/${projectId}/builds/${jobId}/output.synctex`,
-              mimeType: "application/octet-stream",
-              blob: await object.transformToString("base64"),
-            },
-          },
-        ],
-      };
-    }),
+      description: "Download the SyncTeX data of the latest successful build.",
+      inputSchema: toStandardJsonSchema(artifact),
+    }).server((input) =>
+      readArtifact(input, "synctex", "application/octet-stream"),
+    ),
   ];
 }

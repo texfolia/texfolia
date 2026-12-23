@@ -13,6 +13,7 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from "@codemirror/view";
+import { isLintReady } from "@texfolia/lint";
 
 import {
   extractLatexMacros,
@@ -62,6 +63,8 @@ export function cachedLatexMacros(
   let cachedPreamble = "";
   let macros: LatexMacroMap = {};
   return () => {
+    // The editor loads the parser; until then there are no macros.
+    if (!isLintReady()) return macros;
     const preamble = preambleOf(getSource());
     if (preamble !== cachedPreamble) {
       cachedPreamble = preamble;

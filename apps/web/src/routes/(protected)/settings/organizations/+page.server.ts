@@ -3,7 +3,7 @@ import { error, fail } from "@sveltejs/kit";
 import { isAPIError } from "better-auth/api";
 import { and, eq, inArray } from "drizzle-orm";
 
-import { stripeClient as stripe } from "#lib/server/billing/stripe-client.ts";
+import { getStripeClient } from "#lib/server/billing/stripe-client.ts";
 import { syncOrganizationSeats } from "#lib/server/billing/stripe.ts";
 import {
   invitation,
@@ -164,6 +164,7 @@ export const actions: Actions = {
       }),
     );
     // Better Auth's leave endpoint does not run the member removal hook that syncs Stripe seats.
+    const stripe = getStripeClient();
     if ("ok" in result && stripe && STRIPE_TEAM_PRICE_ID) {
       await syncOrganizationSeats(
         locals.db,

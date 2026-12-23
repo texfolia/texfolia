@@ -1,3 +1,4 @@
+import type { ModelMessage, TokenUsage } from "@tanstack/ai";
 import { defineRelations, sql } from "drizzle-orm";
 import {
   bigint,
@@ -18,7 +19,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import type { AgentPrompt, AgentReply } from "#lib/server/agent/run.ts";
+import type { AgentRunRequest } from "#lib/projects/agent-settings.ts";
 import type { CompileDiagnostic } from "#lib/server/compile/protocol.ts";
 
 import * as authSchema from "./auth-schema";
@@ -61,11 +62,18 @@ export const projectJobStatus = pgEnum("project_job_status", [
   "failed",
 ]);
 
-export const aiTurnStatus = pgEnum("ai_turn_status", [
+export const aiRunStatus = pgEnum("ai_run_status", [
   "running",
-  "succeeded",
+  "interrupted",
+  "completed",
   "failed",
   "aborted",
+]);
+
+export const aiInterruptStatus = pgEnum("ai_interrupt_status", [
+  "pending",
+  "resolved",
+  "cancelled",
 ]);
 
 export const aiThreadVisibility = pgEnum("ai_thread_visibility", [
@@ -124,35 +132,83 @@ export const aiThread = pgTable(
   ],
 );
 
-export const aiTurn = pgTable(
-  "ai_turn",
+/** One turn of an agent, from a request until it finishes or waits for approval. */
+export const aiRun = pgTable(
+  "ai_run",
   {
-    id: uuid("id").primaryKey().defaultRandom(),
+    // The client names its runs, so it can rejoin one that it lost.
+    id: text("id").primaryKey(),
     threadId: uuid("thread_id")
       .notNull()
       .references(() => aiThread.id, { onDelete: "cascade" }),
-    position: integer("position").notNull(),
+    parentRunId: text("parent_run_id"),
     userId: text("user_id").references(() => user.id, {
       onDelete: "set null",
     }),
-    clientRunId: text("client_run_id").notNull(),
-    status: aiTurnStatus("status").notNull().default("running"),
-    model: text("model").notNull(),
-    prompt: jsonb("prompt").$type<AgentPrompt>().notNull(),
-    reply: jsonb("reply").$type<AgentReply>(),
-    createdAt: timestamp("created_at", { withTimezone: true })
+    model: text("model").notNull().default(""),
+    request: jsonb("request").$type<AgentRunRequest>(),
+    status: aiRunStatus("status").notNull().default("running"),
+    cancelRequested: boolean("cancel_requested"),
+    error: text("error"),
+    errorCode: text("error_code"),
+    usage: jsonb("usage").$type<TokenUsage>(),
+    startedAt: timestamp("started_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
   (t) => [
-    uniqueIndex("ai_turn_thread_position_idx").on(t.threadId, t.position),
-    uniqueIndex("ai_turn_thread_client_run_idx").on(t.threadId, t.clientRunId),
-    index("ai_turn_user_id_idx").on(t.userId),
-    index("ai_turn_running_idx")
-      .on(t.createdAt)
-      .where(sql`${t.status} = 'running'`),
+    index("ai_run_thread_started_idx").on(t.threadId, t.startedAt),
+    index("ai_run_user_started_idx").on(t.userId, t.startedAt),
   ],
+);
+
+/** What the model has seen and said in a thread, in TanStack AI's format. */
+export const aiTranscript = pgTable("ai_transcript", {
+  threadId: uuid("thread_id")
+    .primaryKey()
+    .references(() => aiThread.id, { onDelete: "cascade" }),
+  messages: jsonb("messages").$type<ModelMessage[]>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+/** Tool calls that wait, or waited, for someone's approval. */
+export const aiInterrupt = pgTable(
+  "ai_interrupt",
+  {
+    threadId: uuid("thread_id")
+      .notNull()
+      .references(() => aiThread.id, { onDelete: "cascade" }),
+    // Named after a tool call, which some models only number within a thread.
+    id: text("id").notNull(),
+    runId: text("run_id").notNull(),
+    status: aiInterruptStatus("status").notNull().default("pending"),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    response: jsonb("response").$type<unknown>(),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.threadId, t.id] }),
+    index("ai_interrupt_run_idx").on(t.runId),
+  ],
+);
+
+/** Checkpoints that TanStack AI keeps between runs, such as a compaction. */
+export const aiMetadata = pgTable(
+  "ai_metadata",
+  {
+    threadId: uuid("thread_id")
+      .notNull()
+      .references(() => aiThread.id, { onDelete: "cascade" }),
+    namespace: text("namespace").notNull(),
+    key: text("key").notNull(),
+    value: jsonb("value").$type<unknown>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.threadId, t.namespace, t.key] })],
 );
 
 export const creditEntry = pgTable(
@@ -175,7 +231,7 @@ export const creditEntry = pgTable(
     holdUntil: timestamp("hold_until", { withTimezone: true }),
     userId: text("user_id"),
     projectId: uuid("project_id"),
-    turnId: uuid("turn_id"),
+    runId: text("run_id"),
     details: jsonb("details").$type<Record<string, unknown>>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -198,9 +254,9 @@ export const creditEntry = pgTable(
     index("credit_entry_ai_pending_idx")
       .on(t.createdAt)
       .where(sql`${t.meter} = 'ai' and ${t.state} = 'pending'`),
-    index("credit_entry_turn_id_idx")
-      .on(t.turnId)
-      .where(sql`${t.turnId} is not null`),
+    index("credit_entry_run_id_idx")
+      .on(t.runId)
+      .where(sql`${t.runId} is not null`),
     uniqueIndex("credit_entry_auto_refill_idx")
       .on(t.accountId)
       .where(
@@ -412,6 +468,8 @@ export const projectJob = pgTable(
       .references(() => project.id, { onDelete: "cascade" }),
     status: projectJobStatus("status").notNull().default("queued"),
     requestDigest: text("request_digest"),
+    // The source objects a running build reads, which must not be deleted yet.
+    sourceKeys: jsonb("source_keys").$type<string[]>(),
     objectKey: text("object_key"),
     sizeBytes: bigint("size_bytes", { mode: "bigint" }).notNull(),
     log: text("log"),
@@ -449,6 +507,32 @@ export const projectJob = pgTable(
   ],
 );
 
+/**
+ * Stored objects that nothing should need any more. Rows are written in the
+ * transaction that drops the last reference and removed with the object.
+ */
+export const objectGarbage = pgTable(
+  "object_garbage",
+  {
+    // "documents" names files whose live document the collaboration Worker has.
+    bucket: text("bucket", {
+      enum: ["sources", "artifacts", "documents"],
+    }).notNull(),
+    // An object key, or a prefix when it ends in "/".
+    key: text("key").notNull(),
+    organizationId: text("organization_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    deleteAfter: timestamp("delete_after", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.bucket, t.key] }),
+    index("object_garbage_delete_after_idx").on(t.deleteAfter),
+    index("object_garbage_project_id_idx").on(t.projectId),
+  ],
+);
+
 export const projectNode = pgTable(
   "project_node",
   {
@@ -460,6 +544,8 @@ export const projectNode = pgTable(
     name: text("name").notNull(),
     kind: projectNodeKind("kind").notNull(),
     objectKey: text("object_key"),
+    // Set while the live document has edits that object_key does not hold.
+    draft: boolean("draft").notNull().default(false),
     sizeBytes: bigint("size_bytes", { mode: "bigint" }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -582,9 +668,13 @@ export const tag = pgTable(
 export const relations = defineRelations(
   {
     ...authSchema,
+    aiInterrupt,
+    aiMetadata,
+    aiRun,
     aiThread,
-    aiTurn,
+    aiTranscript,
     creditEntry,
+    objectGarbage,
     project,
     projectCollaborator,
     projectComment,

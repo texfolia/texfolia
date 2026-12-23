@@ -15,6 +15,13 @@ source.
   builds.
 - Select the compile state in the status bar.
 
+A build uses the project exactly as it is when you start it, including edits by
+other people. If someone edits while it runs, the PDF still shows that one
+moment, and Texfolia says that newer edits aren't in it.
+
+A failed build leaves the last good PDF in place. The next successful build
+replaces it: Texfolia keeps the files of one successful build per project.
+
 Everyone in the project sees the same build. Generated files appear under `out`
 in **Files**.
 

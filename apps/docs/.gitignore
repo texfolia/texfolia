@@ -1,6 +1,7 @@
 # build output
 .next/
 out/
+.cloudflare/
 
 # generated files
 .source/

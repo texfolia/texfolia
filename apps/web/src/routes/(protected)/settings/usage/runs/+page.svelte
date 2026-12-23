@@ -9,7 +9,7 @@
 
   let { data }: { data: PageData } = $props();
 
-  const statuses = ["all", "succeeded", "failed", "running"] as const;
+  const statuses = ["all", "completed", "failed", "running"] as const;
 </script>
 
 <svelte:head><title>AI Runs | Texfolia</title></svelte:head>
@@ -107,7 +107,7 @@
                 </Table.Cell>
                 <Table.Cell>
                   <Badge
-                    variant={run.status === "succeeded"
+                    variant={run.status === "completed"
                       ? "success"
                       : run.status === "failed"
                         ? "error"

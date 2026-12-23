@@ -1,6 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 
-import { aiThread, aiTurn, project } from "#lib/server/db/schema.ts";
+import { aiRun, aiThread, project } from "#lib/server/db/schema.ts";
 
 import type { PageServerLoad } from "./$types";
 
@@ -8,21 +8,21 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   const statusFilter = url.searchParams.get("status") || "all";
   const rows = await locals.db
     .select({
-      id: aiTurn.id,
-      status: aiTurn.status,
-      model: aiTurn.model,
-      prompt: aiTurn.prompt,
-      createdAt: aiTurn.createdAt,
-      finishedAt: aiTurn.finishedAt,
+      id: aiRun.id,
+      status: aiRun.status,
+      model: aiRun.model,
+      request: aiRun.request,
+      createdAt: aiRun.startedAt,
+      finishedAt: aiRun.finishedAt,
       projectId: project.id,
       projectName: project.name,
       threadTitle: aiThread.title,
     })
-    .from(aiTurn)
-    .innerJoin(aiThread, eq(aiThread.id, aiTurn.threadId))
+    .from(aiRun)
+    .innerJoin(aiThread, eq(aiThread.id, aiRun.threadId))
     .innerJoin(project, eq(project.id, aiThread.projectId))
-    .where(eq(aiTurn.userId, locals.user!.id))
-    .orderBy(desc(aiTurn.createdAt))
+    .where(eq(aiRun.userId, locals.user!.id))
+    .orderBy(desc(aiRun.startedAt))
     .limit(100);
 
   const filtered =
@@ -36,9 +36,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       id: r.id,
       status: r.status,
       model: r.model,
-      promptText: String(
-        (r.prompt as { text?: string } | null)?.text ?? "",
-      ).slice(0, 120),
+      promptText: (r.request?.prompt ?? "").slice(0, 120),
       projectId: r.projectId,
       projectName: r.projectName,
       threadTitle: r.threadTitle,

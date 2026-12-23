@@ -55,26 +55,27 @@ go test -tags integration -run Integration -count=1 .
 
 They save each project to MinIO and list its sources in every job, as the app
 does. Start MinIO with `docker compose up --wait storage`. The tests read
-`COMPILER_URL`, `COMPILER_TOKEN`, `R2_ACCOUNT_ID`,
-`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SOURCES_BUCKET` and
+`COMPILER_URL`, `COMPILER_TOKEN`, the `S3_*` settings, `SOURCES_BUCKET` and
 `ARTIFACTS_BUCKET`, and default to the local ones in `.env.example`.
 
 ## Configuration
 
-| Variable                                   | Default                      | Meaning                                                            |
-| ------------------------------------------ | ---------------------------- | ------------------------------------------------------------------ |
-| `COMPILER_TOKEN`                           | required                     | Bearer token every compile and cancel must carry                   |
-| `HOST`, `PORT`                             | `127.0.0.1`, `8080`          | Where to listen; the image sets `HOST=0.0.0.0`                     |
-| `COMPILE_SLOTS`                            | CPU count                    | Compiles that run at once                                          |
-| `COMPILE_MAX_QUEUED`                       | `100`                        | Compiles that may wait before the service answers saturated        |
-| `COMPILE_QUEUE_TIMEOUT_MS`                 | `120000`                     | How long a compile waits for a slot                                |
-| `COMPILE_DIR`                              | `$TMPDIR/texfolia-compiler`  | Where slots keep sources                                           |
-| `COMPILE_SANDBOX`                          | `none`; the image sets `uid` | `uid` runs each slot's TeX as its own account                      |
-| `COMPILE_UID_BASE`                         | `20000`                      | Slot _n_ runs as account `COMPILE_UID_BASE + n`                    |
-| `R2_ACCOUNT_ID`                            | required                     | Cloudflare account ID for R2 (or a local MinIO URL in development) |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | required                     | Credentials for that R2 / S3 API                                   |
-| `SOURCES_BUCKET`                           | `texfolia-sources`           | Where the app saves sources                                        |
-| `ARTIFACTS_BUCKET`                         | `texfolia-compilations`      | Where outputs and build caches go                                  |
+| Variable                                   | Default                      | Meaning                                                                                |
+| ------------------------------------------ | ---------------------------- | -------------------------------------------------------------------------------------- |
+| `COMPILER_TOKEN`                           | required                     | Bearer token every compile and cancel must carry                                       |
+| `HOST`, `PORT`                             | `127.0.0.1`, `8080`          | Where to listen; the image sets `HOST=0.0.0.0`                                         |
+| `COMPILE_SLOTS`                            | CPU count                    | Compiles that run at once                                                              |
+| `COMPILE_MAX_QUEUED`                       | `100`                        | Compiles that may wait before the service answers saturated                            |
+| `COMPILE_QUEUE_TIMEOUT_MS`                 | `120000`                     | How long a compile waits for a slot                                                    |
+| `COMPILE_DIR`                              | `$TMPDIR/texfolia-compiler`  | Where slots keep sources                                                               |
+| `COMPILE_SANDBOX`                          | `none`; the image sets `uid` | `uid` runs each slot's TeX as its own account                                          |
+| `COMPILE_UID_BASE`                         | `20000`                      | Slot _n_ runs as account `COMPILE_UID_BASE + n`                                        |
+| `S3_ENDPOINT`, `S3_REGION`                 | required                     | S3 API URL and region; R2 uses `https://<account>.r2.cloudflarestorage.com` and `auto` |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | required                     | Credentials for that API                                                               |
+| `S3_FORCE_PATH_STYLE`                      | `false`                      | `true` for MinIO, which does not serve bucket subdomains locally                       |
+| `S3_CREATE_BUCKETS`                        | `false`                      | Creates missing buckets at startup, for a fresh MinIO volume                           |
+| `SOURCES_BUCKET`                           | `texfolia-sources`           | Where the app saves sources                                                            |
+| `ARTIFACTS_BUCKET`                         | `texfolia-compilations`      | Where outputs and build caches go                                                      |
 
 ## How a compile runs
 

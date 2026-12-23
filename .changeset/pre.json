@@ -6,7 +6,7 @@
     "@texfolia/codemirror-lang-latex": "0.0.0",
     "@texfolia/fmt": "0.0.0",
     "@texfolia/latex": "0.0.0",
-    "@texfolia/latex-prose": "0.0.0",
+    "@texfolia/prose": "0.0.0",
     "@texfolia/lint": "0.0.0",
     "@texfolia/synctex": "0.0.0",
     "@texfolia/tsconfig": "0.0.0",

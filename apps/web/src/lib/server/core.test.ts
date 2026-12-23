@@ -10,10 +10,12 @@ import {
 } from "#lib/projects/commands.ts";
 
 import {
-  applyExternalTextToYDoc,
-  collaborationRoomName,
-  mergeExternalDraft,
-  parseCollaborationRoomName,
+  documentRoomName,
+  mergeExternalRevision,
+  parseRoomName,
+  planEdits,
+  projectRoomName,
+  replaceText,
 } from "./collaboration/doc";
 import {
   classifyCompileOutcome,
@@ -102,6 +104,7 @@ describe("project roles, access consistency, and paths", () => {
         kind: "folder",
         objectKey: null,
         sizeBytes: 0n,
+        draft: false,
         updatedAt: now,
       },
       {
@@ -112,6 +115,7 @@ describe("project roles, access consistency, and paths", () => {
         kind: "text",
         objectKey: "k2",
         sizeBytes: 42n,
+        draft: false,
         updatedAt: now,
       },
       {
@@ -122,6 +126,7 @@ describe("project roles, access consistency, and paths", () => {
         kind: "text",
         objectKey: "k1",
         sizeBytes: 120n,
+        draft: false,
         updatedAt: now,
       },
     ]);
@@ -179,13 +184,38 @@ describe("authoritative texfolia.toml round trips", () => {
 
 describe("PartyServer Yjs collaboration convergence", () => {
   test("encodes and parses room names", () => {
-    const room = collaborationRoomName("proj-123", "node-456");
-    expect(room).toBe("proj-123:node-456");
-    expect(parseCollaborationRoomName(room)).toEqual({
+    expect(parseRoomName(documentRoomName("proj-123", "node-456"))).toEqual({
       projectId: "proj-123",
       nodeId: "node-456",
     });
-    expect(parseCollaborationRoomName("invalid")).toBeNull();
+    expect(parseRoomName(projectRoomName("proj-123"))).toEqual({
+      projectId: "proj-123",
+      nodeId: null,
+    });
+  });
+
+  test("plans targeted edits against one version of the text", () => {
+    const text = "First line.\nSecond line.\nThird line.\n";
+    expect(
+      planEdits(text, [
+        { oldText: "Third", newText: "Last" },
+        { oldText: "First line.\n", newText: "" },
+      ]),
+    ).toMatchObject({ ok: true, text: "Second line.\nLast line.\n" });
+    for (const [edits, error] of [
+      [[{ oldText: "Fourth", newText: "" }], "no longer contains"],
+      [[{ oldText: "line.", newText: "" }], "More than one passage"],
+      [
+        [
+          { oldText: "First line", newText: "a" },
+          { oldText: "line.\nSecond", newText: "b" },
+        ],
+        "overlap",
+      ],
+    ] as const) {
+      const plan = planEdits(text, [...edits]);
+      expect(plan.ok ? "" : plan.error).toContain(error);
+    }
   });
 
   test("converges rapid edits, two collaborators, reconnects, and external writes", () => {
@@ -213,14 +243,10 @@ describe("PartyServer Yjs collaboration convergence", () => {
     for (const u of updatesA) Y.applyUpdate(serverDoc, u);
     for (const u of updatesB) Y.applyUpdate(serverDoc, u);
 
-    // External write (e.g. Git pull / MCP / suggestion accept) modifies middle
+    // A write from outside the editors changes the middle
     const beforeExternal = serverDoc.getText("content").toString();
     expect(beforeExternal).toBe("Header\nTitle\nBody\nA123\n");
-    const changed = applyExternalTextToYDoc(
-      serverDoc,
-      "Header\nTitle\nUpdated Body\nA123\n",
-    );
-    expect(changed).toBe(true);
+    replaceText(serverDoc, "Header\nTitle\nUpdated Body\nA123\n");
 
     // Both clients sync from server and converge identically
     const fullState = Y.encodeStateAsUpdate(serverDoc);
@@ -236,15 +262,19 @@ describe("PartyServer Yjs collaboration convergence", () => {
   });
 
   test("merges disjoint external edits against the saved ancestor", () => {
-    expect(mergeExternalDraft("draft", "saved", "saved")).toBe("draft");
-    expect(mergeExternalDraft("saved", "saved", "next")).toBe("next");
-    expect(mergeExternalDraft("next", "saved", "next")).toBe("next");
-    expect(mergeExternalDraft("draft", "saved", "next")).toBeNull();
+    expect(mergeExternalRevision("draft", "saved", "saved")).toBe("draft");
+    expect(mergeExternalRevision("saved", "saved", "next")).toBe("next");
+    expect(mergeExternalRevision("next", "saved", "next")).toBe("next");
+    expect(mergeExternalRevision("draft", "saved", "next")).toBeNull();
     expect(
-      mergeExternalDraft("Draft\nBody\n", "Title\nBody\n", "Title\nNew body\n"),
+      mergeExternalRevision(
+        "Draft\nBody\n",
+        "Title\nBody\n",
+        "Title\nNew body\n",
+      ),
     ).toBe("Draft\nNew body\n");
     expect(
-      mergeExternalDraft(
+      mergeExternalRevision(
         "New title, old body.",
         "Old title, old body.",
         "Old title, revised body.",

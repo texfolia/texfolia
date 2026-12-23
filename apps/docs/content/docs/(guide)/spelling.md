@@ -45,7 +45,9 @@ downloads the checker (about 7 MB). After that, it's cached.
 ## Personal dictionary
 
 Your personal dictionary applies to every project. Edit it in **Settings →
-Spelling**, or add words with **Add to dictionary** in the editor, which saves
+Preferences**, or add words with **Add to dictionary** in the editor. Both save
 right away. A word added in lowercase also accepts its capitalized form.
 
-Your dictionary is saved in this browser, and isn't shared with other devices.
+Your dictionary is saved to your account and follows you to every device. The
+checker itself runs in your browser, so your text isn't sent anywhere to be
+checked.

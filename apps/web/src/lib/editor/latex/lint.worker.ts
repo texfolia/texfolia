@@ -7,7 +7,7 @@ self.onmessage = async ({ data }: MessageEvent<LintRequest>) => {
   let diagnostics: LintResponse["diagnostics"] = [];
   try {
     await (ready ??= initLint());
-    diagnostics = lint(data.source);
+    diagnostics = lint(data.source, { rules: data.rules });
   } catch {
     ready = undefined;
     // Project diagnostics remain available if the lint engine fails to load.

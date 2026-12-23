@@ -42,6 +42,8 @@ pub struct DocumentSymbols {
     pub includes: Vec<IncludeSymbol>,
     pub graphics_paths: Vec<String>,
     pub packages: Vec<String>,
+    /// Commands the document defines, with their backslash.
+    pub commands: Vec<String>,
     pub outline: Vec<OutlineItem>,
 }
 
@@ -64,6 +66,7 @@ pub(crate) struct ChunkSymbols {
     pub includes: Vec<IncludeSymbol>,
     pub graphics_paths: Vec<String>,
     pub packages: Vec<String>,
+    pub commands: Vec<String>,
     pub outline: Vec<ChunkOutlineItem>,
     /// Furthest text offset read when extracting this chunk's symbols, relative to `chunk.start`.
     pub read_rel: usize,
@@ -116,6 +119,16 @@ pub(crate) fn extract_chunk_symbols<U: Unit>(
         if !starred && base_name == b"graphicspath" {
             let read_end = extract_graphics_path(text, abs_to, &mut out.graphics_paths);
             max_read = max_read.max(read_end);
+            continue;
+        }
+
+        if matches!(
+            base_name,
+            b"newcommand" | b"renewcommand" | b"providecommand" | b"DeclareMathOperator"
+        ) {
+            let (command, read_end) = defined_command(text, abs_to);
+            max_read = max_read.max(read_end);
+            out.commands.extend(command);
             continue;
         }
 
@@ -188,6 +201,7 @@ impl<U: Unit> Document<U> {
             out.graphics_paths
                 .extend(syms.graphics_paths.iter().cloned());
             out.packages.extend(syms.packages.iter().cloned());
+            out.commands.extend(syms.commands.iter().cloned());
             out.outline
                 .extend(syms.outline.iter().map(|item| match item {
                     ChunkOutlineItem::Section {
@@ -217,7 +231,7 @@ enum SymbolCommand {
     Include(&'static str),
 }
 
-fn section_level(name: &[u8]) -> Option<u8> {
+pub(crate) fn section_level(name: &[u8]) -> Option<u8> {
     SECTION_COMMANDS
         .iter()
         .position(|&cmd| cmd == name)
@@ -261,7 +275,7 @@ fn is_ref_command(base: &[u8]) -> bool {
     )
 }
 
-fn is_cite_command(base: &[u8]) -> bool {
+pub(crate) fn is_cite_command(base: &[u8]) -> bool {
     if base.len() > 32 || !base.iter().all(|b| b.is_ascii_alphabetic()) {
         return false;
     }
@@ -419,6 +433,22 @@ fn emit_comma_separated<U: Unit>(
     }
 }
 
+/// The command in `\newcommand{\name}` or `\newcommand\name`, and how far it
+/// read.
+fn defined_command<U: Unit>(text: &[U], from: usize) -> (Option<String>, usize) {
+    let mut start = skip_ws(text, from);
+    if at(text, start) == 123 {
+        start = skip_ws(text, start + 1);
+    }
+    let mut end = start + 1;
+    while matches!(at(text, end), 64..=90 | 97..=122) {
+        end += 1;
+    }
+    let command =
+        (at(text, start) == 92 && end > start + 1).then(|| U::to_string(&text[start..end]));
+    (command, (end + 1).min(text.len()))
+}
+
 fn extract_graphics_path<U: Unit>(text: &[U], from: usize, out: &mut Vec<String>) -> usize {
     let i = skip_ws(text, from);
     let Some((body_from, body_to, end_after)) = scan_balanced(text, i, b'{', b'}') else {
@@ -459,6 +489,16 @@ fn extract_graphics_path<U: Unit>(text: &[U], from: usize, out: &mut Vec<String>
     end_after
 }
 
+/// A heading's title from its source, or the command's name if it has none.
+pub(crate) fn heading_title<U: Unit>(text: &[U], span: Span, command: &[u8]) -> String {
+    let title = clean_heading_title(&strip_comments(text, span.from, span.to));
+    if title.is_empty() {
+        String::from_utf8_lossy(command).into_owned()
+    } else {
+        title
+    }
+}
+
 fn extract_section_title<U: Unit>(
     text: &[U],
     from: usize,
@@ -481,21 +521,15 @@ fn extract_section_title<U: Unit>(
             },
         );
     };
-    let (raw_from, raw_to) = match short {
-        Some((s_from, s_to, _)) => (s_from, s_to),
-        None => (value.0, value.1),
+    let raw = match short {
+        Some((from, to, _)) => Span::new(from, to),
+        None => Span::new(value.0, value.1),
     };
-    let raw = strip_comments(text, raw_from, raw_to);
-    let cleaned = clean_heading_title(&raw);
-    let title = if cleaned.is_empty() {
-        String::from_utf8_lossy(fallback).into_owned()
-    } else {
-        cleaned
-    };
+    let title = heading_title(text, raw, fallback);
     (Some(title), value.2)
 }
 
-fn extract_outline_include<U: Unit>(
+pub(crate) fn extract_outline_include<U: Unit>(
     text: &[U],
     from: usize,
     allow_unbraced: bool,
@@ -533,27 +567,27 @@ fn extract_outline_include<U: Unit>(
 }
 
 fn strip_comments<U: Unit>(text: &[U], from: usize, to: usize) -> String {
-    let mut out = String::new();
+    let mut kept = Vec::with_capacity(to - from);
     let mut i = from;
     while i < to {
-        let c = text[i].code();
-        if c == u32::from(b'\\') && i + 1 < to {
-            out.push_str(&U::to_string(&text[i..i + 2]));
-            i += 2;
-            continue;
-        }
-        if c == u32::from(b'%') {
-            i += 1;
-            while i < to && !matches!(text[i].code(), 10 | 13) {
+        match text[i].code() {
+            // A backslash keeps what follows it, such as `\%`.
+            92 => {
+                kept.extend_from_slice(&text[i..(i + 2).min(to)]);
+                i += 2;
+            }
+            37 => {
+                while i < to && !matches!(text[i].code(), 10 | 13) {
+                    i += 1;
+                }
+            }
+            _ => {
+                kept.push(text[i]);
                 i += 1;
             }
-            continue;
         }
-        let len = U::char_len(text, i);
-        out.push_str(&U::to_string(&text[i..(i + len).min(to)]));
-        i += len;
     }
-    out
+    U::to_string(&kept)
 }
 
 /// Strips `\command* ` and `{}` from a heading title, matching `outline.ts`.
@@ -605,6 +639,8 @@ mod tests {
     fn extracts_symbols_and_ignores_comments_and_verbatim() {
         let src = concat!(
             "\\usepackage{amsmath, graphicx}\n",
+            "\\newcommand{\\vect}[1]{#1}\\DeclareMathOperator*\\argmax{arg max}\n",
+            "% \\newcommand{\\ignored}{}\n",
             "\\graphicspath{{figures/}{./images/}}\n",
             "% \\graphicspath{{ignored/}}\n",
             "% \\includegraphics{ignored.png}\n",
@@ -622,6 +658,7 @@ mod tests {
         let doc = Document::new(utf16(src));
         let syms = doc.symbols();
         assert_eq!(syms.packages, vec!["amsmath", "graphicx"]);
+        assert_eq!(syms.commands, vec!["\\vect", "\\argmax"]);
         assert_eq!(syms.graphics_paths, vec!["figures/", "images/"]);
         assert_eq!(syms.labels, vec!["sec:intro"]);
         assert_eq!(syms.references.len(), 1);
@@ -644,7 +681,7 @@ mod tests {
             syms.outline,
             vec![
                 OutlineItem::Section {
-                    line: 9,
+                    line: 11,
                     level: 2,
                     title: String::from("Short"),
                 },

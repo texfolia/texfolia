@@ -28,7 +28,6 @@ export const updateReview = command(
       access,
       { id: locals.user?.id ?? null, name: locals.user?.name ?? "Guest" },
       operation,
-      true,
     );
     if (!result.ok) error(result.status, result.error);
     await projectReviews(projectId).refresh();
