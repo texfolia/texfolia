@@ -16,6 +16,8 @@ import {
   saveAutoRefillConfig,
   settleAgentBudget,
   settleCompileReservation,
+  settleOutstandingUsage,
+  settleUsage,
   startOfCurrentBillingMonth,
   TOP_UP_METADATA_KEY,
 } from "./billing/ledger";
@@ -471,6 +473,37 @@ describe.skipIf(!runDbTests)(
       expect(
         await getAvailablePrepaidBalanceNanos(db, personalOrgId),
       ).toBeGreaterThanOrEqual(0n);
+    });
+
+    test("charges usage once after its first settlement fails", async () => {
+      const id = `compile:test-${crypto.randomUUID()}`;
+      await reserveCompileBudget(db, {
+        reservationId: id,
+        organizationId: personalOrgId,
+        maxDurationMs: 60_000,
+      });
+      const failing: Db = Object.create(db, {
+        transaction: {
+          value: () => Promise.reject(new Error("Connection lost")),
+        },
+      });
+      await settleUsage(failing, id, personalOrgId, {
+        meter: "compile",
+        compileMs: 7000,
+        billable: true,
+        outcome: "succeeded",
+      });
+      const hold = () =>
+        db
+          .select({ state: creditEntry.state, units: creditEntry.units })
+          .from(creditEntry)
+          .where(eq(creditEntry.id, id));
+      expect(await hold()).toMatchObject([{ state: "pending" }]);
+
+      await settleOutstandingUsage(db);
+      expect(await hold()).toEqual([{ state: "settled", units: 7n }]);
+      await settleOutstandingUsage(db);
+      expect(await hold()).toEqual([{ state: "settled", units: 7n }]);
     });
 
     test("reserves paid storage from the shared wallet and settles only elapsed usage once", async () => {

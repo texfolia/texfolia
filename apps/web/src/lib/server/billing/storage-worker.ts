@@ -1,6 +1,7 @@
 import {
   lockOrganizationWallet,
   refillWallet,
+  settleOutstandingUsage,
 } from "#lib/server/billing/ledger.ts";
 import {
   accountForStorage,
@@ -31,6 +32,7 @@ export async function settleStorageUsage(
   let cursor = "";
   let failures = 0;
   try {
+    await settleOutstandingUsage(db, stripe);
     for (;;) {
       const accounts = await listStorageAccounts(db, cursor, 100);
       if (!accounts.length) break;

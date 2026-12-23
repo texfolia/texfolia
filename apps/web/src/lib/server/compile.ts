@@ -6,7 +6,7 @@ import { and, desc, eq } from "drizzle-orm";
 
 import {
   reserveCompileBudget,
-  settleCompileReservation,
+  settleUsage,
 } from "#lib/server/billing/ledger.ts";
 import { stripeClient } from "#lib/server/billing/stripe-client.ts";
 import {
@@ -111,17 +111,19 @@ async function executeBilledCompile(opts: {
     const wallMs = Math.round(performance.now() - startedMs);
     const parsed = await parseCompilerResponse(res);
 
-    await settleCompileReservation(opts.db, {
+    await settleUsage(
+      opts.db,
       reservationId,
-      organizationId: opts.organizationId,
-      compileMs: parsed.compileMs,
-      billable: parsed.billable,
-      outcome: parsed.outcome,
-      queueWaitMs: parsed.queueWaitMs,
+      opts.organizationId,
+      {
+        meter: "compile",
+        compileMs: parsed.compileMs,
+        billable: parsed.billable,
+        outcome: parsed.outcome,
+        queueWaitMs: parsed.queueWaitMs,
+      },
       stripeClient,
-    }).catch((err) => {
-      console.warn("[compile] reservation settlement failed:", err);
-    });
+    );
 
     return { ok: true, response: parsed, wallMs };
   } catch (err) {
@@ -130,13 +132,12 @@ async function executeBilledCompile(opts: {
 
     // Network/infra failures and pre-response aborts do not bill unless the
     // compiler reported execution time.
-    await settleCompileReservation(opts.db, {
-      reservationId,
-      organizationId: opts.organizationId,
+    await settleUsage(opts.db, reservationId, opts.organizationId, {
+      meter: "compile",
       compileMs: 0,
       billable: false,
       outcome: isAbort ? "cancelled" : "infra_error",
-    }).catch(() => {});
+    });
 
     return {
       ok: true,

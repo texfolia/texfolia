@@ -494,9 +494,7 @@ export async function settleCompileReservation(
   );
   const autoRefillTriggered =
     chargedNanos > 0n
-      ? await refillWallet(db, opts.organizationId, opts.stripeClient).catch(
-          () => false,
-        )
+      ? await refillAfterCharge(db, opts.organizationId, opts.stripeClient)
       : false;
   return { settled, billableSeconds, chargedNanos, autoRefillTriggered };
 }
@@ -518,6 +516,20 @@ export async function refillWallet(
     stripeCustomerId: org.stripeCustomerId,
   });
   return refill.triggered;
+}
+
+/** The charge already stands, so a failed refill waits for the next one. */
+async function refillAfterCharge(
+  db: Db,
+  organizationId: string,
+  stripeClient?: RefillClient,
+) {
+  try {
+    return await refillWallet(db, organizationId, stripeClient);
+  } catch (cause) {
+    console.error("Automatic refill failed", organizationId, cause);
+    return false;
+  }
 }
 
 export async function hasInFlightAutoRefill(
@@ -647,11 +659,114 @@ export async function settleAgentBudget(
           ...hold.details,
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,
+          unsettled: undefined,
         },
       })
       .where(eq(creditEntry.id, id));
     return charge;
   });
   if (chargedNanos > 0n)
-    await refillWallet(db, organizationId, stripeClient).catch(() => false);
+    await refillAfterCharge(db, organizationId, stripeClient);
+}
+
+const tokens = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+const measuredUsage = v.variant("meter", [
+  v.object({
+    meter: v.literal("compile"),
+    compileMs: v.number(),
+    billable: v.boolean(),
+    outcome: v.string(),
+    queueWaitMs: v.optional(v.number()),
+  }),
+  v.object({
+    meter: v.literal("ai"),
+    inputTokens: tokens,
+    outputTokens: tokens,
+    reported: v.boolean(),
+    costNanos: v.pipe(v.string(), v.digits()),
+  }),
+]);
+export type MeasuredUsage = v.InferOutput<typeof measuredUsage>;
+
+function settle(
+  db: Db,
+  id: string,
+  organizationId: string,
+  usage: MeasuredUsage,
+  stripeClient?: RefillClient,
+) {
+  return usage.meter === "compile"
+    ? settleCompileReservation(db, {
+        ...usage,
+        reservationId: id,
+        organizationId,
+        stripeClient,
+      })
+    : settleAgentBudget(
+        db,
+        organizationId,
+        id.slice("ai:".length),
+        { ...usage, costNanos: BigInt(usage.costNanos) },
+        stripeClient,
+      );
+}
+
+/**
+ * Settles the hold of a finished run. When that fails, the hold keeps the
+ * measured usage so that `settleOutstandingUsage` can charge it later.
+ */
+export async function settleUsage(
+  db: Db,
+  id: string,
+  organizationId: string,
+  usage: MeasuredUsage,
+  stripeClient?: RefillClient,
+) {
+  try {
+    await settle(db, id, organizationId, usage, stripeClient);
+  } catch (cause) {
+    console.error(
+      "Usage settlement failed",
+      { id, organizationId, usage },
+      cause,
+    );
+    await db
+      .update(creditEntry)
+      .set({
+        details: sql`coalesce(${creditEntry.details}, '{}'::jsonb) || ${JSON.stringify({ unsettled: usage })}::jsonb`,
+      })
+      .where(and(eq(creditEntry.id, id), eq(creditEntry.state, "pending")))
+      .catch((error) => {
+        console.error("Unsettled usage was not saved", id, error);
+      });
+  }
+}
+
+/** Retries failed settlements. A hold leaves the pending state once, so it is charged once. */
+export async function settleOutstandingUsage(
+  db: Db,
+  stripeClient?: RefillClient,
+) {
+  const holds = await db
+    .select({
+      id: creditEntry.id,
+      organizationId: creditEntry.accountId,
+      details: creditEntry.details,
+    })
+    .from(creditEntry)
+    .where(
+      and(
+        eq(creditEntry.kind, "usage"),
+        eq(creditEntry.state, "pending"),
+        sql`${creditEntry.details} ? 'unsettled'`,
+      ),
+    );
+  for (const { id, organizationId, details } of holds)
+    await settleUsage(
+      db,
+      id,
+      organizationId,
+      v.parse(measuredUsage, details?.unsettled),
+      stripeClient,
+    );
 }

@@ -16,7 +16,7 @@ import {
   type AgentProposal,
   projectAgentTools,
 } from "#lib/server/agent/tools.ts";
-import { settleAgentBudget } from "#lib/server/billing/ledger.ts";
+import { settleUsage } from "#lib/server/billing/ledger.ts";
 import {
   agentCostNanos,
   type AgentTokenRates,
@@ -181,29 +181,33 @@ export async function* runProjectAgent(opts: {
         event.type === "RUN_ERROR" &&
         !abortController.signal.aborted
       ) {
-        throw new Error("The model could not finish the run.");
+        throw new Error(event.message);
       }
       if (Date.now() - lastSave >= 500) await saveReply();
       yield event;
     }
     if (abortController.signal.aborted) status = "aborted";
-  } catch {
+  } catch (cause) {
     status = abortController.signal.aborted ? "aborted" : "failed";
     if (status === "failed") {
+      console.error("Agent run failed", turnId, cause);
       reply.error = "The model could not finish the run.";
     }
   } finally {
     clearInterval(check);
     clearTimeout(timeout);
-    await settleAgentBudget(
+    await settleUsage(
       db,
+      `ai:${turnId}`,
       opts.organizationId,
-      turnId,
       {
+        meter: "ai",
         inputTokens,
         outputTokens,
         reported,
-        costNanos: agentCostNanos(opts.rates, inputTokens, outputTokens),
+        costNanos: String(
+          agentCostNanos(opts.rates, inputTokens, outputTokens),
+        ),
       },
       stripeClient,
     );
