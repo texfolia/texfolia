@@ -298,6 +298,7 @@ jobs:
           cp apps/web/.env.example apps/web/.env
           cp apps/web/.env.example apps/web/.dev.vars
           printf '\nORIGIN=http://localhost:3000\nCOMPILER_URL=%s\n' "$COMPILER_URL" >> apps/web/.dev.vars
+          printf 'CLOUDFLARE_ACCOUNT_ID=fixture\nCLOUDFLARE_AI_API_TOKEN=fixture\nCLOUDFLARE_API_URL=http://localhost:8799\n' >> apps/web/.dev.vars
           bun check e2e/web.ts
           bun run --cwd apps/web vite build
           bun run --cwd apps/web preview --ip localhost --port 3000 > "$RUNNER_TEMP/web-preview.log" 2>&1 &

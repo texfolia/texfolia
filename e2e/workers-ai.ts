@@ -45,7 +45,18 @@ export function serveWorkersAi(port: number) {
         return new Response("Not found", { status: 404 });
       const body: ChatRequest = await request.json();
       requests.push(body);
-      return new Response(completion(body), {
+      const chunks = completion(body);
+      const stream = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          const { done, value } = await chunks.next();
+          if (done) controller.close();
+          else controller.enqueue(value);
+        },
+        async cancel() {
+          await chunks.return();
+        },
+      });
+      return new Response(stream, {
         headers: { "Content-Type": "text/event-stream" },
       });
     },
