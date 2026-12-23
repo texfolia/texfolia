@@ -112,6 +112,7 @@ describe.skipIf(!runDbTests)(
   "Stripe billing, org credit ledger, compile settlement, and seat sync",
   () => {
     let db: Db;
+    let concurrentDb: Db;
     const testUserId = `billing-test-user-${crypto.randomUUID()}`;
     const extraMember1 = `billing-test-m1-${crypto.randomUUID()}`;
     const extraMember2 = `billing-test-m2-${crypto.randomUUID()}`;
@@ -120,7 +121,8 @@ describe.skipIf(!runDbTests)(
     const stripeCustomerId = `cus_test_${crypto.randomUUID().slice(0, 8)}`;
 
     beforeAll(async () => {
-      db = createDb(DATABASE_URL);
+      db = await createDb(DATABASE_URL);
+      concurrentDb = await createDb(DATABASE_URL);
       const now = new Date();
       await db.insert(user).values([
         {
@@ -661,7 +663,7 @@ describe.skipIf(!runDbTests)(
               outputNanosPerMillion: 900_000_000,
             },
           }),
-          reserveCompileBudget(db, {
+          reserveCompileBudget(concurrentDb, {
             reservationId,
             organizationId,
             maxDurationMs: 360_000,

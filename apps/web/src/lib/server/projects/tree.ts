@@ -9,7 +9,7 @@ import * as v from "valibot";
 
 import { lockOrganizationWallet } from "#lib/server/billing/ledger.ts";
 import { accountForStorage } from "#lib/server/billing/storage.ts";
-import type { DbConnection } from "#lib/server/db/index.ts";
+import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { project, projectNode } from "#lib/server/db/schema.ts";
 import { sha256Hex } from "#lib/server/projects/access.ts";
 
@@ -110,7 +110,7 @@ export function pickMainFile(
 }
 
 export async function listProjectNodes(
-  db: DbConnection,
+  db: Db | Transaction,
   projectId: string,
 ): Promise<ProjectNodeWithPath[]> {
   const rows = await db
@@ -156,7 +156,7 @@ export async function readNodeBytes(
   }
 }
 
-async function lockProjectStorage(db: DbConnection, projectId: string) {
+async function lockProjectStorage(db: Db | Transaction, projectId: string) {
   const [row] = await db
     .select({ organizationId: project.organizationId })
     .from(project)
@@ -171,7 +171,7 @@ async function lockProjectStorage(db: DbConnection, projectId: string) {
 }
 
 export async function saveNodeContent(
-  db: DbConnection,
+  db: Db | Transaction,
   sources: S3Client,
   projectId: string,
   nodeId: string,
@@ -299,7 +299,7 @@ export async function saveNodeContent(
 }
 
 async function assertValidParentFolder(
-  db: DbConnection,
+  db: Db | Transaction,
   projectId: string,
   parentId: string | null,
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
@@ -325,7 +325,7 @@ async function assertValidParentFolder(
 }
 
 export async function ensureFolderPath(
-  db: DbConnection,
+  db: Db | Transaction,
   projectId: string,
   dirPath: string,
 ): Promise<string | null> {
@@ -376,7 +376,7 @@ export const createNodeSchema = v.object({
 });
 
 export async function createProjectNode(
-  db: DbConnection,
+  db: Db | Transaction,
   sources: S3Client,
   projectId: string,
   input: {
@@ -473,7 +473,7 @@ export async function createProjectNode(
 }
 
 export async function writeProjectFileByPath(
-  db: DbConnection,
+  db: Db | Transaction,
   sources: S3Client,
   projectId: string,
   rawPath: string,
@@ -583,7 +583,7 @@ export const renameMoveNodeSchema = v.object({
 });
 
 export async function renameOrMoveProjectNode(
-  db: DbConnection,
+  db: Db | Transaction,
   projectId: string,
   { nodeId, name, parentId }: v.InferOutput<typeof renameMoveNodeSchema>,
 ): Promise<
@@ -651,7 +651,7 @@ export async function renameOrMoveProjectNode(
  * descendants so children are never orphaned at the project root.
  */
 export async function deleteProjectNode(
-  db: DbConnection,
+  db: Db | Transaction,
   projectId: string,
   nodeId: string,
 ): Promise<
@@ -717,7 +717,7 @@ export async function deleteProjectNode(
 }
 
 export async function deleteProjectFileByPath(
-  db: DbConnection,
+  db: Db | Transaction,
   projectId: string,
   rawPath: string,
 ): Promise<
@@ -737,7 +737,7 @@ export async function deleteProjectFileByPath(
 }
 
 export async function searchProjectFiles(
-  db: DbConnection,
+  db: Db,
   sources: S3Client,
   projectId: string,
   opts: { query: string; prefix: string; signal?: AbortSignal },

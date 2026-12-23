@@ -30,7 +30,7 @@ import {
   notifyCollaborationExternalWrite,
   notifyProjectChanged,
 } from "#lib/server/collaboration.ts";
-import type { DbConnection } from "#lib/server/db/index.ts";
+import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { account, project, projectNode } from "#lib/server/db/schema.ts";
 import { sha256Hex } from "#lib/server/projects/access.ts";
 import {
@@ -103,7 +103,7 @@ export function parseGitRemote(value: string) {
 }
 
 async function gitRemoteAuth(
-  db: DbConnection,
+  db: Db | Transaction,
   auth: Auth,
   userId: string | undefined,
   remoteUrl: string,
@@ -231,7 +231,7 @@ async function saveGitFs(sources: S3Client, projectId: string, dir: string) {
 }
 
 async function writeProjectWorktreeToFs(
-  db: DbConnection,
+  db: Db | Transaction,
   sources: S3Client,
   projectId: string,
   dir: string,
@@ -263,7 +263,7 @@ async function writeProjectWorktreeToFs(
 }
 
 export async function syncWorktreeToProject(
-  db: DbConnection,
+  db: Db | Transaction,
   sources: S3Client,
   projectId: string,
   files: Map<string, Uint8Array>,
@@ -416,7 +416,7 @@ export async function runGitOperation(
 }
 
 async function executeGitOperation(
-  db: DbConnection,
+  db: Db | Transaction,
   auth: Auth,
   sources: S3Client,
   dir: string,

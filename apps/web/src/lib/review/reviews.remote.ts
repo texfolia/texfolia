@@ -42,14 +42,8 @@ export const updateReview = command(
       operation,
       true,
     );
-    if (result.ok) {
-      for (const { arg, query, ignore } of requested(projectReviews, 1)) {
-        if (arg === operation.projectId) void query.refresh();
-        else ignore();
-      }
-    } else {
-      await requested(projectReviews, 1).ignoreAll();
-    }
+    if (result.ok) await projectReviews(operation.projectId).refresh();
+    else await requested(projectReviews, 1).ignoreAll();
     return result;
   },
 );

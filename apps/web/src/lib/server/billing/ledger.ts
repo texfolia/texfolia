@@ -8,7 +8,7 @@ import {
   type PlanTier,
 } from "#lib/server/billing/pricing.ts";
 import type { RefillClient } from "#lib/server/billing/stripe.ts";
-import type { DbConnection } from "#lib/server/db/index.ts";
+import type { Db, Transaction } from "#lib/server/db/index.ts";
 import {
   creditEntry,
   organization,
@@ -18,7 +18,6 @@ import {
 } from "#lib/server/db/schema.ts";
 import { parseOrganizationMetadata } from "#lib/server/organizations.ts";
 
-type BillingDb = Pick<DbConnection, "execute" | "select" | "insert" | "update">;
 
 const meterLimit = v.optional(
   v.nullable(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
@@ -29,7 +28,7 @@ export const meterSettingsSchema = v.object({
   storageBytes: meterLimit,
 });
 
-export async function getMeterSettings(db: BillingDb, organizationId: string) {
+export async function getMeterSettings(db: Db | Transaction, organizationId: string) {
   const [org] = await db
     .select({ settings: organization.settings })
     .from(organization)
@@ -39,7 +38,7 @@ export async function getMeterSettings(db: BillingDb, organizationId: string) {
 }
 
 export async function lockOrganizationWallet(
-  db: BillingDb,
+  db: Db | Transaction,
   organizationId: string,
 ) {
   await db.execute(
@@ -48,7 +47,7 @@ export async function lockOrganizationWallet(
 }
 
 export async function getOrganizationStorageBytes(
-  db: BillingDb,
+  db: Db | Transaction,
   organizationId: string,
 ) {
   const [row] = await db
@@ -99,7 +98,7 @@ export function compileOverageNanos(overageSeconds: number): bigint {
 }
 
 export async function getOrganizationPlanTier(
-  db: BillingDb,
+  db: Db | Transaction,
   organizationId: string,
 ): Promise<PlanTier> {
   const subs = await db
@@ -124,7 +123,7 @@ export async function getOrganizationPlanTier(
  * Returns the settled prepaid credit balance (in nanos) for an organization.
  */
 export async function getPrepaidBalanceNanos(
-  db: DbConnection,
+  db: Db | Transaction,
   organizationId: string,
 ): Promise<bigint> {
   const [row] = await db
@@ -147,7 +146,7 @@ export async function getPrepaidBalanceNanos(
  * overspend.
  */
 export async function getAvailablePrepaidBalanceNanos(
-  db: BillingDb,
+  db: Db | Transaction,
   organizationId: string,
   now = new Date(),
 ): Promise<bigint> {
@@ -169,7 +168,7 @@ export async function getAvailablePrepaidBalanceNanos(
 }
 
 export async function readAutoRefillConfig(
-  db: DbConnection,
+  db: Db | Transaction,
   organizationId: string,
 ): Promise<AutoRefillConfig> {
   const [org] = await db
@@ -185,7 +184,7 @@ export async function readAutoRefillConfig(
 }
 
 export async function saveAutoRefillConfig(
-  db: DbConnection,
+  db: Db | Transaction,
   organizationId: string,
   patch: Partial<AutoRefillConfig>,
 ): Promise<AutoRefillConfig> {
@@ -206,7 +205,7 @@ export async function saveAutoRefillConfig(
 }
 
 export async function reservePrepaidTopUp(
-  db: DbConnection,
+  db: Db | Transaction,
   opts: {
     id?: string;
     organizationId: string;
@@ -240,7 +239,7 @@ export async function reservePrepaidTopUp(
 }
 
 async function getMonthCompileSecondsUsed(
-  db: BillingDb,
+  db: Db | Transaction,
   organizationId: string,
   periodStart: Date,
   now = new Date(),
@@ -268,7 +267,7 @@ async function getMonthCompileSecondsUsed(
  * compiler. Prevents concurrent overspend when the organization is in overage.
  */
 export async function reserveCompileBudget(
-  db: DbConnection,
+  db: Db,
   opts: {
     reservationId: string;
     organizationId: string;
@@ -379,7 +378,7 @@ export async function reserveCompileBudget(
  * execution time (`compileMs`). Excludes queue wait and Texfolia infra failures.
  */
 export async function settleCompileReservation(
-  db: DbConnection,
+  db: Db,
   opts: {
     reservationId: string;
     organizationId: string;
@@ -501,7 +500,7 @@ export async function settleCompileReservation(
 }
 
 export async function refillWallet(
-  db: DbConnection,
+  db: Db,
   organizationId: string,
   stripeClient?: RefillClient,
 ) {
@@ -520,7 +519,7 @@ export async function refillWallet(
 }
 
 export async function hasInFlightAutoRefill(
-  db: DbConnection,
+  db: Db | Transaction,
   organizationId: string,
 ): Promise<boolean> {
   const rows = await db
@@ -537,7 +536,7 @@ export async function hasInFlightAutoRefill(
 }
 
 export async function reserveAgentBudget(
-  db: DbConnection,
+  db: Db,
   opts: {
     organizationId: string;
     userId: string;
@@ -605,7 +604,7 @@ export async function reserveAgentBudget(
 }
 
 export async function settleAgentBudget(
-  db: DbConnection,
+  db: Db,
   organizationId: string,
   turnId: string,
   usage: {

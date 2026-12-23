@@ -22,7 +22,7 @@ export async function settleStorageUsage(
   const connectionString = env.HYPERDRIVE?.connectionString ?? env.DATABASE_URL;
   if (!connectionString)
     throw new Error("Storage billing needs a database connection.");
-  const db = createDb(connectionString);
+  const db = await createDb(connectionString);
   const { createStripeClient } = await import("#lib/server/billing/stripe.ts");
   const stripe = createStripeClient(
     env.STRIPE_SECRET_KEY,

@@ -14,7 +14,7 @@ import {
   TOP_UP_METADATA_KEY,
   type TopUpDetails,
 } from "#lib/server/billing/ledger.ts";
-import type { DbConnection } from "#lib/server/db/index.ts";
+import type { Db, Transaction } from "#lib/server/db/index.ts";
 import {
   creditEntry,
   member,
@@ -63,7 +63,7 @@ export function assertBillingScope(ctx: {
 }
 
 export async function ensureOrganizationStripeCustomer(
-  db: DbConnection,
+  db: Db,
   stripe: Pick<Stripe, "customers">,
   opts: { organizationId: string; name: string; email: string },
 ): Promise<string> {
@@ -90,7 +90,7 @@ export async function ensureOrganizationStripeCustomer(
 }
 
 export async function startPrepaidTopUpCheckout(
-  db: DbConnection,
+  db: Db,
   stripe: Stripe,
   opts: {
     organizationId: string;
@@ -186,7 +186,7 @@ export type RefillClient = {
 };
 
 export async function syncOrganizationSeats(
-  db: DbConnection,
+  db: Db,
   stripe: SeatClient,
   organizationId: string,
   teamPriceId: string,
@@ -243,7 +243,7 @@ export async function syncOrganizationSeats(
 }
 
 export async function runAutoRefillIfDue(
-  db: DbConnection,
+  db: Db,
   stripe: RefillClient,
   opts: { organizationId: string; stripeCustomerId: string },
 ): Promise<{ triggered: boolean; topUpId?: string; status?: string }> {
@@ -289,7 +289,7 @@ export async function runAutoRefillIfDue(
 }
 
 export async function settlePaymentIntentTopUp(
-  db: DbConnection,
+  db: Db | Transaction,
   intent: PrepaidIntent,
 ) {
   const topUpId = intent.metadata?.[TOP_UP_METADATA_KEY];
@@ -360,7 +360,7 @@ type PrepaidEvent =
     };
 
 export async function handleStripeCreditEvent(
-  db: DbConnection,
+  db: Db,
   event: Stripe.Event | PrepaidEvent,
 ) {
   if (

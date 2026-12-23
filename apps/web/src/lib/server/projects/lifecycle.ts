@@ -4,7 +4,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { lockOrganizationWallet } from "#lib/server/billing/ledger.ts";
 import { accountForStorage } from "#lib/server/billing/storage.ts";
-import type { Db, DbConnection } from "#lib/server/db/index.ts";
+import type { Db, Transaction } from "#lib/server/db/index.ts";
 import {
   project,
   projectNode,
@@ -269,7 +269,7 @@ export async function renameProject(
   return { ok: true };
 }
 
-async function projectStorageBytes(db: DbConnection, projectId: string) {
+async function projectStorageBytes(db: Db | Transaction, projectId: string) {
   const [row] = await db
     .select({
       bytes: sql<string>`coalesce(sum(${projectNode.sizeBytes}), 0)`,

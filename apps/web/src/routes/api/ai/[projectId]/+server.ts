@@ -494,7 +494,8 @@ export const POST: RequestHandler = async (event) => {
       "This organization has insufficient remaining AI allowance",
     );
 
-  const runDb = createDb(connectionString);
+  const runDb = await createDb(connectionString);
+  const finished = Promise.withResolvers<void>();
   async function* stream() {
     try {
       yield* runProjectAgent({
@@ -548,12 +549,13 @@ export const POST: RequestHandler = async (event) => {
       });
     } finally {
       await runDb.$client.end();
+      finished.resolve();
     }
   }
 
   const response = toServerSentEventsResponse(stream(), {
     durability: { adapter: durability as StreamDurability },
   });
-  if (typeof waitUntil === "function") waitUntil(Promise.resolve(response));
+  waitUntil(finished.promise);
   return response;
 };

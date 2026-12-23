@@ -1,8 +1,8 @@
-import { building } from "$app/env";
+import { building, dev } from "$app/env";
 import { DATABASE_URL } from "$app/env/private";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { isAuthPath, svelteKitHandler } from "better-auth/svelte-kit";
-import { env, waitUntil } from "cloudflare:workers";
+import { env } from "cloudflare:workers";
 
 import { createAuth } from "#lib/server/auth.ts";
 import { createDb } from "#lib/server/db/index.ts";
@@ -16,25 +16,21 @@ const OAUTH_WELL_KNOWN_PATHS = new Set([
 ]);
 
 export const handle: Handle = async ({ event, resolve }) => {
-  const bindings = building ? undefined : env;
-  event.locals.bindings = bindings;
-  const connectionString =
-    bindings?.HYPERDRIVE?.connectionString ?? DATABASE_URL;
+  const connectionString = env.HYPERDRIVE?.connectionString ?? DATABASE_URL;
   if (!connectionString) throw new Error("Database connection is unavailable");
-  const db = createDb(connectionString);
+  event.locals.s3 = createS3Client();
+  const db = await createDb(connectionString);
   const auth = createAuth(db);
+  event.locals.bindings = env;
   event.locals.db = db;
   event.locals.auth = auth;
 
-  let streamOwnsConnection = false;
   try {
-    event.locals.s3 = createS3Client();
-
-    if (!building && OAUTH_WELL_KNOWN_PATHS.has(event.url.pathname)) {
+    if (OAUTH_WELL_KNOWN_PATHS.has(event.url.pathname)) {
       return await auth.handler(event.request);
     }
 
-    if (!building && !isAuthPath(event.url.href, auth.options)) {
+    if (!isAuthPath(event.url.href, auth.options)) {
       const session = await auth.api.getSession({
         headers: event.request.headers,
       });
@@ -46,21 +42,9 @@ export const handle: Handle = async ({ event, resolve }) => {
     response.headers.set("X-Content-Type-Options", "nosniff");
     response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     response.headers.set("X-Frame-Options", "SAMEORIGIN");
-    if (
-      response.body &&
-      response.headers.get("content-type")?.startsWith("text/event-stream")
-    ) {
-      const stream = new TransformStream<Uint8Array, Uint8Array>();
-      const done = response.body
-        .pipeTo(stream.writable)
-        .catch(() => {})
-        .finally(() => db.$client.end());
-      streamOwnsConnection = true;
-      if (typeof waitUntil === "function") waitUntil(done);
-      return new Response(stream.readable, response);
-    }
     return response;
   } finally {
-    if (!streamOwnsConnection) await db.$client.end();
+    // Workers close the connection with the invocation. Vite's Node server has no equivalent.
+    if (dev) await db.$client.end();
   }
 };

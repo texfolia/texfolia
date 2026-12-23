@@ -11,7 +11,7 @@ import {
   notifyCollaborationExternalWrite,
   notifyProjectReviewsChanged,
 } from "#lib/server/collaboration.ts";
-import type { Db, DbConnection } from "#lib/server/db/index.ts";
+import type { Db, Transaction } from "#lib/server/db/index.ts";
 import {
   projectComment,
   projectCommentThread,
@@ -212,7 +212,7 @@ export async function applyReviewOperation(
 }
 
 async function assertTextNodeInProject(
-  db: DbConnection,
+  db: Db | Transaction,
   projectId: string,
   nodeId: string,
 ) {

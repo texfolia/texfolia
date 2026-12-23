@@ -5,7 +5,7 @@ import {
   collaborationRoomName,
   parseCollaborationRoomName,
 } from "#lib/server/collaboration/doc.ts";
-import type { DbConnection } from "#lib/server/db/index.ts";
+import type { Db } from "#lib/server/db/index.ts";
 import {
   listProjectNodes,
   readNodeText,
@@ -64,7 +64,7 @@ export class DraftRevisionConflict extends Error {
  */
 export async function commitLiveProjectText(opts: {
   bindings: App.Locals["bindings"];
-  db: DbConnection;
+  db: Db;
   sources: S3Client;
   projectId: string;
   nodeId: string;
@@ -100,7 +100,7 @@ export async function commitLiveProjectText(opts: {
  */
 export async function checkpointProjectDrafts(opts: {
   bindings: App.Locals["bindings"];
-  db: DbConnection;
+  db: Db;
   sources: S3Client;
   projectId: string;
 }) {

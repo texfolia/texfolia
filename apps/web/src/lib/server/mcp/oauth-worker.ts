@@ -26,10 +26,5 @@ export async function handleOAuthClientRequest(request: Request) {
     return new Response("OAuth is unavailable", { status: 503 });
   }
 
-  const db = createDb(connection);
-  try {
-    return await createAuth(db).handler(request);
-  } finally {
-    await db.$client.end();
-  }
+  return createAuth(await createDb(connection)).handler(request);
 }

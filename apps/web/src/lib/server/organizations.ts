@@ -1,6 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 
-import type { DbConnection } from "#lib/server/db/index.ts";
+import type { Db } from "#lib/server/db/index.ts";
 import { member, organization } from "#lib/server/db/schema.ts";
 
 export interface UserOrganization {
@@ -33,7 +33,7 @@ export function isPersonalOrganizationMetadata(
 }
 
 export async function listUserOrganizations(
-  db: DbConnection,
+  db: Db,
   userId: string,
 ): Promise<UserOrganization[]> {
   const rows = await db
@@ -68,7 +68,7 @@ export async function listUserOrganizations(
  * supplied, verifies membership and returns null if the user is not a member.
  */
 export async function resolveUserOrganization(
-  db: DbConnection,
+  db: Db,
   userId: string,
   requestedOrganizationId?: string | null,
 ): Promise<UserOrganization | null> {
@@ -82,7 +82,7 @@ export async function resolveUserOrganization(
 }
 
 export async function isOrganizationAdmin(
-  db: DbConnection,
+  db: Db,
   organizationId: string,
   userId: string,
 ): Promise<boolean> {
