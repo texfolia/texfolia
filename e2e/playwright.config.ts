@@ -4,6 +4,7 @@ const origin = "http://localhost:3000";
 
 export default defineConfig({
   outputDir: "../test-results",
+  reporter: "list",
   forbidOnly: !!process.env.CI,
   fullyParallel: true,
   workers: 4,
