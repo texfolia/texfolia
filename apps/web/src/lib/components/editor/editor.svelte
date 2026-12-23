@@ -5,6 +5,7 @@
   } from "@ui-sdk/svelte/segmented-control";
   import { onMount } from "svelte";
 
+  import { Button } from "#lib/components/ui/button/index.ts";
   import {
     type CollabSession,
     createCollabSession,
@@ -53,6 +54,7 @@
     onLocate,
     onReview,
     onRegisterActions,
+    onResolveDraft,
   }: {
     projectId: string;
     nodeId: string;
@@ -84,6 +86,7 @@
       range: SourceSelectionRange,
     ) => void;
     onRegisterActions?: (handlers: EditorActions | null) => void;
+    onResolveDraft?: (keep: "draft" | "saved") => void;
   } = $props();
 
   const visualMode = $derived(visualModeFor(filename));
@@ -109,8 +112,8 @@
       userId: userName,
       userName,
       color: userColor,
-      onDraftConflict: () => {
-        draftConflict = true;
+      onDraftConflict: (conflicted) => {
+        draftConflict = conflicted;
       },
       onTextChange: (next, local) => onChange?.(next, local),
       onPeersChange: (peers) => onCollaboratorsChange?.(peers),
@@ -150,10 +153,27 @@
   class="group/editor relative flex h-full min-h-0 w-full flex-col overflow-hidden"
 >
   {#if draftConflict}
-    <p class="text-foreground shrink-0 px-4 py-2 text-sm" role="alert">
-      The saved revision changed while this file had unsaved edits. Your live
-      draft is still open.
-    </p>
+    <div
+      class="text-foreground flex shrink-0 flex-wrap items-center gap-2 px-4 py-2 text-sm"
+      role="alert"
+    >
+      <p class="min-w-0 flex-1">
+        The saved revision changed while this file had unsaved edits. Your live
+        draft is still open.
+      </p>
+      {#if !readOnly && onResolveDraft}
+        <Button size="sm" onclick={() => onResolveDraft("draft")}>
+          Keep live draft
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onclick={() => onResolveDraft("saved")}
+        >
+          Use saved revision
+        </Button>
+      {/if}
+    </div>
   {/if}
   {#if session && synchronized && viewMode === "visual" && visualMode}
     <VisualEditor

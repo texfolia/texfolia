@@ -3,29 +3,20 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Tooltip from "#lib/components/ui/tooltip/index.ts";
-  import type { AgentChatSettings } from "#lib/projects/agent-settings.ts";
+  import { agentThreads } from "#lib/projects/agent.remote.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
 
   import styles from "./project-panels.module.css";
 
-  export type AgentThreadSummary = {
-    id: string;
-    title: string;
-    model: string | null;
-    mode: AgentChatSettings["mode"];
-    visibility: AgentChatSettings["visibility"];
-    owned: boolean;
-    updatedAt?: string | Date;
-  };
+  let { workspace }: { workspace: ProjectWorkspaceState } = $props();
 
-  interface Props {
-    workspace: ProjectWorkspaceState;
-    threads?: AgentThreadSummary[];
-    onNewChat: () => void;
-    onSelectThread: (threadId: string) => void;
+  const query = $derived(agentThreads(workspace.projectId));
+  const threads = $derived(query.current ?? []);
+
+  function open(threadId?: string) {
+    workspace.selectAgentThread(threadId);
+    workspace.openToolPanel("agent");
   }
-
-  let { workspace, threads = [], onNewChat, onSelectThread }: Props = $props();
 </script>
 
 <div class={styles.panel}>
@@ -39,7 +30,7 @@
             variant="ghost"
             size="icon-xs"
             aria-label="New chat"
-            onclick={onNewChat}
+            onclick={() => open()}
           >
             <SquarePen aria-hidden="true" />
           </Button>
@@ -55,7 +46,7 @@
     {:else}
       <div class={styles.stackTight}>
         {#each threads as thread (thread.id)}
-          {const active = $derived(workspace.activeAgentThreadId === thread.id)}
+          {const active = $derived(workspace.agentThreadId === thread.id)}
           <button
             type="button"
             aria-current={active ? "true" : undefined}
@@ -63,15 +54,12 @@
             style={active
               ? "background-color: var(--accent); font-weight: 500;"
               : undefined}
-            onclick={() => {
-              onSelectThread(thread.id);
-              workspace.openToolPanel("agent");
-            }}
+            onclick={() => open(thread.id)}
           >
             <div class={styles.truncate}>
               <div>{thread.title}</div>
               <div class={styles.tabular}>
-                {thread.mode ?? "edit"}
+                {thread.mode}
                 {#if thread.visibility === "shared"}
                   · shared
                 {/if}

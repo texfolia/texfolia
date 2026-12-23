@@ -21,6 +21,7 @@ export interface CollaborationConnectionState {
 const YJS_STATE_KEY = "yjs";
 const OBJECT_KEY = "objectKey";
 const SAVED_TEXT_KEY = "savedText";
+const CONFLICT_KEY = "conflict";
 
 /**
  * PartyServer + y-partyserver Durable Object for live Yjs document sync.
@@ -54,6 +55,8 @@ export class ProjectCollaboration extends YServer {
       const key = await this.ctx.storage.get<string>(OBJECT_KEY);
       await this.#seedDraft(key ?? null);
       await super.onConnect(connection, ctx);
+      if (await this.ctx.storage.get<boolean>(CONFLICT_KEY))
+        this.sendCustomMessage(connection, "draft-conflict");
     }
   }
 
@@ -156,6 +159,7 @@ export class ProjectCollaboration extends YServer {
         [SAVED_TEXT_KEY]: body.text,
         [YJS_STATE_KEY]: Y.encodeStateAsUpdate(this.document),
       });
+      await this.#settleConflict();
       return new Response(null, { status: 204 });
     }
     if (request.method === "POST" && url.pathname === "/external-write") {
@@ -170,6 +174,7 @@ export class ProjectCollaboration extends YServer {
       const live = this.document.getText("content").toString();
       const merged = mergeExternalDraft(live, saved ?? live, body.text);
       if (merged === null) {
+        await this.ctx.storage.put(CONFLICT_KEY, true);
         this.broadcastCustomMessage("draft-conflict");
         return Response.json({ ok: false, conflict: true }, { status: 409 });
       }
@@ -178,9 +183,15 @@ export class ProjectCollaboration extends YServer {
         [SAVED_TEXT_KEY]: body.text,
         [YJS_STATE_KEY]: Y.encodeStateAsUpdate(this.document),
       });
+      await this.#settleConflict();
       return Response.json({ ok: true });
     }
     return super.onRequest(request);
+  }
+
+  async #settleConflict() {
+    if (await this.ctx.storage.delete(CONFLICT_KEY))
+      this.broadcastCustomMessage("draft-settled");
   }
 
   #isReviewsRoom() {

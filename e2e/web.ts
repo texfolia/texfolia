@@ -362,11 +362,14 @@ async function verifyLiveReview(page: Page, browser: Browser) {
   try {
     const peer = await context.newPage();
     const email = await signIn(peer);
-    const invited = await page.request.post(`${page.url()}?/addCollaborator`, {
-      headers: { origin: origin.origin },
-      form: { email, role: "reviewer" },
-    });
-    assert.ok(invited.ok());
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Share this project" });
+    await dialog.getByLabel("Collaborator email").fill(email);
+    await dialog.getByLabel("Collaborator role").click();
+    await page.getByRole("option", { name: "Reviewer", exact: true }).click();
+    await dialog.getByRole("button", { name: "Invite", exact: true }).click();
+    await dialog.getByText(email, { exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await peer.goto(page.url(), { waitUntil: "networkidle" });
     await observeLiveReview(page, peer);
   } finally {
@@ -859,6 +862,7 @@ async function verifyGuestSharing(page: Page, browser: Browser) {
     "input",
     "The share dialog starts in the invite field",
   );
+  await page.requestGC();
   await dialog.getByRole("button", { name: "Copy link" }).click();
   const output = dialog.getByLabel("New share link");
   await output.waitFor();
@@ -988,7 +992,7 @@ async function verifyIdleCompilation(page: Page) {
     const automatic = page.waitForResponse(
       (res) =>
         res.request().method() === "POST" &&
-        new URL(res.url()).pathname.startsWith("/api/compile/"),
+        new URL(res.url()).pathname.endsWith("/compileSources"),
     );
     await editor.fill(String.raw`\documentclass{article}
 \begin{document}
@@ -996,7 +1000,6 @@ This build started after the editor was idle.
 \end{document}`);
     const result = await automatic;
     assert.ok(result.ok());
-    assert.equal((await result.json()).status, "succeeded");
     await page.getByLabel("PDF page 1").waitFor();
     console.log(
       "Idle compilation saved the edited source and displayed its PDF.",
@@ -1022,8 +1025,18 @@ async function verifyDraftCheckpoint(page: Page) {
   const nodeId = new URL((await opened).url()).pathname.split("/").at(-1);
   assert.ok(nodeId);
   const sourceUrl = new URL(`/api/sources/${projectId}/${nodeId}`, origin).href;
-  const original = await (await page.request.get(sourceUrl)).json();
-  const compileUrl = new URL(`/api/compile/${projectId}`, origin).href;
+  const savedText = async () => (await page.request.get(sourceUrl)).text();
+  const original = await savedText();
+  const { resource, access_token } = await authorizeMcp(page, "Allow");
+  const client = await connectMcp(resource, access_token);
+  const writeExternally = async (content: string) => {
+    const result = await client.callTool({
+      name: "write_files",
+      arguments: { projectId, files: [{ path: "imported.tex", content }] },
+    });
+    assert.ok(!result.isError, JSON.stringify(result.content));
+  };
+  const compile = page.getByRole("button", { name: "Compile", exact: true });
   const editor = page.getByLabel("Source for imported.tex");
   const peer = await page.context().newPage();
   try {
@@ -1036,57 +1049,56 @@ Checkpoint the synchronized draft.
 \end{document}`;
     await editor.fill(draft);
     await peerEditor.getByText("Checkpoint the synchronized draft.").waitFor();
-    assert.equal(
-      (await (await page.request.get(sourceUrl)).json()).objectKey,
-      original.objectKey,
-    );
-    const compiled = await page.request.post(compileUrl, { data: {} });
-    assert.ok(compiled.ok(), await compiled.text());
-    assert.equal((await compiled.json()).status, "succeeded");
-    const saved = await (await page.request.get(sourceUrl)).json();
-    assert.equal(saved.content, draft);
+    assert.equal(await savedText(), original);
+    await compile.click();
+    await page.getByText("Compilation complete.", { exact: true }).waitFor();
+    assert.equal(await savedText(), draft);
 
     await editor.fill(
       draft.replace("Checkpoint the synchronized draft.", "Live edit."),
     );
     await peerEditor.getByText("Live edit.", { exact: true }).waitFor();
-    const disjoint = await page.request.put(sourceUrl, {
-      data: {
-        content: draft.replace("{article}", "[11pt]{article}"),
-        expectedObjectKey: saved.objectKey,
-      },
-    });
-    assert.ok(disjoint.ok(), await disjoint.text());
+    await writeExternally(draft.replace("{article}", "[11pt]{article}"));
     await peerEditor
       .getByText(String.raw`\documentclass[11pt]{article}`, { exact: true })
       .waitFor();
     await peerEditor.getByText("Live edit.", { exact: true }).waitFor();
-    const mergedBase = await disjoint.json();
 
     await editor.fill("Unsaved collaborator text.");
     await peerEditor.getByText("Unsaved collaborator text.").waitFor();
-    const external = await page.request.put(sourceUrl, {
-      data: {
-        content: "External text.",
-        expectedObjectKey: mergedBase.objectKey,
-      },
-    });
-    assert.ok(external.ok());
+    await writeExternally("External text.");
     await editor.getByText("Unsaved collaborator text.").waitFor();
-    await page
+    const conflict = page
       .getByRole("alert")
-      .filter({ hasText: "The saved revision changed" })
-      .waitFor();
-    const conflicted = await page.request.post(compileUrl, { data: {} });
-    assert.equal(conflicted.status(), 409);
-    assert.equal(
-      (await (await page.request.get(sourceUrl)).json()).content,
-      "External text.",
-    );
+      .filter({ hasText: "The saved revision changed" });
+    const peerConflict = peer
+      .getByRole("alert")
+      .filter({ hasText: "The saved revision changed" });
+    await conflict.waitFor();
+    await compile.click();
+    await page.getByText(/conflicts with its saved revision/).waitFor();
+    assert.equal(await savedText(), "External text.");
+    await peer.reload();
+    await peerConflict.waitFor();
+    await conflict.getByRole("button", { name: "Keep live draft" }).click();
+    await conflict.waitFor({ state: "hidden" });
+    await peerConflict.waitFor({ state: "hidden" });
+    await page.getByText("Saved", { exact: true }).waitFor();
+    assert.equal(await savedText(), "Unsaved collaborator text.");
+
+    await editor.fill("Abandoned collaborator text.");
+    await peerEditor.getByText("Abandoned collaborator text.").waitFor();
+    await writeExternally("Replacement text.");
+    await conflict.getByRole("button", { name: "Use saved revision" }).click();
+    await editor.getByText("Replacement text.", { exact: true }).waitFor();
+    await peerEditor.getByText("Replacement text.").waitFor();
+    await conflict.waitFor({ state: "hidden" });
+    assert.equal(await savedText(), "Replacement text.");
     console.log(
-      "Compile checkpointed the synchronized draft, and external edits merged or reported a conflict.",
+      "Compile checkpointed the synchronized draft. External edits merged, and both conflict choices saved.",
     );
   } finally {
+    await client.close();
     await peer.close();
     await page.goto(new URL("/projects", origin).href);
   }
@@ -1268,7 +1280,7 @@ async function verifyOrganization(page: Page) {
   console.log("Organization creation and team management passed.");
 }
 
-async function verifyMcpOAuth(page: Page) {
+async function authorizeMcp(page: Page, consent: string) {
   const discovered = await fetch(
     new URL("/.well-known/oauth-protected-resource/mcp", origin),
   );
@@ -1334,7 +1346,9 @@ async function verifyMcpOAuth(page: Page) {
       route.fulfill({ body: "OAuth callback received" }),
     );
     await consentPage.goto(authorization.href, { waitUntil: "networkidle" });
-    await consentPage.getByRole("button", { name: "Allow read only" }).click();
+    await consentPage
+      .getByRole("button", { name: consent, exact: true })
+      .click();
     await consentPage.waitForURL((url) => url.pathname === callback.pathname);
     const parameters = new URL(consentPage.url()).searchParams;
     assert.equal(parameters.get("state"), state);
@@ -1362,18 +1376,37 @@ async function verifyMcpOAuth(page: Page) {
   assert.ok(
     typeof access_token === "string" && typeof refresh_token === "string",
   );
-  assert.ok(grant.split(" ").includes("mcp:read"));
-  assert.ok(!grant.split(" ").includes("mcp:write"));
+  return {
+    endpoints,
+    resource,
+    postForm,
+    access_token,
+    refresh_token,
+    scopes: grant.split(" "),
+  };
+}
 
+async function connectMcp(resource: string, token: string) {
   const client = new Client({
     name: "texfolia-browser-regression",
     version: "1.0.0",
   });
-  const transport = new StreamableHTTPClientTransport(new URL(resource), {
-    authProvider: { token: async () => access_token },
-  });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(resource), {
+      authProvider: { token: async () => token },
+    }),
+  );
+  return client;
+}
+
+async function verifyMcpOAuth(page: Page) {
+  const { endpoints, resource, postForm, access_token, refresh_token, scopes } =
+    await authorizeMcp(page, "Allow read only");
+  assert.ok(scopes.includes("mcp:read"));
+  assert.ok(!scopes.includes("mcp:write"));
+
+  const client = await connectMcp(resource, access_token);
   try {
-    await client.connect(transport);
     assert.ok(
       (await client.listTools()).tools.some(
         (tool) => tool.name === "list_projects",
@@ -1442,8 +1475,8 @@ try {
   await verifyProjectsSidebar(page);
   await verifyImportAndTags(page);
   await verifyIdleCompilation(page);
-  await verifyDraftCheckpoint(page);
   await verifySettings(page);
+  await verifyDraftCheckpoint(page);
   await verifyMcpOAuth(page);
   await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   await page.getByRole("button", { name: /@example\.com$/ }).click();

@@ -18,82 +18,45 @@
   let query = $state("");
   let caseSensitive = $state(false);
   let regex = $state(false);
-  let searching = $state(false);
-  let hasSearched = $state(false);
+  let submitted = $state.raw<{ pattern: RegExp } | null>(null);
   let error = $state("");
-  let results = $state<
-    { path: string; matches: { line: number; preview: string }[] }[]
-  >([]);
 
-  async function ensureTextSources() {
-    const missing = workspace.nodes.filter(
-      (n) =>
-        n.kind === "text" &&
-        workspace.contents[n.id] === undefined &&
-        n.content === undefined,
-    );
-    if (missing.length === 0) return;
-    await Promise.all(
-      missing.map(async (node) => {
-        try {
-          const res = await fetch(
-            `/api/sources/${workspace.projectId}/${node.id}`,
-          );
-          if (!res.ok) return;
-          const data = (await res.json()) as { content?: string };
-          workspace.contents[node.id] =
-            typeof data.content === "string" ? data.content : "";
-        } catch {
-          return;
-        }
-      }),
-    );
-  }
+  const files = $derived(
+    submitted ? workspace.nodes.filter(({ kind }) => kind === "text") : [],
+  );
+  const searching = $derived(
+    files.some(({ id }) => workspace.text(id) === undefined),
+  );
+  const results = $derived(
+    files.flatMap(({ id, path }) => {
+      const matches = (workspace.text(id) ?? "")
+        .split("\n")
+        .flatMap((line, index) =>
+          submitted?.pattern.test(line)
+            ? [{ line: index + 1, preview: line.trim() }]
+            : [],
+        )
+        .slice(0, 100);
+      return matches.length ? [{ path, matches }] : [];
+    }),
+  );
 
-  async function runSearch(e: SubmitEvent) {
-    e.preventDefault();
-    const q = query.trim();
-    if (!q) {
-      results = [];
-      hasSearched = false;
-      return;
-    }
-    searching = true;
-    hasSearched = true;
+  function runSearch(event: SubmitEvent) {
+    event.preventDefault();
+    const source = query.trim();
     error = "";
+    submitted = null;
+    if (!source) return;
     try {
-      await ensureTextSources();
-      const flags = caseSensitive ? "g" : "gi";
-      const pattern = regex
-        ? new RegExp(q, flags)
-        : new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), flags);
-
-      const grouped: {
-        path: string;
-        matches: { line: number; preview: string }[];
-      }[] = [];
-      for (const node of workspace.nodes) {
-        if (node.kind !== "text") continue;
-        const text = workspace.contents[node.id] ?? node.content ?? "";
-        const lines = text.split("\n");
-        const matches: { line: number; preview: string }[] = [];
-        for (let i = 0; i < lines.length; i++) {
-          pattern.lastIndex = 0;
-          if (pattern.test(lines[i])) {
-            matches.push({ line: i + 1, preview: lines[i].trim() });
-            if (matches.length >= 100) break;
-          }
-        }
-        if (matches.length > 0) {
-          grouped.push({ path: node.path, matches });
-        }
-      }
-      results = grouped;
-    } catch (err) {
-      error = err instanceof Error ? err.message : "Invalid search pattern.";
-      results = [];
-    } finally {
-      searching = false;
+      submitted = {
+        pattern: new RegExp(
+          regex ? source : source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+          caseSensitive ? "" : "i",
+        ),
+      };
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : "Invalid search pattern.";
     }
   }
 </script>
@@ -145,7 +108,7 @@
   </div>
 
   <div class={styles.panelScroll}>
-    {#if hasSearched && results.length === 0 && !searching}
+    {#if submitted && results.length === 0 && !searching}
       <p class={styles.muted}>No matches.</p>
     {:else if results.length > 0}
       <ul aria-label="Search results" class={styles.stackTight}>

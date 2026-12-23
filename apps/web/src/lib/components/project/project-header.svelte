@@ -33,9 +33,7 @@
     recentProjects.filter((p) => p.id !== workspace.projectId),
   );
   const canSave = $derived(
-    workspace.canWrite &&
-      !workspace.saving &&
-      Object.values(workspace.dirtyIds).some(Boolean),
+    workspace.canWrite && !workspace.saving && workspace.hasUnsavedEdits,
   );
 </script>
 

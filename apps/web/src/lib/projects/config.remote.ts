@@ -1,4 +1,4 @@
-import { command, getRequestEvent } from "$app/server";
+import { command } from "$app/server";
 import { error } from "@sveltejs/kit";
 import * as v from "valibot";
 
@@ -6,15 +6,14 @@ import {
   notifyCollaborationExternalWrite,
   notifyProjectChanged,
 } from "#lib/server/collaboration.ts";
-import {
-  canManage,
-  canWrite,
-  resolveProjectAccess,
-} from "#lib/server/projects/access.ts";
+import { canManage, canWrite } from "#lib/server/projects/access.ts";
 import {
   projectConfigPatchSchema,
   updateProjectConfig,
 } from "#lib/server/projects/config.ts";
+import { requireProject } from "#lib/server/projects/request.ts";
+
+import { projectWorkspace } from "./workspace.remote.ts";
 
 export const changeProjectConfig = command(
   v.object({
@@ -22,15 +21,7 @@ export const changeProjectConfig = command(
     patch: projectConfigPatchSchema,
   }),
   async ({ projectId, patch }) => {
-    const { locals, cookies } = getRequestEvent();
-    const access = await resolveProjectAccess(
-      locals.db,
-      projectId,
-      locals.user?.id ?? null,
-      cookies.get("texfolia_share"),
-    );
-    if (!access || !canWrite(access.role)) error(403, "Write access required");
-
+    const { locals, access } = await requireProject(projectId, canWrite);
     const result = await updateProjectConfig(
       locals.db,
       locals.s3,
@@ -47,7 +38,8 @@ export const changeProjectConfig = command(
           ),
       },
     );
-    if (result.ok) await notifyProjectChanged(locals.bindings, projectId);
-    return result.ok ? { ok: true as const } : result;
+    if (!result.ok) error(result.status, result.error);
+    await notifyProjectChanged(locals.bindings, projectId);
+    await projectWorkspace(projectId).refresh();
   },
 );

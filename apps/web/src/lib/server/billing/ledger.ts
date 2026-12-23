@@ -18,7 +18,6 @@ import {
 } from "#lib/server/db/schema.ts";
 import { parseOrganizationMetadata } from "#lib/server/organizations.ts";
 
-
 const meterLimit = v.optional(
   v.nullable(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
 );
@@ -28,7 +27,10 @@ export const meterSettingsSchema = v.object({
   storageBytes: meterLimit,
 });
 
-export async function getMeterSettings(db: Db | Transaction, organizationId: string) {
+export async function getMeterSettings(
+  db: Db | Transaction,
+  organizationId: string,
+) {
   const [org] = await db
     .select({ settings: organization.settings })
     .from(organization)

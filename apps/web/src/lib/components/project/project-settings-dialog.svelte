@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { invalidate } from "$app/navigation";
   import {
     CodeXml,
     FolderCog,
@@ -19,6 +18,7 @@
   import * as Tabs from "#lib/components/ui/tabs/index.ts";
   import { changeProjectConfig } from "#lib/projects/config.remote.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
+  import { remoteErrorMessage } from "#lib/remote-error.ts";
   import type { Settings } from "#lib/settings/settings.schema.ts";
 
   import styles from "./project-panels.module.css";
@@ -65,7 +65,7 @@
     projectSaved = false;
     projectError = "";
     try {
-      const result = await changeProjectConfig({
+      await changeProjectConfig({
         projectId: workspace.projectId,
         patch: {
           name:
@@ -77,14 +77,12 @@
             ?.value,
         },
       });
-      if (result.ok) {
-        await invalidate("app:workspace");
-        projectSaved = true;
-      } else {
-        projectError = result.error;
-      }
-    } catch {
-      projectError = "Could not save project settings.";
+      projectSaved = true;
+    } catch (cause) {
+      projectError = remoteErrorMessage(
+        cause,
+        "Could not save project settings.",
+      );
     } finally {
       projectSaving = false;
     }

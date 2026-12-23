@@ -1,9 +1,10 @@
-import { command, getRequestEvent, requested } from "$app/server";
+import { command } from "$app/server";
 import { error } from "@sveltejs/kit";
 import * as v from "valibot";
 
 import { notifyProjectChanged } from "#lib/server/collaboration.ts";
-import { canWrite, resolveProjectAccess } from "#lib/server/projects/access.ts";
+import { canWrite } from "#lib/server/projects/access.ts";
+import { requireProject } from "#lib/server/projects/request.ts";
 import {
   createNodeSchema,
   createProjectNode,
@@ -15,54 +16,69 @@ import {
 import { projectWorkspace } from "./workspace.remote.ts";
 
 const id = v.pipe(v.string(), v.uuid());
-const nodeOperation = v.variant("action", [
+const textFile = /\.(tex|bib|sty|cls|bst|txt|md|json|toml|yaml|yml|csv)$/i;
+
+export const changeProjectNode = command(
+  v.variant("action", [
+    v.object({
+      projectId: id,
+      action: v.literal("create"),
+      ...createNodeSchema.entries,
+    }),
+    v.object({
+      projectId: id,
+      action: v.literal("move"),
+      ...renameMoveNodeSchema.entries,
+    }),
+    v.object({ projectId: id, action: v.literal("delete"), nodeId: id }),
+  ]),
+  async (operation) => {
+    const { projectId } = operation;
+    const { locals } = await requireProject(projectId, canWrite);
+    let nodeId: string | null = null;
+    if (operation.action === "create") {
+      const created = await createProjectNode(
+        locals.db,
+        locals.s3,
+        projectId,
+        operation,
+      );
+      if (!created.ok) error(created.status, created.error);
+      nodeId = created.node.id;
+    } else {
+      const result =
+        operation.action === "move"
+          ? await renameOrMoveProjectNode(locals.db, projectId, operation)
+          : await deleteProjectNode(locals.db, projectId, operation.nodeId);
+      if (!result.ok) error(result.status, result.error);
+    }
+    await notifyProjectChanged(locals.bindings, projectId);
+    await projectWorkspace(projectId).refresh();
+    return nodeId;
+  },
+);
+
+export const uploadProjectFiles = command(
   v.object({
     projectId: id,
-    action: v.literal("create"),
-    ...createNodeSchema.entries,
+    parentId: v.nullable(id),
+    files: v.pipe(v.array(v.file()), v.minLength(1)),
   }),
-  v.object({
-    projectId: id,
-    action: v.literal("move"),
-    ...renameMoveNodeSchema.entries,
-  }),
-  v.object({ projectId: id, action: v.literal("delete"), nodeId: id }),
-]);
-
-export const changeProjectNode = command(nodeOperation, async (operation) => {
-  const { locals, cookies } = getRequestEvent();
-  const projectId = operation.projectId;
-  const access = await resolveProjectAccess(
-    locals.db,
-    projectId,
-    locals.user?.id ?? null,
-    cookies.get("texfolia_share"),
-  );
-  if (!access || !canWrite(access.role)) error(403, "Write access required");
-
-  const result =
-    operation.action === "create"
-      ? await createProjectNode(
-          locals.db,
-          locals.s3,
-          projectId,
-          operation,
-        ).then((created) =>
-          created.ok ? { ok: true as const, nodeId: created.node.id } : created,
-        )
-      : operation.action === "move"
-        ? await renameOrMoveProjectNode(locals.db, projectId, operation)
-        : await deleteProjectNode(locals.db, projectId, operation.nodeId);
-  if (!result.ok) {
-    await requested(projectWorkspace, 1).ignoreAll();
-    return result;
-  }
-  await notifyProjectChanged(locals.bindings, projectId);
-  await projectWorkspace(projectId).refresh();
-  return {
-    nodeId:
-      "nodeId" in result && typeof result.nodeId === "string"
-        ? result.nodeId
-        : null,
-  };
-});
+  async ({ projectId, parentId, files }) => {
+    const { locals } = await requireProject(projectId, canWrite);
+    for (const file of files) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const isText = textFile.test(file.name) || file.type.startsWith("text/");
+      const created = await createProjectNode(locals.db, locals.s3, projectId, {
+        name: file.name,
+        kind: isText ? "text" : "binary",
+        parentId,
+        content: isText ? new TextDecoder().decode(bytes) : bytes,
+        contentType: file.type || undefined,
+      });
+      if (!created.ok) error(created.status, created.error);
+    }
+    await notifyProjectChanged(locals.bindings, projectId);
+    await projectWorkspace(projectId).refresh();
+  },
+);

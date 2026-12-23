@@ -12,36 +12,20 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Menu from "#lib/components/ui/menu/index.ts";
   import * as Tree from "#lib/components/ui/tree/index.ts";
-  import { changeProjectNode } from "#lib/projects/nodes.remote.ts";
+  import {
+    changeProjectNode,
+    uploadProjectFiles,
+  } from "#lib/projects/nodes.remote.ts";
   import type {
     ProjectWorkspaceState,
     WorkspaceNode,
   } from "#lib/projects/workspace-state.svelte.ts";
-  import { projectWorkspace } from "#lib/projects/workspace.remote.ts";
+  import { remoteErrorMessage } from "#lib/remote-error.ts";
   import { hasSourcePreview } from "#lib/source-files.ts";
 
   import styles from "./project-files-panel.module.css";
 
-  interface Props {
-    workspace: ProjectWorkspaceState;
-    onCreateNode: (
-      kind: "text" | "folder",
-      name: string,
-      parentId: string | null,
-    ) => Promise<void>;
-    onRenameNode: (nodeId: string, name: string) => Promise<void>;
-    onDeleteNode: (nodeId: string) => Promise<void>;
-    onUploadFiles: (files: FileList, parentId: string | null) => Promise<void>;
-    onDuplicateNode: (node: WorkspaceNode) => Promise<void>;
-  }
-
-  let {
-    workspace,
-    onRenameNode,
-    onDeleteNode,
-    onUploadFiles,
-    onDuplicateNode,
-  }: Props = $props();
+  let { workspace }: { workspace: ProjectWorkspaceState } = $props();
 
   type TreeNode = WorkspaceNode & { children: TreeNode[] };
 
@@ -52,28 +36,82 @@
   let pendingDelete = $state<WorkspaceNode | null>(null);
   let uploadInput: HTMLInputElement | undefined = $state();
   let uploadParentId = $state<string | null>(null);
-  let expandedFolders = $state<string[]>([]);
-  const seenFolders = new Set<string>();
+  let collapsedFolders = $state<string[]>([]);
+  const expandedFolders = $derived(
+    workspace.nodes.flatMap(({ id, kind }) =>
+      kind === "folder" && !collapsedFolders.includes(id) ? [id] : [],
+    ),
+  );
+
+  async function change(work: Promise<unknown>, done = "") {
+    try {
+      await work;
+      workspace.statusText = done;
+      return true;
+    } catch (cause) {
+      workspace.statusText = remoteErrorMessage(
+        cause,
+        "Could not change files",
+      );
+      return false;
+    }
+  }
+
+  async function moveNode(
+    nodeId: string,
+    target: { name: string } | { parentId: string | null },
+  ) {
+    const moved = await change(
+      changeProjectNode({
+        projectId: workspace.projectId,
+        action: "move",
+        nodeId,
+        ...target,
+      }),
+    );
+    const node = workspace.filesById.get(nodeId);
+    if (moved && node) workspace.renamePanelTitle(nodeId, node.path);
+  }
+
+  function expand(folderId: string | null) {
+    collapsedFolders = collapsedFolders.filter((id) => id !== folderId);
+  }
+
+  async function uploadFiles(files: FileList, parentId: string | null) {
+    const uploaded = await change(
+      uploadProjectFiles({
+        projectId: workspace.projectId,
+        parentId,
+        files: [...files],
+      }),
+      "Upload complete",
+    );
+    if (uploaded) expand(parentId);
+  }
+
+  async function duplicateNode(node: WorkspaceNode) {
+    if (node.kind !== "text") return;
+    const [, stem = node.name, extension = ""] =
+      /^(.+)(\.[^.]+)$/.exec(node.name) ?? [];
+    await change(
+      workspace.loadText(node).then((content) =>
+        changeProjectNode({
+          projectId: workspace.projectId,
+          action: "create",
+          name: `${stem}-copy${extension}`,
+          parentId: node.parentId,
+          content,
+        }),
+      ),
+    );
+  }
 
   async function moveNodeToParent(
     nodeId: string,
     targetParentId: string | null,
   ) {
-    const result = await changeProjectNode({
-      projectId: workspace.projectId,
-      action: "move",
-      nodeId,
-      parentId: targetParentId,
-    }).updates(projectWorkspace(workspace.projectId));
-    if ("error" in result) {
-      workspace.statusText = result.error;
-      return;
-    }
-    const moved = workspace.filesById.get(nodeId);
-    if (moved) workspace.renamePanelTitle(nodeId, moved.path);
-    if (targetParentId && !expandedFolders.includes(targetParentId)) {
-      expandedFolders = [...expandedFolders, targetParentId];
-    }
+    await moveNode(nodeId, { parentId: targetParentId });
+    expand(targetParentId);
   }
 
   function folderIdAtPoint(x: number, y: number): string | null {
@@ -130,19 +168,6 @@
     window.addEventListener("pointercancel", onCancel, true);
   }
 
-  $effect(() => {
-    const added: string[] = [];
-    for (const node of workspace.nodes) {
-      if (node.kind === "folder" && !seenFolders.has(node.id)) {
-        seenFolders.add(node.id);
-        added.push(node.id);
-      }
-    }
-    if (added.length > 0) {
-      expandedFolders = [...new Set([...expandedFolders, ...added])];
-    }
-  });
-
   const tree = $derived.by(() => {
     const map = new Map<string, TreeNode>();
     for (const node of workspace.nodes) {
@@ -177,7 +202,7 @@
     const trimmed = renameValue.trim();
     renamingId = null;
     if (!trimmed || trimmed === node.name) return;
-    await onRenameNode(node.id, trimmed);
+    await moveNode(node.id, { name: trimmed });
   }
 
   function triggerUpload(parentId: string | null) {
@@ -188,7 +213,7 @@
   async function handleFileInput(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     if (input.files && input.files.length > 0) {
-      await onUploadFiles(input.files, uploadParentId);
+      await uploadFiles(input.files, uploadParentId);
       input.value = "";
     }
   }
@@ -220,10 +245,7 @@
     const parentId = folderIdAtPoint(event.clientX, event.clientY);
     dropFolderId = null;
     if (workspace.canWrite && transfer.files.length) {
-      await onUploadFiles(transfer.files, parentId);
-      if (parentId && !expandedFolders.includes(parentId)) {
-        expandedFolders = [...expandedFolders, parentId];
-      }
+      await uploadFiles(transfer.files, parentId);
     }
   }
 
@@ -253,7 +275,7 @@
       workspace.canWrite
     ) {
       e.preventDefault();
-      onDuplicateNode(node);
+      void duplicateNode(node);
     } else if (
       (e.metaKey || e.ctrlKey) &&
       e.altKey &&
@@ -329,7 +351,7 @@
               >
                 {node.name}
               </span>
-              {#if workspace.dirtyIds[node.id]}
+              {#if workspace.buffers[node.id]?.dirty}
                 <span
                   class={styles.dirtyDot}
                   title="Unsaved changes"
@@ -390,9 +412,11 @@
             Upload files…
           </Menu.Item>
           <Menu.Separator />
-          <Menu.Item value="duplicate" onSelect={() => onDuplicateNode(node)}>
-            Duplicate
-          </Menu.Item>
+          {#if node.kind === "text"}
+            <Menu.Item value="duplicate" onSelect={() => duplicateNode(node)}>
+              Duplicate
+            </Menu.Item>
+          {/if}
         {/if}
         <Menu.Item value="copy-path" onSelect={() => copyText(node.path)}>
           Copy path
@@ -481,7 +505,9 @@
       aria-label="Project files"
       expanded={expandedFolders}
       onExpandedChange={(next) => {
-        expandedFolders = next;
+        collapsedFolders = workspace.nodes.flatMap(({ id, kind }) =>
+          kind === "folder" && !next.includes(id) ? [id] : [],
+        );
       }}
     >
       {@render renderNodes(tree)}
@@ -530,7 +556,14 @@
         onclick={async () => {
           const target = pendingDelete;
           pendingDelete = null;
-          if (target) await onDeleteNode(target.id);
+          if (!target) return;
+          await change(
+            changeProjectNode({
+              projectId: workspace.projectId,
+              action: "delete",
+              nodeId: target.id,
+            }),
+          );
         }}
       >
         Delete

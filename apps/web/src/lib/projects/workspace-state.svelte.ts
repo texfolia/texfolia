@@ -1,3 +1,5 @@
+import type { EditorDiagnostic } from "#lib/components/editor/code-editor.svelte";
+import type { EditorActions } from "#lib/components/editor/editor-actions.ts";
 import {
   addDockPanel,
   type DockLayout,
@@ -11,7 +13,16 @@ import {
   startDockPanelDrag,
   toggleDockPanel,
 } from "#lib/components/ui/dock/index.ts";
+import {
+  emptyAnalysis,
+  type LatexAnalysis,
+} from "#lib/editor/latex/analysis/analysis.ts";
+import type { OutlineEntry } from "#lib/editor/latex/analysis/outline.ts";
+import type { SourceSelectionRange } from "#lib/editor/source-annotations.ts";
+import { createAnchor, type TextAnchor } from "#lib/review/anchor.ts";
+import type { Settings } from "#lib/settings/settings.schema.ts";
 
+import { createDockLayoutPersistence } from "./dock-layout-storage";
 import {
   defaultProjectDockLayout,
   filePanel,
@@ -22,43 +33,26 @@ import {
   type ToolPanelId,
   toolPanels,
 } from "./dock-layout.ts";
+import { projectSource } from "./sources.remote.ts";
+import { projectWorkspace } from "./workspace.remote.ts";
 
+type ProjectWorkspace = Awaited<ReturnType<typeof projectWorkspace>>;
+export type WorkspaceNode = ProjectWorkspace["nodes"][number];
 type DockFileRef = { id: string; path: string; kind: "text" | "binary" };
-import type { EditorDiagnostic } from "#lib/components/editor/code-editor.svelte";
-import type { EditorActions } from "#lib/components/editor/editor-actions.ts";
-import {
-  emptyAnalysis,
-  type LatexAnalysis,
-} from "#lib/editor/latex/analysis/analysis.ts";
-import type { OutlineEntry } from "#lib/editor/latex/analysis/outline.ts";
-import type { SourceSelectionRange } from "#lib/editor/source-annotations.ts";
 
-import { createDockLayoutPersistence } from "./dock-layout-storage";
-
-export type WorkspaceNode = {
-  id: string;
-  parentId: string | null;
-  name: string;
-  path: string;
-  kind: "folder" | "text" | "binary";
-  content?: string | null;
-  sizeBytes?: number;
-  objectKey?: string | null;
+/** Text the editor holds for a file, on top of the saved revision it started from. */
+type SourceBuffer = {
+  text: string;
+  objectKey: string | null;
+  dirty: boolean;
 };
 
-export type WorkspaceBuild = {
-  stale?: boolean;
-  id: string;
-  status: string;
-  engine: string;
-  exitCode?: number | null;
-  durationMs?: number | null;
-  log?: string | null;
-  pdfPath?: string | null;
-  synctexPath?: string | null;
-  artifacts?: { path: string }[];
-  createdAt: string | Date;
-};
+export type MobilePage =
+  | Exclude<ToolPanelId, "project" | "settings">
+  | "files"
+  | "editor"
+  | "pdf"
+  | "problems";
 
 export type WorkspaceCollaborator = {
   id?: string;
@@ -68,15 +62,9 @@ export type WorkspaceCollaborator = {
   line?: number;
 };
 
-export type DraftReview = {
+export type DraftReview = TextAnchor & {
   kind: "comment" | "suggestion";
   nodeId: string;
-  path: string;
-  line: number;
-  endLine: number;
-  from: number;
-  to: number;
-  quote: string;
 };
 
 function documentTarget(layout: DockLayout): OpenDockPanelOptions {
@@ -115,40 +103,62 @@ function toolTarget(layout: DockLayout, id: ToolPanelId): OpenDockPanelOptions {
   return { position: "center" };
 }
 
-interface WorkspaceProject {
+export interface WorkspaceData {
   projectId: string;
   userId: string;
-  projectName: string;
-  mainFile: string;
-  engine: string;
-  canWrite: boolean;
-  canReview: boolean;
-  canManage: boolean;
-  nodes: WorkspaceNode[];
-  gitBranch: string | null;
+  userName: string;
+  collaborative: boolean;
+  settings: Settings;
+  workspace: ProjectWorkspace;
+  mainSource?: { nodeId: string; objectKey: string | null; text: string };
 }
 
 export class ProjectWorkspaceState {
-  readonly projectId = $derived.by(() => this.readProject().projectId);
-  readonly userId = $derived.by(() => this.readProject().userId);
-  readonly projectName = $derived.by(() => this.readProject().projectName);
-  readonly mainFile = $derived.by(() => this.readProject().mainFile);
-  readonly engine = $derived.by(() => this.readProject().engine);
-  readonly canWrite = $derived.by(() => this.readProject().canWrite);
-  readonly canReview = $derived.by(() => this.readProject().canReview);
-  readonly canManage = $derived.by(() => this.readProject().canManage);
+  readonly projectId: string;
+  readonly userId: string;
+  readonly userName: string;
+  readonly collaborative: boolean;
+  readonly settings = $derived.by(() => this.data().settings);
 
-  nodes = $derived.by(() => this.readProject().nodes);
-  contents = $state<Record<string, string>>({});
-  dirtyIds = $state<Record<string, boolean>>({});
-  revisions = $state<Record<string, string | null>>({});
-  builds = $state<WorkspaceBuild[]>([]);
-  activeBuildId = $state<string | null>(null);
-  gitBranch = $derived.by(() => this.readProject().gitBranch);
+  readonly query = $derived.by(() => projectWorkspace(this.projectId));
+  readonly #project = $derived.by(
+    () => this.query.current ?? this.data().workspace,
+  );
+  readonly projectName = $derived(this.#project.projectName);
+  readonly mainFile = $derived(this.#project.mainFile);
+  readonly engine = $derived(this.#project.engine);
+  readonly canWrite = $derived(this.#project.canWrite);
+  readonly canReview = $derived(this.#project.canReview);
+  readonly canManage = $derived(this.#project.canManage);
+  readonly gitBranch = $derived(this.#project.gitBranch);
+  readonly nodes = $derived(this.#project.nodes);
+  readonly builds = $derived(this.#project.builds);
+  readonly filesById = $derived(new Map(this.nodes.map((n) => [n.id, n])));
+
+  /** SvelteKit evicts a query once its object is collected, so these are held. */
+  readonly #sources = $derived(
+    new Map(
+      this.nodes.flatMap(({ id: nodeId, kind, objectKey }) =>
+        kind === "text" && objectKey
+          ? [
+              [
+                nodeId,
+                projectSource({ projectId: this.projectId, nodeId, objectKey }),
+              ] as const,
+            ]
+          : [],
+      ),
+    ),
+  );
+
+  buffers = $state.raw<Record<string, SourceBuffer>>({});
+  readonly hasUnsavedEdits = $derived(
+    Object.values(this.buffers).some((buffer) => buffer.dirty),
+  );
 
   layout = $state<DockLayout>(defaultProjectDockLayout([], null));
   compact = $state(false);
-  mobileSidebarOpen = $state(false);
+  mobilePage = $state<MobilePage>("editor");
 
   bottomOpen = $state(false);
   bottomTab = $state<"problems" | "output">("problems");
@@ -167,8 +177,10 @@ export class ProjectWorkspaceState {
   collaborators = $state<WorkspaceCollaborator[]>([]);
   followingName = $state<string | null>(null);
 
-  saving = $state(false);
+  pendingSave = $state.raw<Promise<boolean> | null>(null);
+  readonly saving = $derived(this.pendingSave !== null);
   compiling = $state(false);
+  idleCompile: ReturnType<typeof setTimeout> | undefined;
   statusText = $state("Ready");
 
   reveal = $state<{ nodeId: string; line: number; seq: number } | null>(null);
@@ -182,51 +194,44 @@ export class ProjectWorkspaceState {
 
   draftReview = $state<DraftReview | null>(null);
   selectedAnnotationId = $state<string | null>(null);
-  activeAgentThreadId = $state<string | null>(null);
+  agentThreadId = $state<string>(crypto.randomUUID());
 
   #persistence: ReturnType<typeof createDockLayoutPersistence>;
   #revealSeq = 0;
 
-  constructor(
-    private readonly readProject: () => WorkspaceProject,
-    init: { contents: Record<string, string>; builds: WorkspaceBuild[] },
-  ) {
-    this.contents = { ...init.contents };
-    this.revisions = Object.fromEntries(
-      this.nodes
-        .filter(
-          (node) => node.id in init.contents && node.objectKey !== undefined,
-        )
-        .map((node) => [node.id, node.objectKey ?? null]),
-    );
-    this.builds = init.builds;
-    this.activeBuildId = init.builds.find((job) => !job.stale)?.id ?? null;
-    this.#persistence = createDockLayoutPersistence({
-      userId: this.userId,
-      projectId: this.projectId,
-    });
+  constructor(private readonly data: () => WorkspaceData) {
+    const { projectId, userId, userName, collaborative, mainSource } = data();
+    this.projectId = projectId;
+    this.userId = userId;
+    this.userName = userName;
+    this.collaborative = collaborative;
+    if (mainSource)
+      this.buffers = {
+        [mainSource.nodeId]: {
+          text: mainSource.text,
+          objectKey: mainSource.objectKey,
+          dirty: false,
+        },
+      };
+    this.#persistence = createDockLayoutPersistence({ userId, projectId });
+    this.layout = this.#defaultLayout();
+  }
 
-    const files = this.fileRefs();
-    const mainNode = this.nodes.find((n) => n.path === this.mainFile);
-    const fallback = defaultProjectDockLayout(files, mainNode?.id ?? null);
-    this.layout = fallback;
+  #defaultLayout() {
+    return defaultProjectDockLayout(this.fileRefs(), this.mainNode?.id ?? null);
   }
 
   hydrateBrowser() {
-    const files = this.fileRefs();
-    const filesById = new Map(files.map((f) => [f.id, f]));
-    const mainNode = this.nodes.find((n) => n.path === this.mainFile);
-    const fallback = defaultProjectDockLayout(files, mainNode?.id ?? null);
-    const outputPaths = new Set(this.outputPaths);
-    const restored = this.#persistence.restore(
+    this.layout = this.#persistence.restore(
       {
-        filesById,
-        outputPaths,
+        filesById: new Map(this.fileRefs().map((file) => [file.id, file])),
+        outputPaths: new Set(this.outputPaths),
         isToolPanelAllowed: (id) => id !== "settings",
       },
-      () => fallback,
+      () => this.#defaultLayout(),
     );
-    this.layout = restored;
+    this.agentThreadId =
+      localStorage.getItem(this.#agentThreadKey) ?? this.agentThreadId;
 
     const query = window.matchMedia("(width < 48rem)");
     const syncCompact = () => {
@@ -239,6 +244,7 @@ export class ProjectWorkspaceState {
     window.addEventListener("pagehide", onPageHide);
 
     return () => {
+      clearTimeout(this.idleCompile);
       query.removeEventListener("change", syncCompact);
       window.removeEventListener("pagehide", onPageHide);
       this.#persistence.dispose();
@@ -254,8 +260,51 @@ export class ProjectWorkspaceState {
       .map((n) => ({ id: n.id, path: n.path, kind: n.kind }));
   }
 
-  get filesById(): Map<string, WorkspaceNode> {
-    return new Map(this.nodes.map((n) => [n.id, n]));
+  get mainNode(): WorkspaceNode | null {
+    return (
+      this.nodes.find((n) => n.path === this.mainFile) ??
+      this.nodes.find((n) => n.kind === "text") ??
+      null
+    );
+  }
+
+  /** The newest text of a file, or undefined while its saved revision loads. */
+  text(nodeId: string): string | undefined {
+    const node = this.filesById.get(nodeId);
+    if (node?.kind !== "text") return;
+    return (
+      this.#bufferedText(node) ??
+      this.#sources.get(nodeId)?.current ??
+      this.buffers[nodeId]?.text
+    );
+  }
+
+  /** Like `text`, for event handlers, which cannot subscribe to a query. */
+  async loadText(node: WorkspaceNode) {
+    return this.#bufferedText(node) ?? (await this.#sources.get(node.id)) ?? "";
+  }
+
+  #bufferedText({ id, objectKey }: WorkspaceNode) {
+    if (!objectKey) return this.buffers[id]?.text ?? "";
+    const buffer = this.buffers[id];
+    if (buffer && (buffer.dirty || buffer.objectKey === objectKey))
+      return buffer.text;
+  }
+
+  edit(nodeId: string, text: string, isLocal: boolean) {
+    const buffer = this.buffers[nodeId];
+    if (buffer?.text === text) return;
+    const dirty = isLocal || (buffer?.dirty ?? false);
+    this.buffers = {
+      ...this.buffers,
+      [nodeId]: {
+        text,
+        dirty,
+        objectKey: buffer?.dirty
+          ? buffer.objectKey
+          : (this.filesById.get(nodeId)?.objectKey ?? null),
+      },
+    };
   }
 
   get activePanel(): DockPanel | null {
@@ -269,43 +318,26 @@ export class ProjectWorkspaceState {
     return this.filesById.get(panel.id) ?? null;
   }
 
-  get activeBuild(): WorkspaceBuild | null {
-    return (
-      this.builds.find((b) => b.id === this.activeBuildId) ??
-      this.builds.find((job) => !job.stale) ??
-      null
+  get activeBuild() {
+    return this.builds.find(
+      ({ stale, status }) =>
+        !stale && (status === "succeeded" || status === "failed"),
     );
   }
 
-  get lastSucceededBuild(): WorkspaceBuild | null {
-    return (
-      this.builds.find(
-        (b) => !b.stale && b.status === "succeeded" && Boolean(b.pdfPath),
-      ) ?? null
+  /** The last good PDF stays visible when a later compile fails. */
+  get previewBuild() {
+    return this.builds.find(
+      ({ stale, status }) => !stale && status === "succeeded",
     );
   }
 
-  /**
-   * Keeps the last good PDF visible when the latest save or compile fails,
-   * while `activeBuild` still surfaces the latest build's logs & diagnostics.
-   */
-  get previewBuild(): WorkspaceBuild | null {
-    const active = this.activeBuild;
-    if (active && active.status === "succeeded" && active.pdfPath) {
-      return active;
-    }
-    return this.lastSucceededBuild;
+  get pdfPath() {
+    return this.mainFile.replace(/\.tex$/i, ".pdf");
   }
 
   get outputPaths(): string[] {
-    const b = this.previewBuild ?? this.activeBuild;
-    if (!b) return [];
-    const set = new Set<string>();
-    if (b.pdfPath) set.add(b.pdfPath);
-    if (b.artifacts) {
-      for (const a of b.artifacts) set.add(a.path);
-    }
-    return [...set];
+    return this.previewBuild ? [this.pdfPath] : [];
   }
 
   analysis = $state.raw<LatexAnalysis>(emptyAnalysis);
@@ -357,6 +389,10 @@ export class ProjectWorkspaceState {
   }
 
   openToolPanel(id: ToolPanelId, groupId?: string) {
+    if (this.compact) {
+      if (id !== "settings") this.mobilePage = id === "project" ? "files" : id;
+      return;
+    }
     const options = groupId
       ? { groupId, position: "center" as const }
       : toolTarget(this.layout, id);
@@ -375,6 +411,7 @@ export class ProjectWorkspaceState {
   openFile(id: string, keep = false, groupId?: string) {
     const node = this.filesById.get(id);
     if (!node || node.kind === "folder") return;
+    this.mobilePage = "editor";
     const panel = filePanel({ id: node.id, path: node.path, kind: node.kind });
     const options = groupId
       ? { groupId, position: "center" as const }
@@ -467,21 +504,21 @@ export class ProjectWorkspaceState {
     node: WorkspaceNode,
     range: SourceSelectionRange,
   ) {
-    const text = this.contents[node.id] ?? node.content ?? "";
-    const before = text.slice(0, range.from);
-    const line = before.split("\n").length;
-    const endLine = text.slice(0, range.to).split("\n").length;
     this.draftReview = {
+      ...createAnchor(range.source, range.from, range.to),
       kind,
       nodeId: node.id,
-      path: node.path,
-      line,
-      endLine,
-      from: range.from,
-      to: range.to,
-      quote: range.source.slice(range.from, range.to),
     };
     this.openToolPanel("review");
+  }
+
+  get #agentThreadKey() {
+    return `texfolia:agent-thread:${this.userId}:${this.projectId}`;
+  }
+
+  selectAgentThread(threadId: string = crypto.randomUUID()) {
+    this.agentThreadId = threadId;
+    localStorage.setItem(this.#agentThreadKey, threadId);
   }
 
   toggleFollow(name: string) {

@@ -1,242 +1,41 @@
-import { error, fail, redirect } from "@sveltejs/kit";
-import { and, eq } from "drizzle-orm";
-import * as v from "valibot";
+import { redirect } from "@sveltejs/kit";
 
-import { listCompileJobs } from "#lib/server/compile.ts";
-import {
-  projectCollaborator,
-  projectShareLink,
-  user,
-} from "#lib/server/db/schema.ts";
-import {
-  canComment,
-  canManage,
-  canWrite,
-  resolveProjectAccess,
-  sha256Hex,
-} from "#lib/server/projects/access.ts";
-import { loadProjectConfig } from "#lib/server/projects/config.ts";
-import {
-  listProjectNodes,
-  pickMainFile,
-  readNodeText,
-} from "#lib/server/projects/tree.ts";
+import { projectWorkspace } from "#lib/projects/workspace.remote.ts";
+import { resolveProjectAccess } from "#lib/server/projects/access.ts";
+import { pickMainFile, readNodeText } from "#lib/server/projects/tree.ts";
 
-import type { Actions, PageServerLoad } from "./$types";
-
-const shareRoleSchema = v.picklist(["editor", "reviewer", "viewer"]);
+import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({
-  depends,
-  params,
+  params: { projectId },
   locals,
   cookies,
   url,
 }) => {
-  const shareCookie = cookies.get("texfolia_share");
-  depends("app:workspace");
-  const access = await resolveProjectAccess(
-    locals.db,
-    params.projectId,
-    locals.user?.id ?? null,
-    shareCookie,
-  );
+  if (
+    !locals.user &&
+    !(await resolveProjectAccess(
+      locals.db,
+      projectId,
+      null,
+      cookies.get("texfolia_share"),
+    ))
+  )
+    redirect(302, `/login?redirectTo=${encodeURIComponent(url.pathname)}`);
 
-  if (!access) {
-    if (!locals.user) {
-      throw redirect(
-        302,
-        `/login?redirectTo=${encodeURIComponent(url.pathname)}`,
-      );
-    }
-    throw error(404, "Project not found");
-  }
-
-  const [nodes, jobs, collaborators, shareLinks] = await Promise.all([
-    listProjectNodes(locals.db, params.projectId),
-    listCompileJobs(locals.db, params.projectId, 10),
-    locals.db
-      .select({
-        userId: projectCollaborator.userId,
-        role: projectCollaborator.role,
-        name: user.name,
-        email: user.email,
-      })
-      .from(projectCollaborator)
-      .innerJoin(user, eq(user.id, projectCollaborator.userId))
-      .where(eq(projectCollaborator.projectId, params.projectId)),
-    canManage(access.role)
-      ? locals.db
-          .select()
-          .from(projectShareLink)
-          .where(eq(projectShareLink.projectId, params.projectId))
-      : Promise.resolve([]),
-  ]);
-
-  const resolvedConfig = await loadProjectConfig(
-    locals.db,
-    locals.s3,
-    params.projectId,
-    nodes,
-  );
-  const mainNode = pickMainFile(nodes, resolvedConfig.mainFile);
-  const initialContent = mainNode
-    ? await readNodeText(locals.s3, mainNode.objectKey)
-    : "";
-
+  const workspace = await projectWorkspace(projectId);
+  const main = pickMainFile(workspace.nodes, workspace.mainFile);
   return {
+    projectId,
     userId: locals.user?.id ?? "guest",
     userName: locals.user?.name ?? "Guest",
     isGuest: !locals.user,
-    project: {
-      id: access.project.id,
-      name: access.project.name,
-      configEngine: resolvedConfig.engine,
-      configMainFile: resolvedConfig.mainFile,
-      gitUrl: access.project.gitUrl,
-      gitBranch: access.project.gitBranch,
+    collaborative: Boolean(locals.bindings?.COLLABORATION),
+    workspace,
+    mainSource: main && {
+      nodeId: main.id,
+      objectKey: main.objectKey,
+      text: await readNodeText(locals.s3, main.objectKey),
     },
-    role: access.role,
-    canEdit: canWrite(access.role),
-    canComment: canComment(access.role),
-    canManage: canManage(access.role),
-    collabEnabled: Boolean(locals.bindings?.COLLABORATION),
-    nodes,
-    initialNodeId: mainNode?.id ?? null,
-    initialContent,
-    jobs,
-    collaborators,
-    shareLinks: shareLinks.map((l) => ({
-      id: l.id,
-      role: l.role,
-      createdAt: l.createdAt.toISOString(),
-    })),
   };
-};
-
-export const actions: Actions = {
-  createShareLink: async ({ params, request, locals, url }) => {
-    if (!locals.user) return fail(401, { error: "Unauthorized" });
-    const access = await resolveProjectAccess(
-      locals.db,
-      params.projectId,
-      locals.user.id,
-    );
-    if (!access || !canManage(access.role)) {
-      return fail(403, { error: "Forbidden" });
-    }
-
-    const form = await request.formData();
-    const parsedRole = v.safeParse(
-      shareRoleSchema,
-      String(form.get("role") || "viewer"),
-    );
-    if (!parsedRole.success) return fail(400, { error: "Invalid share role" });
-
-    const rawBytes = crypto.getRandomValues(new Uint8Array(24));
-    const token = Array.from(rawBytes, (b) =>
-      b.toString(16).padStart(2, "0"),
-    ).join("");
-    const tokenHash = await sha256Hex(token);
-
-    await locals.db.insert(projectShareLink).values({
-      projectId: params.projectId,
-      role: parsedRole.output,
-      tokenHash,
-      createdBy: locals.user.id,
-    });
-
-    return { shareUrl: `${url.origin}/share/${token}` };
-  },
-
-  revokeShareLink: async ({ params, request, locals }) => {
-    if (!locals.user) return fail(401, { error: "Unauthorized" });
-    const access = await resolveProjectAccess(
-      locals.db,
-      params.projectId,
-      locals.user.id,
-    );
-    if (!access || !canManage(access.role)) {
-      return fail(403, { error: "Forbidden" });
-    }
-
-    const form = await request.formData();
-    const linkId = String(form.get("linkId") || "");
-    if (!linkId) return fail(400, { error: "Missing linkId" });
-
-    await locals.db
-      .delete(projectShareLink)
-      .where(
-        and(
-          eq(projectShareLink.id, linkId),
-          eq(projectShareLink.projectId, params.projectId),
-        ),
-      );
-    return { ok: true };
-  },
-
-  addCollaborator: async ({ params, request, locals }) => {
-    if (!locals.user) return fail(401, { error: "Unauthorized" });
-    const access = await resolveProjectAccess(
-      locals.db,
-      params.projectId,
-      locals.user.id,
-    );
-    if (!access || !canManage(access.role)) {
-      return fail(403, { error: "Forbidden" });
-    }
-
-    const form = await request.formData();
-    const email = String(form.get("email") || "")
-      .trim()
-      .toLowerCase();
-    const parsedRole = v.safeParse(
-      shareRoleSchema,
-      String(form.get("role") || "editor"),
-    );
-    if (!parsedRole.success) {
-      return fail(400, { error: "Invalid collaborator role" });
-    }
-
-    const [target] = await locals.db
-      .select()
-      .from(user)
-      .where(eq(user.email, email))
-      .limit(1);
-    if (!target) return fail(404, { error: "No user found with that email." });
-
-    await locals.db
-      .insert(projectCollaborator)
-      .values({
-        projectId: params.projectId,
-        userId: target.id,
-        role: parsedRole.output,
-      })
-      .onConflictDoNothing();
-    return { ok: true };
-  },
-
-  removeCollaborator: async ({ params, request, locals }) => {
-    if (!locals.user) return fail(401, { error: "Unauthorized" });
-    const access = await resolveProjectAccess(
-      locals.db,
-      params.projectId,
-      locals.user.id,
-    );
-    if (!access || !canManage(access.role)) {
-      return fail(403, { error: "Forbidden" });
-    }
-
-    const form = await request.formData();
-    const userId = String(form.get("userId") || "");
-    await locals.db
-      .delete(projectCollaborator)
-      .where(
-        and(
-          eq(projectCollaborator.projectId, params.projectId),
-          eq(projectCollaborator.userId, userId),
-        ),
-      );
-    return { ok: true };
-  },
 };

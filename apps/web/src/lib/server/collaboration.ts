@@ -1,4 +1,5 @@
 import type { S3Client } from "@aws-sdk/client-s3";
+import * as v from "valibot";
 
 import {
   applyExternalTextToYDoc,
@@ -17,6 +18,8 @@ export {
   collaborationRoomName,
   parseCollaborationRoomName,
 };
+
+const draftSchema = v.object({ text: v.string(), base: v.string() });
 
 /**
  * Pushes a committed external write (REST, Git, MCP, suggestion accept, or
@@ -95,42 +98,54 @@ export async function commitLiveProjectText(opts: {
 }
 
 /**
- * Persist the latest synchronized Yjs drafts as saved revisions so compile and
- * Git operate on the same source collaborators currently see.
+ * Persist the latest synchronized Yjs drafts as saved revisions so save,
+ * compile and Git operate on the same source collaborators currently see.
  */
 export async function checkpointProjectDrafts(opts: {
   bindings: App.Locals["bindings"];
   db: Db;
   sources: S3Client;
   projectId: string;
+  nodeId?: string;
 }) {
+  const revisions: {
+    nodeId: string;
+    objectKey: string | null;
+    text: string;
+  }[] = [];
   const namespace = opts.bindings?.COLLABORATION;
-  if (!namespace) return;
+  if (!namespace) return revisions;
 
   const nodes = await listProjectNodes(opts.db, opts.projectId);
   let changed = false;
   for (const node of nodes) {
     if (node.kind !== "text") continue;
-    const stub = namespace.getByName(
+    if (opts.nodeId && node.id !== opts.nodeId) continue;
+    const room = namespace.getByName(
       collaborationRoomName(opts.projectId, node.id),
     );
-    const snapshotUrl = new URL("https://internal/snapshot");
-    if (node.objectKey) {
-      snapshotUrl.searchParams.set("objectKey", node.objectKey);
-    }
-    const response = await stub.fetch(new Request(snapshotUrl));
-    if (!response.ok) {
-      throw new Error(`Could not read the live draft for ${node.path}`);
-    }
-    const payload: { text?: unknown; base?: unknown } = await response.json();
-    if (typeof payload.text !== "string" || typeof payload.base !== "string") {
-      throw new Error(`Invalid live draft for ${node.path}`);
-    }
+    const payload = await readDraft(room, node);
     const saved = await readNodeText(opts.sources, node.objectKey);
-    if (payload.text === saved && payload.base === saved) continue;
+    if (payload.text === saved && payload.base === saved) {
+      revisions.push({
+        nodeId: node.id,
+        objectKey: node.objectKey,
+        text: saved,
+      });
+      continue;
+    }
     if (payload.base !== saved && payload.text !== saved) {
+      // The room may have missed this revision. Offer it again so it merges or
+      // asks the editors to choose.
+      await notifyCollaborationExternalWrite(
+        opts.bindings,
+        opts.projectId,
+        node.id,
+        saved,
+      );
       throw new DraftRevisionConflict(node.path);
     }
+    let objectKey = node.objectKey;
     if (payload.text !== saved) {
       const written = await saveNodeContent(
         opts.db,
@@ -145,21 +160,81 @@ export async function checkpointProjectDrafts(opts: {
         if (written.status === 409) throw new DraftRevisionConflict(node.path);
         throw new Error(written.error);
       }
+      objectKey = written.objectKey;
       changed = true;
     }
-    const acknowledged = await stub.fetch(
-      new Request("https://internal/checkpointed", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }),
-    );
-    if (acknowledged.status === 409) throw new DraftRevisionConflict(node.path);
-    if (!acknowledged.ok) {
-      throw new Error(`Could not acknowledge the saved draft for ${node.path}`);
-    }
+    await setDraftBase(room, node.path, payload.base, payload.text);
+    revisions.push({ nodeId: node.id, objectKey, text: payload.text });
   }
   if (changed) await notifyProjectChanged(opts.bindings, opts.projectId);
+  return revisions;
+}
+
+async function readDraft(
+  room: DurableObjectStub,
+  node: { path: string; objectKey: string | null },
+) {
+  const url = new URL("https://internal/snapshot");
+  if (node.objectKey) url.searchParams.set("objectKey", node.objectKey);
+  const response = await room.fetch(new Request(url));
+  if (!response.ok)
+    throw new Error(`Could not read the live draft for ${node.path}`);
+  return v.parse(draftSchema, await response.json());
+}
+
+async function setDraftBase(
+  room: DurableObjectStub,
+  path: string,
+  base: string,
+  text: string,
+) {
+  const response = await room.fetch(
+    new Request("https://internal/checkpointed", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ base, text }),
+    }),
+  );
+  if (response.status === 409) throw new DraftRevisionConflict(path);
+  if (!response.ok)
+    throw new Error(`Could not acknowledge the saved draft for ${path}`);
+}
+
+/**
+ * Settles a draft that could not merge with a newer saved revision. Keeping the
+ * draft makes it the next revision. Keeping the saved revision replaces it.
+ */
+export async function resolveDraftConflict(opts: {
+  bindings: App.Locals["bindings"];
+  db: Db;
+  sources: S3Client;
+  projectId: string;
+  nodeId: string;
+  keep: "draft" | "saved";
+}) {
+  const namespace = opts.bindings?.COLLABORATION;
+  const node = (await listProjectNodes(opts.db, opts.projectId)).find(
+    ({ id, kind }) => id === opts.nodeId && kind === "text",
+  );
+  if (!namespace || !node) throw new Error("File not found");
+  const room = namespace.getByName(
+    collaborationRoomName(opts.projectId, node.id),
+  );
+  const draft = await readDraft(room, node);
+  const saved = await readNodeText(opts.sources, node.objectKey);
+  await setDraftBase(
+    room,
+    node.path,
+    draft.base,
+    opts.keep === "draft" ? saved : draft.text,
+  );
+  if (opts.keep === "saved")
+    await notifyCollaborationExternalWrite(
+      opts.bindings,
+      opts.projectId,
+      node.id,
+      saved,
+    );
 }
 
 export async function notifyProjectReviewsChanged(

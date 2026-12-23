@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { invalidate } from "$app/navigation";
   import {
     ArrowDownToLine,
     ArrowUpFromLine,
@@ -8,7 +7,6 @@
     RefreshCw,
     Unlink,
   } from "@lucide/svelte";
-  import { onMount } from "svelte";
 
   import * as AlertDialog from "#lib/components/ui/alert-dialog/index.ts";
   import * as Alert from "#lib/components/ui/alert/index.ts";
@@ -24,6 +22,7 @@
   import { collectAgentText } from "#lib/projects/agent-chat.ts";
   import { changeGit, gitStatus } from "#lib/projects/git.remote.ts";
   import type { ProjectWorkspaceState } from "#lib/projects/workspace-state.svelte.ts";
+  import { remoteErrorMessage } from "#lib/remote-error.ts";
 
   import styles from "./git-panel.module.css";
 
@@ -42,7 +41,7 @@
   let activeTab = $state<string | null>("changes");
 
   let remoteUrlInput = $state("");
-  let branchSelect = $state<string | null>("main");
+  let branchSelect = $derived<string | null>(status?.branch ?? "main");
   let newBranchName = $state("");
   let commitMessage = $state("");
   let suggesting = $state(false);
@@ -54,7 +53,7 @@
     if (loading) return;
     if (
       ["switchBranch", "pull"].includes(String(body.action)) &&
-      Object.values(workspace.dirtyIds).some(Boolean)
+      workspace.hasUnsavedEdits
     ) {
       error =
         "Save and commit your edits before switching branches or pulling.";
@@ -67,7 +66,7 @@
       const data = await changeGit({
         ...body,
         projectId: workspace.projectId,
-      }).updates(statusQuery);
+      });
       if (!data.ok) {
         error =
           data.message ??
@@ -81,23 +80,11 @@
         diffText = "";
         if (body.action === "commit") commitMessage = "";
         if (body.action === "createBranch") newBranchName = "";
-        applyBranch(statusQuery.current?.branch);
-        if (body.action === "switchBranch" || body.action === "pull") {
-          workspace.contents = {};
-          await invalidate("app:workspace");
-        }
       }
-    } catch (err) {
-      error = err instanceof Error ? err.message : "Network error.";
+    } catch (cause) {
+      error = remoteErrorMessage(cause, "Network error.");
     } finally {
       loading = false;
-    }
-  }
-
-  function applyBranch(branch: string | undefined) {
-    if (branch) {
-      workspace.gitBranch = branch;
-      branchSelect = branch;
     }
   }
 
@@ -130,21 +117,13 @@
   }
 
   async function refreshStatus() {
-    loading = true;
     error = "";
     try {
       await statusQuery.refresh();
-      applyBranch(statusQuery.current?.branch);
-    } catch (err) {
-      error = err instanceof Error ? err.message : "Could not load Git status.";
-    } finally {
-      loading = false;
+    } catch (cause) {
+      error = remoteErrorMessage(cause, "Could not load Git status.");
     }
   }
-
-  onMount(() => {
-    refreshStatus();
-  });
 </script>
 
 <section aria-label="Git repository" class={styles.root}>

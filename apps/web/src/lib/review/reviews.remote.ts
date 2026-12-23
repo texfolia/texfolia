@@ -1,8 +1,9 @@
-import { command, getRequestEvent, query, requested } from "$app/server";
+import { command, query } from "$app/server";
 import { error } from "@sveltejs/kit";
 import * as v from "valibot";
 
-import { resolveProjectAccess } from "#lib/server/projects/access.ts";
+import { projectWorkspace } from "#lib/projects/workspace.remote.ts";
+import { requireProject } from "#lib/server/projects/request.ts";
 import {
   applyReviewOperation,
   listProjectReviews,
@@ -12,14 +13,7 @@ import {
 export const projectReviews = query(
   v.pipe(v.string(), v.uuid()),
   async (projectId) => {
-    const { locals, cookies } = getRequestEvent();
-    const access = await resolveProjectAccess(
-      locals.db,
-      projectId,
-      locals.user?.id ?? null,
-      cookies.get("texfolia_share"),
-    );
-    if (!access) error(404, "Project not found");
+    const { locals } = await requireProject(projectId);
     return listProjectReviews(locals.db, projectId);
   },
 );
@@ -27,14 +21,8 @@ export const projectReviews = query(
 export const updateReview = command(
   reviewOperationSchema,
   async (operation) => {
-    const { locals, cookies } = getRequestEvent();
-    const access = await resolveProjectAccess(
-      locals.db,
-      operation.projectId,
-      locals.user?.id ?? null,
-      cookies.get("texfolia_share"),
-    );
-    if (!access) error(404, "Project not found");
+    const { projectId } = operation;
+    const { locals, access } = await requireProject(projectId);
     const result = await applyReviewOperation(
       locals,
       access,
@@ -42,8 +30,8 @@ export const updateReview = command(
       operation,
       true,
     );
-    if (result.ok) await projectReviews(operation.projectId).refresh();
-    else await requested(projectReviews, 1).ignoreAll();
-    return result;
+    if (!result.ok) error(result.status, result.error);
+    await projectReviews(projectId).refresh();
+    if (result.action === "accept") await projectWorkspace(projectId).refresh();
   },
 );

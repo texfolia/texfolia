@@ -15,7 +15,7 @@ interface CollabSessionOptions {
   initialContent: string;
   collaborative: boolean;
   onReady?: () => void;
-  onDraftConflict?: () => void;
+  onDraftConflict?: (conflicted: boolean) => void;
   userId: string;
   userName: string;
   color: string;
@@ -90,7 +90,8 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
   provider.awareness.on("change", emitPeers);
   if (opts.collaborative) {
     provider.on("custom-message", (message: string) => {
-      if (message === "draft-conflict") opts.onDraftConflict?.();
+      if (message === "draft-conflict") opts.onDraftConflict?.(true);
+      if (message === "draft-settled") opts.onDraftConflict?.(false);
     });
     provider.on("sync", (synced: boolean) => {
       if (!synced || ready) return;

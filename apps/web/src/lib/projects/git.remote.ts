@@ -1,65 +1,50 @@
-import { command, getRequestEvent, query, requested } from "$app/server";
+import { command, query } from "$app/server";
 import { error } from "@sveltejs/kit";
 import * as v from "valibot";
 
 import { gitOperationSchema, runGitOperation } from "#lib/server/git.ts";
-import {
-  canManage,
-  canWrite,
-  resolveProjectAccess,
-} from "#lib/server/projects/access.ts";
+import { canManage, canWrite } from "#lib/server/projects/access.ts";
+import { requireProject } from "#lib/server/projects/request.ts";
 
-const projectIdSchema = v.pipe(v.string(), v.uuid());
+import { projectWorkspace } from "./workspace.remote.ts";
 
-async function gitAccess(projectId: string) {
-  const { locals, cookies } = getRequestEvent();
-  const access = await resolveProjectAccess(
-    locals.db,
-    projectId,
-    locals.user?.id ?? null,
-    cookies.get("texfolia_share"),
-  );
-  if (!access) error(404, "Project not found");
-  return { locals, role: access.role };
-}
+const id = v.pipe(v.string(), v.uuid());
 
-export const gitStatus = query(projectIdSchema, async (projectId) => {
-  const { locals } = await gitAccess(projectId);
+export const gitStatus = query(id, async (projectId) => {
+  const { locals } = await requireProject(projectId);
   const result = await runGitOperation(locals, { projectId, action: "status" });
   if (!result.changes) error(500, "Git status unavailable");
   return result;
 });
 
 export const changeGit = command(
-  v.object({ projectId: projectIdSchema, ...gitOperationSchema.entries }),
+  v.object({ projectId: id, ...gitOperationSchema.entries }),
   async ({ projectId, ...operation }) => {
-    const { locals, role } = await gitAccess(projectId);
     const { action } = operation;
-    if (action !== "diff" && !canWrite(role))
-      error(403, "Write access required");
-    if ((action === "link" || action === "unlink") && !canManage(role)) {
-      error(403, "Manage access required");
+    const { locals } = await requireProject(
+      projectId,
+      action === "diff"
+        ? undefined
+        : action === "link" || action === "unlink"
+          ? canManage
+          : canWrite,
+    );
+    const result = await runGitOperation(locals, {
+      ...operation,
+      projectId,
+      userId: locals.user?.id,
+      authorName: locals.user?.name,
+      authorEmail: locals.user?.email,
+    }).catch((cause: unknown) =>
+      error(
+        422,
+        cause instanceof Error ? cause.message : "Git operation failed",
+      ),
+    );
+    if (action !== "diff") {
+      await gitStatus(projectId).refresh();
+      await projectWorkspace(projectId).refresh();
     }
-
-    let result;
-    try {
-      result = await runGitOperation(locals, {
-        ...operation,
-        projectId,
-        userId: locals.user?.id,
-        authorName: locals.user?.name,
-        authorEmail: locals.user?.email,
-      });
-    } catch (cause) {
-      await requested(gitStatus, 1).ignoreAll();
-      return {
-        ok: false as const,
-        message:
-          cause instanceof Error ? cause.message : "Git operation failed",
-      };
-    }
-    if (result.ok && action !== "diff") await gitStatus(projectId).refresh();
-    else await requested(gitStatus, 1).ignoreAll();
     return result;
   },
 );

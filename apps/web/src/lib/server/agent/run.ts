@@ -49,6 +49,16 @@ export function agentAdapter(model: string, bindings: App.Locals["bindings"]) {
   });
 }
 
+export type AgentPrompt = {
+  text: string;
+  activePath?: string;
+  editPolicy: "deny" | "ask" | "allow";
+  permissionMode: "read-only" | "custom" | "full";
+  allowBuild: boolean;
+  allowReview: boolean;
+  allowGit: boolean;
+};
+
 export type AgentReply = {
   text: string;
   proposals: AgentProposal[];

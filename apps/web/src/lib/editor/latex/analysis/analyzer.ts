@@ -76,6 +76,12 @@ export class LatexAnalyzer {
   }
 
   setProject(paths: string[], main: string | undefined) {
+    if (
+      main === this.main &&
+      paths.length === this.paths.length &&
+      paths.every((path, index) => path === this.paths[index])
+    )
+      return;
     const previous = this.known;
     this.revision.current++;
     this.paths = paths;

@@ -5,7 +5,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import * as Frame from "#lib/components/ui/frame/index.ts";
   import * as Select from "#lib/components/ui/select/index.ts";
-  import { agentModels } from "#lib/projects/agent-models.remote.ts";
+  import { agentModels } from "#lib/projects/agent.remote.ts";
   import { updateSettings } from "#lib/settings/settings.remote.ts";
 
   import type { PageData } from "./$types";
