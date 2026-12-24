@@ -1,67 +1,51 @@
 @layer components {
   .alert {
-    position: relative;
+    --tone: var(--muted-foreground);
     display: grid;
-    grid-template-columns: 0 1fr;
+    grid-template-columns: auto 1fr;
     align-items: start;
-    gap: 0.125rem;
-    border-radius: var(--radius-lg);
+    column-gap: 0.625rem;
+    padding: 0.625rem 0.75rem;
     border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
     background-color: var(--card);
     color: var(--card-foreground);
-    padding: 0.5rem 0.625rem;
-    text-align: left;
     font-size: 0.875rem;
-    line-height: 1.35;
+    line-height: 1.25rem;
+    text-align: start;
 
-    &:has(> svg),
-    &:has(> .icon) {
-      grid-template-columns: auto 1fr;
-      column-gap: 0.5rem;
-    }
-
-    & :global(> svg) {
-      grid-row: span 2;
-      width: 1rem;
-      height: 1rem;
-      transform: translateY(2px);
-      color: currentColor;
-    }
-
-    &[data-variant="destructive"],
-    &[data-variant="error"] {
-      color: var(--destructive);
-
-      & .description {
-        color: color-mix(in oklab, var(--destructive) 90%, transparent);
-      }
+    &:not([data-variant="default"]) {
+      border-color: color-mix(in oklab, var(--tone) 28%, var(--border));
+      background-color: color-mix(in oklab, var(--tone) 5%, var(--card));
     }
 
     &[data-variant="info"] {
-      border-color: color-mix(in oklab, var(--info) 30%, var(--border));
-      color: var(--info-foreground);
+      --tone: var(--info);
     }
 
     &[data-variant="success"] {
-      border-color: color-mix(in oklab, var(--success) 30%, var(--border));
-      color: var(--success-foreground);
+      --tone: var(--success);
     }
 
     &[data-variant="warning"] {
-      border-color: color-mix(in oklab, var(--warning) 35%, var(--border));
-      color: var(--warning-foreground);
+      --tone: var(--warning);
+      background-color: color-mix(
+        in oklab,
+        oklch(from var(--tone) 0.86 0.17 95) 9%,
+        var(--card)
+      );
+    }
+
+    &[data-variant="error"] {
+      --tone: var(--destructive);
     }
   }
 
   .icon {
-    grid-row: span 2;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    width: 1rem;
-    height: 1rem;
-    transform: translateY(2px);
-    color: currentColor;
+    height: 1.25rem;
+    color: var(--tone);
 
     & :global(svg) {
       width: 1rem;
@@ -70,7 +54,6 @@
   }
 
   .body {
-    grid-column-start: 2;
     display: flex;
     flex-direction: column;
     gap: 0.125rem;
@@ -78,16 +61,13 @@
   }
 
   .title {
-    grid-column-start: 2;
     margin: 0;
     font-weight: 500;
   }
 
   .description {
-    grid-column-start: 2;
     margin: 0;
-    font-size: 0.875rem;
-    color: var(--muted-foreground);
+    color: color-mix(in oklab, var(--foreground) 45%, var(--muted-foreground));
     text-wrap: pretty;
   }
 }

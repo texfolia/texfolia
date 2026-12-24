@@ -153,7 +153,7 @@ export function PdfViewer({
         </Toolbar>
       </DockPanelTools>
 
-      <div className="flex h-full min-h-0 flex-1 flex-col items-center overflow-auto bg-(--pdf-surround) p-4">
+      <div className="bg-secondary flex h-full min-h-0 flex-1 flex-col items-center overflow-auto p-4">
         {error ? (
           <p className="text-destructive py-8 text-xs">{error}</p>
         ) : !url ? (

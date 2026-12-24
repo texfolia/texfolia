@@ -1,76 +1,76 @@
 @layer components {
   .switch {
+    --thumb: calc(1rem - var(--density));
     position: relative;
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
-    width: 32px;
-    height: 18.4px;
-    padding: 1px;
-    border-radius: var(--radius-full);
-    border: 1px solid transparent;
-    background-color: var(--input);
+    width: calc(var(--thumb) * 2 + 4px);
+    height: calc(1.25rem - var(--density));
+    padding: 2px;
+    border: 0;
+    border-radius: 9999px;
+    background-color: color-mix(
+      in oklab,
+      var(--muted-foreground) 75%,
+      var(--background)
+    );
     cursor: pointer;
-    outline: none;
-    transition:
-      background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
-      border-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
-      box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.12);
+    transition: background-color 160ms ease;
 
-    :global(.dark) & {
-      background-color: color-mix(in oklab, var(--input) 80%, transparent);
-    }
-
-    &:focus-visible {
-      border-color: var(--ring);
-      box-shadow: var(--nova-focus-ring);
+    @media (hover: hover) {
+      &:hover:not([data-checked]) {
+        background-color: color-mix(
+          in oklab,
+          var(--foreground) 14%,
+          color-mix(in oklab, var(--muted-foreground) 75%, var(--background))
+        );
+      }
     }
 
     &[data-checked] {
       background-color: var(--primary);
     }
 
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+
     &[aria-invalid="true"] {
-      border-color: var(--destructive);
-      box-shadow: var(--nova-invalid-ring);
+      box-shadow: 0 0 0 2px var(--destructive);
     }
 
-    &:disabled,
-    &[data-disabled] {
-      pointer-events: none;
+    &:is(:disabled, [data-disabled]) {
       opacity: 0.5;
-    }
-
-    &[data-size="sm"] {
-      width: 24px;
-      height: 14px;
+      pointer-events: none;
     }
   }
 
   .thumb {
     display: block;
-    width: 1rem;
-    height: 1rem;
-    border-radius: var(--radius-full);
+    width: var(--thumb);
+    height: var(--thumb);
+    border-radius: 9999px;
     background-color: var(--background);
     pointer-events: none;
-    transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.24);
+    transition:
+      transform 200ms var(--ease-out),
+      background-color 160ms ease;
 
     :global(.dark) & {
       background-color: var(--foreground);
     }
 
     .switch[data-checked] & {
-      transform: translateX(calc(100% - 2px));
+      background-color: var(--primary-foreground);
+      transform: translateX(100%);
 
-      :global(.dark) & {
-        background-color: var(--primary-foreground);
+      &:dir(rtl) {
+        transform: translateX(-100%);
       }
-    }
-
-    .switch[data-size="sm"] & {
-      width: 0.75rem;
-      height: 0.75rem;
     }
   }
 }

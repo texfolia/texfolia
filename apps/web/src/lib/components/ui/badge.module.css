@@ -1,26 +1,19 @@
 @layer components {
   .badge {
-    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    height: 1.25rem;
     gap: 0.25rem;
-    padding: 0.125rem 0.5rem;
-    border-radius: var(--radius-full);
+    height: 1.375rem;
+    padding-inline: 0.4375rem;
     border: 1px solid transparent;
+    border-radius: var(--radius-sm);
     font-size: 0.75rem;
     line-height: 1rem;
     font-weight: 500;
     white-space: nowrap;
     text-decoration: none;
-    outline: none;
-    transition:
-      color 150ms cubic-bezier(0.23, 1, 0.32, 1),
-      background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
-      border-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
-      box-shadow 150ms cubic-bezier(0.23, 1, 0.32, 1);
 
     & :global(svg) {
       width: 0.75rem;
@@ -30,93 +23,72 @@
     }
 
     &:focus-visible {
-      border-color: var(--ring);
-      box-shadow: var(--nova-focus-ring);
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
     }
 
     &[data-size="sm"] {
       height: 1.125rem;
-      padding-inline: 0.375rem;
+      padding-inline: 0.3125rem;
+      border-radius: var(--radius-xs);
       font-size: 0.6875rem;
     }
 
     &[data-size="lg"] {
-      height: 1.5rem;
-      padding-inline: 0.625rem;
+      height: 1.625rem;
+      padding-inline: 0.5625rem;
       font-size: 0.8125rem;
     }
 
-    /* Variants — shadcn Nova */
     &[data-variant="default"] {
       background-color: var(--primary);
       color: var(--primary-foreground);
     }
 
     &[data-variant="secondary"] {
-      background-color: var(--secondary);
+      /* Clear, so it still shows on a selected row. */
+      background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
       color: var(--secondary-foreground);
     }
 
     &[data-variant="outline"] {
-      border-color: var(--border);
-      background-color: transparent;
+      border-color: var(--input);
+      background-color: var(--control);
       color: var(--foreground);
     }
 
-    &[data-variant="destructive"],
-    &[data-variant="error"] {
-      background-color: color-mix(
-        in oklab,
-        var(--destructive) 10%,
-        transparent
-      );
-      color: var(--destructive);
-
-      :global(.dark) & {
-        background-color: color-mix(
-          in oklab,
-          var(--destructive) 20%,
-          transparent
-        );
-      }
+    &:is(
+      [data-variant="info"],
+      [data-variant="success"],
+      [data-variant="warning"],
+      [data-variant="error"]
+    ) {
+      border-color: color-mix(in oklab, var(--tone) 24%, transparent);
+      background-color: color-mix(in oklab, var(--tone) 11%, transparent);
+      color: color-mix(in oklab, var(--tone) 70%, var(--foreground));
     }
 
     &[data-variant="info"] {
-      background-color: color-mix(in oklab, var(--info) 10%, transparent);
-      color: var(--info-foreground);
-
-      :global(.dark) & {
-        background-color: color-mix(in oklab, var(--info) 20%, transparent);
-      }
+      --tone: var(--info);
     }
 
     &[data-variant="success"] {
-      background-color: color-mix(in oklab, var(--success) 10%, transparent);
-      color: var(--success-foreground);
+      --tone: var(--success);
+    }
 
-      :global(.dark) & {
-        background-color: color-mix(in oklab, var(--success) 20%, transparent);
-      }
+    &[data-variant="error"] {
+      --tone: var(--destructive);
     }
 
     &[data-variant="warning"] {
-      background-color: color-mix(in oklab, var(--warning) 12%, transparent);
-      color: var(--warning-foreground);
-
-      :global(.dark) & {
-        background-color: color-mix(in oklab, var(--warning) 20%, transparent);
-      }
-    }
-
-    &[data-variant="ghost"] {
-      background-color: transparent;
-      color: var(--muted-foreground);
-    }
-
-    &[data-variant="link"] {
-      background-color: transparent;
-      color: var(--primary);
-      text-underline-offset: 4px;
+      --tone: var(--warning);
+      /* The yellow that reads as an icon turns tan when it is diluted. */
+      background-color: color-mix(
+        in oklab,
+        oklch(from var(--tone) 0.86 0.17 95) 26%,
+        transparent
+      );
+      color: color-mix(in oklab, var(--tone) 45%, var(--foreground));
     }
   }
 }

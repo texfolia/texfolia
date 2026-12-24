@@ -28,7 +28,7 @@
       border-width: 0px;
       border-bottom-style: solid;
       border-bottom-width: 1px;
-      border-color: var(--ui-border);
+      border-color: var(--border);
       background-color: transparent;
       padding-inline: 0.75rem;
       font-size: 0.875rem;
@@ -44,7 +44,7 @@
       padding-block: 0.5rem;
       font-size: 0.875rem;
       line-height: 1.25rem;
-      color: var(--ui-muted-foreground);
+      color: var(--muted-foreground);
     }
   }
   .scroll {
@@ -74,11 +74,11 @@
     }
     & [data-slot="scroll-area-thumb"] {
       border-radius: calc(infinity * 1px);
-      background-color: var(--ui-foreground);
+      background-color: var(--foreground);
       @supports (color: color-mix(in lab, red, red)) {
         background-color: color-mix(
           in oklab,
-          var(--ui-foreground) 25%,
+          var(--foreground) 25%,
           transparent
         );
       }

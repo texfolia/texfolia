@@ -134,7 +134,7 @@ function SettingsLayout() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="border-border bg-chrome flex h-11 shrink-0 items-center gap-2 border-b px-3 md:hidden">
+      <div className="border-border bg-sidebar flex h-11 shrink-0 items-center gap-2 border-b px-3 md:hidden">
         <MobileNavTrigger />
         <span className="text-sm font-semibold">Settings</span>
       </div>

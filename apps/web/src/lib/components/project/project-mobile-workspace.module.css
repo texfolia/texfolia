@@ -18,7 +18,7 @@
     height: 2.5rem;
     padding-inline: 0.75rem;
     border-bottom: 1px solid var(--border);
-    background-color: var(--chrome);
+    background-color: var(--sidebar);
     flex-shrink: 0;
   }
 
@@ -63,7 +63,8 @@
     background-color: color-mix(in oklab, var(--popover) 92%, transparent);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
-    box-shadow: var(--nova-ring-border), var(--shadow-lg);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
   }
 
   .tabBtn {
@@ -100,7 +101,8 @@
   }
 
   .tabBtn:focus-visible {
-    box-shadow: var(--nova-focus-ring);
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
   }
 
   .tabBtn :global(svg) {

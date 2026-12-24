@@ -8,7 +8,7 @@
     font-weight: 540;
     line-height: 1.18;
     letter-spacing: -0.025em;
-    color: var(--ui-foreground);
+    color: var(--foreground);
     text-wrap: balance;
   }
   .sectionLead {
@@ -16,7 +16,7 @@
     font-weight: 500;
     line-height: 1.18;
     letter-spacing: -0.025em;
-    color: var(--ui-muted-foreground);
+    color: var(--muted-foreground);
     text-wrap: balance;
   }
   .bentoGrid {
@@ -37,7 +37,7 @@
     line-height: 1.75rem;
     font-weight: 500;
     letter-spacing: -0.02em;
-    color: var(--ui-foreground);
+    color: var(--foreground);
   }
   .cellLead {
     margin-top: 0.5rem;
@@ -46,7 +46,7 @@
     line-height: 1.625;
     line-height: 1.625;
     text-wrap: pretty;
-    color: var(--ui-muted-foreground);
+    color: var(--muted-foreground);
   }
   .textLink {
     display: inline-flex;
@@ -56,14 +56,14 @@
     line-height: 1.25rem;
     font-weight: 500;
     color: #c7cbd3;
-    transition: color 140ms var(--mkt-ease-out);
+    transition: color 140ms var(--ease-out);
     & svg {
       width: 0.875rem;
       height: 0.875rem;
       stroke-width: 1.75;
     }
     &:hover {
-      color: var(--ui-foreground);
+      color: var(--foreground);
     }
   }
 }

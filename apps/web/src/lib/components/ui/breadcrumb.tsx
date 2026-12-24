@@ -12,7 +12,7 @@ export function Root({ className, ...props }: ComponentProps<"nav">) {
     <nav
       aria-label="Breadcrumb"
       data-slot="breadcrumb"
-      className={cn(styles.breadcrumb, className)}
+      className={className}
       {...props}
     />
   );

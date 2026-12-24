@@ -13,6 +13,11 @@
     &::-webkit-scrollbar {
       display: none;
     }
+
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: -2px;
+    }
   }
 
   .content {
@@ -22,33 +27,38 @@
   .scrollbar {
     position: absolute;
     display: flex;
-    padding: 1px;
+    padding: 2px;
     user-select: none;
     touch-action: none;
     transition: opacity 150ms ease;
 
     &[data-orientation="vertical"] {
-      top: 0;
-      right: 0;
-      bottom: 0;
+      inset-block: 0;
+      inset-inline-end: 0;
       width: 0.625rem;
-      border-left: 1px solid transparent;
     }
 
     &[data-orientation="horizontal"] {
-      right: 0;
+      inset-inline: 0;
       bottom: 0;
-      left: 0;
-      height: 0.625rem;
       flex-direction: column;
-      border-top: 1px solid transparent;
+      height: 0.625rem;
     }
   }
 
   .thumb {
     position: relative;
     flex: 1;
-    border-radius: var(--radius-full);
-    background-color: var(--border);
+    border-radius: 9999px;
+    background-color: color-mix(in oklab, var(--foreground) 22%, transparent);
+    transition: background-color 120ms ease;
+
+    .scrollbar:is(:hover, :active) & {
+      background-color: color-mix(
+        in oklab,
+        var(--muted-foreground) 75%,
+        var(--background)
+      );
+    }
   }
 }

@@ -1,25 +1,27 @@
 @layer components {
   .card {
-    --card-spacing: 1rem;
+    --card-spacing: calc(1.25rem - var(--density));
     position: relative;
     display: flex;
     flex-direction: column;
     gap: var(--card-spacing);
+    padding-block: var(--card-spacing);
     overflow: hidden;
+    border: 1px solid var(--border);
     border-radius: var(--radius-xl);
     background-color: var(--card);
+    background-clip: padding-box;
     color: var(--card-foreground);
-    padding-block: var(--card-spacing);
     font-size: 0.875rem;
     line-height: 1.25rem;
-    box-shadow: var(--nova-ring-border);
+    box-shadow: var(--shadow-sm);
 
     &:has(> .footer) {
       padding-bottom: 0;
     }
 
     &[data-size="sm"] {
-      --card-spacing: 0.75rem;
+      --card-spacing: 0.875rem;
     }
   }
 
@@ -38,19 +40,20 @@
   .title {
     margin: 0;
     font-size: 1rem;
-    line-height: 1.375;
-    font-weight: 500;
+    line-height: 1.375rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
 
     .card[data-size="sm"] & {
       font-size: 0.875rem;
+      line-height: 1.25rem;
     }
   }
 
   .description {
     margin: 0;
-    font-size: 0.875rem;
-    line-height: 1.25rem;
     color: var(--muted-foreground);
+    text-wrap: pretty;
   }
 
   .action {
@@ -68,10 +71,8 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: var(--card-spacing);
+    padding: 0.75rem var(--card-spacing);
     border-top: 1px solid var(--border);
-    border-bottom-left-radius: var(--radius-xl);
-    border-bottom-right-radius: var(--radius-xl);
-    background-color: color-mix(in oklab, var(--muted) 50%, transparent);
+    background-color: color-mix(in oklab, var(--foreground) 3%, transparent);
   }
 }

@@ -14,10 +14,10 @@
       border-radius: 0.5rem;
       border-style: solid;
       border-width: 1px;
-      border-color: var(--ui-border);
+      border-color: var(--border);
       padding: 0px;
       &[aria-checked="true"] {
-        box-shadow: 0 0 0 2px var(--ui-primary);
+        box-shadow: 0 0 0 2px var(--primary);
       }
     }
   }
@@ -60,8 +60,8 @@
     overflow: auto;
     border-style: solid;
     border-width: 1px;
-    border-color: var(--ui-border);
-    border-radius: var(--control-radius);
+    border-color: var(--border);
+    border-radius: var(--radius-md);
     corner-shape: squircle;
     & :global(.cm-editor) {
       min-height: 100%;

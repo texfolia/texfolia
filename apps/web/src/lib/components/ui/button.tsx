@@ -49,12 +49,13 @@ export function Button({
       data-size={size}
       data-loading={loading ? "" : undefined}
       disabled={disabled || loading}
+      aria-busy={loading || undefined}
       className={cn(styles.button, className)}
       {...props}
     >
       {children}
       {loading && (
-        <span className={styles.spinnerWrap} aria-hidden="true">
+        <span className={styles.loader} aria-hidden="true">
           <Spinner size="sm" />
         </span>
       )}

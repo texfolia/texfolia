@@ -208,7 +208,8 @@
 
   .provider :global([data-slot="sidebar-link"]:focus-visible),
   .drawer :global([data-slot="sidebar-link"]:focus-visible) {
-    box-shadow: var(--nova-focus-ring);
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
   }
 
   .provider :global([data-slot="sidebar-link"] svg),
@@ -275,7 +276,8 @@
   }
 
   .trigger:focus-visible {
-    box-shadow: var(--nova-focus-ring);
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
   }
 
   @media (min-width: 48rem) {

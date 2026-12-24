@@ -59,7 +59,11 @@ export function AppShell({
 
   return (
     <MobileNavContext value={open}>
-      <div className={styles.provider} data-mode={sidebar.mode}>
+      <div
+        className={styles.provider}
+        data-mode={sidebar.mode}
+        data-density={sidebar.mode === "rail" ? "compact" : undefined}
+      >
         <Sidebar {...sidebar} />
         <div className={styles.inset}>{children}</div>
       </div>
@@ -69,7 +73,7 @@ export function AppShell({
         side="start"
       >
         <Drawer.Backdrop />
-        <Drawer.Content data-side="start" className={styles.drawer}>
+        <Drawer.Content className={styles.drawer}>
           <Drawer.Header>
             <Drawer.Title>Projects navigation</Drawer.Title>
             <Drawer.Close aria-label="Close" />

@@ -79,7 +79,7 @@ export const roles: Readonly<Record<RoleKey, RoleSpec>> = {
   foreground: {
     group: "Interface",
     label: "Foreground",
-    vars: ["--foreground", "--popover-foreground"],
+    vars: ["--foreground"],
     derive: (_, mode) => hex(mode === "dark" ? "#fafafa" : "#0a0a0a"),
     contrast: text,
   },
@@ -106,14 +106,15 @@ export const roles: Readonly<Record<RoleKey, RoleSpec>> = {
   muted: {
     group: "Interface",
     label: "Muted",
-    vars: ["--muted", "--popover"],
+    vars: ["--muted"],
     derive: (palette, mode) => shade(palette, mode === "dark" ? 0.06 : 0.025),
   },
   mutedForeground: {
     group: "Interface",
     label: "Muted foreground",
     vars: ["--muted-foreground"],
-    derive: (palette) => shadeReadable(palette, 0.6, 4.5),
+    // Above 4.5, since it is also read on cards, popups and highlighted rows.
+    derive: (palette) => shadeReadable(palette, 0.6, 6),
     contrast: text,
   },
   accent: {
@@ -139,15 +140,14 @@ export const roles: Readonly<Record<RoleKey, RoleSpec>> = {
     group: "Interface",
     label: "Input",
     vars: ["--input"],
-    derive: (palette) => shadeReadable(palette, 0.3, 3),
-    contrast: graphic,
+    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.18 : 0.19),
   },
   ring: {
     group: "Interface",
     label: "Ring",
     vars: ["--ring"],
     derive: (palette) =>
-      readable(palette.primary, palette.background, 3, palette.foreground),
+      readable(palette.primary, palette.background, 3.5, palette.foreground),
     contrast: graphic,
   },
   destructive: {
@@ -156,9 +156,9 @@ export const roles: Readonly<Record<RoleKey, RoleSpec>> = {
     vars: ["--destructive"],
     derive: (palette, mode) =>
       readable(
-        hex(mode === "dark" ? "#f48771" : "#b42318"),
+        hex(mode === "dark" ? "#f85149" : "#cf222e"),
         palette.background,
-        4.5,
+        5.5,
         extreme(palette.background),
       ),
     contrast: text,

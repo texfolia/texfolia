@@ -143,9 +143,7 @@ function AccountPage() {
 
       <SettingsSection title="Danger zone" flush>
         <SettingsItem
-          title={
-            <span className="text-destructive-foreground">Delete account</span>
-          }
+          title={<span className="text-destructive">Delete account</span>}
           detail="Permanently delete your Texfolia account and personal projects after email confirmation."
         >
           <AlertDialog.Root>

@@ -38,7 +38,7 @@
       font-size: 0.75rem;
       line-height: 1rem;
       font-weight: 500;
-      color: var(--ui-muted-foreground);
+      color: var(--muted-foreground);
       @media (width >= 40rem) {
         height: 1.5rem;
       }
@@ -46,12 +46,12 @@
         min-width: 1.5rem;
       }
       &:hover:not([data-disabled]) {
-        background: var(--hover);
-        color: var(--ui-foreground);
+        background: var(--accent);
+        color: var(--foreground);
       }
       &[data-pressed] {
-        background: var(--pressed);
-        color: var(--ui-foreground);
+        background: color-mix(in oklab, var(--foreground) 14%, transparent);
+        color: var(--foreground);
       }
       &[data-disabled] {
         opacity: 40%;

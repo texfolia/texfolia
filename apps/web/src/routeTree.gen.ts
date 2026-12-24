@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as SiteRouteImport } from './routes/_site'
 import { Route as ConsentRouteImport } from './routes/consent'
+import { Route as DesignRouteImport } from './routes/design'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
@@ -55,6 +56,11 @@ const SiteRoute = SiteRouteImport.update({
 const ConsentRoute = ConsentRouteImport.update({
   id: '/consent',
   path: '/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DesignRoute = DesignRouteImport.update({
+  id: '/design',
+  path: '/design',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -220,6 +226,7 @@ const ApiUsageRunsExportRoute = ApiUsageRunsExportRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof SiteIndexRoute
   '/consent': typeof ConsentRoute
+  '/design': typeof DesignRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
   '/settings': typeof AppSettingsRouteRouteWithChildren
@@ -254,6 +261,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof SiteIndexRoute
   '/consent': typeof ConsentRoute
+  '/design': typeof DesignRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
@@ -289,6 +297,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/_site': typeof SiteRouteWithChildren
   '/consent': typeof ConsentRoute
+  '/design': typeof DesignRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
   '/_app/settings': typeof AppSettingsRouteRouteWithChildren
@@ -326,6 +335,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/consent'
+    | '/design'
     | '/login'
     | '/mcp'
     | '/settings'
@@ -360,6 +370,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/consent'
+    | '/design'
     | '/login'
     | '/mcp'
     | '/.well-known/$'
@@ -394,6 +405,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/_site'
     | '/consent'
+    | '/design'
     | '/login'
     | '/mcp'
     | '/_app/settings'
@@ -431,6 +443,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   SiteRoute: typeof SiteRouteWithChildren
   ConsentRoute: typeof ConsentRoute
+  DesignRoute: typeof DesignRoute
   LoginRoute: typeof LoginRoute
   McpRoute: typeof McpRoute
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
@@ -468,6 +481,13 @@ declare module '@tanstack/react-router' {
       path: '/consent'
       fullPath: '/consent'
       preLoaderRoute: typeof ConsentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/design': {
+      id: '/design'
+      path: '/design'
+      fullPath: '/design'
+      preLoaderRoute: typeof DesignRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -753,6 +773,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   SiteRoute: SiteRouteWithChildren,
   ConsentRoute: ConsentRoute,
+  DesignRoute: DesignRoute,
   LoginRoute: LoginRoute,
   McpRoute: McpRoute,
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,

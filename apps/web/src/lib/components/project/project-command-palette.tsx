@@ -49,7 +49,7 @@ export function ProjectCommandPalette({
         align="center"
         side="bottom"
         sideOffset={4}
-        className={styles.palettePopover}
+        className="z-60 w-(--anchor-width) max-w-[min(32rem,calc(100vw-1.5rem))] overflow-hidden p-0 shadow-lg transition-none"
       >
         <Palette commands={commands} />
       </Popover.Content>
