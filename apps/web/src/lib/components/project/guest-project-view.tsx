@@ -20,7 +20,7 @@ export function GuestProjectView({ projectId }: { projectId: string }) {
     files[0];
 
   return (
-    <div className={`${styles.panel} h-dvh`}>
+    <div className={`${styles.panel} h-dvh`} data-density="compact">
       <header className={`${styles.panelHeader} h-11 px-4`}>
         <h1 className="text-sm font-semibold">{project.projectName}</h1>
         <Badge variant="secondary">View-only access</Badge>

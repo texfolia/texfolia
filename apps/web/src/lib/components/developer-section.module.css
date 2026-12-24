@@ -13,7 +13,7 @@
       border-color: color-mix(in oklab, #fff 8%, transparent);
     }
     padding: 0.25rem;
-    border-radius: var(--control-radius);
+    border-radius: var(--radius-md);
     background: rgba(255, 255, 255, 0.025);
     isolation: isolate;
   }
@@ -33,18 +33,18 @@
     font-size: 0.8125rem;
     font-weight: 500;
     white-space: nowrap;
-    color: var(--ui-muted-foreground);
+    color: var(--muted-foreground);
     -webkit-user-select: none;
     user-select: none;
     &:hover {
       @media (hover: hover) {
-        color: var(--ui-foreground);
+        color: var(--foreground);
       }
     }
     &[data-selected] {
-      color: var(--ui-foreground);
+      color: var(--foreground);
     }
-    border-radius: var(--control-inset-radius);
+    border-radius: var(--radius-sm);
     transition: color 160ms cubic-bezier(0.23, 1, 0.32, 1);
     & svg {
       width: 0.875rem;
@@ -65,7 +65,7 @@
     @supports (color: color-mix(in lab, red, red)) {
       border-color: color-mix(in oklab, #fff 9%, transparent);
     }
-    border-radius: var(--control-inset-radius);
+    border-radius: var(--radius-sm);
     width: var(--active-tab-width);
     height: var(--active-tab-height);
     transform: translate3d(
@@ -127,7 +127,7 @@
     justify-content: space-between;
     gap: 0.625rem;
     padding: 1.25rem;
-    transition: background-color 150ms var(--mkt-ease-out);
+    transition: background-color 150ms var(--ease-out);
     &:hover {
       background: rgba(255, 255, 255, 0.028);
     }

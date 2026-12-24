@@ -5,12 +5,8 @@
     width: 100%;
   }
 
-  .item {
+  .item:not(:last-child) {
     border-bottom: 1px solid var(--border);
-
-    &:last-child {
-      border-bottom: 0;
-    }
   }
 
   .header {
@@ -24,50 +20,69 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    width: 100%;
-    padding-block: 0.625rem;
+    padding-block: 0.75rem;
     border: 0;
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--foreground);
     font: inherit;
     font-size: 0.875rem;
     line-height: 1.25rem;
     font-weight: 500;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
-    outline: none;
-    transition: color 150ms cubic-bezier(0.23, 1, 0.32, 1);
 
-    &:hover {
-      text-decoration: underline;
+    @media (hover: hover) {
+      &:hover .indicator {
+        color: var(--foreground);
+      }
     }
 
     &:focus-visible {
-      border-color: var(--ring);
-      box-shadow: var(--nova-focus-ring);
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
     }
 
-    &[data-open] .indicator {
-      transform: rotate(180deg);
+    &:is(:disabled, [data-disabled]) {
+      opacity: 0.5;
+      pointer-events: none;
     }
   }
 
   .indicator {
+    flex-shrink: 0;
     width: 1rem;
     height: 1rem;
-    flex-shrink: 0;
-    margin-left: auto;
     color: var(--muted-foreground);
-    transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+    transition:
+      color 120ms ease,
+      transform 200ms var(--ease-out);
+
+    .trigger[aria-expanded="true"] & {
+      transform: rotate(180deg);
+    }
   }
 
   .panel {
+    height: var(--accordion-panel-height);
     overflow: hidden;
-    padding-top: 0;
-    padding-bottom: 0.625rem;
+    color: var(--muted-foreground);
     font-size: 0.875rem;
     line-height: 1.5;
-    color: var(--muted-foreground);
+    transition:
+      height 200ms var(--ease-out),
+      opacity 160ms ease;
+
+    /* Padding here instead would keep the closed panel from reaching zero. */
+    &::after {
+      content: "";
+      display: block;
+      height: 0.875rem;
+    }
+
+    &:is([data-starting-style], [data-ending-style]) {
+      height: 0;
+      opacity: 0;
+    }
   }
 }

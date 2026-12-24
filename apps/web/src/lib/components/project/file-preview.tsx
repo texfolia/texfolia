@@ -20,7 +20,7 @@ export function FilePreview({
 
   if (preview === "image")
     return (
-      <div className="bg-chrome-panel flex h-full min-h-0 flex-col items-center justify-center overflow-auto p-4">
+      <div className="bg-sidebar flex h-full min-h-0 flex-col items-center justify-center overflow-auto p-4">
         <img
           src={
             path.endsWith(".svg") && content

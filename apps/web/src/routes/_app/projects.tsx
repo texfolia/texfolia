@@ -208,6 +208,7 @@ function ProjectList({ trashed }: { trashed: boolean }) {
             {!trashed && (
               <div className="flex flex-wrap items-center gap-2.5">
                 <SegmentedControl.Root
+                  size="sm"
                   aria-label="Filter by owner"
                   value={owner}
                   onValueChange={(next) => setOwner(next ?? "all")}
@@ -265,10 +266,10 @@ function ProjectList({ trashed }: { trashed: boolean }) {
                       localStorage.setItem(LAYOUT_KEY, next);
                     }}
                   >
-                    <Toggle.Root value="list" aria-label="List view">
+                    <Toggle.Root size="sm" value="list" aria-label="List view">
                       <List aria-hidden="true" />
                     </Toggle.Root>
-                    <Toggle.Root value="grid" aria-label="Card view">
+                    <Toggle.Root size="sm" value="grid" aria-label="Card view">
                       <LayoutGrid aria-hidden="true" />
                     </Toggle.Root>
                   </Toggle.Group>

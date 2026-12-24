@@ -6,60 +6,52 @@ export function usesWorkspaceTheme(pathname: string) {
   return /^\/(?:projects|project|settings)(?:\/|$)/.test(pathname);
 }
 
-/** ui-sdk's tokens, each following one of the app's semantic tokens. */
-const uiTokens = {
-  "--ui-background": "var(--background)",
-  "--ui-foreground": "var(--foreground)",
-  "--ui-muted": "var(--muted)",
-  "--ui-muted-foreground": "var(--muted-foreground)",
-  "--ui-border": "var(--border)",
-  "--ui-input": "var(--input)",
-  "--ui-primary": "var(--primary)",
-  "--ui-primary-foreground": "var(--primary-foreground)",
-  "--ui-destructive": "var(--destructive)",
-  "--ui-ring": "var(--ring)",
-  "--ui-overlay": "rgb(0 0 0 / 0.1)",
-  "--card": "var(--background)",
-  "--card-foreground": "var(--foreground)",
-  "--secondary": "var(--muted)",
-  "--secondary-foreground": "var(--foreground)",
-  "--sidebar": "color-mix(in srgb, var(--background) 96%, var(--foreground))",
-  "--sidebar-foreground": "var(--muted-foreground)",
-  "--sidebar-accent": "var(--accent)",
-  "--sidebar-accent-foreground": "var(--accent-foreground)",
-  "--sidebar-border": "var(--border)",
-  "--chrome": "var(--sidebar)",
-  "--chrome-panel":
-    "color-mix(in srgb, var(--background) 96%, var(--foreground))",
-  "--chrome-status": "var(--sidebar)",
-  "--hover": "var(--accent)",
-};
-
-/** Every custom property a theme sets on the page. */
+/** Every custom property a theme sets on the page, as `styles.css` does. */
 export function pageThemeProperties(
   theme: ResolvedTheme,
 ): Record<string, string> {
-  const { background, foreground } = theme.colors;
-  const fallback = extreme(background);
-  const status = (light: string, dark: string) =>
+  const { background, foreground, ...colors } = theme.colors;
+  const dark = theme.mode === "dark";
+  const surface = (light: number, darkAmount: number) =>
+    mix(foreground, background, dark ? darkAmount : light);
+  const status = (lightColor: string, darkColor: string, minimum = 4.5) =>
     readable(
-      hex(theme.mode === "dark" ? dark : light),
+      hex(dark ? darkColor : lightColor),
       background,
-      4.5,
-      fallback,
+      minimum,
+      extreme(background),
     );
+  const info = status("#0961cc", "#58a6ff");
+  const success = status("#1a7f37", "#3fb950");
+  // Yellow only marks things. Darkened enough to read as text, it turns brown.
+  const warning = status("#bf8700", "#e3b341", 3);
   return {
     ...Object.fromEntries(
       roleList.flatMap((role) =>
         (role.vars ?? []).map((name) => [name, theme.colors[role.key]]),
       ),
     ),
-    "--pdf-surround": mix(foreground, background, 0.09),
-    "--warning": status("#875900", "#d29922"),
-    "--success": status("#1a7f37", "#3fb950"),
-    "--info": status("#0961cc", "#58a6ff"),
-    "--highlight": "#f59e0b",
-    ...uiTokens,
+    "--card": surface(0, 0.03),
+    "--card-foreground": foreground,
+    "--popover": surface(0, 0.045),
+    "--popover-foreground": foreground,
+    "--secondary": surface(0.07, 0.075),
+    "--secondary-foreground": foreground,
+    "--control": surface(0, 0.11),
+    "--info": info,
+    "--info-foreground": extreme(info),
+    "--success": success,
+    "--success-foreground": extreme(success),
+    "--warning": warning,
+    "--warning-foreground": extreme(warning),
+    "--sidebar": surface(0.035, 0.02),
+    "--sidebar-foreground": mix(foreground, colors.mutedForeground, 0.45),
+    "--sidebar-primary": colors.primary,
+    "--sidebar-primary-foreground": colors.primaryForeground,
+    "--sidebar-accent": surface(0.08, 0.075),
+    "--sidebar-accent-foreground": foreground,
+    "--sidebar-border": colors.border,
+    "--sidebar-ring": colors.ring,
   };
 }
 

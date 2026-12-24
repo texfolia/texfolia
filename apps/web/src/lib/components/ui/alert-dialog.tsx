@@ -8,7 +8,7 @@ import type { ComponentProps } from "react";
 
 import { cn, type StyledProps } from "./cn.ts";
 
-import styles from "./alert-dialog.module.css";
+import styles from "./dialog.module.css";
 
 export {
   AlertDialogClose as Close,

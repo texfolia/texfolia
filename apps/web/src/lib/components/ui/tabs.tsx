@@ -1,4 +1,11 @@
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
+import {
+  Tabs,
+  TabsIndicator,
+  TabsList,
+  TabsPanel,
+  TabsTab,
+} from "@ui-sdk/react/tabs";
+import type { ReactNode } from "react";
 
 import { cn, type StyledProps } from "./cn.ts";
 
@@ -10,15 +17,25 @@ export function Root({ className, ...props }: StyledProps<typeof Tabs>) {
 
 export function List({
   variant = "default",
+  size = "default",
   className,
+  children,
   ...props
-}: StyledProps<typeof TabsList> & { variant?: "default" | "underline" }) {
+}: Omit<StyledProps<typeof TabsList>, "children"> & {
+  variant?: "default" | "underline";
+  size?: "sm" | "default";
+  children?: ReactNode;
+}) {
   return (
     <TabsList
       data-variant={variant}
+      data-size={size}
       className={cn(styles.list, className)}
       {...props}
-    />
+    >
+      <TabsIndicator className={styles.indicator} />
+      {children}
+    </TabsList>
   );
 }
 

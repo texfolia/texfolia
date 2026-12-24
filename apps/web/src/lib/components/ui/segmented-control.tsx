@@ -10,14 +10,20 @@ import { cn, type StyledProps } from "./cn.ts";
 import styles from "./segmented-control.module.css";
 
 export function Root({
+  size = "default",
   className,
   children,
   ...props
 }: Omit<StyledProps<typeof SegmentedControl>, "children"> & {
+  size?: "sm" | "default";
   children?: ReactNode;
 }) {
   return (
-    <SegmentedControl className={cn(styles.control, className)} {...props}>
+    <SegmentedControl
+      data-size={size}
+      className={cn(styles.control, className)}
+      {...props}
+    >
       <SegmentedControlIndicator className={styles.indicator} />
       {children}
     </SegmentedControl>
