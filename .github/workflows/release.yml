@@ -32,8 +32,8 @@ jobs:
       - name: Create Release Pull Request or Publish to npm
         uses: changesets/action@v1
         with:
-          version: bun run version-packages
-          publish: bun run release
+          version: bun scripts/release.mjs version
+          publish: bun scripts/release.mjs publish
           commit: "chore(release): version packages"
           title: "chore(release): version packages"
           createGithubReleases: true

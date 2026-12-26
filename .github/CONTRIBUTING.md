@@ -15,23 +15,29 @@ Each app and package has a README with its own commands:
 
 ## Before you push
 
-Install Go, [Rust](https://rustup.rs) with rustup (it reads
-`rust-toolchain.toml`), a C compiler, Python 3, and `unzip` to run the full
-test suite. Turbo runs the Rust checks with the others.
+CI runs the following commands after the [quick start](../README.md#quick-start)
+setup. The full suite needs Linux for the compiler sandbox, a C compiler for
+Go's race detector, Node.js 24 or newer for the docs, Python 3 and `unzip`.
 
 ```sh
-bun run lint       # lint and formatting checks; changes no files
+bun run format:check
+bun run lint
 bun run typecheck
 bun run test
+bun run build
 ```
 
-`bun run format` formats every workspace: Bun for TypeScript, JSON,
-Markdown, YAML and TOML, `go fmt` for Go, and `cargo fmt` for Rust.
-`bun run lint:fix` applies automatic fixes from Bun and Clippy.
+`bun run format` applies Bun fmt, go fmt and rustfmt. The check above only
+reports differences. To test one workspace, use a Turbo filter
+such as `bun run test --filter=web`. The [compiler guide](../apps/compiler/README.md)
+shows how to run its tests in Docker on other hosts.
 
-CI runs these same commands. For the areas a change touches, it also runs the
-[browser tests](../README.md#browser-tests) and the
-[compiler's integration tests](../apps/compiler/README.md). Commit messages follow
+`bun run build` includes the production Worker. The [browser tests](../README.md#browser-tests)
+use a separate preview build with local bindings. CI also runs the
+[compiler integration tests](../apps/compiler/README.md) and
+[LaTeX binding checks](../scripts/latex-core/README.md) when their inputs change.
+
+Commit messages follow
 [Conventional Commits](https://www.conventionalcommits.org), such as
 `fix(app): keep the cursor after a remote edit`.
 

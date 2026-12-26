@@ -4,16 +4,19 @@
 // The release workflow runs this through changesets/action; see
 // .github/workflows/release.yml.
 //
-//   bun run release          build, check, and publish
-//   bun run release:check    build and check only; publishes nothing
+//   bun scripts/release.mjs version    apply changesets and sync the native CLI
+//   bun scripts/release.mjs publish    build, check, and publish
+//   bun scripts/release.mjs --check    build and check only; publishes nothing
 //
 // Changesets publishes with npm, which doesn't understand Bun's `workspace:`
 // versions, so while this runs each published package.json names the exact
 // versions of its workspace dependencies. The files are restored afterwards.
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import {
   existsSync,
+  globSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -21,22 +24,50 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
-const checkOnly = process.argv.includes("--check");
+const root = join(import.meta.dirname, "..");
+const [mode] = process.argv.slice(2);
+if (
+  process.argv.length !== 3 ||
+  !["version", "publish", "--check"].includes(mode)
+)
+  throw new Error("Usage: bun scripts/release.mjs version|publish|--check");
 
-const workspaces = ["apps", "packages"]
-  .flatMap((folder) =>
-    readdirSync(join(root, folder)).map((name) => join(root, folder, name)),
-  )
-  .filter((dir) => existsSync(join(dir, "package.json")))
-  .map((dir) => {
-    const text = readFileSync(join(dir, "package.json"), "utf8");
-    return { dir, text, manifest: JSON.parse(text) };
-  });
-const byName = new Map(workspaces.map((w) => [w.manifest.name, w.manifest]));
+if (mode === "version") {
+  run("bun", ["changeset", "version"]);
+  // The npm launcher, its platform packages and Cargo's binary share a version.
+  const path = join(root, "packages/cli/package.json");
+  const cli = await Bun.file(path).json();
+  for (const name of Object.keys(cli.optionalDependencies))
+    if (name.startsWith("@texfolia/cli-"))
+      cli.optionalDependencies[name] = cli.version;
+  writeFileSync(path, JSON.stringify(cli, null, 2) + "\n");
+
+  const cargo = join(root, "Cargo.toml");
+  const manifest = readFileSync(cargo, "utf8").replace(
+    /^version = "[^"]+"$/m,
+    `version = "${cli.version}"`,
+  );
+  if (Bun.TOML.parse(manifest).workspace.package.version !== cli.version)
+    throw new Error("Could not set the Cargo workspace version");
+  writeFileSync(cargo, manifest);
+  run("cargo", ["update", "--workspace"]);
+  run("bun", ["install", "--lockfile-only"]);
+  process.exit(0);
+}
+
+const { workspaces } = await Bun.file(join(root, "package.json")).json();
+const published = globSync(
+  workspaces.map((dir) => `${dir}/package.json`),
+  { cwd: root },
+)
+  .map((path) => {
+    const text = readFileSync(join(root, path), "utf8");
+    return { dir: join(root, dirname(path)), text, manifest: JSON.parse(text) };
+  })
+  .filter((w) => !w.manifest.private);
+const byName = new Map(published.map((w) => [w.manifest.name, w.manifest]));
 
 // Publishing before `changeset version` would publish the old versions, as
 // happened with 0.0.0 on the first release. In prerelease mode, changesets
@@ -51,13 +82,12 @@ const pending = readdirSync(changesetDir)
   .filter((file) => file.endsWith(".md") && file !== "README.md")
   .map((file) => file.slice(0, -".md".length))
   .filter((id) => !versioned.has(id));
-if (pending.length && !checkOnly) {
+if (pending.length && mode === "publish") {
   console.error(
     `Not publishing: ${pending.length} changeset(s) haven't been versioned yet (${pending.join(", ")}). Merge the version pull request, pull, and run this again.`,
   );
   process.exit(1);
 }
-const published = workspaces.filter((w) => !w.manifest.private);
 
 function run(command, args, options = {}) {
   console.log(`$ ${command} ${args.join(" ")}`);
@@ -83,7 +113,7 @@ function publishedManifest(manifest) {
     for (const [name, spec] of Object.entries(result[field] ?? {})) {
       if (!spec.startsWith("workspace:")) continue;
       const target = byName.get(name);
-      if (!target || target.private)
+      if (!target)
         throw new Error(
           `${manifest.name} depends on ${name}, which isn't published`,
         );
@@ -153,10 +183,9 @@ if (bins.some(({ command }) => command === "texfolia")) {
 const scratch = mkdtempSync(join(tmpdir(), "texfolia-release-"));
 try {
   run("bun", [
-    "x",
-    "turbo",
     "run",
     "build",
+    "--filter=texfolia_cli",
     ...published.map((w) => `--filter=${w.manifest.name}`),
   ]);
 
@@ -167,26 +196,28 @@ try {
     );
 
   const tarballs = published.map((w) => {
-    const [{ filename, files }] = JSON.parse(
+    const packed = JSON.parse(
       execFileSync(
         "npm",
         ["pack", w.dir, "--pack-destination", scratch, "--json"],
         { cwd: root, encoding: "utf8" },
       ),
     );
+    const [{ filename, files }] = Object.values(packed);
     const paths = new Set(files.map((file) => file.path));
     for (const required of ["package.json", "README.md", "LICENSE"])
       if (!paths.has(required))
         throw new Error(`${filename} is missing ${required}`);
-    const packed = readFileSync(join(w.dir, "package.json"), "utf8");
-    if (packed.includes('"workspace:'))
+    if (
+      readFileSync(join(w.dir, "package.json"), "utf8").includes('"workspace:')
+    )
       throw new Error(`${filename} still has a workspace: version`);
     console.log(`packed ${filename} (${files.length} files)`);
     return join(scratch, filename);
   });
 
   const project = join(scratch, "smoke");
-  run("mkdir", ["-p", project]);
+  mkdirSync(project);
   writeFileSync(
     join(project, "package.json"),
     JSON.stringify({ name: "smoke", private: true, type: "module" }),
@@ -199,30 +230,20 @@ try {
   run("npm", ["install", "--no-audit", "--no-fund", ...tarballs], {
     cwd: project,
   });
-  const localBinary = [
-    join(root, "target/release/texfolia"),
-    join(root, "target/debug/texfolia"),
-  ].find((candidate) => existsSync(candidate));
   run("node", ["smoke.mjs"], {
     cwd: project,
     env: {
       ...process.env,
-      ...(localBinary && !process.env.TEXFOLIA_BINARY
-        ? { TEXFOLIA_BINARY: localBinary }
-        : {}),
+      TEXFOLIA_BINARY:
+        process.env.TEXFOLIA_BINARY ?? join(root, "target/debug/texfolia"),
     },
   });
 
-  if (checkOnly) {
+  if (mode === "publish") run("bun", ["changeset", "publish"]);
+  else {
     console.log(
       `\nChecked ${published.map((w) => `${w.manifest.name}@${w.manifest.version}`).join(", ")}. Nothing was published.`,
     );
-  } else {
-    const result = spawnSync("bun", ["x", "changeset", "publish"], {
-      cwd: root,
-      stdio: "inherit",
-    });
-    process.exitCode = result.status ?? 1;
   }
 } finally {
   for (const w of published) writeFileSync(join(w.dir, "package.json"), w.text);

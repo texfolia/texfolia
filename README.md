@@ -47,46 +47,50 @@ Report a problem with one of them using the
 
 ## Quick start
 
-Requires [Bun](https://bun.sh) `1.4.5` and [Docker](https://www.docker.com) with Compose. No cloud accounts or credentials.
+Install [Bun](https://bun.sh) 1.5.0, [Go](https://go.dev) 1.26,
+[Rust via rustup](https://rustup.rs) and [Docker with Compose](https://www.docker.com).
+Turbo uses Go and Cargo to discover workspaces. Local development needs no cloud account.
 
 ```sh
 git clone https://github.com/texfolia/texfolia.git
 cd texfolia
 bun install
+cp -n apps/web/.env.example apps/web/.env
+docker compose up --wait
+bun run --cwd apps/web db:push
 bun dev
 ```
 
-`bun dev` creates local `.env` files from the examples, starts Postgres,
-MinIO, and the compiler in Docker, applies the schema, and runs the
-apps. Sign in at [localhost:5173](http://localhost:5173) using an email code
+`bun dev` starts the web and docs servers. Postgres, MinIO and the compiler
+stay in Docker until you run `docker compose down`. Restart them with
+`docker compose up --wait`. Repeat the database push when the schema changes.
+Keep local settings in the untracked `apps/web/.env` and `apps/compiler/.env`.
+
+Sign in at [localhost:5173](http://localhost:5173) using an email code
 from `apps/web/.cloudflare/tmp/email`, create a project, and press Cmd/Ctrl+S to
 save and compile.
 
-| App                                 | Run on its own        | URL                                     |
-| ----------------------------------- | --------------------- | --------------------------------------- |
-| [Web app](apps/web/README.md)       | `bun run dev:web`     | [localhost:5173](http://localhost:5173) |
-| [Docs site](apps/docs/README.md)    | `bun run dev:docs`    | [localhost:4322](http://localhost:4322) |
-| [Compiler](apps/compiler/README.md) | `bun run infra:start` | `http://localhost:8080`                 |
+| App                                 | Run on its own                      | URL                                     |
+| ----------------------------------- | ----------------------------------- | --------------------------------------- |
+| [Web app](apps/web/README.md)       | `bun dev --filter=web`              | [localhost:5173](http://localhost:5173) |
+| [Docs site](apps/docs/README.md)    | `bun dev --filter=docs`             | [localhost:4322](http://localhost:4322) |
+| [Compiler](apps/compiler/README.md) | `docker compose up --wait compiler` | `http://localhost:8080`                 |
 
-Turbo runs workspace builds, tests, and type checks. Use `bun run test:unit` for
-the parallel Bun unit suite, `bun run lint` for repository checks, and `bun fmt`
-for JavaScript and configuration formatting. For optional integrations, see the
-[web app configuration](apps/web/README.md#run-locally-for-free).
+See the [contributing guide](.github/CONTRIBUTING.md) for checks and builds,
+and the [web app configuration](apps/web/README.md#run-locally-for-free) for optional integrations.
 
 ### Browser tests
 
-The [browser tests](e2e) run the production build against the local services.
-Run `bun run playwright install chromium` once, then:
+With the local services running and the schema applied, run the [browser tests](e2e).
 
 ```sh
-bun run dev:setup
-bun run build --filter=web
-bun run test:e2e
+bun run playwright install chromium --only-shell
+bun run e2e
 ```
 
-Playwright starts the app on port 3000 with the development defaults, whatever
-your `.env` holds. Each test creates its own account. To run one test, pass part
-of its name, such as `bun run test:e2e -g "view link"`. A failed test leaves a
+Playwright builds the Worker in preview mode and starts it on port 3000 with
+the development defaults. Each test creates its own account. To run one test, pass part
+of its name, such as `bun run e2e -- -- -g "view link"`. A failed test leaves a
 trace in `test-results`.
 
 ## System design

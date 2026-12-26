@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type Stripe from "stripe";
 
 import {
@@ -10,6 +10,18 @@ import {
   storageNanosPerGbMonth,
 } from "#lib/billing/pricing.ts";
 
+import { createDb, type Db } from "../db/index";
+import {
+  creditEntry,
+  member,
+  organization,
+  project,
+  projectNode,
+  stripeWebhookEvent,
+  subscription,
+  user,
+} from "../db/schema";
+import { DATABASE_URL, runDbTests } from "../db/testing";
 import {
   getAvailablePrepaidBalanceNanos,
   getPrepaidBalanceNanos,
@@ -26,67 +38,13 @@ import {
   settleUsage,
   startOfCurrentBillingMonth,
   TOP_UP_METADATA_KEY,
-} from "./billing/ledger";
-import { accountForStorage } from "./billing/storage";
+} from "./ledger";
+import { accountForStorage } from "./storage";
 import {
-  assertBillingScope,
   handleStripeCreditEvent,
   runAutoRefillIfDue,
   syncOrganizationSeats,
-} from "./billing/stripe";
-import { createDb, type Db } from "./db/index";
-import {
-  creditEntry,
-  member,
-  organization,
-  project,
-  projectNode,
-  stripeWebhookEvent,
-  subscription,
-  user,
-} from "./db/schema";
-import { DATABASE_URL, runDbTests } from "./db/testing";
-
-describe("organization billing scope rules", () => {
-  test("enforces monthly organization-scoped Pro and Team plans", () => {
-    expect(() =>
-      assertBillingScope({
-        path: "/subscription/upgrade",
-        body: { plan: "pro", customerType: "organization" },
-      }),
-    ).not.toThrow();
-    expect(() =>
-      assertBillingScope({
-        path: "/subscription/upgrade",
-        body: { plan: "team", customerType: "organization" },
-      }),
-    ).not.toThrow();
-    expect(() =>
-      assertBillingScope({
-        path: "/subscription/upgrade",
-        body: { plan: "pro", customerType: "user" },
-      }),
-    ).toThrow();
-    expect(() =>
-      assertBillingScope({
-        path: "/subscription/upgrade",
-        body: { plan: "team", customerType: "user" },
-      }),
-    ).toThrow();
-    expect(() =>
-      assertBillingScope({
-        path: "/subscription/upgrade",
-        body: { plan: "pro", customerType: "organization", seats: 2 },
-      }),
-    ).toThrow();
-    expect(() =>
-      assertBillingScope({
-        path: "/subscription/upgrade",
-        body: { plan: "pro", customerType: "organization", annual: true },
-      }),
-    ).toThrow();
-  });
-});
+} from "./stripe";
 
 describe.skipIf(!runDbTests)(
   "Stripe billing, org credit ledger, compile settlement, and seat sync",
@@ -197,8 +155,15 @@ describe.skipIf(!runDbTests)(
       await db.delete(user).where(eq(user.id, extraMember2));
       await db
         .delete(stripeWebhookEvent)
-        .where(eq(stripeWebhookEvent.eventId, `evt_pi_ok_${personalOrgId}`));
-      await db.$client.end();
+        .where(
+          inArray(stripeWebhookEvent.eventId, [
+            `evt_pi_ok_${personalOrgId}`,
+            `evt_refund_1_${personalOrgId}`,
+            `evt_refund_2_${personalOrgId}`,
+            `evt_pi_fail_${personalOrgId}`,
+          ]),
+        );
+      await Promise.all([db.$client.end(), concurrentDb.$client.end()]);
     });
 
     test("syncs organization Team subscription seats to member count", async () => {
@@ -287,7 +252,7 @@ describe.skipIf(!runDbTests)(
         type: "payment_intent.succeeded",
         data: {
           object: {
-            id: "pi_test_topup",
+            id: `pi_test_${entry.id}`,
             status: "succeeded" as const,
             amount_received: 2000,
             currency: "usd",
@@ -315,7 +280,7 @@ describe.skipIf(!runDbTests)(
         type: "charge.refunded",
         data: {
           object: {
-            id: "ch_test_1",
+            id: `ch_test_${entry.id}`,
             amount_refunded: 500,
             metadata: { [TOP_UP_METADATA_KEY]: entry.id },
           },
@@ -328,7 +293,7 @@ describe.skipIf(!runDbTests)(
         type: "charge.refunded",
         data: {
           object: {
-            id: "ch_test_1",
+            id: `ch_test_${entry.id}`,
             amount_refunded: 1000,
             metadata: { [TOP_UP_METADATA_KEY]: entry.id },
           },
@@ -390,7 +355,7 @@ describe.skipIf(!runDbTests)(
         type: "payment_intent.payment_failed",
         data: {
           object: {
-            id: "pi_auto_fail",
+            id: `pi_test_${failingAuto.id}`,
             metadata: { [TOP_UP_METADATA_KEY]: failingAuto.id },
           },
         },

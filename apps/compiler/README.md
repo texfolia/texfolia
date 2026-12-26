@@ -14,7 +14,7 @@ reaches it at `COMPILER_URL` with a bearer `COMPILER_TOKEN`.
 From the repository root, run:
 
 ```sh
-bun dev:compiler
+docker compose up --wait compiler
 ```
 
 Compose starts the compiler at `http://localhost:8080` alongside MinIO. The local image builds the Go binary and uses the TeX tools already
@@ -27,8 +27,7 @@ As on Cloud Run, the compile directory is a 2 GiB in-memory filesystem, the
 container's memory is capped at 8 GiB, and tini runs as PID 1 to reap the
 processes that a stopped compile leaves behind.
 
-`bun dev` starts the compiler with the other apps. To rebuild after editing
-compiler code, run `docker compose up --build --wait compiler`.
+To rebuild after editing compiler code, run `docker compose up --build --wait compiler`.
 
 ## Commands
 
@@ -36,15 +35,20 @@ Turbo runs this module through `go.work`. Run them from the repository root.
 
 | Command                                                                 | What it does                                    |
 | ----------------------------------------------------------------------- | ----------------------------------------------- |
-| `bun run infra:start`                                                   | Start local infrastructure and run the compiler |
+| `docker compose up --wait`                                              | Start local infrastructure and run the compiler |
 | `docker build -f apps/compiler/Dockerfile -t texfolia-compiler:local .` | Build the production compiler image             |
-| `bunx turbo run test --filter=compiler`                                 | `go test -race`, with a stand-in for latexmk    |
-| `bunx turbo run lint --filter=compiler`                                 | `go vet`                                        |
-| `bunx turbo run build --filter=compiler`                                | Build the binary                                |
-| `bunx turbo run format:check --filter=compiler`                         | Fail on any `gofmt` difference                  |
+| `bun run test --filter=compiler`                                        | `go test -race`, with a stand-in for latexmk    |
+| `bun run lint --filter=compiler`                                        | `go vet`                                        |
+| `bun run build --filter=compiler`                                       | Build the binary                                |
+| `bun run format:check --filter=compiler`                                | Fail on any `gofmt` difference                  |
 
-`-race` needs a C compiler. Without one, run
-`CGO_ENABLED=0 go test ./...` in this directory.
+The compiler targets Linux. Its race tests require Linux and a C compiler.
+On other hosts, run them in Docker from the repository root. The init process
+reaps the child processes started by the sandbox tests.
+
+```sh
+docker run --rm --init -v "$PWD/apps/compiler:/src:ro" -w /src golang:1.26 go test -race ./...
+```
 
 With the production image running, the integration tests compile real documents
 with every engine and exercise process and file isolation:

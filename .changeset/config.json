@@ -7,5 +7,5 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["docs", "web", "@texfolia/tsconfig", "texfolia-vscode"]
+  "ignore": ["docs", "repo", "web", "@texfolia/tsconfig", "texfolia-vscode"]
 }

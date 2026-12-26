@@ -33,11 +33,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "true",
-    "lint": "bun lint --no-script",
-    "lint:fix": "bun lint --no-script --fix",
-    "test": "bun test",
-    "typecheck": "true"
+    "lint": "bun lint",
+    "test": "bun test"
   },
   "optionalDependencies": {
     "@texfolia/cli-darwin-arm64": "0.1.0-alpha.1",

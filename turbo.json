@@ -1,22 +1,16 @@
 {
-  "$schema": "https://v2-11-13.turborepo.dev/schema.json",
-  "cacheMaxSize": "200MB",
+  "$schema": "https://turborepo.dev/schema.json",
   "futureFlags": {
+    "experimentalCargoWorkspaces": true,
     "experimentalGoWorkspaces": true,
-    "experimentalTaskCommand": true
+    "experimentalTaskCommand": true,
+    "strictTaskEntrypointSelection": true
   },
-  "globalDependencies": ["package.json", "tsconfig.json"],
-  "globalEnv": ["CI", "NODE_ENV"],
+  "globalDependencies": ["bunfig.toml", "tsconfig.json"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": ["dist/**", ".cloudflare/output/**"],
-      "outputLogs": "new-only"
-    },
-    "cloudflare:types": {
-      "cache": false,
-      "passThroughEnv": ["*"]
+      "outputs": ["dist/**"]
     },
     "deploy": {
       "dependsOn": ["build"],
@@ -34,200 +28,76 @@
       "persistent": true,
       "passThroughEnv": ["*"]
     },
-    "go-workspace#dev": {
-      "dependsOn": []
-    },
-    // Go and Rust use their native formatters. Bun formats the JavaScript
-    // workspaces and repository configuration from the root.
     "format": {
       "cache": false
     },
-    "format:check": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/bunfig.toml"],
-      "outputLogs": "new-only"
-    },
-    "lint": {
-      "dependsOn": ["transit"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/bunfig.toml",
-        "$TURBO_ROOT$/tsconfig.json"
-      ],
-      "outputLogs": "new-only"
-    },
-    "lint:fix": {
-      "cache": false
-    },
-    "//#format:root": {
-      "command": ["bun", "fmt"],
-      "cache": false
-    },
-    "//#format:check:root": {
-      "command": ["bun", "fmt", "--check"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!.agents/skills/**",
-        "!**/*.go",
-        "!**/*.rs"
-      ],
-      "outputLogs": "new-only"
-    },
-    // The parity script imports the latex and lint sources.
-    "//#lint:root": {
-      "command": [
-        "bun",
-        "lint",
-        "--no-script",
-        "scripts",
-        "apps/compiler",
-        "e2e"
-      ],
-      "dependsOn": ["@texfolia/latex#transit", "@texfolia/lint#transit"],
-      "inputs": [
-        "scripts/**",
-        "apps/compiler/**/*.ts",
-        "e2e/**",
-        "bunfig.toml",
-        "tsconfig.json",
-        "packages/tsconfig/*.json"
-      ],
-      "outputLogs": "new-only"
-    },
-    "//#lint:fix:root": {
-      "command": [
-        "bun",
-        "lint",
-        "--no-script",
-        "--fix",
-        "scripts",
-        "apps/compiler",
-        "e2e"
-      ],
-      "cache": false
-    },
-    // The repository link check reads every workspace. It runs uncached and
-    // on its own, since a dependent task would inherit its whole-repo hash.
-    "//#check:repo": {
-      "cache": false
-    },
-    "transit": {
-      "dependsOn": ["^transit"]
-    },
-    "test": {
-      "dependsOn": ["transit"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputLogs": "new-only"
-    },
-    "typecheck": {
-      "dependsOn": ["transit"],
-      "outputLogs": "new-only"
-    },
-    // Rust tasks run Cargo's own commands for the whole workspace. Turbo skips
-    // them, and needs no toolchain, while these inputs are unchanged.
-    "//#format:rust": {
-      "command": ["cargo", "fmt", "--all"],
-      "cache": false
-    },
-    "//#format:check:rust": {
+    "format:check": {},
+    "texfolia-rust#format:check": {
       "command": ["cargo", "fmt", "--all", "--check"],
-      "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
-      "outputLogs": "new-only"
+      "inputs": [
+        "Cargo.toml",
+        "rust-toolchain.toml",
+        "crates/*/Cargo.toml",
+        "crates/**/*.rs"
+      ]
     },
-    // Runs after the format check, so that on a new machine only one of them
-    // makes rustup install the pinned toolchain.
-    "//#lint:rust": {
-      "dependsOn": ["//#format:check:rust"],
+    "lint": {},
+    "texfolia-rust#lint": {
       "command": [
         "cargo",
         "clippy",
-        "--locked",
         "--workspace",
+        "--locked",
         "--all-targets",
         "--all-features",
         "--",
         "-D",
         "warnings"
-      ],
-      "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
-      "outputLogs": "new-only"
+      ]
     },
-    // Applies clippy's machine-applicable fixes, even with uncommitted changes.
-    "//#lint:fix:rust": {
-      "command": [
-        "cargo",
-        "clippy",
-        "--fix",
-        "--allow-dirty",
-        "--allow-staged",
-        "--locked",
-        "--workspace",
-        "--all-targets",
-        "--all-features"
-      ],
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
+    "typecheck": {
+      "dependsOn": ["transit"]
+    },
+    "test": {
+      "dependsOn": ["transit"]
+    },
+    "texfolia-rust#test": {
+      "inputs": ["$TURBO_DEFAULT$", "packages/latex/test/config/**"]
+    },
+    "texfolia_core#test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/latex/test/config/**"
+      ]
+    },
+    "repo#lint": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/e2e/**",
+        "$TURBO_ROOT$/apps/compiler/testdata/**/*.ts"
+      ]
+    },
+    "repo#test": {
       "cache": false
     },
-    "//#test:rust": {
-      "command": ["cargo", "test", "--locked", "--workspace", "--release"],
-      "inputs": [
-        "Cargo.*",
-        "rust-toolchain.toml",
-        "crates/**",
-        "packages/latex/test/config/**"
-      ],
-      "outputLogs": "new-only"
-    },
-    "//#build:node-addon": {
-      "command": ["cargo", "build", "--locked", "--package=texfolia_node"],
-      "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
+    "repo#format:check": {
       "cache": false
     },
-    // The browser modules, for the parity check, the benchmark and the copies
-    // checked in to @texfolia/lint, @texfolia/fmt and @texfolia/prose.
-    "//#build:lint-wasm": {
-      "command": [
-        "sh",
-        "-ec",
-        "cargo build --locked --package=texfolia_wasm --profile=wasm --target=wasm32-unknown-unknown; rm -rf target/texfolia-wasm; wasm-bindgen --target web --out-dir target/texfolia-wasm target/wasm32-unknown-unknown/wasm/texfolia_wasm.wasm"
-      ],
-      "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
-      "outputs": ["target/texfolia-wasm/**"]
+    "build:wasm": {
+      "cache": false
     },
-    "//#build:fmt-wasm": {
-      "command": [
-        "sh",
-        "-ec",
-        "cargo build --locked --package=texfolia_fmt_wasm --profile=wasm --target=wasm32-unknown-unknown; rm -rf target/texfolia-fmt-wasm; wasm-bindgen --target web --out-dir target/texfolia-fmt-wasm --out-name fmt target/wasm32-unknown-unknown/wasm/texfolia_fmt_wasm.wasm"
-      ],
-      "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
-      "outputs": ["target/texfolia-fmt-wasm/**"]
-    },
-    "//#build:prose-wasm": {
-      "command": [
-        "sh",
-        "-ec",
-        "cargo build --locked --package=texfolia_prose_wasm --profile=wasm --target=wasm32-unknown-unknown; rm -rf target/texfolia-prose-wasm; wasm-bindgen --target web --out-dir target/texfolia-prose-wasm --out-name prose target/wasm32-unknown-unknown/wasm/texfolia_prose_wasm.wasm"
-      ],
-      "inputs": ["Cargo.*", "rust-toolchain.toml", "crates/**"],
-      "outputs": ["target/texfolia-prose-wasm/**"]
-    },
-    "//#latex-core:parity": {
-      "dependsOn": [
-        "//#build:node-addon",
-        "//#build:lint-wasm",
-        "@texfolia/latex#transit",
-        "@texfolia/lint#transit"
-      ],
-      "inputs": [
-        "scripts/latex-core/**",
-        "packages/codemirror-lang-latex/test/cases.txt"
-      ],
-      "env": ["TEXFOLIA_BENCH_CORPUS", "TEXFOLIA_NATIVE_ADDON"],
-      "outputLogs": "new-only"
-    },
-    "//#latex-core:bench": {
-      "dependsOn": ["//#build:lint-wasm"],
+    "repo#bench": {
+      "dependsOn": ["@texfolia/lint#build:wasm"],
       "cache": false,
       "passThroughEnv": ["LD_LIBRARY_PATH", "PLAYWRIGHT_*"]
+    },
+    "repo#parity": {
+      "dependsOn": ["texfolia_node#build", "@texfolia/lint#build:wasm"],
+      "cache": false,
+      "passThroughEnv": ["TEXFOLIA_BENCH_CORPUS", "TEXFOLIA_NATIVE_ADDON"]
     }
   }
 }

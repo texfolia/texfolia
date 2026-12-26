@@ -45,10 +45,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "bun run build:grammar && tsc -p tsconfig.build.json && bun -e 'const fs=require(\"node:fs\"); for (const f of [\"parser.js\",\"parser.d.ts\",\"parser.terms.js\",\"bibtex-parser.js\",\"bibtex-parser.d.ts\",\"bibtex-parser.terms.js\"]) fs.copyFileSync(\"src/syntax/\" + f, \"dist/syntax/\" + f);'",
+    "build": "bun run build:grammar && tsc -p tsconfig.build.json && cp src/syntax/*parser*.js src/syntax/*parser.d.ts dist/syntax/",
     "build:grammar": "lezer-generator src/syntax/latex.grammar -o src/syntax/parser.js && lezer-generator src/syntax/bibtex.grammar -o src/syntax/bibtex-parser.js",
-    "lint": "bun lint --no-script",
-    "lint:fix": "bun lint --no-script --fix",
+    "lint": "bun lint",
     "test": "bun test --conditions=@texfolia/source",
     "typecheck": "bun check"
   },

@@ -1,7 +1,11 @@
 [test]
-# Root runs cover every workspace. Vendored agent skills keep their own tests,
-# and Playwright runs e2e.
-pathIgnorePatterns = [".agents/**", "e2e/**"]
+pathIgnorePatterns = [
+  ".agents/**",
+  "e2e/**",
+  "apps/docs/out/**",
+  "**/dist/**",
+  "**/target/**",
+]
 
 [fmt]
 printWidth = 80
@@ -22,6 +26,9 @@ ignorePatterns = [
   # Exact texfolia.toml inputs, some invalid, and cargo test's results for them.
   "packages/latex/test/config/*/*",
 ]
+
+[lint]
+ignorePatterns = ["packages/*/src/wasm/"]
 
 [lint.rules]
 "jest/no-conditional-in-test" = "off"

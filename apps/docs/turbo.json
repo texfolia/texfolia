@@ -1,9 +1,9 @@
 {
-  "$schema": "https://v2-11-13.turborepo.dev/schema.json",
+  "$schema": "https://turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
     "build": {
-      "outputs": ["out/**", ".next/**", "!.next/cache/**"],
+      "outputs": ["out/**"],
       "passThroughEnv": ["NEXT_TELEMETRY_DISABLED"]
     },
     "test": {
@@ -16,6 +16,9 @@
         "next-env.d.ts",
         "tsconfig.tsbuildinfo"
       ]
+    },
+    "preview": {
+      "dependsOn": ["build"]
     }
   }
 }

@@ -1,6 +1,5 @@
 name: Browser tests
 
-# The production web build with the same local services as `bun run dev:setup`.
 on:
   pull_request:
     paths: &paths
@@ -36,12 +35,13 @@ jobs:
         run: |
           docker compose up --wait --quiet-pull &
           services=$!
-          bun install --frozen-lockfile --filter=texfolia --filter=web
-          bun scripts/copy-env-examples.ts
+          bun install --frozen-lockfile
           bun run playwright install chromium --only-shell
           wait $services
-      - run: bun run db:push
-      - run: bun run test:e2e
+      - run: bun run --cwd apps/web db:push
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      - run: bun run e2e
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

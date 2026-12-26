@@ -10,7 +10,6 @@
         "@playwright/test": "^1.65.0",
         "@tanstack/intent": "^0.5.7",
         "@types/bun": "^1.4.4",
-        "postcss": "8.5.33",
         "turbo": "^2.11.13",
       },
     },
@@ -254,6 +253,13 @@
     "packages/tsconfig": {
       "name": "@texfolia/tsconfig",
       "version": "0.0.0",
+    },
+    "scripts": {
+      "name": "repo",
+      "devDependencies": {
+        "@playwright/test": "^1.65.0",
+        "postcss": "8.5.33",
+      },
     },
   },
   "packages": {
@@ -1918,6 +1924,8 @@
     "remark-rehype": ["remark-rehype@11.1.2", "", { "dependencies": { "@types/hast": "^3.0.0", "@types/mdast": "^4.0.0", "mdast-util-to-hast": "^13.0.0", "unified": "^11.0.0", "vfile": "^6.0.0" } }, "sha512-Dh7l57ianaEoIpzbp0PC9UKAdCSVklD8E5Rpw7ETfbTl3FqcOOgq5q2LVDhgGCkaBv7p24JXikPdvhhmHvKMsw=="],
 
     "remark-stringify": ["remark-stringify@11.0.0", "", { "dependencies": { "@types/mdast": "^4.0.0", "mdast-util-to-markdown": "^2.0.0", "unified": "^11.0.0" } }, "sha512-1OSmLd3awB/t8qdoEOMazZkNsfVTeY4fTsgzcQFdXNq8ToTN4ZGwrMnlda4K6smTFKD+GRV6O48i6Z4iKgPPpw=="],
+
+    "repo": ["repo@workspace:scripts"],
 
     "require-from-string": ["require-from-string@2.0.2", "", {}, "sha512-Xf0nWe6RseziFMu+Ap9biiUbmplq6S9/p+7w7YXP/JBHhrUDDUhwa+vANyubuqfZWTveU//DYVGsDG7RKL/vEw=="],
 

@@ -1,19 +1,4 @@
 {
-  "extends": "@texfolia/tsconfig/base.json",
-  "compilerOptions": {
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    // Published declarations import the other packages' builds.
-    "customConditions": [],
-    "allowImportingTsExtensions": false,
-    "noEmit": false,
-    "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true,
-    "outDir": "dist",
-    "rootDir": "src",
-    "types": []
-  },
-  "include": ["src"],
+  "extends": "@texfolia/tsconfig/library.json",
   "exclude": ["src/**/*.test.ts", "src/schema-rules.ts"]
 }

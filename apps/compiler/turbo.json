@@ -1,22 +1,26 @@
 {
-  "$schema": "https://v2-11-13.turborepo.dev/schema.json",
+  "$schema": "https://turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
     "dev": {
       "extends": false
     },
+    "build": {
+      "command": ["env", "GOOS=linux", "CGO_ENABLED=0", "go", "build", "."],
+      "outputs": []
+    },
     "format:check": {
-      "command": ["bun", "scripts/check.ts", "format"]
+      "command": [
+        "sh",
+        "-ec",
+        "files=$(gofmt -l .); if [ -n \"$files\" ]; then echo \"$files\"; exit 1; fi"
+      ]
     },
     "lint": {
-      "command": ["bun", "scripts/check.ts", "lint"]
+      "command": ["env", "GOOS=linux", "CGO_ENABLED=0", "go", "vet", "./..."]
     },
     "test": {
-      "command": ["go", "test", "-race", "./..."],
-      "inputs": [
-        "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/apps/compiler/testdata/path-policy.json"
-      ]
+      "command": ["go", "test", "-race", "./..."]
     }
   }
 }

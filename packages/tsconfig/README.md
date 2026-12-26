@@ -6,6 +6,7 @@
 | --------------------- | ------------------------- |
 | `base.json`           | The other configs         |
 | `bun.json`            | Bun packages and the root |
+| `library.json`        | Published package builds  |
 | `react-library.json`  | React workspace libraries |
 | `tanstack-start.json` | `apps/web`                |
 
@@ -24,7 +25,7 @@ Each workspace also installs the packages that its `types` name.
 
 `base.json` sets `customConditions: ["@texfolia/source"]`. A workspace package
 that builds to `dist` exports its `src` under that condition, so `bun check`
-reads other packages' source and needs no build first. A package's
-`tsconfig.build.json` sets `customConditions: []`, so its declarations import
+reads other packages' source and needs no build first. `library.json` sets
+`customConditions: []`, so its declarations import
 the other packages' builds. Tests read source the same way with
 `bun test --conditions=@texfolia/source`.

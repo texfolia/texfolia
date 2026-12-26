@@ -26,25 +26,6 @@ type NativeBindings = {
   parseConfig(text: string, path?: string): ParseConfigResult;
   rules(): { code: string }[];
 };
-type WasmBindings = {
-  default(options: { module_or_path: Uint8Array }): Promise<unknown>;
-  rules(): string;
-  parseConfig(text: string, path?: string): string;
-  LatexDocument: new (text: Uint16Array) => {
-    diagnostics(rules?: string, path?: string): string;
-    syntaxDiagnostics(rules?: string, path?: string): string;
-    offsetDiagnostics(rules?: string, path?: string): string;
-    offsetSyntaxDiagnostics(rules?: string, path?: string): string;
-    packDiagnostics(rules?: string, path?: string): number;
-    packSyntaxDiagnostics(rules?: string, path?: string): number;
-    packOffsetDiagnostics(rules?: string, path?: string): number;
-    packOffsetSyntaxDiagnostics(rules?: string, path?: string): number;
-    packedNumbers(): Uint32Array;
-    packedStrings(): string;
-    free(): void;
-  };
-};
-
 // Cargo's own cdylib output, loaded in place so there is no copy to go stale.
 const nativeLibrary =
   {
@@ -55,7 +36,8 @@ const native = { exports: {} as NativeBindings };
 process.dlopen(
   native,
   resolve(
-    process.env.TEXFOLIA_NATIVE_ADDON ?? join("target/debug", nativeLibrary),
+    process.env.TEXFOLIA_NATIVE_ADDON ??
+      join(import.meta.dir, "../../target/debug", nativeLibrary),
   ),
 );
 const {
@@ -64,35 +46,29 @@ const {
   rules: nativeRules,
 } = native.exports;
 
-const wasmDir = process.env.TEXFOLIA_WASM_DIR;
-const wasm: WasmBindings | undefined = wasmDir
-  ? await import(resolve(wasmDir, "texfolia_wasm.js"))
-  : undefined;
-if (wasm && wasmDir) {
-  await wasm.default({
-    module_or_path: readFileSync(resolve(wasmDir, "texfolia_wasm_bg.wasm")),
-  });
-}
+const wasmDir = resolve(import.meta.dir, "../../packages/lint/build/wasm");
+const wasm: typeof import("../../packages/lint/src/wasm/texfolia_wasm.js") =
+  await import(join(wasmDir, "texfolia_wasm.js"));
+await wasm.default({
+  module_or_path: readFileSync(join(wasmDir, "texfolia_wasm_bg.wasm")),
+});
 
 deepStrictEqual(
   packageRules,
   nativeRules(),
   "@texfolia/lint rules metadata must match texfolia_core::RULES",
 );
-if (wasm) {
-  deepStrictEqual(
-    JSON.parse(wasm.rules()),
-    nativeRules(),
-    "WASM rules() must match native rules()",
-  );
-}
+deepStrictEqual(
+  JSON.parse(wasm.rules()),
+  nativeRules(),
+  "WASM rules() must match native rules()",
+);
 
 function compareNativeAndWasm(
   text: string,
   path: string,
   native: NativeDocument,
 ) {
-  if (!wasm) return;
   const document = new wasm.LatexDocument(utf16(text));
   try {
     const expectedDiags = native.diagnostics(undefined, path);
@@ -295,13 +271,12 @@ const configCases = [
 ];
 // The parser's own results are checked against fixtures by cargo test; here
 // the bindings must return them unchanged.
-if (wasm)
-  for (const text of configCases)
-    deepStrictEqual(
-      nativeConfig(text, "a/texfolia.toml"),
-      JSON.parse(wasm.parseConfig(text, "a/texfolia.toml")),
-      text,
-    );
+for (const text of configCases)
+  deepStrictEqual(
+    nativeConfig(text, "a/texfolia.toml"),
+    JSON.parse(wasm.parseConfig(text, "a/texfolia.toml")),
+    text,
+  );
 
 console.log(
   `Matched native and WASM on ${scannerCases.length} scanner cases, ${files.length} .tex files, and ${configCases.length} config cases.`,
