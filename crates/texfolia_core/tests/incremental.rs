@@ -74,13 +74,13 @@ fn incremental_matches_a_full_scan_after_random_edits() {
 }
 
 #[test]
-fn paragraph_recovery_converges_after_unclosed_inline_math() {
+fn an_edit_rescans_only_nearby_text() {
     let text = "An ordinary paragraph with $sin(z)$ and a closing line.\n\n".repeat(4_000);
-    for delimiter in ["$", r"\("] {
+    for edit in ["...", "$", r"\("] {
         let mut document = Document::new(units(&text));
         let from = 789 * 57 + 42;
         document
-            .replace(Span::new(from, from), &units(delimiter))
+            .replace(Span::new(from, from), &units(edit))
             .unwrap();
         assert!(document.scanned_units() < 3_000);
         compare(&document);

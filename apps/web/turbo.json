@@ -2,16 +2,24 @@
   "$schema": "https://turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
+    "web": { "with": ["web#dev"] },
+    "dev": { "dependsOn": ["$TURBO_EXTENDS$", "services"] },
+    "services": {
+      "command": ["docker", "compose", "up", "--wait", "db"],
+      "dependsOn": ["compiler#dev"],
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
     "build": {
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": [".cloudflare/output/**"]
     },
     "e2e": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "services"],
       "cache": false,
       "passThroughEnv": ["CI", "LD_LIBRARY_PATH", "PLAYWRIGHT_*"]
     },
-    "preview": { "dependsOn": ["^build"] },
+    "preview": { "dependsOn": ["^build", "services"] },
     "test": {
       "cache": false,
       "passThroughEnv": ["DATABASE_URL"]

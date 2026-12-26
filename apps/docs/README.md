@@ -17,7 +17,7 @@ start in the [contributing guide](../../.github/CONTRIBUTING.md).
 From the repository root:
 
 ```sh
-bun dev --filter=docs
+bun turbo run docs
 ```
 
 Open [localhost:4322](http://localhost:4322).

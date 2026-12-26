@@ -9,10 +9,10 @@ bun install
 cp -n apps/web/.env.example apps/web/.env
 docker compose up --wait
 bun run --cwd apps/web db:push
-bun dev --filter=web
+bun turbo run web
 ```
 
-After setup, `bun dev --filter=web` starts the app on [localhost:5173](http://localhost:5173/).
+After setup, `bun turbo run web` starts the Docker services and the app on [localhost:5173](http://localhost:5173/).
 Keep secrets in `apps/web/.env`. The compiler reads overrides from `apps/compiler/.env`.
 Run `db:push` only for the local database when the schema changes.
 

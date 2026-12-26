@@ -2,8 +2,10 @@
   "$schema": "https://turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
+    "compiler": { "with": ["compiler#dev"] },
     "dev": {
-      "extends": false
+      "command": ["docker", "compose", "up", "--wait", "compiler"],
+      "persistent": false
     },
     "build": {
       "command": ["env", "GOOS=linux", "CGO_ENABLED=0", "go", "build", "."],

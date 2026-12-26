@@ -61,27 +61,27 @@ bun run --cwd apps/web db:push
 bun dev
 ```
 
-`bun dev` starts the web and docs servers. Postgres, MinIO and the compiler
-stay in Docker until you run `docker compose down`. Restart them with
-`docker compose up --wait`. Repeat the database push when the schema changes.
+`bun dev` starts the web and docs servers. It also starts Postgres, MinIO and
+the compiler in Docker if they aren't running. They keep running until you run
+`docker compose down`. Repeat the database push when the schema changes.
 Keep local settings in the untracked `apps/web/.env` and `apps/compiler/.env`.
 
 Sign in at [localhost:5173](http://localhost:5173) using an email code
 from `apps/web/.cloudflare/tmp/email`, create a project, and press Cmd/Ctrl+S to
 save and compile.
 
-| App                                 | Run on its own                      | URL                                     |
-| ----------------------------------- | ----------------------------------- | --------------------------------------- |
-| [Web app](apps/web/README.md)       | `bun dev --filter=web`              | [localhost:5173](http://localhost:5173) |
-| [Docs site](apps/docs/README.md)    | `bun dev --filter=docs`             | [localhost:4322](http://localhost:4322) |
-| [Compiler](apps/compiler/README.md) | `docker compose up --wait compiler` | `http://localhost:8080`                 |
+| App                                 | Run on its own           | URL                                     |
+| ----------------------------------- | ------------------------ | --------------------------------------- |
+| [Web app](apps/web/README.md)       | `bun turbo run web`      | [localhost:5173](http://localhost:5173) |
+| [Docs site](apps/docs/README.md)    | `bun turbo run docs`     | [localhost:4322](http://localhost:4322) |
+| [Compiler](apps/compiler/README.md) | `bun turbo run compiler` | `http://localhost:8080`                 |
 
 See the [contributing guide](.github/CONTRIBUTING.md) for checks and builds,
 and the [web app configuration](apps/web/README.md#run-locally-for-free) for optional integrations.
 
 ### Browser tests
 
-With the local services running and the schema applied, run the [browser tests](e2e).
+After the database push, run the [browser tests](e2e).
 
 ```sh
 bun run playwright install chromium --only-shell
