@@ -145,3 +145,69 @@ Hello \textbf{bold} and $x^2$ \unknown[a]{b}.
         .map((line) => line || "\n"),
     );
 });
+
+test("figures, tables and citations are edited in forms", async ({ page }) => {
+  const body = String.raw`See \cite{knuth}.
+
+\begin{figure}
+  \centering % keep
+  \includegraphics[width=0.8\linewidth]{plot}
+  \caption{Growth of 5\%}
+\end{figure}
+
+\begin{tabular}{lr}
+  \hline
+  Year & Sales \\
+  \hline
+  2025 & \emph{12} \\
+\end{tabular}`;
+  const editor = await createProject(page, "Forms", article(body));
+  await newFile(page, "refs.bib");
+  await page
+    .getByLabel("Source for refs.bib")
+    .fill("@book{knuth, title={A}}\n@book{lamport, title={B}}");
+  await page.getByRole("tab", { name: /main\.tex/ }).click();
+  await page.getByRole("radio", { name: "Visual" }).click();
+  const visual = page.getByLabel("Visual editor");
+
+  await visual.getByText("[knuth]").dblclick();
+  const citation = page.getByRole("dialog", { name: "Edit citation" });
+  await citation.getByRole("checkbox", { name: "lamport" }).click();
+  await citation.getByLabel("Text after").fill("p. 5 & 6");
+  await citation.getByRole("button", { name: "Apply" }).click();
+  await expect(visual.getByText("[knuth, lamport]")).toBeVisible();
+
+  await visual.getByText("Growth of").dblclick();
+  const figure = page.getByRole("dialog", { name: "Edit figure" });
+  await expect(figure.getByLabel("Caption")).toHaveValue("Growth of 5%");
+  await figure.getByLabel("Caption").fill("Growth of 6%");
+  await figure.getByLabel("Width").fill("half");
+  await figure.getByRole("button", { name: "Apply" }).click();
+  await expect(figure.getByRole("alert")).toContainText("such as 80%");
+  await figure.getByLabel("Width").fill("50%");
+  await figure.getByRole("button", { name: "Apply" }).click();
+  await expect(figure).toBeHidden();
+
+  await visual.locator('.rt-block[data-kind="table"]').dblclick();
+  const table = page.getByRole("dialog", { name: "Edit table" });
+  await table.getByRole("button", { name: "Add row" }).click();
+  await table.getByLabel("Row 3, column 1").fill("2026");
+  await table.getByLabel("Row 3, column 2").fill("A & B");
+  await table.getByRole("button", { name: "Apply" }).click();
+  await expect(table).toBeHidden();
+
+  await page.getByRole("radio", { name: "Source" }).click();
+  await expect
+    .poll(() => editor.locator(".cm-line").allInnerTexts())
+    .toEqual(
+      article(
+        body
+          .replace("{knuth}", String.raw`[p. 5 \& 6]{knuth,lamport}`)
+          .replace(String.raw`5\%}`, String.raw`6\%}`)
+          .replace("0.8", "0.5")
+          .replace("12} \\\\\n", "12} \\\\\n  2026 & A \\& B \\\\\n"),
+      )
+        .split("\n")
+        .map((line) => line || "\n"),
+    );
+});

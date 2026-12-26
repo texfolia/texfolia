@@ -15,6 +15,7 @@ import {
   listRecentProjects,
   listUserProjects,
 } from "#lib/server/projects/access.ts";
+import { isArchive, readArchive } from "#lib/server/projects/archive.ts";
 import { discardProject } from "#lib/server/projects/garbage.ts";
 import {
   createProjectWithFiles,
@@ -106,7 +107,7 @@ const importSchema = v.object({
   files: v.pipe(v.array(v.file()), v.minLength(1)),
 });
 
-/** Takes a form with a `name` and `files`. */
+/** Takes a form with a `name` and `files`, or one ZIP archive of them. */
 export const importFiles = createServerFn({ method: "POST" })
   .validator((form: FormData) =>
     v.parse(importSchema, {
@@ -116,15 +117,22 @@ export const importFiles = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data: { name, files } }) => {
     const organization = await requireOrganization(context);
+    const [archive] = files;
     const created = await createProjectWithFiles(context.db, context.s3, {
       organizationId: organization.id,
       name,
-      files: await Promise.all(
-        files.map(async (file) => ({
-          path: file.name,
-          ...(await readUpload(file)),
-        })),
-      ),
+      files:
+        files.length === 1 && isArchive(archive!.name)
+          ? readArchive(
+              archive!.name,
+              new Uint8Array(await archive!.arrayBuffer()),
+            )
+          : await Promise.all(
+              files.map(async (file) => ({
+                path: file.name,
+                ...(await readUpload(file)),
+              })),
+            ),
     });
     return created.id;
   });

@@ -1,6 +1,6 @@
 import { type ChainedCommands, Editor as TiptapEditor } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
-import { useEffect, useImperativeHandle, useRef } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { extractLatexMacros } from "#lib/editor/math/math.ts";
 import {
@@ -14,10 +14,15 @@ import {
 } from "#lib/editor/rich-text/extensions.ts";
 import { sourceFormatFor } from "#lib/editor/rich-text/formats.ts";
 import { markdownExtensions } from "#lib/editor/rich-text/markdown/schema.ts";
+import type {
+  FormKind,
+  FormTarget,
+} from "#lib/editor/rich-text/source-views.ts";
 import type { VisualMode } from "#lib/editor/rich-text/visual-mode.ts";
 
 import type { CodeEditorProps } from "./code-editor.tsx";
 import type { EditorAction } from "./editor-actions.ts";
+import { canEditInForm, SourceForm } from "./source-form.tsx";
 
 import styles from "./visual-editor.module.css";
 
@@ -27,10 +32,13 @@ interface VisualEditorProps extends Pick<
   | "session"
   | "initialSelection"
   | "readOnly"
+  | "projectPaths"
+  | "getAnalysis"
   | "resolveAnnotations"
   | "onSelectAnnotation"
   | "onLocate"
   | "onReview"
+  | "onAskAgent"
   | "onRegisterActions"
 > {
   mode: VisualMode;
@@ -42,6 +50,7 @@ export function VisualEditor(props: VisualEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<TiptapEditor>(null);
   const binding = useRef<SourceBinding>(undefined);
+  const [form, setForm] = useState<FormTarget>();
 
   const latest = useRef(props);
   useEffect(() => {
@@ -74,6 +83,11 @@ export function VisualEditor(props: VisualEditorProps) {
       imageUrl: (path: string) => latest.current.resolveImage(path),
       macros: () =>
         mode === "latex" ? extractLatexMacros(ytext.toString()) : {},
+      openForm: (target: FormTarget) => {
+        if (mode !== "latex" || !canEditInForm(target)) return false;
+        setForm(target);
+        return true;
+      },
     };
     const mention = markdownExtensions.find(({ name }) => name === "mention");
 
@@ -125,25 +139,45 @@ export function VisualEditor(props: VisualEditorProps) {
       run: () => change(view.chain().focus()).run(),
       pressed: () => view.isActive(name, attributes),
     });
-    const heading = (level: number) =>
+    const block = (name: string, attributes: Record<string, unknown>) =>
       command(
-        (chain) => chain.toggleNode("heading", "paragraph", { level }),
-        "heading",
-        { level },
+        (chain) => chain.toggleNode(name, "paragraph", attributes),
+        name,
+        attributes,
       );
+    const heading = (name: string, marker: string) =>
+      block("heading", mode === "latex" ? { command: name } : { marker });
+    const list = (environment: string, marker: string) =>
+      mode === "latex"
+        ? command((chain) => toggleLatexList(chain, environment), "list", {
+            environment,
+          })
+        : block("item", { marker });
+    const insert = (kind: FormKind) => ({
+      run: () =>
+        setForm({
+          kind,
+          raw: templates[kind],
+          current: () => templates[kind],
+          save: (raw) => insertSource(view, kind, raw),
+        }),
+    });
+    /** The source of the selection, or of the block that the caret is in. */
+    const selected = () => {
+      const { from, to, $from: start, empty } = view.state.selection;
+      const range = source.sourceRange(
+        empty ? start.start() : from,
+        empty ? start.end() : to,
+      );
+      return { source: ytext.toString(), ...range };
+    };
     const review = (kind: "comment" | "suggestion") => ({
-      run: () => {
-        const { from, to, $from: start, empty } = view.state.selection;
-        const range = source.sourceRange(
-          empty ? start.start() : from,
-          empty ? start.end() : to,
-        );
-        latest.current.onReview(kind, { source: ytext.toString(), ...range });
-      },
+      run: () => latest.current.onReview(kind, selected()),
     });
 
     latest.current.onRegisterActions({
       comment: review("comment"),
+      ask: { run: () => latest.current.onAskAgent(selected()) },
       ...(mode === "latex" && {
         locate: {
           run: () => {
@@ -165,17 +199,16 @@ export function VisualEditor(props: VisualEditorProps) {
         bold: command((chain) => chain.toggleMark("bold"), "bold"),
         italic: command((chain) => chain.toggleMark("italic"), "italic"),
         code: command((chain) => chain.toggleMark("code"), "code"),
+        ...(mode === "latex" && {
+          figure: insert("figure"),
+          table: insert("table"),
+          cite: insert("cite"),
+        }),
         paragraph: command((chain) => chain.setNode("paragraph"), "paragraph"),
-        section: heading(1),
-        subsection: heading(2),
-        bullets: command(
-          (chain) => chain.toggleWrap("bulletList"),
-          "bulletList",
-        ),
-        numbering: command(
-          (chain) => chain.toggleWrap("orderedList"),
-          "orderedList",
-        ),
+        section: heading("section", "# "),
+        subsection: heading("subsection", "## "),
+        bullets: list("itemize", "- "),
+        numbering: list("enumerate", "1. "),
       }),
     });
 
@@ -195,5 +228,69 @@ export function VisualEditor(props: VisualEditorProps) {
     );
   }, [session, resolveAnnotations]);
 
-  return <div ref={host} className={styles.surface} />;
+  return (
+    <>
+      <div ref={host} className={styles.surface} />
+      <SourceForm
+        target={form}
+        images={props.projectPaths}
+        citations={props.getAnalysis().citations}
+        onClosed={() => editor.current?.commands.focus()}
+      />
+    </>
+  );
+}
+
+function toggleLatexList(chain: ChainedCommands, environment: string) {
+  return chain
+    .toggleList("list", "item", false, {
+      environment,
+      open: `\\begin{${environment}}`,
+      close: `\n\\end{${environment}}`,
+    })
+    .command(({ tr }) => {
+      const { $from: start } = tr.selection;
+      // The new item's own line break is enough between it and the next.
+      if (start.depth > 1 && start.node(-1).type.name === "item")
+        tr.setNodeAttribute(start.before(), "gap", "");
+      return true;
+    });
+}
+
+const templates: Record<FormKind, string> = {
+  figure: `\\begin{figure}[htbp]
+  \\centering
+  \\includegraphics[width=0.8\\linewidth]{}
+\\end{figure}`,
+  table: `\\begin{table}[htbp]
+  \\centering
+  \\begin{tabular}{lll}
+    \\hline
+     &  &  \\\\
+    \\hline
+     &  &  \\\\
+     &  &  \\\\
+    \\hline
+  \\end{tabular}
+\\end{table}`,
+  cite: "\\cite{}",
+};
+
+/** Puts a citation at the cursor, or a float after the block it is in. */
+function insertSource(view: TiptapEditor, kind: FormKind, raw: string) {
+  const { state } = view;
+  const { latex, rawBlock } = state.schema.nodes;
+  if (kind === "cite") {
+    view.view.dispatch(
+      state.tr.replaceSelectionWith(latex!.create({ kind, raw }), false),
+    );
+    return;
+  }
+  const { $from: start, from, to } = state.selection;
+  const block = start.depth ? start.node(1) : start.nodeAfter;
+  const isEnd = block?.attrs.kind === "end";
+  const after = start.depth ? start.after(1) : isEnd ? from : to;
+  view.view.dispatch(
+    state.tr.insert(after, rawBlock!.create({ kind, raw })).scrollIntoView(),
+  );
 }

@@ -27,6 +27,7 @@ Code where that doesn't take over an important browser or editor key.
 | New project (Projects)       | N P                         |
 | Search in project            | Mod+Shift+F                 |
 | Search in PDF (PDF preview)  | Mod+F                       |
+| Ask agent about selection    | Mod+Alt+A                   |
 
 Bold, italic, and underline use **Mod+B**, **Mod+I**, and **Mod+U**, and
 headings use **Mod+Alt+0** to **Mod+Alt+6**. **Mod+/** toggles comments.

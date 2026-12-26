@@ -1,10 +1,12 @@
-import { CircleX, Info, TriangleAlert, X } from "lucide-react";
+import { CircleX, Info, Sparkles, TriangleAlert, X } from "lucide-react";
 import { useMemo } from "react";
 
 import { Badge } from "#lib/components/ui/badge.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
 import * as Tabs from "#lib/components/ui/tabs.tsx";
 import * as Tooltip from "#lib/components/ui/tooltip.tsx";
+import { linesAround } from "#lib/editor/source-annotations.ts";
+import { contextAt } from "#lib/projects/agent-context.ts";
 import { useShortcuts } from "#lib/projects/commands.ts";
 import {
   useProject,
@@ -76,8 +78,19 @@ export function ProjectBottomPanel() {
   );
 }
 
-function Problems({ problems }: { problems: ReturnType<typeof problemsOf> }) {
+type Problem = ReturnType<typeof problemsOf>[number];
+
+function Problems({ problems }: { problems: Problem[] }) {
   const workspace = useWorkspace();
+  const canWrite = useProject((project) => project.canWrite);
+
+  async function fix({ path, from, to, ...problem }: Problem) {
+    const node = workspace.project.nodes.find((known) => known.path === path);
+    if (!node) return;
+    const range = linesAround(await workspace.loadText(node), from, to);
+    workspace.askAgent(contextAt(path, range, problem));
+  }
+
   if (problems.length === 0)
     return <p className={styles.muted}>No live problems found.</p>;
 
@@ -96,22 +109,39 @@ function Problems({ problems }: { problems: ReturnType<typeof problemsOf> }) {
         <div key={path}>
           <div className={styles.groupHeading}>{path}</div>
           <div className={styles.stackTight}>
-            {items.map(({ severity, line, from, to, message }) => {
+            {items.map((problem) => {
+              const { severity, line, from, to, message } = problem;
               const { Icon, className } = severities[severity];
               return (
-                <button
+                <div
                   key={`${from}:${to}:${message}`}
-                  type="button"
-                  className={styles.rowButton}
-                  onClick={() => workspace.revealSource(path, line)}
+                  className="flex items-center gap-1"
                 >
-                  <Icon className={className} aria-hidden="true" />
-                  <span className="sr-only">{severity}:</span>
-                  <span className={styles.truncate}>{message}</span>
-                  <Badge variant="secondary" size="sm">
-                    L{line}
-                  </Badge>
-                </button>
+                  <button
+                    type="button"
+                    className={styles.rowButton}
+                    onClick={() => workspace.revealSource(path, line)}
+                  >
+                    <Icon className={className} aria-hidden="true" />
+                    <span className="sr-only">{severity}:</span>
+                    <span className={styles.truncate}>{message}</span>
+                    <Badge variant="secondary" size="sm">
+                      L{line}
+                    </Badge>
+                  </button>
+                  {canWrite && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      aria-label={`Fix with AI: ${message}`}
+                      onClick={() => void fix(problem)}
+                    >
+                      <Sparkles aria-hidden="true" />
+                      <span>Fix with AI</span>
+                    </Button>
+                  )}
+                </div>
               );
             })}
           </div>

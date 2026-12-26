@@ -5,12 +5,27 @@ import {
 } from "@tanstack/ai-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Textarea } from "@ui-sdk/react/textarea";
-import { ArrowUp, Plus, Sparkles, Square, Trash2 } from "lucide-react";
+import {
+  ArrowUp,
+  FileText,
+  Plus,
+  Sparkles,
+  Square,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
 import {
   type FormEvent,
+  Fragment,
   type KeyboardEvent,
   memo,
+  type ReactElement,
   type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -24,18 +39,33 @@ import { Input } from "#lib/components/ui/input.tsx";
 import { OptionSelect, optionsOf } from "#lib/components/ui/option-select.tsx";
 import * as ScrollArea from "#lib/components/ui/scroll-area.tsx";
 import * as Select from "#lib/components/ui/select.tsx";
+import * as TriggerMenu from "#lib/components/ui/trigger-menu.tsx";
+import { changeIdOf, changesByReply } from "#lib/projects/agent-changes.ts";
+import {
+  contextLabel,
+  mention,
+  messageWithContext,
+  skillNames,
+} from "#lib/projects/agent-context.ts";
 import {
   agentAccessModes,
   agentPermissions,
   type AgentRequest,
 } from "#lib/projects/agent-settings.ts";
 import {
+  agentChangesQuery,
   agentModelsQuery,
   agentThreadsQuery,
   changeAgentThread,
+  revertAgentChanges,
 } from "#lib/projects/agent.functions.ts";
-import { useProject, useWorkspace } from "#lib/projects/workspace-context.ts";
+import {
+  useProject,
+  useWorkspace,
+  useWorkspaceState,
+} from "#lib/projects/workspace-context.ts";
 import { activeFileId } from "#lib/projects/workspace-state.ts";
+import type { ProjectWorkspace } from "#lib/projects/workspace.functions.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 import {
   useSettings,
@@ -61,6 +91,8 @@ const newChat: ChatSettings = {
   visibility: "private",
 };
 
+type AgentChange = { id: string; path: string; reverted: boolean };
+
 export function AgentPanel({ threadId }: { threadId: string }) {
   const workspace = useWorkspace();
   const { projectId } = workspace;
@@ -70,6 +102,9 @@ export function AgentPanel({ threadId }: { threadId: string }) {
   const threads = useQuery(threadsQuery);
   const thread = threads.data?.find(({ id }) => id === threadId);
   const owned = thread?.owned ?? true;
+  const canWrite = useProject((project) => project.canWrite);
+  const changesQuery = agentChangesQuery(projectId, threadId);
+  const { data: changes } = useQuery(changesQuery);
 
   // What was chosen here wins over what the server knows about the chat.
   const [chosen, setChosen] = useState<Partial<ChatSettings>>({});
@@ -99,7 +134,10 @@ export function AgentPanel({ threadId }: { threadId: string }) {
     threadId,
     connection,
     persistence: true,
-    onFinish: () => void queryClient.invalidateQueries(threadsQuery),
+    onFinish: () => {
+      void queryClient.invalidateQueries(threadsQuery);
+      void queryClient.invalidateQueries(changesQuery);
+    },
   });
   const approvals = chat.interrupts.filter(
     (item) => item.kind === "server-tool-approval",
@@ -110,6 +148,28 @@ export function AgentPanel({ threadId }: { threadId: string }) {
   const change = useMutation({
     mutationFn: (work: () => Promise<unknown>) => work(),
   });
+  const { mutate } = change;
+  const revert = useCallback(
+    (changeIds: string[]) =>
+      mutate(async () => {
+        try {
+          await revertAgentChanges({
+            data: { projectId, threadId, changeIds },
+          });
+        } finally {
+          const { queryKey } = agentChangesQuery(projectId, threadId);
+          await queryClient.invalidateQueries({ queryKey });
+          await workspace.refresh();
+        }
+      }),
+    [mutate, queryClient, workspace, projectId, threadId],
+  );
+  const canRevert = canWrite && !isBusy && !change.isPending;
+  const { messages } = chat;
+  const replies = useMemo(
+    () => (canRevert ? changesByReply(messages) : new Map<string, string[]>()),
+    [canRevert, messages],
+  );
   const problem =
     (change.isError &&
       requestErrorMessage(change.error, "Agent update failed.")) ||
@@ -197,12 +257,20 @@ export function AgentPanel({ threadId }: { threadId: string }) {
               {chat.messages
                 .filter(({ role }) => role !== "system")
                 .map((message, index, { length }) => (
-                  <ChatMessage
-                    key={message.id}
-                    message={message}
-                    isRunning={chat.isLoading && index === length - 1}
-                    waitingFor={waitingFor}
-                  />
+                  <Fragment key={message.id}>
+                    <ChatMessage
+                      message={message}
+                      isRunning={chat.isLoading && index === length - 1}
+                      waitingFor={waitingFor}
+                      changes={changes}
+                      onRevert={canRevert ? revert : undefined}
+                    />
+                    <RevertReply
+                      changeIds={replies.get(message.id)}
+                      changes={changes}
+                      onRevert={revert}
+                    />
+                  </Fragment>
                 ))}
             </ol>
           </ScrollArea.Content>
@@ -386,11 +454,16 @@ const ChatMessage = memo(function ChatMessage({
   message: { role, parts },
   isRunning,
   waitingFor,
+  changes,
+  onRevert,
 }: {
   message: UIMessage;
   isRunning: boolean;
   /** The tool calls that wait for approval, as one string so that it is stable. */
   waitingFor: string;
+  changes: AgentChange[] | undefined;
+  /** Takes changes back, when that is possible now. */
+  onRevert?: (changeIds: string[]) => void;
 }) {
   return (
     <li className={styles.message} data-role={role}>
@@ -426,21 +499,77 @@ const ChatMessage = memo(function ChatMessage({
                 : isRunning
                   ? "Running"
                   : "Stopped";
+          const changeId = changeIdOf(result);
+          const made = changes?.find(({ id }) => id === changeId);
           return (
-            <details key={part.id}>
-              <summary>
-                {part.name.replaceAll("_", " ")} · {status}
-              </summary>
-              {result && (
-                <pre className="break-all whitespace-pre-wrap">{result}</pre>
+            <Fragment key={part.id}>
+              <details>
+                <summary>
+                  {part.name.replaceAll("_", " ")} · {status}
+                </summary>
+                {result && (
+                  <pre className="break-all whitespace-pre-wrap">{result}</pre>
+                )}
+              </details>
+              {made && (
+                <div className={styles.change}>
+                  <span className={styles.changePath}>{made.path}</span>
+                  {made.reverted ? (
+                    <span className="text-muted-foreground">Reverted</span>
+                  ) : (
+                    onRevert && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        aria-label={`Revert this change to ${made.path}`}
+                        data-agent-confirm=""
+                        onClick={() => onRevert([made.id])}
+                      >
+                        <Undo2 aria-hidden="true" />
+                        <span>Revert</span>
+                      </Button>
+                    )
+                  )}
+                </div>
               )}
-            </details>
+            </Fragment>
           );
         })}
       </div>
     </li>
   );
 });
+
+/** Takes back everything that one reply changed, when it changed several things. */
+function RevertReply({
+  changeIds = [],
+  changes = [],
+  onRevert,
+}: {
+  changeIds?: string[];
+  changes?: AgentChange[];
+  onRevert: (changeIds: string[]) => void;
+}) {
+  const standing = changes.flatMap(({ id, reverted }) =>
+    !reverted && changeIds.includes(id) ? [id] : [],
+  );
+  if (standing.length < 2) return null;
+  return (
+    <li>
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        data-agent-confirm=""
+        onClick={() => onRevert(standing)}
+      >
+        <Undo2 aria-hidden="true" />
+        <span>Revert all {standing.length} changes</span>
+      </Button>
+    </li>
+  );
+}
 
 function resultOf(parts: UIMessage["parts"], toolCallId: string) {
   for (const part of parts)
@@ -450,12 +579,13 @@ function resultOf(parts: UIMessage["parts"], toolCallId: string) {
         : JSON.stringify(part.content);
 }
 
-const doi = /(https:\/\/doi\.org\/[^\s<>\])]+)/gi;
+const sources =
+  /(https:\/\/(?:doi\.org|arxiv\.org|www\.semanticscholar\.org|openlibrary\.org)\/[^\s<>\])]*[^\s<>\]).,;:])/gi;
 
 /** Links the sources that a reply cites. */
 function LinkedText({ text }: { text: string }) {
   // A split with a capturing group puts each match at an odd index.
-  return text.split(doi).map((part, index) =>
+  return text.split(sources).map((part, index) =>
     index % 2 ? (
       <a
         key={index}
@@ -555,18 +685,28 @@ function Composer({
   const [input, setInput] = useState("");
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
+  const workspace = useWorkspace();
+  const context = useWorkspaceState(({ agentContext }) => agentContext);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const hasMessage =
+    Boolean(input.trim()) || context.some(({ problem }) => problem);
   // The arrow keys move through earlier messages until one of them is edited.
   const canRecall = input === (history[historyIndex] ?? "");
 
   function submit(event: FormEvent) {
     event.preventDefault();
     const message = input.trim();
-    if (!message || !canSend) return;
-    setHistory([message, ...history].slice(0, maxHistory));
+    if (!hasMessage || !canSend) return;
+    if (message) setHistory([message, ...history].slice(0, maxHistory));
     setHistoryIndex(-1);
     setInput("");
-    onSend(message);
+    workspace.update({ agentContext: [] });
+    onSend(messageWithContext(message, context));
   }
+
+  useEffect(() => {
+    if (context.length) field.current?.focus();
+  }, [context]);
 
   function recall(event: KeyboardEvent, index: number) {
     event.preventDefault();
@@ -575,6 +715,8 @@ function Composer({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // The list of mentions has taken the key.
+    if (event.defaultPrevented) return;
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
       event.currentTarget.form?.requestSubmit();
@@ -587,17 +729,51 @@ function Composer({
   return (
     <form className={styles.composerWrap} onSubmit={submit}>
       <div className={styles.composer}>
-        <Textarea
-          value={input}
-          onValueChange={setInput}
-          disabled={disabled}
-          required
-          rows={3}
-          aria-label="Message"
-          placeholder="Ask the agent to edit LaTeX, explain an error, or check citations…"
-          className={styles.composerInput}
-          onKeyDown={onKeyDown}
-        />
+        {context.length > 0 && (
+          <ul aria-label="About" className={styles.context}>
+            {context.map((item) => {
+              const label = contextLabel(item);
+              return (
+                <li
+                  key={`${label} ${item.problem?.message}`}
+                  className={styles.contextItem}
+                  title={item.problem?.message ?? item.text.slice(0, 500)}
+                >
+                  <span className={styles.contextLabel}>
+                    {label}
+                    {item.problem && ` · ${item.problem.message}`}
+                  </span>
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={`Remove ${label}`}
+                    onClick={() =>
+                      workspace.update({
+                        agentContext: context.filter((other) => other !== item),
+                      })
+                    }
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <Mentions>
+          <Textarea
+            ref={field}
+            value={input}
+            onValueChange={setInput}
+            disabled={disabled}
+            rows={3}
+            aria-label="Message"
+            placeholder="Ask the agent to edit LaTeX, explain an error, or check citations. Type @ for files, / for skills…"
+            className={styles.composerInput}
+            onKeyDown={onKeyDown}
+          />
+        </Mentions>
         <div className={styles.composerFooter}>
           <div className={styles.composerMeta}>{children}</div>
           {onStop ? (
@@ -616,7 +792,7 @@ function Composer({
               type="submit"
               size="icon-sm"
               aria-label="Send message"
-              disabled={!canSend || !input.trim()}
+              disabled={!canSend || !hasMessage}
             >
               <ArrowUp aria-hidden="true" />
             </Button>
@@ -626,3 +802,55 @@ function Composer({
     </form>
   );
 }
+
+/** Suggests the project's files after @ and its skills after / in a field. */
+function Mentions({ children }: { children: ReactElement }) {
+  const files = useProject(mentionedFiles);
+  const triggers = useMemo(() => {
+    const skills = skillNames(files);
+    const definitions: TriggerMenu.TriggerDefinition[] = [
+      {
+        char: "@",
+        // A path can hold anything but the space that ends it.
+        pattern: /[^\s@]/u,
+        items: files.map(suggestion),
+        maxVisible: 20,
+        insert: ({ value }) => `${mention(value)} `,
+      },
+    ];
+    if (skills.length)
+      definitions.push({
+        char: "/",
+        items: skills.map(suggestion),
+        maxVisible: 20,
+        insert: ({ value }) => `/${value} `,
+      });
+    return definitions;
+  }, [files]);
+
+  return (
+    <TriggerMenu.Root triggers={triggers}>
+      <TriggerMenu.Input render={children} />
+      <TriggerMenu.Status />
+      <TriggerMenu.Content side="top" align="start">
+        <TriggerMenu.List>
+          {({ items, trigger }) =>
+            (items as TriggerMenu.DataItem[]).map(({ value }) => (
+              <TriggerMenu.Item key={value} value={value} label={value}>
+                <TriggerMenu.ItemIcon>
+                  {trigger === "/" ? <Sparkles /> : <FileText />}
+                </TriggerMenu.ItemIcon>
+                {value}
+              </TriggerMenu.Item>
+            ))
+          }
+        </TriggerMenu.List>
+      </TriggerMenu.Content>
+    </TriggerMenu.Root>
+  );
+}
+
+const suggestion = (value: string) => ({ value, label: value });
+
+const mentionedFiles = ({ nodes }: ProjectWorkspace) =>
+  nodes.flatMap(({ kind, path }) => (kind === "folder" ? [] : [path]));

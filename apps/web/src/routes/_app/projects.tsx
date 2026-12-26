@@ -589,6 +589,12 @@ function ProjectMenu({
             <Menu.Item value="duplicate" onSelect={() => onCopy(projectId)}>
               Duplicate
             </Menu.Item>
+            <Menu.Item
+              value="export"
+              render={<a href={`/api/export/${projectId}`} download />}
+            >
+              Download ZIP
+            </Menu.Item>
             <Menu.Separator />
             <Menu.Item
               value="trash"

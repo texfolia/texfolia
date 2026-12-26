@@ -6,6 +6,7 @@ import {
   FileDiff,
   GitBranch,
   RefreshCw,
+  Trash2,
   Unlink,
 } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -30,6 +31,7 @@ import { RequestError, requestErrorMessage } from "#lib/request-error.ts";
 import styles from "./git-panel.module.css";
 
 type GitOperation = Omit<Parameters<typeof changeGit>[0]["data"], "projectId">;
+type GitResult = Awaited<ReturnType<typeof changeGit>>;
 type GitStatus = Awaited<
   ReturnType<NonNullable<ReturnType<typeof gitStatusQuery>["queryFn"]>>
 >;
@@ -47,7 +49,7 @@ function useGit() {
       if (!(await saveProject(workspace)))
         throw new RequestError(409, workspace.state.statusText);
       const result = await changeGit({ data: { projectId, ...data } });
-      if (!result.ok)
+      if (!result.ok && !("unmerged" in result))
         throw new RequestError(422, result.message ?? "Git request failed.");
       return result;
     },
@@ -64,7 +66,7 @@ export function GitPanel() {
   const canManage = useProject((project) => project.canManage);
   const canWrite = useProject((project) => project.canWrite);
   const disabled = operation.isPending;
-  const run = (data: GitOperation, onSuccess?: () => void) => {
+  const run: GitFormProps["run"] = (data, onSuccess) => {
     if (!disabled) operation.mutate(data, { onSuccess });
   };
 
@@ -72,7 +74,7 @@ export function GitPanel() {
   const { data: result, error } = operation;
   const diff = result && "diff" in result ? result.diff : undefined;
   const notice =
-    result &&
+    result?.ok &&
     (diff === ""
       ? "No working tree diff."
       : ["message" in result && result.message, "note" in result && result.note]
@@ -145,6 +147,14 @@ export function GitPanel() {
 
                 <Tabs.Panel value="changes" className="pt-3">
                   <div className="flex flex-col gap-3">
+                    {status.data?.merge && (
+                      <Merge
+                        conflicts={status.data.merge.paths}
+                        canWrite={canWrite}
+                        disabled={disabled}
+                        run={run}
+                      />
+                    )}
                     {canWrite && <CommitForm disabled={disabled} run={run} />}
                     <div className={styles.section}>
                       <div className={styles.sectionTitle}>Working tree</div>
@@ -202,7 +212,56 @@ function Count({ of: items }: { of: readonly unknown[] }) {
 
 interface GitFormProps {
   disabled: boolean;
-  run: (operation: GitOperation, onSuccess?: () => void) => void;
+  run: (
+    operation: GitOperation,
+    onSuccess?: (result: GitResult) => void,
+  ) => void;
+}
+
+function Merge({
+  conflicts,
+  canWrite,
+  disabled,
+  run,
+}: GitFormProps & { conflicts: string[]; canWrite: boolean }) {
+  const [isAborting, setIsAborting] = useState(false);
+  return (
+    <div className={styles.section}>
+      <div className={styles.sectionTitle}>Merge in progress</div>
+      <p className={styles.muted}>
+        {conflicts.length > 0
+          ? "Resolve the conflict markers in these files, stage them, then commit."
+          : "Every conflict is resolved. Commit to finish the merge."}
+      </p>
+      {conflicts.length > 0 && (
+        <ul className={styles.list} aria-label="Conflicted files">
+          {conflicts.map((path) => (
+            <li key={path} className={styles.mono}>
+              {path}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canWrite && (
+        <Button
+          size="sm"
+          variant="destructive-outline"
+          disabled={disabled}
+          onClick={() => setIsAborting(true)}
+        >
+          Abort merge
+        </Button>
+      )}
+      <ConfirmDialog
+        open={isAborting}
+        onOpenChange={setIsAborting}
+        title="Abort this merge?"
+        description="The files that the pull changed return to how they were before it, without the edits that anyone made to them since. Other files keep their edits."
+        action="Abort merge"
+        onConfirm={() => run({ action: "abortMerge" })}
+      />
+    </div>
+  );
 }
 
 function CommitForm({ disabled, run }: GitFormProps) {
@@ -304,12 +363,22 @@ function Branches({
 }: GitFormProps & { status?: GitStatus }) {
   const { branch = "main", branches = [], remoteBranches = [] } = status ?? {};
   const [chosen, setChosen] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{
+    name: string;
+    unmerged: boolean;
+  } | null>(null);
+  const selected = chosen ?? branch;
+
+  function remove({ name, unmerged }: NonNullable<typeof deleting>) {
+    run({ action: "deleteBranch", branch: name, force: unmerged }, (result) => {
+      if ("unmerged" in result) setDeleting({ name, unmerged: true });
+      else setChosen(null);
+    });
+  }
 
   function checkout(event: FormEvent) {
     event.preventDefault();
-    run({ action: "switchBranch", branch: chosen ?? branch }, () =>
-      setChosen(null),
-    );
+    run({ action: "switchBranch", branch: selected }, () => setChosen(null));
   }
 
   function create(event: FormEvent<HTMLFormElement>) {
@@ -339,11 +408,22 @@ function Branches({
                 label: `origin/${name}`,
               })),
             ]}
-            value={chosen ?? branch}
+            value={selected}
             onValueChange={setChosen}
           />
           <Button type="submit" size="sm" variant="outline" disabled={disabled}>
             Checkout
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={`Delete branch ${selected}`}
+            disabled={
+              disabled || selected === branch || !branches.includes(selected)
+            }
+            onClick={() => setDeleting({ name: selected, unmerged: false })}
+          >
+            <Trash2 aria-hidden="true" />
           </Button>
         </form>
       )}
@@ -359,6 +439,24 @@ function Branches({
           Create
         </Button>
       </form>
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        title={
+          deleting?.unmerged
+            ? `${deleting.name} is not merged`
+            : `Delete ${deleting?.name ?? "branch"}?`
+        }
+        description={
+          deleting?.unmerged
+            ? "It has commits that are on no other branch. Deleting it loses them."
+            : "This deletes the branch from this project. The remote keeps its copy."
+        }
+        action={deleting?.unmerged ? "Delete anyway" : "Delete branch"}
+        onConfirm={() => deleting && remove(deleting)}
+      />
     </div>
   );
 }

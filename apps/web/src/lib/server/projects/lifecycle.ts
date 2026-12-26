@@ -2,6 +2,7 @@ import type { S3Client } from "@aws-sdk/client-s3";
 import { type CompileEngineName, CONFIG_FILENAME } from "@texfolia/latex";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
+import { RequestError } from "#lib/request-error.ts";
 import { lockOrganizationWallet } from "#lib/server/billing/ledger.ts";
 import { accountForStorage } from "#lib/server/billing/storage.ts";
 import { checkpointDrafts } from "#lib/server/collaboration.ts";
@@ -22,18 +23,21 @@ import {
 } from "#lib/server/projects/garbage.ts";
 import { accessChanged } from "#lib/server/projects/membership.ts";
 import {
+  ensureFolderPath,
   listProjectNodes,
   readNodeBytes,
   readNodeText,
   writeProjectFileByPath,
 } from "#lib/server/projects/tree.ts";
 
-export interface StarterFile {
-  path: string;
-  content: string | Uint8Array;
-  kind?: "text" | "binary";
-  contentType?: string;
-}
+export type StarterFile =
+  | {
+      path: string;
+      content: string | Uint8Array;
+      kind?: "text" | "binary";
+      contentType?: string;
+    }
+  | { path: string; kind: "folder" };
 
 export const STARTER_TEMPLATES: Record<
   string,
@@ -181,6 +185,10 @@ export async function createProjectWithFiles(
     );
 
     for (const file of opts.files) {
+      if (file.kind === "folder") {
+        await ensureFolderPath(tx, created.id, file.path);
+        continue;
+      }
       const saved = await writeProjectFileByPath(
         tx,
         sources,
@@ -192,7 +200,8 @@ export async function createProjectWithFiles(
           contentType: file.contentType,
         },
       );
-      if (!saved.ok) throw new Error(saved.error);
+      if (!saved.ok)
+        throw new RequestError(saved.status, `${file.path}: ${saved.error}`);
     }
 
     if (!hasToml && (opts.engine || opts.mainFile)) {
@@ -243,14 +252,11 @@ export async function duplicateProject(
   const files = await withProjectObjects(db, sourceProjectId, async (tx) => {
     const nodes = await listProjectNodes(tx, sourceProjectId);
     return Promise.all(
-      nodes.flatMap(({ kind, path, objectKey }) =>
-        kind === "folder"
-          ? []
-          : (kind === "text" ? readNodeText : readNodeBytes)(
-              sources,
-              objectKey,
-            ).then((content): StarterFile => ({ path, kind, content })),
-      ),
+      nodes.map(async ({ kind, path, objectKey }): Promise<StarterFile> => {
+        if (kind === "folder") return { path, kind };
+        const read = kind === "text" ? readNodeText : readNodeBytes;
+        return { path, kind, content: await read(sources, objectKey) };
+      }),
     );
   });
 

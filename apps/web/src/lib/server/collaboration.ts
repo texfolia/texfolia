@@ -4,10 +4,12 @@ import { and, eq, isNull } from "drizzle-orm";
 import {
   documentRoomName,
   projectRoomName,
+  type TextEdit,
 } from "#lib/server/collaboration/doc.ts";
 import type {
   DocumentEdit,
   DocumentResult,
+  EditResult,
 } from "#lib/server/collaboration/room.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { projectNode } from "#lib/server/db/schema.ts";
@@ -78,9 +80,9 @@ export async function editDocument(
   projectId: string,
   nodeId: string,
   change: DocumentEdit,
-): Promise<DocumentResult> {
+): Promise<EditResult> {
   const room = await documentRoom(projectId, nodeId);
-  return (await room.edit(change)) as DocumentResult;
+  return (await room.edit(change)) as EditResult;
 }
 
 /**
@@ -94,7 +96,7 @@ export async function reviseDocument<Refusal extends Failure>(
   projectId: string,
   node: { id: string; objectKey: string | null; draft: boolean },
   revise: (text: string) => { ok: true; text: string } | Refusal,
-): Promise<DocumentResult | Refusal> {
+): Promise<EditResult | Refusal> {
   let current = await readDocument(db, sources, projectId, node);
   for (;;) {
     const revised = revise(current.text);
@@ -127,7 +129,17 @@ export async function writeFile(
     /** Null when the caller expects no file at this path. */
     revision: string | null;
   },
-): Promise<{ ok: true; path: string; revision: string } | Failure> {
+): Promise<
+  | {
+      ok: true;
+      nodeId: string;
+      path: string;
+      revision: string;
+      /** For text that was replaced. */
+      undo?: TextEdit[];
+    }
+  | Failure
+> {
   const path = normalizeRelativePath(file.path);
   if (!path) return { ok: false, status: 400, error: "Invalid file path" };
   const kind = typeof file.content === "string" ? "text" : "binary";
@@ -146,7 +158,12 @@ export async function writeFile(
       content: file.content,
     });
     if (!created.ok) return created;
-    return { ok: true, path, revision: storedRevision(created.node) };
+    return {
+      ok: true,
+      nodeId: created.node.id,
+      path,
+      revision: storedRevision(created.node),
+    };
   }
   if (node.kind !== kind)
     return {
@@ -162,7 +179,9 @@ export async function writeFile(
       text: file.content,
       revision: file.revision,
     });
-    return edited.ok ? { ok: true, path, revision: edited.revision } : edited;
+    if (!edited.ok) return edited;
+    const { revision, undo } = edited;
+    return { ok: true, nodeId: node.id, path, revision, undo };
   }
   if (storedRevision(node) !== file.revision)
     return {
@@ -179,7 +198,9 @@ export async function writeFile(
     "application/octet-stream",
     { expectedObjectKey: node.objectKey },
   );
-  return saved.ok ? { ok: true, path, revision: storedRevision(saved) } : saved;
+  return saved.ok
+    ? { ok: true, nodeId: node.id, path, revision: storedRevision(saved) }
+    : saved;
 }
 
 /** Objects are named by the hash of their content. */

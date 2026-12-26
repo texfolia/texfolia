@@ -1,3 +1,4 @@
+import { diffLines } from "diff";
 import { diff3Merge, merge } from "node-diff3";
 import type * as Y from "yjs";
 
@@ -57,10 +58,12 @@ export function replaceText(doc: Y.Doc, next: string, origin?: unknown) {
 
 export type TextEdit = { oldText: string; newText: string };
 
+type TextChange = { from: number; to: number; insert: string };
+
 export type EditPlan =
   | {
       ok: true;
-      changes: { from: number; to: number; insert: string }[];
+      changes: TextChange[];
       /** The whole text once the changes apply. */
       text: string;
     }
@@ -71,10 +74,15 @@ export type EditPlan =
  * none depends on another and either all of them apply or none do.
  */
 export function planEdits(text: string, edits: TextEdit[]): EditPlan {
-  const changes: { from: number; to: number; insert: string }[] = [];
+  const changes: TextChange[] = [];
   for (const { oldText, newText } of edits) {
-    if (!oldText)
-      return { ok: false, error: "An edit must name the text it replaces." };
+    if (!oldText) {
+      // An empty document has no text to name.
+      if (text)
+        return { ok: false, error: "An edit must name the text it replaces." };
+      changes.push({ from: 0, to: 0, insert: newText });
+      continue;
+    }
     const from = text.indexOf(oldText);
     if (from === -1)
       return {
@@ -91,15 +99,91 @@ export function planEdits(text: string, edits: TextEdit[]): EditPlan {
   changes.sort((a, b) => a.from - b.from);
   if (changes.some((change, i) => i > 0 && change.from < changes[i - 1]!.to))
     return { ok: false, error: "The edits overlap." };
-  return {
-    ok: true,
-    changes,
-    text: changes.reduceRight(
-      (next, { from, to, insert }) =>
-        next.slice(0, from) + insert + next.slice(to),
-      text,
-    ),
-  };
+  return { ok: true, changes, text: applyChanges(text, changes) };
+}
+
+/** Changes are in order and do not overlap. */
+function applyChanges(text: string, changes: TextChange[]) {
+  return changes.reduceRight(
+    (next, { from, to, insert }) =>
+      next.slice(0, from) + insert + next.slice(to),
+    text,
+  );
+}
+
+/** The lines that differ, or everything when most of the text does. */
+export function changedLines(text: string, next: string): TextChange[] {
+  const parts = diffLines(text, next, { maxEditLength: 2000 });
+  if (!parts) return [{ from: 0, to: text.length, insert: next }];
+  const changes: TextChange[] = [];
+  let at = 0;
+  let open: TextChange | null = null;
+  for (const { added, removed, value } of parts) {
+    if (!added && !removed) {
+      at += value.length;
+      open = null;
+      continue;
+    }
+    if (!open) changes.push((open = { from: at, to: at, insert: "" }));
+    if (added) open.insert += value;
+    else open.to = at += value.length;
+  }
+  return changes;
+}
+
+/** A passage this long is taken to be the same one wherever it is found. */
+const DISTINCT_LENGTH = 24;
+
+/**
+ * The edits that take changes to `text` back later. Each names what the change
+ * left behind, with as much around it as makes it the only match. If someone
+ * edits or deletes that passage, the edit finds nothing and changes nothing.
+ */
+export function undoEdits(text: string, changes: TextChange[]): TextEdit[] {
+  const next = applyChanges(text, changes);
+  for (let margin = 0; ; margin += Math.max(8, margin >> 1)) {
+    const passages: Record<"from" | "to" | "nextFrom" | "nextTo", number>[] =
+      [];
+    let shift = 0;
+    for (const { from, to, insert } of changes) {
+      const nextFrom = from + shift;
+      const nextTo = nextFrom + insert.length;
+      shift += insert.length - (to - from);
+      const start = outside(text, from - margin, -1);
+      const end = outside(text, to + margin, 1);
+      const last = passages.at(-1);
+      if (last && start <= last.to) {
+        last.to = end;
+        last.nextTo = nextTo + (end - to);
+      } else
+        passages.push({
+          from: start,
+          to: end,
+          nextFrom: nextFrom - (from - start),
+          nextTo: nextTo + (end - to),
+        });
+    }
+    const edits = passages.map((passage) => ({
+      oldText: next.slice(passage.nextFrom, passage.nextTo),
+      newText: text.slice(passage.from, passage.to),
+    }));
+    if (
+      margin > text.length + next.length ||
+      edits.every(
+        ({ oldText }) =>
+          oldText.length >= DISTINCT_LENGTH &&
+          next.indexOf(oldText) === next.lastIndexOf(oldText),
+      )
+    )
+      return edits;
+  }
+}
+
+/** Keeps an offset within the text, and off the middle of a character. */
+function outside(text: string, offset: number, direction: 1 | -1) {
+  const at = Math.max(0, Math.min(offset, text.length));
+  const code = text.charCodeAt(at);
+  return code >= 0xdc00 && code <= 0xdfff && at > 0 ? at + direction : at;
 }
 
 function excerpt(text: string) {

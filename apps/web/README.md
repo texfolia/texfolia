@@ -18,6 +18,7 @@ No paid services or hosted credentials are required locally:
 - **Storage and builds:** MinIO and the local Go TeX Live compiler run in Docker via `compose.yaml`.
 - **Production build:** `bunx turbo run preview --filter=web` builds the app and runs it in the Workers runtime on port 3000. The browser tests use it.
 - **Agent:** configure `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` for the Workers AI account catalog and REST inference. A Worker with an AI binding still needs catalog access. `AGENT_MARKUP_PERCENT` defaults to 20.
+- **Source lookup:** Crossref, arXiv and Open Library need no account. `SEMANTIC_SCHOLAR_API_KEY` is optional and raises the limit of Semantic Scholar, which is shared by everyone without a key.
 - **Git and Stripe:** Git supports HTTPS GitHub and GitLab remotes. Stripe billing tests use local Postgres and test doubles for Stripe API calls.
 
 ## Configure hosted object storage

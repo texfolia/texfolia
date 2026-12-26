@@ -18,6 +18,10 @@ const escapes: Record<string, string> = {
 };
 const special = /[\\{}$&#%_^~ ]/;
 
+/** Text as LaTeX that prints it. */
+export const escapeLatex = (text: string) =>
+  text.replaceAll(new RegExp(special, "g"), (char) => escapes[char] ?? char);
+
 /** A URL as an `\href` argument, where `#`, `%` and `\` need escaping. */
 export function escapeUrl(url: string) {
   return url.replaceAll(/[\\#%]/g, (char) => `\\${char}`);

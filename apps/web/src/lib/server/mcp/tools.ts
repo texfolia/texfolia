@@ -4,6 +4,7 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { scholarlyLookup } from "#lib/server/agent/tools.ts";
 import { getCompileArtifact } from "#lib/server/compile.ts";
 import { user } from "#lib/server/db/schema.ts";
 import {
@@ -14,7 +15,15 @@ import {
   listUserProjects,
   resolveProjectAccess,
 } from "#lib/server/projects/access.ts";
-import { createProjectWithFiles } from "#lib/server/projects/lifecycle.ts";
+import {
+  archiveName,
+  exportProject,
+  readArchive,
+} from "#lib/server/projects/archive.ts";
+import {
+  createProjectWithFiles,
+  type StarterFile,
+} from "#lib/server/projects/lifecycle.ts";
 import { projectTools } from "#lib/server/projects/tools.ts";
 import type { Services } from "#lib/server/services.ts";
 
@@ -65,7 +74,8 @@ export async function remoteProjectTools(
 
   const createProject = toolDefinition({
     name: "create_project",
-    description: "Create a new LaTeX project from files.",
+    description:
+      "Create a new LaTeX project from files, or from a ZIP archive of a whole project.",
     inputSchema: toStandardJsonSchema(
       v.object({
         name: v.pipe(text, v.maxLength(160)),
@@ -73,9 +83,10 @@ export async function remoteProjectTools(
         files: v.optional(
           v.array(v.object({ path: text, content: v.string() })),
         ),
+        archive: v.optional(v.pipe(v.string(), v.base64())),
       }),
     ),
-  }).server(async ({ name, organizationId, files }) => {
+  }).server(async ({ name, organizationId, files, archive }) => {
     const { success } = await env.MCP_PROJECT_CREATES.limit({ key: userId });
     if (!success) throw new Error("Project creation rate limit exceeded.");
     const organization = await resolveUserOrganization(
@@ -85,9 +96,13 @@ export async function remoteProjectTools(
     );
     if (!organization)
       throw new Error("You do not belong to the requested organization.");
-    const starting = files?.length
-      ? files
-      : [{ path: "main.tex", content: "" }];
+    if (archive && files?.length)
+      throw new Error("Give either files or an archive.");
+    const starting: StarterFile[] = archive
+      ? readArchive(`${name}.zip`, Buffer.from(archive, "base64"))
+      : files?.length
+        ? files
+        : [{ path: "main.tex", content: "" }];
     const created = await createProjectWithFiles(db, s3, {
       organizationId: organization.id,
       name,
@@ -111,6 +126,7 @@ export async function remoteProjectTools(
         if (!success) throw new Error("Compile rate limit exceeded.");
       },
     }),
+    scholarlyLookup,
     toolDefinition({
       name: "list_projects",
       description:
@@ -125,6 +141,30 @@ export async function remoteProjectTools(
       organizations: await listUserOrganizations(db, userId),
     })),
     ...(canWriteScope ? [createProject] : []),
+    toolDefinition({
+      name: "export_project",
+      description:
+        "Download a project's current files and folders as a ZIP archive.",
+      inputSchema: toStandardJsonSchema(v.pick(artifact, ["projectId"])),
+    }).server(async ({ projectId }) => {
+      const access = await resolveProjectAccess(db, projectId, userId);
+      if (!access) throw new Error("Project not found.");
+      const archive = await new Response(
+        await exportProject(db, s3, projectId),
+      ).arrayBuffer();
+      return {
+        content: [
+          {
+            type: "resource" as const,
+            resource: {
+              uri: `texfolia://projects/${projectId}/${encodeURIComponent(archiveName(access.project.name))}`,
+              mimeType: "application/zip",
+              blob: Buffer.from(archive).toString("base64"),
+            },
+          },
+        ],
+      };
+    }),
     toolDefinition({
       name: "get_pdf",
       description: "Download the PDF of the latest successful build.",

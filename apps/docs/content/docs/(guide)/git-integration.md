@@ -1,6 +1,6 @@
 ---
 title: Git integration
-description: Import, link, commit, push, pull, and switch branches with GitHub and GitLab.
+description: Import, link, commit, push, pull, merge, and manage branches with GitHub and GitLab.
 ---
 
 Texfolia works with repositories on GitHub and gitlab.com. It doesn't host
@@ -47,15 +47,27 @@ moment ago. Stage the files you want in the next commit.
   Message generation is available on Pro and Team and uses AI credit.
 - **Push** sends commits to the host. It never force-pushes.
 - **Pull** needs a clean working tree. It merges commits that don't conflict. If
-  they conflict, nothing changes: resolve the conflict on the host or in a local
-  clone, then pull again.
-- Create, switch, and refresh branches from the **Git** view. Switching branches
-  replaces the files with that branch's files.
+  they do, see [Resolve a conflict](#resolve-a-conflict).
+- Create, switch, refresh, and delete branches from the **Git** view. Switching
+  branches replaces the files with that branch's files.
+- **Delete branch** removes a branch from the project, never from the host. You
+  can't delete the branch you're on. If the branch has commits that no other
+  branch has, Texfolia asks again before it deletes them.
 
 Commits follow `.gitignore` files. The `out` folder is never committed.
 
 Editors can commit. Push, pull, and switching to a branch from the host also
 need access to the repository. Viewers can see changes and commits.
+
+## Resolve a conflict
+
+When a pull conflicts, the **Git** view lists the files, and each one has
+conflict markers around the two versions. Edit the files to keep what you want,
+stage them, then commit to finish the merge.
+
+**Abort merge** stops instead. The files that the merge changed go back to how
+they were before the pull, and edits that anyone made to them since are lost.
+Other files stay as they are.
 
 ## Unlink
 
