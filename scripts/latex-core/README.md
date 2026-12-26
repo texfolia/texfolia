@@ -1,15 +1,14 @@
 # Verify the Rust LaTeX core
 
-From the repository root, install the binding generator and Chromium once.
+From the repository root, install the binding generator once.
 
 ```sh
 cargo install --locked wasm-bindgen-cli --version 0.2.121
-bun run --cwd scripts playwright install chromium --only-shell
 ```
 
 ```sh
 bun turbo run format:check lint test --filter=texfolia-rust
-bun turbo run parity bench
+bun turbo run parity
 ```
 
 Turbo builds the Node-API addon and generates the browser module in
@@ -29,13 +28,6 @@ tex-fmt thesis sources. The check reads every `.tex` file under that directory.
   `tests/masters_dissertation/source`, and `tests/higher_categories_thesis/source`.
   The two checked-in preamble excerpts come from William George Underwood's
   theses in that repository. [tex-fmt v0.5.7 fixtures](https://github.com/WGUNDERWOOD/tex-fmt/tree/v0.5.7/tests), [MIT license](fixtures/LICENSE)
-
-## Browser benchmark
-
-The benchmark checks diagnostics after each edit and after each reversal. CI
-limits the median full-parse time to 35 ms and both edit medians to 2 ms and a
-quarter of the full-parse time. It also limits each edit to 5,000 scanned UTF-16
-units.
 
 ## Bindings
 

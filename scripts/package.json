@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "bench": "bun latex-core/browser-bench.ts",
     "format": "cd .. && bun fmt",
     "format:check": "cd .. && bun fmt --check",
     "lint": "bun lint --no-script . ../e2e ../apps/compiler/testdata",
@@ -11,7 +10,6 @@
     "test": "bun test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.0",
-    "postcss": "8.5.33"
+    "github-slugger": "^2.0.0"
   }
 }

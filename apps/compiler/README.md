@@ -14,7 +14,7 @@ reaches it at `COMPILER_URL` with a bearer `COMPILER_TOKEN`.
 From the repository root, run:
 
 ```sh
-docker compose up --wait compiler
+bun turbo run compiler
 ```
 
 Compose starts the compiler at `http://localhost:8080` alongside MinIO. The local image builds the Go binary and uses the TeX tools already
@@ -63,6 +63,9 @@ does. Start MinIO with `docker compose up --wait storage`. The tests read
 `ARTIFACTS_BUCKET`, and default to the local ones in `.env.example`.
 
 ## Configuration
+
+The image sets `HOST`, `PORT`, `COMPILE_DIR` and `COMPILE_SANDBOX`, so
+`.env.example` leaves them out.
 
 | Variable                                   | Default                      | Meaning                                                                                |
 | ------------------------------------------ | ---------------------------- | -------------------------------------------------------------------------------------- |

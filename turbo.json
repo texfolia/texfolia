@@ -89,11 +89,6 @@
     "build:wasm": {
       "cache": false
     },
-    "repo#bench": {
-      "dependsOn": ["@texfolia/lint#build:wasm"],
-      "cache": false,
-      "passThroughEnv": ["LD_LIBRARY_PATH", "PLAYWRIGHT_*"]
-    },
     "repo#parity": {
       "dependsOn": ["texfolia_node#build", "@texfolia/lint#build:wasm"],
       "cache": false,

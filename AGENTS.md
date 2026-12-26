@@ -5,4 +5,4 @@
 - In `apps/web/src`, put reusable UI components in `lib/components/ui/` (`<name>.tsx` with a matching `.module.css`), brand asset wrappers in `lib/components/icons/`, site and editor components in `lib/components/`, server functions and their query options in `lib/**/*.functions.ts`, server-only code (database schema, auth, billing, compile, git, collaboration, projects) in `lib/server/`, request middleware in `start.ts`, global theme tokens in `styles.css`, and pages and HTTP endpoints in `routes/`.
 - A server function checks its input and permissions, then calls an operation in `lib/server/`. The agent's tools and the MCP server call the same operations.
 - Keep reusable defaults in CSS modules (`@layer components`). Prefer Tailwind for composite UI and local overrides. Consult the installed UI SDK docs before composing or extending a primitive.
-- Follow the README quick start for environment, Docker Compose and database setup. Then use `bun dev` or `bun dev --filter=web`.
+- Follow the README quick start for environment, Docker Compose and database setup. Then use `bun dev` for every app, or `bun turbo run web`, `docs` or `compiler` for one.

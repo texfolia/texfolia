@@ -52,7 +52,7 @@
     "typecheck": "bun check"
   },
   "dependencies": {
-    "@texfolia/latex": "workspace:*"
+    "@texfolia/latex": "0.1.0-alpha.1"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.0",
