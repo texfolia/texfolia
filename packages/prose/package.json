@@ -46,11 +46,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && bun run copy:wasm",
-    "build:wasm": "bash scripts/build-wasm.sh",
-    "copy:wasm": "bun -e 'const fs=require(\"node:fs\"); fs.mkdirSync(\"dist/wasm\",{recursive:true}); for (const f of [\"prose.js\",\"prose.d.ts\",\"prose_bg.wasm\",\"prose_bg.wasm.d.ts\"]) fs.copyFileSync(\"src/wasm/\"+f, \"dist/wasm/\"+f);'",
-    "lint": "bun lint --no-script",
-    "lint:fix": "bun lint --no-script --fix",
+    "build": "tsc -p tsconfig.build.json && cp -R src/wasm dist/",
+    "build:wasm": "cargo build --locked -p texfolia_prose_wasm --profile wasm --target wasm32-unknown-unknown && wasm-bindgen --target web --out-dir build/wasm --out-name prose ../../target/wasm32-unknown-unknown/wasm/texfolia_prose_wasm.wasm",
+    "lint": "bun lint",
     "test": "bun test",
     "typecheck": "bun check"
   },

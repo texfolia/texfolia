@@ -110,9 +110,12 @@ test("a view link opens for guests until it is revoked", async ({
   await expect(guestPage).toHaveURL(new URL(page.url()).pathname);
   await expect(guestPage.getByLabel("File preview")).toContainText(sentence);
 
-  await dialog
-    .getByRole("button", { name: "Revoke View link 1", exact: true })
-    .click();
+  const revoke = dialog.getByRole("button", {
+    name: "Revoke View link 1",
+    exact: true,
+  });
+  await revoke.click();
+  await expect(revoke).toHaveCount(0);
   await expect(output).toHaveCount(0);
   await guestPage.goto(url);
   await expect(

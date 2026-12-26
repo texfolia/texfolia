@@ -5,36 +5,20 @@
   "license": "MIT",
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "scripts"
   ],
   "type": "module",
   "scripts": {
     "build": "turbo run build",
-    "changeset": "changeset",
-    "check:repo": "bun run scripts/check-repo.mjs",
-    "cloudflare:types": "turbo run cloudflare:types",
-    "db:generate": "bun run --cwd apps/web db:generate",
-    "db:migrate": "bun run --cwd apps/web db:migrate",
-    "db:push": "bun run --cwd apps/web db:push",
     "deploy": "turbo run deploy",
-    "dev": "bun run dev:setup && turbo run dev",
-    "dev:docs": "turbo run dev --filter=docs",
-    "dev:setup": "bun scripts/copy-env-examples.ts && bun run infra:start && bun run db:push",
-    "dev:web": "bun run dev:setup && turbo run dev --filter=web",
-    "format": "turbo run format format:root format:rust",
-    "infra:start": "docker compose up --wait",
-    "infra:stop": "docker compose down",
-    "latex-core:bench": "TEXFOLIA_WASM_DIR=target/texfolia-wasm bun scripts/latex-core/browser-bench.ts",
-    "latex-core:parity": "TEXFOLIA_WASM_DIR=target/texfolia-wasm bun --conditions=@texfolia/source scripts/latex-core/parity.ts",
-    "lint": "turbo run lint format:check lint:root format:check:root lint:rust format:check:rust check:repo",
-    "lint:fix": "turbo run lint:fix lint:fix:root lint:fix:rust",
-    "release": "bun scripts/release.mjs",
-    "release:check": "bun scripts/release.mjs --check",
-    "test": "turbo run test test:rust",
-    "test:e2e": "playwright test --config e2e",
-    "test:unit": "bun test --conditions=@texfolia/source --parallel",
-    "typecheck": "turbo run typecheck",
-    "version-packages": "changeset version"
+    "dev": "turbo run dev",
+    "e2e": "turbo run e2e",
+    "format": "turbo run format",
+    "format:check": "turbo run format:check",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck"
   },
   "devDependencies": {
     "@changesets/cli": "^2.29.4",
@@ -42,7 +26,6 @@
     "@playwright/test": "^1.65.0",
     "@tanstack/intent": "^0.5.7",
     "@types/bun": "^1.4.4",
-    "postcss": "8.5.33",
     "turbo": "^2.11.13"
   },
   "packageManager": "bun@1.5.0",

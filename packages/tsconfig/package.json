@@ -7,9 +7,7 @@
     "base.json",
     "bun.json",
     "react-library.json",
-    "tanstack-start.json"
-  ],
-  "scripts": {
-    "format:check": "bun fmt --check"
-  }
+    "tanstack-start.json",
+    "library.json"
+  ]
 }

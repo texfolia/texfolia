@@ -52,13 +52,14 @@ the WebAssembly from your own URL.
 
 ## Development
 
-`bun run build:wasm` rebuilds `src/wasm` from `crates/texfolia_fmt_wasm`
-through Turbo (it needs Cargo, the `wasm32-unknown-unknown` target and
-`wasm-bindgen-cli` 0.2.121). Then:
+To refresh the checked-in bindings, install `wasm-bindgen-cli` 0.2.121
+and the Rust `wasm32-unknown-unknown` target. From this package, run
 
 ```sh
+bun run build:wasm
+cp build/wasm/* src/wasm/
 bun run build
-bun test
+bun run test
 ```
 
 ## License

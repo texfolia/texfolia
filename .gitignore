@@ -4,7 +4,7 @@ node_modules
 # output
 out
 dist
-dist-legacy
+/packages/*/build/
 *.tgz
 
 # code coverage
@@ -19,7 +19,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # dotenv environment variable files
 .env*
 !.env.example
-.dev.vars*
 
 # caches
 .cache

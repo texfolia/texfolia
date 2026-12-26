@@ -1,7 +1,4 @@
 {
-  "extends": "@texfolia/tsconfig/base.json",
-  "compilerOptions": {
-    "types": ["bun"]
-  },
+  "extends": "@texfolia/tsconfig/bun.json",
   "include": ["src", "test", "bench", "scripts"]
 }

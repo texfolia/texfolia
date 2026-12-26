@@ -12,7 +12,7 @@ assert.ok(
 const server = await preview({
   root: new URL("..", import.meta.url).pathname,
   mode: "preview",
-  preview: { port: 0 },
+  preview: { host: "127.0.0.1", port: 0 },
 });
 
 try {

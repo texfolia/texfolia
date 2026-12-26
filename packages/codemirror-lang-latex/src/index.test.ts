@@ -100,24 +100,20 @@ test("embeds nested code parsers inside minted and lstlisting via parseMixed", (
 });
 
 test("folds LaTeX environments and BibTeX entries", () => {
+  function firstFold(doc: string, extension: Extension) {
+    const state = EditorState.create({ doc, extensions: [extension] });
+    // The initial parse can yield before it reaches the closing delimiter.
+    expect(ensureSyntaxTree(state, doc.length, 500)).not.toBeNull();
+    const line = state.doc.line(1);
+    return foldable(state.update({}).state, line.from, line.to);
+  }
+
   const texDoc =
     "\\begin{document}\n\\begin{itemize}\n\\item a\n\\end{document}";
-  const texState = EditorState.create({
-    doc: texDoc,
-    extensions: [latexLanguage],
-  });
-  const docLine = texState.doc.line(1);
-
-  expect(foldable(texState, docLine.from, docLine.to)).not.toBeNull();
+  expect(firstFold(texDoc, latexLanguage)).not.toBeNull();
 
   const bibDoc = "@article{knuth1984,\n  author = {Knuth},\n  year = 1984\n}";
-  const bibState = EditorState.create({
-    doc: bibDoc,
-    extensions: [bibtex()],
-  });
-  const bibLine = bibState.doc.line(1);
-
-  expect(foldable(bibState, bibLine.from, bibLine.to)).not.toBeNull();
+  expect(firstFold(bibDoc, bibtex())).not.toBeNull();
 });
 
 test("highlights BibTeX style (.bst) keywords, builtins, strings, numbers, and comments", () => {

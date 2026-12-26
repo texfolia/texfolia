@@ -41,8 +41,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "lint": "bun lint --no-script",
-    "lint:fix": "bun lint --no-script --fix",
+    "lint": "bun lint",
     "schemas": "bun run scripts/schemas.ts",
     "test": "bun test --conditions=@texfolia/source",
     "typecheck": "bun check"

@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { parseEnv } from "node:util";
 
 import { defineConfig, devices } from "@playwright/test";
@@ -20,15 +19,14 @@ export default defineConfig({
     actionTimeout: 15_000,
     trace: "retain-on-failure",
   },
-  // The production build of every Worker, with the development defaults.
   webServer: {
-    command: "bunx turbo run preview --filter=web",
-    cwd: "..",
+    command: "bun run preview",
+    cwd: "../apps/web",
     url: `${origin}/api/health`,
     env: {
       ...parseEnv(
         readFileSync(
-          join(import.meta.dirname, "../apps/web/.env.example"),
+          new URL("../apps/web/.env.example", import.meta.url),
           "utf8",
         ),
       ),

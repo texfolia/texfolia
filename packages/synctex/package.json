@@ -42,14 +42,8 @@
     "access": "public"
   },
   "scripts": {
-    "bench": "bun bench/run.ts",
-    "bench:build": "bash bench/build.sh",
-    "bench:compare": "bun bench/compare.ts",
     "build": "tsc -p tsconfig.build.json",
-    "check:runtimes": "bun scripts/check-runtimes.ts",
-    "fixtures": "bash scripts/generate-fixtures.sh",
-    "lint": "bun lint --no-script",
-    "lint:fix": "bun lint --no-script --fix",
+    "lint": "bun lint",
     "test": "bun test",
     "typecheck": "bun check"
   },

@@ -17,7 +17,7 @@ start in the [contributing guide](../../.github/CONTRIBUTING.md).
 From the repository root:
 
 ```sh
-bun run dev:docs
+bun dev --filter=docs
 ```
 
 Open [localhost:4322](http://localhost:4322).
@@ -38,7 +38,7 @@ prefix.
   the URL `/developers/packages/<name>/`.
 
 Link between pages with site paths, such as `/sharing/#share-links`. The
-repository link check (`bun run check:repo`) verifies them, including heading
+repository link check (`bun run test --filter=repo`) verifies them, including heading
 fragments.
 
 ## Exports
@@ -54,8 +54,8 @@ fragments.
 ```sh
 bun run --cwd apps/docs dev          # Start local Next.js dev server on port 4322
 bun run --cwd apps/docs build        # Export static site to ./out
-bun run --cwd apps/docs preview      # Serve ./out in the local Workers runtime on port 4322
-bun run --cwd apps/docs test         # Smoke-test ./out in the local Workers runtime
+bun turbo run preview --filter=docs      # Serve ./out in the local Workers runtime on port 4322
+bun run test --filter=docs         # Smoke-test ./out in the local Workers runtime
 bun run --cwd apps/docs typecheck    # Generate Fumadocs and Next.js types and check TypeScript
 bun run --cwd apps/docs lint         # Run Bun lint
 bun fmt --check apps/docs           # Check docs formatting from the repository root

@@ -1,8 +1,5 @@
 name: CI
 
-# The commands from CONTRIBUTING.md. Turbo skips the ones whose inputs haven't
-# changed since a cached run, so no step has to pick what a change affects.
-# compiler.yml, e2e.yml, latex-core.yml and zed.yml run only for their paths.
 on:
   pull_request:
   push:
@@ -23,24 +20,24 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/compiler/go.mod
+          cache-dependency-path: apps/compiler/go.sum
       - run: bun install --frozen-lockfile
       - uses: actions/cache@v5
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
+      - run: bun run format:check
       - run: bun run lint
-      # Later checks still run after a failure, so one run reports them all.
       - run: bun run typecheck
-        if: ${{ !cancelled() }}
-      - name: Start Postgres and apply the schema
-        if: ${{ !cancelled() }}
-        run: docker compose up --wait db && bun run db:push
-      - run: bun run test:unit
-        if: ${{ !cancelled() }}
-      # e2e.yml builds the web app.
-      - run: bun run build --filter=!web
-        if: ${{ !cancelled() }}
-      - run: bun run test --filter=docs
-        if: ${{ !cancelled() }}
+      - run: docker compose up --wait db
+      - run: bun run --cwd apps/web db:push
+      - run: bun run test
+      - run: bun run build

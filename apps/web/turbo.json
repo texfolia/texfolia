@@ -1,22 +1,24 @@
 {
-  "$schema": "https://v2-11-13.turborepo.dev/schema.json",
+  "$schema": "https://turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
-    "preview": {
-      "dependsOn": ["^build"]
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": [".cloudflare/output/**"]
     },
+    "e2e": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["CI", "LD_LIBRARY_PATH", "PLAYWRIGHT_*"]
+    },
+    "preview": { "dependsOn": ["^build"] },
     "test": {
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/compiler/testdata/path-policy.json"
-      ]
+      "cache": false,
+      "passThroughEnv": ["DATABASE_URL"]
     },
     "typecheck": {
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/tsconfig/*.json",
-        "!src/**/*.test.ts"
-      ]
+      "inputs": ["$TURBO_DEFAULT$", ".env*", "$TURBO_ROOT$/e2e/**"],
+      "outputs": [".cloudflare/types/**"]
     }
   }
 }

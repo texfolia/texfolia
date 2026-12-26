@@ -6,17 +6,22 @@ From a fresh checkout at the repository root, start the local Docker services (P
 
 ```sh
 bun install
-bun run dev:web
+cp -n apps/web/.env.example apps/web/.env
+docker compose up --wait
+bun run --cwd apps/web db:push
+bun dev --filter=web
 ```
 
-`bun run dev:web` (or `bun run dev`) copies `.env.example` if needed, starts Docker Compose (`bun run infra:start`), applies the Postgres schema (`bun run db:push`), and starts `apps/web` on [http://localhost:5173](http://localhost:5173/).
+After setup, `bun dev --filter=web` starts the app on [localhost:5173](http://localhost:5173/).
+Keep secrets in `apps/web/.env`. The compiler reads overrides from `apps/compiler/.env`.
+Run `db:push` only for the local database when the schema changes.
 
 No paid services or hosted credentials are required locally:
 
 - **Worker:** one Worker, [src/server.ts](src/server.ts), serves the app, exports its Durable Objects and runs the hourly job. [cloudflare.config.ts](cloudflare.config.ts) holds its bindings. Vite runs all of it in the Workers runtime.
 - **Email OTP:** Set `ORIGIN` to the exact URL you open in the browser. The local email binding writes sign-in messages to `.cloudflare/tmp/email` inside this app.
 - **Storage and builds:** MinIO and the local Go TeX Live compiler run in Docker via `compose.yaml`.
-- **Production build:** `bunx turbo run preview --filter=web` builds the app and runs it in the Workers runtime on port 3000. The browser tests use it.
+- **Production build:** `bun run build --filter=web` runs `cf build`. For local preview, `bun turbo run preview --filter=web` builds the app in preview mode and runs it in the Workers runtime on port 3000. The browser tests use it.
 - **Agent:** configure `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` for the Workers AI account catalog and REST inference. A Worker with an AI binding still needs catalog access. `AGENT_MARKUP_PERCENT` defaults to 20.
 - **Source lookup:** Crossref, arXiv and Open Library need no account. `SEMANTIC_SCHOLAR_API_KEY` is optional and raises the limit of Semantic Scholar, which is shared by everyone without a key.
 - **Git and Stripe:** Git supports HTTPS GitHub and GitLab remotes. Stripe billing tests use local Postgres and test doubles for Stripe API calls.
@@ -42,8 +47,7 @@ Every hour the Worker settles usage billing, fails builds that were lost, and de
 From the repository root:
 
 ```sh
-bun run typecheck
-bun run --cwd apps/web test
-bun run --cwd apps/web build
-bun run test:unit
+bun run typecheck --filter=web
+bun run test --filter=web
+bun run build --filter=web
 ```

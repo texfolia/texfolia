@@ -31,8 +31,7 @@
   "main": "./dist/extension.js",
   "scripts": {
     "build": "bun build src/extension.ts --outfile dist/extension.js --target node --format cjs --external vscode --minify",
-    "lint": "bun lint --no-script",
-    "lint:fix": "bun lint --no-script --fix",
+    "lint": "bun lint",
     "package": "bun scripts/package.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit"

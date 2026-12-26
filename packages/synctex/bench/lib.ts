@@ -24,7 +24,7 @@ export function documents(filter?: string) {
         engines.indexOf(engine(a)) - engines.indexOf(engine(b)),
     );
   if (!files.length) {
-    console.error("No documents. Run `bun run bench:build` first.");
+    console.error("No documents. Run `bash bench/build.sh` first.");
     process.exit(1);
   }
   return files;

@@ -25,7 +25,7 @@ import (
 	"github.com/minio/minio-go/v7"
 )
 
-// These run against the compiler image with MinIO from `bun run infra:start`.
+// These run against the compiler image with MinIO from `docker compose up --wait`.
 // Most run in parallel, each with its own projects. A compile is warm only on
 // the slot that last built its project, so CI gives the compiler more slots
 // (COMPILE_SLOTS) than the tests have projects.

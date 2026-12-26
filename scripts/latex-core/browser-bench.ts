@@ -4,7 +4,7 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 
 import { chromium, firefox, webkit } from "@playwright/test";
 
-const out = resolve(process.env.TEXFOLIA_WASM_DIR ?? "packages/lint/src/wasm");
+const out = resolve(import.meta.dir, "../../packages/lint/build/wasm");
 const moduleText = readFileSync(resolve(out, "texfolia_wasm.js"), "utf8");
 const wasmBuffer = readFileSync(resolve(out, "texfolia_wasm_bg.wasm"));
 const wasmBytes = [...wasmBuffer];

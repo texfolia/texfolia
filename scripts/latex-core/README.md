@@ -1,24 +1,22 @@
 # Verify the Rust LaTeX core
 
-Run the Rust checks and the parity check from the repository root. Turbo
-builds the Node-API addon and the browser module first, and skips what hasn't
-changed.
+From the repository root, install the binding generator and Chromium once.
 
 ```sh
-bunx turbo run format:check:rust lint:rust test:rust
-bunx turbo run latex-core:parity
+cargo install --locked wasm-bindgen-cli --version 0.2.121
+bun run --cwd scripts playwright install chromium --only-shell
 ```
 
-The Cargo commands still work on their own, for example
-`cargo test --locked --workspace --release`. The parity check loads Cargo's
-debug `cdylib` (`target/debug/libtexfolia_node.so` on Linux) in place; set
-`TEXFOLIA_NATIVE_ADDON` to load another build.
+```sh
+bun turbo run format:check lint test --filter=texfolia-rust
+bun turbo run parity bench
+```
 
-The parity check compares complete diagnostic objects against `@texfolia/lint`.
-It covers syntax, suppressions, ellipses, math operators, and nonbreaking
-spaces, and, with `TEXFOLIA_WASM_DIR` set, `texfolia.toml` results from the
-Node-API addon and WebAssembly. It runs the original lint with the remaining
-rules turned off. Paragraph recovery has its own Rust tests.
+Turbo builds the Node-API addon and generates the browser module in
+`packages/lint/build/wasm`. Parity compares rules with `@texfolia/lint` and
+checks native and WebAssembly diagnostics, packed offsets and configuration
+parsing against each other. The check loads Cargo's debug library directly.
+Set `TEXFOLIA_NATIVE_ADDON` to use a different build.
 
 To include the NAT-533 corpus, set `TEXFOLIA_BENCH_CORPUS` to the directory that
 contains the eight arXiv source archives after extraction and the three
@@ -32,15 +30,7 @@ tex-fmt thesis sources. The check reads every `.tex` file under that directory.
   The two checked-in preamble excerpts come from William George Underwood's
   theses in that repository. [tex-fmt v0.5.7 fixtures](https://github.com/WGUNDERWOOD/tex-fmt/tree/v0.5.7/tests), [MIT license](fixtures/LICENSE)
 
-Build the browser module and run the Chromium benchmark with the Playwright
-browser installed. The `build:lint-wasm` task writes the module to
-`target/texfolia-wasm`.
-
-```sh
-cargo install --locked wasm-bindgen-cli --version 0.2.121
-bun run playwright install chromium
-bunx turbo run latex-core:bench
-```
+## Browser benchmark
 
 The benchmark checks diagnostics after each edit and after each reversal. CI
 limits the median full-parse time to 35 ms and both edit medians to 2 ms and a

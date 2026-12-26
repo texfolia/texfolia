@@ -50,20 +50,20 @@ bun test
 
 The tests read hand-made documents in `test/fixtures`, compiled with every
 engine, and the answers of the `synctex` command line tool for every source
-line and for a grid of points on every page. `bun run fixtures` regenerates
+line and for a grid of points on every page. `bash scripts/generate-fixtures.sh` regenerates
 them with Docker and a public TeX Live image
 (`ghcr.io/texfolia/texfolia-texlive`), so nothing needs building first.
 
-`bun run check:runtimes` runs the same searches in Bun, Node, Deno, workerd
+`bun scripts/check-runtimes.ts` runs the same searches in Bun, Node, Deno, workerd
 and Chromium, whichever are installed, and checks that they agree.
 
-`bun run bench:build` compiles generated documents of about 25, 300 and 3,000
+`bash bench/build.sh` compiles generated documents of about 25, 300 and 3,000
 pages with each engine, using Docker and the same image. Then:
 
-- `bun run bench` measures reading time, peak and kept memory, and search
+- `bun bench/run.ts` measures reading time, peak and kept memory, and search
   times, under Bun and Node. `--baseline <git ref>` measures that revision as
   well, for before and after numbers.
-- `bun run bench:compare <git ref>` checks that this checkout gives exactly
+- `bun bench/compare.ts <git ref>` checks that this checkout gives exactly
   the answers of that revision on every document.
 
 ## License

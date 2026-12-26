@@ -1,3 +1,4 @@
+import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
@@ -144,11 +145,6 @@ for (const file of files.filter(
   errors.push(...checkWorkspacePackageManifest(file, pkg));
 }
 
-if (errors.length) {
-  console.error(errors.join("\n"));
-  process.exitCode = 1;
-} else {
-  console.info(
-    "Local Markdown links, heading links, Tailwind and CSS modules, and workspace package rules passed.",
-  );
-}
+test("repository links, styles and package manifests", () => {
+  expect(errors).toEqual([]);
+});

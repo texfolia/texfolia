@@ -1,16 +1,19 @@
 import { describe, expect, test } from "bun:test";
 
+import { resolveInput } from "../test/cli.ts";
 import {
   parseSyncTex,
   readSyncTex,
   type SyncTex,
   SyncTexError,
-} from "../src/index.ts";
-import { resolveInput } from "./cli.ts";
+} from "./index.js";
 
 const gzip = new Uint8Array(
   await Bun.file(
-    new URL("fixtures/project/generated/xelatex.synctex.gz", import.meta.url),
+    new URL(
+      "../test/fixtures/project/generated/xelatex.synctex.gz",
+      import.meta.url,
+    ),
   ).arrayBuffer(),
 );
 const text = new TextDecoder().decode(Bun.gunzipSync(gzip));

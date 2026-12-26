@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { engines, fixtures, loadFixture } from "./cli.ts";
+import { engines, fixtures, loadFixture } from "../test/cli.ts";
 
 // Every fixture, compiled with every engine, against the answers of the
 // official `synctex` tool: forward search for every source line, and inverse

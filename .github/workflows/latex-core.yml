@@ -1,6 +1,5 @@
 name: Rust LaTeX core
 
-# `bun run lint` in ci.yml covers rustfmt and Clippy.
 on:
   pull_request:
     paths: &paths
@@ -8,6 +7,7 @@ on:
       - "rust-toolchain.toml"
       - "crates/**"
       - "scripts/latex-core/**"
+      - "scripts/package.json"
       - "packages/latex/**"
       - "packages/lint/**"
       - "packages/codemirror-lang-latex/test/cases.txt"
@@ -43,9 +43,5 @@ jobs:
       - run: rustup toolchain install
       - name: Install the WASM binding generator
         run: wasm-bindgen --version || cargo install --locked wasm-bindgen-cli --version 0.2.121
-      - run: bunx turbo run test:rust
-      - name: Compare native and WASM diagnostics to the TypeScript packages
-        run: bunx turbo run latex-core:parity
-      - run: bun run playwright install chromium --only-shell
-      - name: Gate browser lint latency and incremental rescan work
-        run: bunx turbo run latex-core:bench
+      - run: bun run --cwd scripts playwright install chromium --only-shell
+      - run: bun turbo run parity bench

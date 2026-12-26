@@ -7,11 +7,10 @@
     "build": "next build",
     "deploy": "cf deploy ./out",
     "dev": "next dev --port 4322",
-    "lint": "bun lint --no-script",
-    "lint:fix": "bun lint --no-script --fix",
+    "lint": "bun lint",
     "preview": "vite build --mode preview && vite preview",
     "test": "vite build --mode preview && node scripts/smoke.ts",
-    "typecheck": "fumadocs-mdx && next typegen && bun check"
+    "typecheck": "next typegen && bun check"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",

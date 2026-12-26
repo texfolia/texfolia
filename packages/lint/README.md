@@ -46,9 +46,14 @@ Wait... % texfolia-ignore ellipsis
 `texfolia.schema.json`, for completion of `[lint.rules]` codes; a test checks
 it is current.
 
+To refresh the checked-in bindings, install `wasm-bindgen-cli` 0.2.121
+and the Rust `wasm32-unknown-unknown` target. From this package, run
+
 ```sh
+bun run build:wasm
+cp build/wasm/* src/wasm/
 bun run build
-bun test
+bun run test
 ```
 
 ## License
