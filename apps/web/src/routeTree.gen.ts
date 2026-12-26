@@ -36,6 +36,7 @@ import { Route as AppSettingsOrganizationsRouteImport } from './routes/_app/sett
 import { Route as AppSettingsPreferencesRouteImport } from './routes/_app/settings/preferences'
 import { Route as ApiAiProjectIdRouteImport } from './routes/api/ai/$projectId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiExportProjectIdRouteImport } from './routes/api/export.$projectId'
 import { Route as ApiUsageExportRouteImport } from './routes/api/usage/export'
 import { Route as AppSettingsUsageIndexRouteImport } from './routes/_app/settings/usage/index'
 import { Route as AppSettingsUsageRunsRouteImport } from './routes/_app/settings/usage/runs'
@@ -180,6 +181,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiExportProjectIdRoute = ApiExportProjectIdRouteImport.update({
+  id: '/api/export/$projectId',
+  path: '/api/export/$projectId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiUsageExportRoute = ApiUsageExportRouteImport.update({
   id: '/api/usage/export',
   path: '/api/usage/export',
@@ -248,6 +254,7 @@ export interface FileRoutesByFullPath {
   '/settings/preferences': typeof AppSettingsPreferencesRoute
   '/api/ai/$projectId': typeof ApiAiProjectIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/export/$projectId': typeof ApiExportProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/settings/usage/runs': typeof AppSettingsUsageRunsRoute
@@ -282,6 +289,7 @@ export interface FileRoutesByTo {
   '/settings/preferences': typeof AppSettingsPreferencesRoute
   '/api/ai/$projectId': typeof ApiAiProjectIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/export/$projectId': typeof ApiExportProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
   '/settings': typeof AppSettingsIndexRoute
   '/settings/usage/runs': typeof AppSettingsUsageRunsRoute
@@ -320,6 +328,7 @@ export interface FileRoutesById {
   '/_app/settings/preferences': typeof AppSettingsPreferencesRoute
   '/api/ai/$projectId': typeof ApiAiProjectIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/export/$projectId': typeof ApiExportProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/settings/usage/runs': typeof AppSettingsUsageRunsRoute
@@ -357,6 +366,7 @@ export interface FileRouteTypes {
     | '/settings/preferences'
     | '/api/ai/$projectId'
     | '/api/auth/$'
+    | '/api/export/$projectId'
     | '/api/usage/export'
     | '/settings/'
     | '/settings/usage/runs'
@@ -391,6 +401,7 @@ export interface FileRouteTypes {
     | '/settings/preferences'
     | '/api/ai/$projectId'
     | '/api/auth/$'
+    | '/api/export/$projectId'
     | '/api/usage/export'
     | '/settings'
     | '/settings/usage/runs'
@@ -428,6 +439,7 @@ export interface FileRouteTypes {
     | '/_app/settings/preferences'
     | '/api/ai/$projectId'
     | '/api/auth/$'
+    | '/api/export/$projectId'
     | '/api/usage/export'
     | '/_app/settings/'
     | '/_app/settings/usage/runs'
@@ -452,6 +464,7 @@ export interface RootRouteChildren {
   ShareTokenRoute: typeof ShareTokenRoute
   ApiAiProjectIdRoute: typeof ApiAiProjectIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiExportProjectIdRoute: typeof ApiExportProjectIdRoute
   ApiUsageExportRoute: typeof ApiUsageExportRoute
   ApiAiProjectIdCancelRoute: typeof ApiAiProjectIdCancelRoute
   ApiPdfProjectIdJobIdRoute: typeof ApiPdfProjectIdJobIdRoute
@@ -651,6 +664,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/export/$projectId': {
+      id: '/api/export/$projectId'
+      path: '/api/export/$projectId'
+      fullPath: '/api/export/$projectId'
+      preLoaderRoute: typeof ApiExportProjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/usage/export': {
       id: '/api/usage/export'
       path: '/api/usage/export'
@@ -782,6 +802,7 @@ const rootRouteChildren: RootRouteChildren = {
   ShareTokenRoute: ShareTokenRoute,
   ApiAiProjectIdRoute: ApiAiProjectIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiExportProjectIdRoute: ApiExportProjectIdRoute,
   ApiUsageExportRoute: ApiUsageExportRoute,
   ApiAiProjectIdCancelRoute: ApiAiProjectIdCancelRoute,
   ApiPdfProjectIdJobIdRoute: ApiPdfProjectIdJobIdRoute,

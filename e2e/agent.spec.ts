@@ -185,3 +185,42 @@ test("agent access can be chosen in the panel and customized in settings", async
     ((await sent).postDataJSON() as { forwardedProps: object }).forwardedProps,
   ).toMatchObject({ permissions: { edit: "allow", files: "ask" } });
 });
+
+test("a message can be about files, a selection and a problem", async ({
+  page,
+}) => {
+  const editor = await createProject(
+    page,
+    "Context",
+    article("Old claim.\\ref{nowhere}"),
+  );
+  const server = scriptedServer([say(["Done."])]);
+  await serve(page, server);
+
+  await editor.getByText("Old claim.").click();
+  await page.keyboard.press("ControlOrMeta+Alt+a");
+  const about = page.getByRole("list", { name: "About" });
+  await expect(about).toContainText("main.tex:");
+
+  await page.keyboard.press("ControlOrMeta+Shift+m");
+  await page
+    .getByRole("button", { name: /^Fix with AI:/ })
+    .first()
+    .click();
+  await expect(about.getByRole("listitem")).toHaveCount(2);
+
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.click();
+  await message.pressSequentially("Shorten @mai");
+  await expect(page.getByRole("option", { name: "main.tex" })).toBeVisible();
+  await message.press("Enter");
+  await expect(message).toHaveValue("Shorten @main.tex ");
+  await page.getByRole("button", { name: "Send message" }).click();
+
+  await expect(page.getByText("Done.")).toBeVisible();
+  await expect(about).toHaveCount(0);
+  const sent = JSON.stringify(server.model.requests[0]!.messages);
+  expect(sent).toContain("Shorten @main.tex");
+  expect(sent).toContain("In @main.tex, line ");
+  expect(sent).toContain("the editor reports this");
+});

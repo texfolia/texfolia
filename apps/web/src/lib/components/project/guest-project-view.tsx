@@ -24,6 +24,14 @@ export function GuestProjectView({ projectId }: { projectId: string }) {
       <header className={`${styles.panelHeader} h-11 px-4`}>
         <h1 className="text-sm font-semibold">{project.projectName}</h1>
         <Badge variant="secondary">View-only access</Badge>
+        <Button
+          variant="outline"
+          size="xs"
+          className="ms-auto"
+          render={<a href={`/api/export/${projectId}`} download />}
+        >
+          Download ZIP
+        </Button>
       </header>
 
       <div className="grid min-h-0 flex-1 grid-cols-[16rem_minmax(0,1fr)]">

@@ -11,7 +11,7 @@ import {
   foldKeymap,
   indentOnInput,
 } from "@codemirror/language";
-import { linter, lintGutter } from "@codemirror/lint";
+import { type Diagnostic, linter, lintGutter } from "@codemirror/lint";
 import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import {
   Compartment,
@@ -56,6 +56,7 @@ import { toEditorDiagnostic } from "#lib/editor/latex/lint-diagnostics.ts";
 import { lintSource } from "#lib/editor/latex/linter.ts";
 import { cachedLatexMacros, mathPreview } from "#lib/editor/math/preview.ts";
 import {
+  linesAround,
   setSourceAnnotationsEffect,
   type SourceAnnotationResolver,
   sourceAnnotationsExtension,
@@ -117,6 +118,11 @@ export interface CodeEditorProps {
     kind: "comment" | "suggestion",
     range: SourceSelectionRange,
   ) => void;
+  /** Asks the agent about part of the file, or to fix a problem there. */
+  onAskAgent: (
+    range: SourceSelectionRange,
+    problem?: Pick<EditorDiagnostic, "severity" | "message" | "source">,
+  ) => void;
   onRegisterActions: (actions: EditorActions | null) => void;
 }
 
@@ -145,13 +151,16 @@ function useCompartment(
 
 function selectionRange({ state }: EditorView): SourceSelectionRange {
   const { from, to, empty } = state.selection.main;
-  const line = state.doc.lineAt(from);
-  return {
-    source: state.doc.toString(),
-    from: empty ? line.from : from,
-    to: empty ? line.to : to,
-  };
+  return empty
+    ? linesAround(state.doc.toString(), from, to)
+    : { source: state.doc.toString(), from, to };
 }
+
+const problemOf = ({ severity, message, source }: Diagnostic) => ({
+  severity: severity === "hint" ? ("info" as const) : severity,
+  message,
+  source,
+});
 
 function insertText(view: EditorView, text: string) {
   view.dispatch(view.state.replaceSelection(text));
@@ -305,6 +314,7 @@ export function CodeEditor(props: CodeEditorProps) {
         },
       }),
       comment: review("comment"),
+      ask: { run: () => latest.current.onAskAgent(selectionRange(editor)) },
       ...(!readOnly && {
         insertText: (text) => insertText(editor, text),
         suggest: review("suggestion"),
@@ -423,16 +433,29 @@ export function CodeEditor(props: CodeEditorProps) {
               ),
             ];
             onDiagnostics(
-              found.map(({ from, to, severity, message, source }) => ({
-                from,
-                to,
-                line: doc.lineAt(from).number,
-                severity: severity === "hint" ? "info" : severity,
-                message,
-                source,
+              found.map((diagnostic) => ({
+                from: diagnostic.from,
+                to: diagnostic.to,
+                line: doc.lineAt(diagnostic.from).number,
+                ...problemOf(diagnostic),
               })),
             );
-            return found;
+            if (!editable) return found;
+            return found.map((diagnostic) => ({
+              ...diagnostic,
+              actions: [
+                ...(diagnostic.actions ?? []),
+                {
+                  name: "Fix with AI",
+                  apply({ state }, from, to) {
+                    latest.current.onAskAgent(
+                      linesAround(state.doc.toString(), from, to),
+                      problemOf(diagnostic),
+                    );
+                  },
+                },
+              ],
+            }));
           },
           {
             delay: lintDelay,

@@ -171,6 +171,12 @@ function ProjectMenu({ projectName }: { projectName: string }) {
         </Menu.Group>
         <Menu.Separator />
         <Menu.Item
+          value="export"
+          render={<a href={`/api/export/${projectId}`} download />}
+        >
+          Download ZIP
+        </Menu.Item>
+        <Menu.Item
           value="all-projects"
           onSelect={() => void navigate({ to: "/projects" })}
         >

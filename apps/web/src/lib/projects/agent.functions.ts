@@ -6,8 +6,10 @@ import * as v from "valibot";
 import { agentModes } from "#lib/projects/agent-settings.ts";
 import { RequestError } from "#lib/request-error.ts";
 import { agentCatalog } from "#lib/server/agent/catalog.ts";
+import { listChanges, revertChanges } from "#lib/server/agent/changes.ts";
 import { visibleThreads } from "#lib/server/agent/runs.ts";
 import { aiRun, aiThread } from "#lib/server/db/schema.ts";
+import { canWrite } from "#lib/server/projects/access.ts";
 import { requireProject, requireUser } from "#lib/server/projects/request.ts";
 import type { RequestContext } from "#lib/server/services.ts";
 
@@ -59,6 +61,57 @@ export const agentThreadsQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "agent-threads"],
     queryFn: ({ signal }) => getAgentThreads({ data: projectId, signal }),
+  });
+
+/** A chat, if it exists and the person can see it. */
+async function findThread(
+  context: RequestContext,
+  projectId: string,
+  threadId: string,
+) {
+  const userId = await requireAgentUser(context, projectId);
+  const [found] = await context.db
+    .select({ id: aiThread.id })
+    .from(aiThread)
+    .where(and(eq(aiThread.id, threadId), visibleThreads(projectId, userId)));
+  return found;
+}
+
+const getAgentChanges = createServerFn()
+  .validator(v.object(thread))
+  .handler(async ({ context, data: { projectId, threadId } }) =>
+    // A new chat is stored with its first message.
+    (await findThread(context, projectId, threadId))
+      ? listChanges(context.db, threadId)
+      : [],
+  );
+
+/** The changes the agent made in a chat, and whether each was taken back. */
+export const agentChangesQuery = (projectId: string, threadId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "agent-changes", threadId],
+    queryFn: ({ signal }) =>
+      getAgentChanges({ data: { projectId, threadId }, signal }),
+  });
+
+export const revertAgentChanges = createServerFn({ method: "POST" })
+  .validator(
+    v.object({
+      ...thread,
+      changeIds: v.pipe(v.array(id), v.minLength(1), v.maxLength(1000)),
+    }),
+  )
+  .handler(async ({ context, data: { projectId, threadId, changeIds } }) => {
+    await requireProject(context, projectId, canWrite);
+    if (!(await findThread(context, projectId, threadId)))
+      throw new RequestError(404, "Chat not found");
+    const reverted = await revertChanges(
+      context,
+      projectId,
+      threadId,
+      changeIds,
+    );
+    if (!reverted.ok) throw new RequestError(reverted.status, reverted.error);
   });
 
 export const changeAgentThread = createServerFn({ method: "POST" })

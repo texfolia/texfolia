@@ -5,7 +5,12 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { GitBranch } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+  useState,
+} from "react";
 
 import * as Alert from "#lib/components/ui/alert.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
@@ -69,8 +74,8 @@ export function NewProjectDialog({
           <div className="flex flex-col gap-1">
             <Dialog.Title>New project</Dialog.Title>
             <Dialog.Description>
-              Start from a LaTeX template, upload files, or clone a Git
-              repository.
+              Start from a LaTeX template, upload files or a ZIP archive, or
+              clone a Git repository.
             </Dialog.Description>
           </div>
           <Dialog.Close aria-label="Close" />
@@ -127,8 +132,12 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
               multiple
               required
               aria-label="Files"
+              onChange={nameAfterArchive}
               className="border-input bg-background w-full rounded-lg border px-2.5 py-1.5 text-[0.8125rem]"
             />
+            <Field.Description>
+              A single ZIP archive is unpacked with its folders.
+            </Field.Description>
           </LabeledField>
         )}
         <LabeledField label="Project name">
@@ -164,6 +173,21 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
       </form>
     </div>
   );
+}
+
+/** Suggests an archive's name for a project that has none yet. */
+function nameAfterArchive({
+  currentTarget: { files, form },
+}: ChangeEvent<HTMLInputElement>) {
+  const name = form?.elements.namedItem("name");
+  const [file] = files ?? [];
+  if (
+    name instanceof HTMLInputElement &&
+    !name.value &&
+    files?.length === 1 &&
+    file?.name.toLowerCase().endsWith(".zip")
+  )
+    name.value = file.name.slice(0, -4);
 }
 
 function TemplateField() {

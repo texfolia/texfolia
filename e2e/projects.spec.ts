@@ -1,6 +1,16 @@
+import { readFile } from "node:fs/promises";
+
 import type { Page } from "@playwright/test";
 
-import { article, compile, createProject, expect, test } from "./support.ts";
+import {
+  article,
+  compile,
+  createProject,
+  expect,
+  fileTree,
+  test,
+  treeMenu,
+} from "./support.ts";
 
 test.beforeEach(({ account: _account }) => {});
 
@@ -125,5 +135,40 @@ test("the mobile projects drawer navigates and returns focus", async ({
   await expect(drawer).toBeHidden();
   await expect(
     page.getByRole("navigation", { name: "Projects", exact: true }),
+  ).toBeVisible();
+});
+
+test("a project comes back from its ZIP with its folders", async ({ page }) => {
+  await createProject(page, "Archive me", article("Kept text."));
+  await treeMenu(page, "main.tex", "New folder…");
+  const folder = page.getByLabel("New folder name", { exact: true });
+  await folder.fill("chapters");
+  await folder.press("Enter");
+  await expect(
+    fileTree(page).getByRole("treeitem", { name: "chapters" }),
+  ).toBeVisible();
+  await page.goto("/projects", { waitUntil: "networkidle" });
+  const download = page.waitForEvent("download");
+  await projectAction(page, "Archive me", "Download ZIP");
+  const archive = await download;
+  expect(archive.suggestedFilename()).toBe("Archive me.zip");
+
+  await page.getByRole("button", { name: "New project" }).click();
+  const dialog = page.getByRole("dialog", { name: "New project" });
+  await dialog.getByRole("radio", { name: /Upload/ }).click();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "Copy.zip",
+    mimeType: "application/zip",
+    buffer: await readFile(await archive.path()),
+  });
+  await expect(dialog.getByLabel("Project name")).toHaveValue("Copy");
+  await dialog
+    .getByRole("button", { name: "Create project", exact: true })
+    .click();
+  await expect(page.getByLabel("Source for main.tex")).toContainText(
+    "Kept text.",
+  );
+  await expect(
+    fileTree(page).getByRole("treeitem", { name: "chapters" }),
   ).toBeVisible();
 });

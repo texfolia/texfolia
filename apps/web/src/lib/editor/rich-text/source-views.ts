@@ -9,6 +9,7 @@ import {
   renderLatexMath,
   renderMathWithKatex,
 } from "#lib/editor/math/renderer.ts";
+import { readField } from "#lib/editor/rich-text/latex/objects.ts";
 
 function mathParts(raw: string): {
   tex: string;
@@ -44,7 +45,26 @@ export type SourceEditing = {
   readOnly: () => boolean;
   macros?: () => LatexMacroMap;
   imageUrl?: (path: string) => string | undefined;
+  /** Edits a node in a form, or says that there is none for it. */
+  openForm?: (target: FormTarget) => boolean;
 };
+
+export type FormKind = "figure" | "table" | "cite";
+
+/** A piece of source that a form edits. */
+export interface FormTarget {
+  kind: FormKind;
+  /** The source when the form opened. */
+  raw: string;
+  /** The source now, unless it is no longer in the document. */
+  current: () => string | undefined;
+  save: (raw: string) => void;
+  /** Edits it as text instead. Source that is not in the document has none. */
+  openSource?: () => void;
+}
+
+const isFormKind = (kind: string): kind is FormKind =>
+  kind === "figure" || kind === "table" || kind === "cite";
 
 const openers = new WeakMap<Node, () => void>();
 const pendingMathRenders = new WeakMap<Element, () => void>();
@@ -146,7 +166,8 @@ function renderMath(
 
 /**
  * Shows an atom of source (a raw block, math, a citation…) and edits it as
- * text in place: double-click it, or select it and press Enter.
+ * text in place, or in a form if it has one: double-click it, or select it
+ * and press Enter.
  */
 class SourceView implements NodeView {
   dom: HTMLElement;
@@ -156,6 +177,7 @@ class SourceView implements NodeView {
   private expanded = false;
   private mathVisible = false;
   private observedMath = false;
+  private destroyed = false;
 
   constructor(
     private node: ProseMirrorNode,
@@ -286,7 +308,7 @@ class SourceView implements NodeView {
       return;
     }
     if (kind === "figure" || kind === "table") {
-      const caption = argument(raw, "caption");
+      const caption = readField(argument(raw, "caption")).text;
       const path = argument(raw, "includegraphics");
       const summary = document.createElement("div");
       summary.className = "rt-summary";
@@ -379,6 +401,24 @@ class SourceView implements NodeView {
 
   open() {
     if (this.editor || this.editing.readOnly()) return;
+    const { kind } = this;
+    const opened =
+      isFormKind(kind) &&
+      this.editing.openForm?.({
+        kind,
+        raw: this.raw,
+        current: () => (this.destroyed ? undefined : this.raw),
+        save: (raw) => {
+          const pos = this.getPos();
+          if (pos !== undefined) this.editing.edit(pos, this.node, raw);
+        },
+        openSource: () => this.openSource(),
+      });
+    if (!opened) this.openSource();
+  }
+
+  private openSource() {
+    if (this.editor || this.destroyed) return;
     this.unobserveMath();
     const textarea = document.createElement("textarea");
     textarea.className = "rt-source";
@@ -461,6 +501,7 @@ class SourceView implements NodeView {
   }
 
   destroy() {
+    this.destroyed = true;
     this.unobserveMath();
     openers.delete(this.dom);
   }

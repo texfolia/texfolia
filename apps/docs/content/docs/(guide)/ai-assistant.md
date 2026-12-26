@@ -33,15 +33,16 @@ rename, delete, and switch chats.
 ## Asking about your work
 
 - Type `@` to mention a project file, or `/` to pick one of the project's
-  [skills](#project-instructions-and-skills). Each becomes a chip in your
-  message, and the agent reads the file. The arrow keys move through the
-  list, **Enter** or **Tab** picks, and **Escape** closes it.
-- **Ask AI about selection**, in the editor's right-click menu, quotes the
-  selection in your message.
-- **Fix with AI**, in **Problems** and the editor's quick fixes, puts the
-  problem in your message.
+  [skills](#project-instructions-and-skills). The agent reads the file. The
+  arrow keys move through the list, **Enter** or **Tab** picks, and **Escape**
+  closes it.
+- **Ask agent about selection** (**Mod+Alt+A**, or the command palette) adds the
+  text you selected in the editor.
+- **Fix with AI**, in **Problems** and on a problem in the editor, adds the
+  problem.
 
-These only fill in your message. Nothing is sent until you send it.
+Selections and problems appear above your message, where you can remove them.
+Nothing is sent until you send it.
 
 ## What it can do
 
@@ -51,15 +52,13 @@ Choose a chat mode for the agentic workflow you want to run.
   diagnostics, find and edit the source, then compile again to check the fix.
   With edit access, it can also create, rename, move, and delete files.
 - **Research.** Ask the agent to search Crossref, arXiv, or Semantic Scholar,
-  or look up a DOI, arXiv ID, or ISBN for citation metadata and BibTeX. It cites
-  every source it finds.
+  or look up a DOI, arXiv ID, or ISBN. It links the sources that it uses.
 - **Review.** Ask the agent to check a manuscript and point out specific
   passages. It reports each finding with its file and the quoted text. Review
   mode leaves the manuscript unchanged.
 
-The agent has read-only access to the [scratchpad](/collaboration/#scratchpad).
 It can also check Git status and diffs. In **Edit** mode, you can explicitly ask
-it to commit, push, pull, or switch branches.
+it to commit, push, pull, abort a merge, or manage branches.
 
 Replies keep running on Texfolia's servers. Close the tab or lose your
 connection, and the chat catches up when you come back. **Stop** ends a reply
@@ -81,18 +80,17 @@ When the agent asks, the chat shows the exact change. **Approve** runs it and
 
 ## Review and undo changes
 
-File edits save immediately and appear as diffs in the chat. Choose **Revert
-this edit** or **Revert all edits** to undo them. You can also remove files the
-agent created and undo renames.
+File edits save immediately and appear in the chat. **Revert** undoes one of
+them, and **Revert all changes** undoes everything that one answer changed. Both
+also remove files that the agent created and undo renames.
 
-**Undo changes from here**, on one of your messages, undoes every change the
-agent made after it, newest first. The chat keeps its messages.
-
-- An edit to text that someone has changed since is left as is, and listed with
-  the reason.
-- Deleted files and Git actions can't be undone from the chat.
-- Undoing counts as your edit. Collaborators see it, and the editor's **Undo**
-  takes it back.
+- Reverting only touches what the agent changed. Edits that people made
+  elsewhere in the file stay.
+- If someone has changed the same text since, nothing is reverted, and the chat
+  names the file. An answer's changes are reverted together or not at all.
+- Deleted files, replaced images and other binary files, and Git actions can't
+  be reverted from the chat.
+- Reverting counts as your edit, and collaborators see it.
 
 ## Project instructions and skills
 

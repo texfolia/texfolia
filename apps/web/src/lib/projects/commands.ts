@@ -8,6 +8,7 @@ export const editorActionLabels = {
   locate: "Show in PDF",
   comment: "Add review comment",
   suggest: "Propose text suggestion",
+  ask: "Ask agent about selection",
   bold: "Bold",
   italic: "Italic",
   code: "Code",
@@ -16,6 +17,9 @@ export const editorActionLabels = {
   subsection: "Subsection",
   bullets: "Bulleted list",
   numbering: "Numbered list",
+  figure: "Insert figure",
+  table: "Insert table",
+  cite: "Insert citation",
 };
 export type EditorActionId = keyof typeof editorActionLabels;
 
@@ -64,6 +68,7 @@ export const commandHotkeys: Partial<Record<WorkspaceCommandId, Hotkey>> = {
   "editor.locate": "Mod+Alt+Enter",
   "editor.comment": "Mod+Alt+M",
   "editor.suggest": "Mod+Alt+G",
+  "editor.ask": "Mod+Alt+A",
   "editor.bold": "Mod+B",
   "editor.italic": "Mod+I",
   "editor.code": "Mod+E",

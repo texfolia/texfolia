@@ -10,6 +10,7 @@ import * as Y from "yjs";
 
 import { ACCESS_REVOKED } from "#lib/editor/protocol.ts";
 import {
+  changedLines,
   documentRoomName,
   mergeExternalRevision,
   parseRoomName,
@@ -18,6 +19,7 @@ import {
   replaceText,
   savedRevision,
   type TextEdit,
+  undoEdits,
 } from "#lib/server/collaboration/doc.ts";
 import {
   type CollaborationIdentity,
@@ -43,9 +45,13 @@ type ConnectionState = CollaborationIdentity & { readOnly: boolean };
 
 export type DocumentEdit =
   { edits: TextEdit[]; revision?: string } | { text: string; revision: string };
+type DocumentRefusal = { ok: false; status: number; error: string };
 export type DocumentResult =
-  | { ok: true; text: string; revision: string }
-  | { ok: false; status: number; error: string };
+  { ok: true; text: string; revision: string } | DocumentRefusal;
+/** `undo` takes the change back, where nobody has changed it since. */
+export type EditResult =
+  | { ok: true; text: string; revision: string; undo: TextEdit[] }
+  | DocumentRefusal;
 
 const YJS_PREFIX = "yjs:";
 const BASE_KEY = "base";
@@ -244,9 +250,9 @@ export class ProjectCollaboration extends YServer {
     return this.#enqueue(() => withDb((db) => this.#sync(db)));
   }
 
-  async #current(): Promise<DocumentResult> {
+  async #current() {
     const text = this.#text;
-    return { ok: true, text, revision: await sha256Hex(text) };
+    return { ok: true as const, text, revision: await sha256Hex(text) };
   }
 
   /** The current document, including edits nobody has built or committed. */
@@ -256,7 +262,7 @@ export class ProjectCollaboration extends YServer {
   }
 
   /** Changes the live document if the caller's view of it still holds. */
-  async edit(change: DocumentEdit): Promise<DocumentResult> {
+  async edit(change: DocumentEdit): Promise<EditResult> {
     if (!(await this.#ready())) return conflictError;
     const text = this.#text;
     const revision = await sha256Hex(text);
@@ -270,12 +276,16 @@ export class ProjectCollaboration extends YServer {
       };
     const plan =
       "text" in change
-        ? { ok: true as const, changes: null, text: change.text }
+        ? {
+            ok: true as const,
+            changes: changedLines(text, change.text),
+            text: change.text,
+          }
         : planEdits(text, change.edits);
     if (!plan.ok) return { ok: false, status: 409, error: plan.error };
     if (new TextEncoder().encode(plan.text).byteLength > MAX_TEXT_FILE_BYTES)
       return { ok: false, status: 413, error: "The file would be too large." };
-    if (plan.changes) {
+    if ("edits" in change) {
       const ytext = this.document.getText("content");
       this.document.transact(() => {
         for (const { from, to, insert } of plan.changes.toReversed()) {
@@ -286,7 +296,7 @@ export class ProjectCollaboration extends YServer {
     } else replaceText(this.document, plan.text, "server");
     const result = await this.#current();
     await this.#enqueue(() => this.#persist());
-    return result;
+    return { ...result, undo: undoEdits(text, plan.changes) };
   }
 
   /** Stores the live text as the revision that builds and Git read. */

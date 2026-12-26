@@ -14,6 +14,7 @@ import {
   storedRevision,
   writeFile,
 } from "#lib/server/collaboration.ts";
+import type { TextEdit } from "#lib/server/collaboration/doc.ts";
 import {
   compileProject,
   getCompileJob,
@@ -50,7 +51,7 @@ const path = v.pipe(v.string(), v.regex(/\S/), v.maxLength(1024));
 const line = v.pipe(v.number(), v.integer(), v.minValue(1));
 const body = v.pipe(v.string(), v.regex(/\S/), v.maxLength(10_000));
 const encoding = v.optional(v.picklist(["utf8", "base64"]), "utf8");
-const { message, remoteUrl, branch } = gitOperationSchema.entries;
+const { message, remoteUrl, branch, force } = gitOperationSchema.entries;
 
 const maxMatches = 200;
 
@@ -60,6 +61,16 @@ export type ToolActor = {
   email: string;
   agent: boolean;
 };
+
+/** Where a file or folder is. */
+type Place = { name: string; parentId: string | null };
+
+/** A change that can be taken back without keeping the files it was made to. */
+export type ProjectChange = { nodeId: string; path: string } & (
+  | { kind: "edit"; undo: TextEdit[] }
+  | { kind: "create"; revision: string }
+  | { kind: "move"; from: Place; to: Place }
+);
 
 type Call = {
   projectId: string;
@@ -101,6 +112,8 @@ export function projectTools(opts: {
   /** The most text one result may take of the model's context. */
   pageCharacters?: number;
   beforeBuild?: () => Promise<void>;
+  /** Keeps how to take a change back, and returns a name for it. */
+  recordChange?: (change: ProjectChange) => Promise<string | undefined>;
 }) {
   const { services, actor, decide } = opts;
   const { db, s3 } = services;
@@ -165,6 +178,14 @@ export function projectTools(opts: {
     operation: Parameters<typeof applyReviewOperation>[3],
     { access }: Call,
   ) => expectOk(await applyReviewOperation(services, access, actor, operation));
+
+  const recorded = async <Result extends object>(
+    result: Result,
+    change: ProjectChange,
+  ) => {
+    const changeId = await opts.recordChange?.(change);
+    return changeId ? { ...result, changeId } : result;
+  };
 
   const git = (
     operation: Omit<Parameters<typeof runGitOperation>[1], "projectId">,
@@ -290,10 +311,13 @@ export function projectTools(opts: {
       },
       run: async (input, { projectId }) => {
         const node = await findFile(projectId, input.path, "text");
-        const { revision } = expectOk(
+        const { revision, undo } = expectOk(
           await editDocument(projectId, node.id, { edits: input.edits }),
         );
-        return { path: node.path, revision };
+        return recorded(
+          { path: node.path, revision },
+          { kind: "edit", nodeId: node.id, path: node.path, undo },
+        );
       },
     }),
     ...tool({
@@ -321,7 +345,11 @@ export function projectTools(opts: {
         );
         await collectGarbage(db, s3, projectId);
         await announce(projectId, "project-changed");
-        return { path: written.path, revision: written.revision };
+        const { nodeId, path, revision, undo } = written;
+        const result = { path, revision };
+        return undo
+          ? recorded(result, { kind: "edit", nodeId, path, undo })
+          : result;
       },
     }),
     ...tool({
@@ -342,7 +370,11 @@ export function projectTools(opts: {
           }),
         );
         await announce(projectId, "project-changed");
-        return { path: written.path, revision: written.revision };
+        const { nodeId, path, revision } = written;
+        return recorded(
+          { path, revision },
+          { kind: "create", nodeId, path, revision },
+        );
       },
     }),
     ...tool({
@@ -365,16 +397,27 @@ export function projectTools(opts: {
         if (nodes.some((item) => item.id !== node.id && item.path === target))
           throw new Error(`${target} already exists.`);
         const folders = target.split("/");
-        const name = folders.pop();
+        const to = {
+          name: folders.pop()!,
+          parentId: await ensureFolderPath(db, projectId, folders.join("/")),
+        };
         expectOk(
           await renameOrMoveProjectNode(db, projectId, {
             nodeId: node.id,
-            name,
-            parentId: await ensureFolderPath(db, projectId, folders.join("/")),
+            ...to,
           }),
         );
         await announce(projectId, "project-changed");
-        return { path: target };
+        return recorded(
+          { path: target },
+          {
+            kind: "move",
+            nodeId: node.id,
+            path: target,
+            from: { name: node.name, parentId: node.parentId },
+            to,
+          },
+        );
       },
     }),
     ...tool({
@@ -516,8 +559,21 @@ export function projectTools(opts: {
       action: "edit",
       permits: canWrite,
       fields: { threadId: uuid },
-      run: (input, call) =>
-        review({ action: "accept", projectId: call.projectId, ...input }, call),
+      run: async (input, call) => {
+        const accepted = await review(
+          { action: "accept", projectId: call.projectId, ...input },
+          call,
+        );
+        if (!("undo" in accepted)) return accepted;
+        const { undo, nodeId, ...result } = accepted;
+        const { path } = (await listProjectNodes(db, call.projectId)).find(
+          ({ id }) => id === nodeId,
+        )!;
+        return recorded(
+          { ...result, path },
+          { kind: "edit", nodeId, path, undo },
+        );
+      },
     }),
     ...tool({
       name: "git_status",
@@ -547,7 +603,7 @@ export function projectTools(opts: {
     ...tool({
       name: "git_action",
       description:
-        "Stage or unstage a path, commit what is staged, or create or switch branches. This changes only the project's own working copy.",
+        "Stage or unstage a path, commit what is staged, create, switch or delete branches, or abort a merge that has conflicts. Aborting returns the files the merge changed to how they were before it. Deleting a branch that has commits of its own needs force. This changes only the project's own working copy.",
       action: "git",
       permits: canWrite,
       fields: {
@@ -557,10 +613,13 @@ export function projectTools(opts: {
           "commit",
           "createBranch",
           "switchBranch",
+          "deleteBranch",
+          "abortMerge",
         ]),
         path: v.optional(path),
         message,
         branch,
+        force,
       },
       run: git,
     }),

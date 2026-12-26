@@ -19,6 +19,7 @@ const optionalSecrets = [
   "AGENT_MARKUP_PERCENT",
   "CLOUDFLARE_ACCOUNT_ID",
   "CLOUDFLARE_AI_API_TOKEN",
+  "SEMANTIC_SCHOLAR_API_KEY",
 ] as const;
 
 /**

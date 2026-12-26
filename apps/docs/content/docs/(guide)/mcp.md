@@ -78,7 +78,8 @@ The tools are:
 | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `list_projects`                                                                                          | Lists the projects you can open.                                                                    |
 | `list_organizations`                                                                                     | Lists the organizations you belong to.                                                              |
-| `create_project`                                                                                         | Creates a project from files, or with a blank `main.tex`.                                           |
+| `create_project`                                                                                         | Creates a project from files, a base64 ZIP archive, or with a blank `main.tex`.                     |
+| `export_project`                                                                                         | Returns the project's files and folders as a ZIP archive.                                           |
 | `list_files`, `search_files`                                                                             | List a project's files and folders, or find text in them.                                           |
 | `read_file`                                                                                              | Reads a file, with the revision that `replace_file` needs. Binary files are base64.                 |
 | `list_skills`                                                                                            | Finds the project's [`AGENTS.md` files and skills](/ai-assistant/#project-instructions-and-skills). |
@@ -91,8 +92,9 @@ The tools are:
 | `get_pdf`, `get_synctex`                                                                                 | Return the files of the latest successful build.                                                    |
 | `list_reviews`, `add_comment`, `suggest_change`, `reply_to_review`, `update_review`, `accept_suggestion` | Read and take part in comments and suggestions.                                                     |
 | `git_status`, `git_diff`                                                                                 | Read the project's Git changes, branches, and recent commits.                                       |
-| `git_action`                                                                                             | Stages, unstages, commits, or creates and switches branches.                                        |
+| `git_action`                                                                                             | Stages, unstages, commits, aborts a merge, or creates, switches, and deletes branches.              |
 | `git_sync`, `git_remote`                                                                                 | Fetch, pull, or push, and link or unlink the repository.                                            |
+| `scholarly_lookup`                                                                                       | Finds sources in Crossref, arXiv, and Semantic Scholar, or by DOI, arXiv ID, or ISBN.               |
 
 ## Compile LaTeX from an agent
 

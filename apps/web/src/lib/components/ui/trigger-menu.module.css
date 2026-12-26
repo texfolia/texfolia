@@ -1,0 +1,50 @@
+@layer components {
+  .content {
+    z-index: 50;
+    min-width: 12rem;
+    max-width: min(24rem, var(--available-width, 24rem));
+    max-height: min(var(--available-height, 16rem), 16rem);
+    margin: 0;
+    padding: 0.25rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background-color: var(--popover);
+    background-clip: padding-box;
+    color: var(--popover-foreground);
+    font-size: 0.8125rem;
+    box-shadow: var(--shadow-md);
+    outline: none;
+  }
+
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: calc(1.875rem - var(--density));
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--radius-sm);
+    line-height: 1.25rem;
+    overflow-wrap: anywhere;
+    cursor: default;
+    user-select: none;
+
+    &[data-highlighted] {
+      background-color: var(--accent);
+      color: var(--accent-foreground);
+    }
+
+    &[data-disabled] {
+      opacity: 0.5;
+      pointer-events: none;
+    }
+
+    & :global(svg) {
+      flex-shrink: 0;
+      width: 0.875rem;
+      height: 0.875rem;
+      color: var(--muted-foreground);
+    }
+  }
+}

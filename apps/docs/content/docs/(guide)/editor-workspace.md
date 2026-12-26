@@ -110,15 +110,21 @@ for themselves.
   escaped for you. Type `$x$` for math.
 - Headings, paragraphs, lists, quotes, links, math, citations and
   cross-references show formatted. Everything else, such as the preamble,
-  figures, tables, comments and other commands, shows as LaTeX. Double-click
-  it, or select it and press **Enter**, to edit its source in place.
-  **Mod+Enter** or clicking away keeps the change; **Escape** cancels it.
+  comments and other commands, shows as LaTeX. Double-click it, or select it and
+  press **Enter**, to edit its source in place. **Mod+Enter** or clicking away
+  keeps the change; **Escape** cancels it.
+- Figures, tables and citations open in a form the same way. Change a figure's
+  image, width, caption and label; a table's cells, rows, columns and alignment;
+  or a citation's sources and the text around them. Only what you change is
+  written. **Edit source** opens the LaTeX instead, and so does anything that a
+  form can't show without losing part of it.
+- **Insert figure**, **Insert table** and **Insert citation** in the command
+  palette open the same forms. Figures need the `graphicx` package in your
+  preamble.
 - Parts you don't edit are never rewritten, so collaborators in source mode see
   only your changes. You can both edit the file at once and see each other's
   cursors.
-- Comments, **Insert** figures and tables, symbols, **Cite**, **Ref**, pasted
-  images and spreadsheet tables, and **Ask AI about selection** work as they do
-  in source mode. Pasted text that looks like LaTeX stays LaTeX.
+- Comments and **Ask agent about selection** work as they do in source mode. Pasted text that looks like LaTeX stays LaTeX.
 - Undo and redo are shared with source mode. **Find**, **Format document** and
   line wrapping switch to source mode.
 - `.sty`, `.cls`, `.bib` and other files have only the source editor.

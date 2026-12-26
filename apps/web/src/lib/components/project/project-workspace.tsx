@@ -114,6 +114,9 @@ const editorKeys = new Set<WorkspaceCommandId>([
   "editor.code",
 ]);
 
+const isField = (target: EventTarget | null) =>
+  target instanceof Element && target.matches("input, textarea, select");
+
 function WorkspaceHotkeys({ commands }: { commands: WorkspaceCommands }) {
   const workspace = useWorkspace();
   const isFollowing = useWorkspaceState((state) =>
@@ -127,9 +130,11 @@ function WorkspaceHotkeys({ commands }: { commands: WorkspaceCommands }) {
               {
                 hotkey,
                 callback: (event: KeyboardEvent) => {
+                  if (scope === "editor" && isField(event.target)) return;
                   if (commands.run(id)) event.preventDefault();
                 },
-                options: { ignoreInputs: scope === "editor" },
+                // The editors are inputs too, and most used from inside.
+                options: { ignoreInputs: false },
               },
             ]
           : [],

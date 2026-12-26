@@ -30,6 +30,7 @@ import type { SourceSelectionRange } from "#lib/editor/source-annotations.ts";
 import { createAnchor, type TextAnchor } from "#lib/review/anchor.ts";
 import { viewerQuery } from "#lib/settings/viewer.functions.ts";
 
+import { type AgentContext, contextLabel } from "./agent-context.ts";
 import { createDockLayoutPersistence } from "./dock-layout-storage.ts";
 import {
   defaultProjectDockLayout,
@@ -134,6 +135,8 @@ interface WorkspaceState {
   draftReview: DraftReview | null;
   selectedAnnotationId: string | null;
   agentThreadId: string;
+  /** What the next message to the agent is about. */
+  agentContext: AgentContext[];
 }
 
 /** The newest text of a file, from its live document while it is open here. */
@@ -267,6 +270,7 @@ export class ProjectWorkspaceState {
       draftReview: null,
       selectedAnnotationId: null,
       agentThreadId: crypto.randomUUID(),
+      agentContext: [],
     });
   }
 
@@ -600,6 +604,18 @@ export class ProjectWorkspaceState {
   selectAgentThread(threadId: string = crypto.randomUUID()) {
     this.update({ agentThreadId: threadId });
     localStorage.setItem(this.#agentThreadKey, threadId);
+  }
+
+  /** Adds to the next message to the agent, which the person still sends. */
+  askAgent(about: AgentContext) {
+    const { agentContext } = this.state;
+    const known = agentContext.some(
+      (item) =>
+        contextLabel(item) === contextLabel(about) &&
+        item.problem?.message === about.problem?.message,
+    );
+    if (!known) this.update({ agentContext: [...agentContext, about] });
+    this.openToolPanel("agent");
   }
 
   toggleFollow(name: string) {

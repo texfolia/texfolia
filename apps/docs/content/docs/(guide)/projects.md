@@ -17,9 +17,15 @@ in [Keyboard shortcuts](/keyboard-shortcuts/).
 | Blank           | Creates a project with an empty `main.tex`.                                                          |
 | Git repository  | Imports a GitHub or GitLab repository. See [Git integration](/git-integration/#import-a-repository). |
 | Files or folder | Uploads files from your computer and keeps their folder structure.                                   |
+| ZIP archive     | Unpacks a whole project, with its folders. Upload the archive on its own.                            |
 
 Uploads accept up to 400 files. See [Plans and billing](/billing/) for file and
 project storage limits. An import that fails creates nothing.
+
+A ZIP archive can hold up to 1,000 files and folders and unpack to 64 MiB. If
+everything in it is in one folder with the archive's name, the project starts
+from inside that folder. Git data and files that operating systems add, such as
+`.DS_Store`, are left out. Archives with symbolic links can't be imported.
 
 ## Find and sort projects
 
@@ -39,19 +45,23 @@ lowercase.
 
 Each row's menu has these actions. The ones you see depend on your access.
 
-| Action             | Who can use it                                       |
-| ------------------ | ---------------------------------------------------- |
-| Open               | Anyone with access                                   |
-| Rename             | Editors                                              |
-| Your tags          | Anyone with access                                   |
-| Share              | People who manage access. See [Sharing](/sharing/).  |
-| Download ZIP       | Anyone with access. Contains the saved source files. |
-| Duplicate          | Anyone with access                                   |
-| Transfer ownership | The owner, or an organization owner or admin         |
-| Move to trash      | The owner, or an organization owner or admin         |
+| Action             | Who can use it                                      |
+| ------------------ | --------------------------------------------------- |
+| Open               | Anyone with access                                  |
+| Rename             | Editors                                             |
+| Your tags          | Anyone with access                                  |
+| Share              | People who manage access. See [Sharing](/sharing/). |
+| Download ZIP       | Anyone with access. See [Download](#download).      |
+| Duplicate          | Anyone with access                                  |
+| Transfer ownership | The owner, or an organization owner or admin        |
+| Move to trash      | The owner, or an organization owner or admin        |
 
-To download sources with unsaved edits, or with the files your last build
-generated, use **File → Export project** in the workspace.
+### Download
+
+**Download ZIP** packs the project's files and folders as collaborators see them
+now, including empty folders. It leaves out the files that builds generate. It's
+also in the project menu in the workspace. Import the archive as a new project
+to get the same files and folders back.
 
 ### Duplicate
 

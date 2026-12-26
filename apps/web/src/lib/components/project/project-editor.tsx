@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 
 import { Editor } from "#lib/components/editor/editor.tsx";
 import type { CollabSession } from "#lib/editor/collab-session.ts";
+import { contextAt } from "#lib/projects/agent-context.ts";
 import {
   compileWhenIdle,
   saveProject,
@@ -181,6 +182,9 @@ function FileEditor({
       }}
       onLocate={(line) => void showSourceInPdf(workspace, path, line)}
       onReview={(kind, range) => workspace.startReviewDraft(kind, node, range)}
+      onAskAgent={(range, problem) =>
+        workspace.askAgent(contextAt(path, range, problem))
+      }
       onRegisterActions={(actions) =>
         workspace.registerEditorActions(nodeId, actions)
       }

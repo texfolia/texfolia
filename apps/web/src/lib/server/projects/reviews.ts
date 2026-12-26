@@ -12,6 +12,7 @@ import {
   readDocument,
   reviseDocument,
 } from "#lib/server/collaboration.ts";
+import type { TextEdit } from "#lib/server/collaboration/doc.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import {
   projectComment,
@@ -457,7 +458,7 @@ async function acceptTypedSuggestion(
   actor: ReviewActor,
   threadId: string,
 ): Promise<
-  | { ok: true; nodeId: string; revision: string }
+  | { ok: true; nodeId: string; revision: string; undo: TextEdit[] }
   | { ok: false; status: number; error: string; reason?: string }
 > {
   if (!canWrite(access.role)) {
@@ -563,6 +564,7 @@ async function acceptTypedSuggestion(
       ok: true as const,
       nodeId: node.id,
       revision: written.revision,
+      undo: written.undo,
     };
   });
 }

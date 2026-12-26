@@ -27,6 +27,7 @@ import webHttp from "isomorphic-git/http/web";
 import type { ProjectCollaboration } from "../collaboration/room";
 import { createDb, type Db } from "../db/index";
 import {
+  aiThread,
   member,
   objectGarbage,
   organization,
@@ -118,11 +119,15 @@ void mock.module("isomorphic-git/http/web", () => ({
 const { ProjectCollaboration: Room } = await import("../collaboration/room");
 const { checkpointDrafts, readDocument, resolveDraftConflict } =
   await import("../collaboration");
+const { listChanges, recordChange, revertChanges } =
+  await import("../agent/changes");
 const { runGitOperation } = await import("../git");
 const { BUILD_LOST_AFTER_MS, collectGarbage, withProjectObjects } =
   await import("./garbage");
+const { exportProject, readArchive } = await import("./archive");
 const { createProjectWithFiles, permanentlyDeleteProject } =
   await import("./lifecycle");
+const { projectTools } = await import("./tools");
 const { listProjectNodes, MissingSourceObject } = await import("./tree");
 
 async function startRoom(name: string) {
@@ -386,6 +391,180 @@ describe.skipIf(!runDbTests)("project storage", () => {
     expect(diff).not.toContain("Just typed");
   });
 
+  test("an exported project is imported with what was just typed", async () => {
+    const image = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0]);
+    const { id } = await createProjectWithFiles(db, s3, {
+      organizationId,
+      name: `Exported ${crypto.randomUUID()}`,
+      files: [
+        { path: "main.tex", content: "Before\n" },
+        { path: "figures/nested/plot.png", content: image },
+        { path: "empty/folder", kind: "folder" },
+      ],
+    });
+    const created = { id, node: await main(id) };
+    await save(created, "Before", "Saved");
+    await type(id, created.node.id, "Saved", "Just typed");
+    while (!(await main(id)).draft) await Bun.sleep(5);
+
+    const archive = new Uint8Array(
+      await new Response(await exportProject(db, s3, id)).arrayBuffer(),
+    );
+    const imported = await createProjectWithFiles(db, s3, {
+      organizationId,
+      name: `Imported ${crypto.randomUUID()}`,
+      files: readArchive("Exported.zip", archive),
+    });
+    const outline = async (projectId: string) =>
+      (await listProjectNodes(db, projectId)).map(({ kind, path }) => [
+        kind,
+        path,
+      ]);
+    expect(await outline(imported.id)).toEqual(await outline(id));
+    const nodes = await listProjectNodes(db, imported.id);
+    const node = (path: string) => nodes.find((item) => item.path === path)!;
+    expect(
+      await readDocument(db, s3, imported.id, node("main.tex")),
+    ).toMatchObject({ text: "Just typed\n" });
+    expect(
+      new Uint8Array(objects.get(node("figures/nested/plot.png").objectKey!)!),
+    ).toEqual(image);
+  });
+
+  describe("changes an agent made", () => {
+    const start = async (content: string) => {
+      const created = await create(content);
+      const { id } = created;
+      const threadId = crypto.randomUUID();
+      await db.insert(aiThread).values({ id: threadId, projectId: id, userId });
+      const tools = projectTools({
+        services,
+        actor: { id: userId, name: "Agent", email: "", agent: true },
+        projectId: id,
+        decide: () => "allow",
+        recordChange: (change) => recordChange(db, threadId, change),
+      });
+      return {
+        id,
+        /** Calls a tool, and returns the ID of the change it made. */
+        call: async (name: string, input: object) => {
+          const tool = tools.find((item) => item.name === name)!;
+          const result = await (
+            tool.execute as (input: object) => Promise<{ changeId?: string }>
+          )(input);
+          return result.changeId!;
+        },
+        revert: (...ids: string[]) =>
+          revertChanges(services, id, threadId, ids),
+        reverted: async () =>
+          (await listChanges(db, threadId)).map(({ reverted }) => reverted),
+        files: async () =>
+          Object.fromEntries(
+            await Promise.all(
+              (await listProjectNodes(db, id))
+                .filter(({ kind }) => kind !== "folder")
+                .map(async (node) => [
+                  node.path,
+                  (await readDocument(db, s3, id, { ...node, draft: true }))
+                    .text,
+                ]),
+            ),
+          ) as Promise<Record<string, string>>,
+        edited: (oldText: string, newText: string) => ({
+          path: "main.tex",
+          edits: [{ oldText, newText }],
+        }),
+        type: (find: string, to: string) => type(id, created.node.id, find, to),
+      };
+    };
+    const text =
+      "First line of the paper we write\n\nSecond line of the paper we write\n\nThird line of the paper we write\n";
+
+    test("one edit is taken back, and later work elsewhere stays", async () => {
+      const agent = await start(text);
+      const first = await agent.call("edit_file", agent.edited("First", "1st"));
+      const second = await agent.call(
+        "edit_file",
+        agent.edited("Second line of the paper we write\n\n", ""),
+      );
+      await agent.type("Third", "Someone's third");
+      expect(await agent.revert(first)).toEqual({ ok: true });
+      expect(await agent.files()).toEqual({
+        "main.tex":
+          "First line of the paper we write\n\nSomeone's third line of the paper we write\n",
+      });
+      expect(await agent.revert(first)).toEqual({ ok: true });
+      // The typing is next to what the agent deleted.
+      expect(await agent.revert(second)).toMatchObject({ status: 409 });
+      expect((await agent.reverted()).sort()).toEqual([false, true]);
+    });
+
+    test("an edit that someone built on is not overwritten", async () => {
+      const agent = await start(text);
+      const change = await agent.call(
+        "edit_file",
+        agent.edited("Second line", "A sentence that the agent wrote."),
+      );
+      await agent.type("the agent wrote", "we wrote together");
+      const before = await agent.files();
+      expect(await agent.revert(change)).toMatchObject({
+        ok: false,
+        status: 409,
+        error: expect.stringContaining("main.tex was changed there since"),
+      });
+      expect(await agent.files()).toEqual(before);
+    });
+
+    test("a whole response is taken back in order, or not at all", async () => {
+      const agent = await start(text);
+      const read = async (path: string) =>
+        (await agent.files())[path] as string;
+      const { revision } = await readDocument(db, s3, agent.id, {
+        ...(await main(agent.id)),
+        draft: true,
+      });
+      const changes = [
+        await agent.call("replace_file", {
+          path: "main.tex",
+          content: text.replace("First", "Uno").replace("Third", "Tres"),
+          revision,
+        }),
+        await agent.call("edit_file", agent.edited("Uno line", "One line")),
+        await agent.call("create_file", {
+          path: "sections/new.tex",
+          content: "New\n",
+        }),
+        await agent.call("edit_file", {
+          path: "sections/new.tex",
+          edits: [{ oldText: "New", newText: "Newer" }],
+        }),
+        await agent.call("move_file", {
+          path: "main.tex",
+          newPath: "sections/paper.tex",
+        }),
+        await agent.call("move_file", {
+          path: "sections/paper.tex",
+          newPath: "thesis.tex",
+        }),
+      ];
+      expect(await agent.files()).toEqual({
+        "sections/new.tex": "Newer\n",
+        "thesis.tex": text.replace("First", "One").replace("Third", "Tres"),
+      });
+      const node = (await listProjectNodes(db, agent.id)).find(
+        ({ path }) => path === "sections/new.tex",
+      )!;
+      await type(agent.id, node.id, "Newer", "Newer and ours");
+      expect(await agent.revert(...changes)).toMatchObject({ status: 409 });
+      expect(await read("thesis.tex")).toContain("One line");
+
+      await type(agent.id, node.id, "Newer and ours", "Newer");
+      expect(await agent.revert(...changes)).toEqual({ ok: true });
+      expect(await agent.files()).toEqual({ "main.tex": text });
+      expect(new Set(await agent.reverted())).toEqual(new Set([true]));
+    });
+  });
+
   describe("a pull while someone types", () => {
     let root = "";
     let server: ReturnType<typeof serveGit>;
@@ -451,6 +630,137 @@ describe.skipIf(!runDbTests)("project storage", () => {
         read: async () => (await readDocument(db, s3, id, await main(id))).text,
       };
     };
+
+    test("a merge with conflicts can be aborted, or finished with what merged", async () => {
+      const work = join(root, "abort-work");
+      await git(root, "init", "--bare", "-b", "main", "owner/abort");
+      await git(root, "init", "-b", "main", work);
+      await git(work, "remote", "add", "origin", join(root, "owner/abort"));
+      const push = async (files: Record<string, string>) => {
+        for (const [path, text] of Object.entries(files))
+          await writeFile(join(work, path), text);
+        await git(work, "add", ".");
+        await git(work, "commit", "-m", "Change");
+        await git(work, "push", "origin", "main");
+      };
+      await push({
+        "main.tex": source,
+        "notes.tex": "Notes\n",
+        "old.tex": "Old\n",
+      });
+
+      const { id } = await create("Unused");
+      await db
+        .update(projectNode)
+        .set({ deletedAt: new Date() })
+        .where(eq(projectNode.projectId, id));
+      const run = (
+        action: Parameters<typeof runGitOperation>[1]["action"],
+        more = {},
+      ) => runGitOperation(services, { projectId: id, action, ...more });
+      const files = async () =>
+        Object.fromEntries(
+          await Promise.all(
+            (await listProjectNodes(db, id)).map(async (node) => [
+              node.path,
+              (await readDocument(db, s3, id, node)).text,
+            ]),
+          ),
+        );
+      const edit = async (path: string, find: string, to: string) => {
+        const node = (await listProjectNodes(db, id)).find(
+          (item) => item.path === path,
+        )!;
+        const room = await openRoom(`${id}:${node.id}`);
+        await room.read();
+        await type(id, node.id, find, to);
+        expect(await room.checkpoint()).toEqual({ ok: true });
+      };
+      await run("link", { remoteUrl: "https://github.com/owner/abort" });
+      await run("pull");
+      await expect(run("abortMerge")).rejects.toThrow("no merge");
+
+      await edit("main.tex", "First", "Ours");
+      await run("stage", { path: "main.tex" });
+      await run("commit", { message: "Ours" });
+      const before = await files();
+      await git(work, "rm", "old.tex");
+      await push({
+        "main.tex": source.replace("First", "Theirs"),
+        "added.tex": "Added\n",
+      });
+      expect(await run("pull")).toMatchObject({ conflict: true });
+      expect((await files())["main.tex"]).toContain("<<<<<<<");
+      expect(Object.keys(await files())).toEqual([
+        "added.tex",
+        "main.tex",
+        "notes.tex",
+      ]);
+      await edit("notes.tex", "Notes", "Typed during the merge");
+
+      expect(await run("abortMerge")).toMatchObject({ ok: true });
+      expect(await files()).toEqual({
+        ...before,
+        "notes.tex": "Typed during the merge\n",
+      });
+      expect(await run("status")).toMatchObject({
+        merge: null,
+        changes: [{ path: "notes.tex", staged: false, unstaged: true }],
+      });
+
+      await run("stage", { path: "notes.tex" });
+      await run("commit", { message: "Notes" });
+      expect(await run("pull")).toMatchObject({ conflict: true });
+      await edit("main.tex", (await files())["main.tex"], "Resolved\n");
+      await run("stage", { path: "main.tex" });
+      await run("commit", { message: "Merge" });
+      expect(await files()).toEqual({
+        "added.tex": "Added\n",
+        "main.tex": "Resolved\n",
+        "notes.tex": "Typed during the merge\n",
+      });
+      expect(await run("status")).toMatchObject({ merge: null, changes: [] });
+    });
+
+    test("a branch with commits of its own is deleted only by force", async () => {
+      const created = await create("One\n");
+      const { id } = created;
+      const run = (
+        action: Parameters<typeof runGitOperation>[1]["action"],
+        more = {},
+      ) => runGitOperation(services, { projectId: id, action, ...more });
+      const commit = async () => {
+        await run("stage", { path: "main.tex" });
+        await run("commit", { message: "Change" });
+      };
+      await commit();
+      await run("createBranch", { branch: "merged" });
+      await run("createBranch", { branch: "draft" });
+      await save(created, "One", "Two");
+      await commit();
+      await expect(run("deleteBranch", { branch: "draft" })).rejects.toThrow(
+        "Switch to another branch",
+      );
+      await run("switchBranch", { branch: "main" });
+
+      expect(await run("deleteBranch", { branch: "merged" })).toMatchObject({
+        ok: true,
+      });
+      expect(await run("deleteBranch", { branch: "draft" })).toMatchObject({
+        ok: false,
+        unmerged: true,
+      });
+      expect(await run("status")).toMatchObject({
+        branches: ["draft", "main"],
+      });
+      expect(
+        await run("deleteBranch", { branch: "draft", force: true }),
+      ).toMatchObject({ ok: true });
+      expect(await run("status")).toMatchObject({
+        branch: "main",
+        branches: ["main"],
+      });
+    });
 
     test("keeps both changes when they are apart", async () => {
       const { id, note, read } = await pull("apart", "Fourth", "Typed");

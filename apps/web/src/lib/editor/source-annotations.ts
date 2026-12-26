@@ -34,6 +34,20 @@ export type SourceSelectionRange = {
   to: number;
 };
 
+/** The whole lines that a range of the source is in. */
+export function linesAround(
+  source: string,
+  from: number,
+  to = from,
+): SourceSelectionRange {
+  const end = source.indexOf("\n", to);
+  return {
+    source,
+    from: source.slice(0, from).lastIndexOf("\n") + 1,
+    to: end < 0 ? source.length : end,
+  };
+}
+
 export type EditorAnnotations = {
   resolve: SourceAnnotationResolver;
   version: () => unknown;

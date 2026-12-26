@@ -45,15 +45,8 @@ import {
   readNodeBytes,
   writeProjectFileByPath,
 } from "#lib/server/projects/tree.ts";
+import { isBinaryName, sourceContent } from "#lib/server/projects/uploads.ts";
 import type { Services } from "#lib/server/services.ts";
-
-function detectKind(filename: string): "text" | "binary" {
-  return /\.(png|jpe?g|gif|webp|pdf|eps|ttf|otf|woff2?|zip|tar|gz)$/i.test(
-    filename,
-  )
-    ? "binary"
-    : "text";
-}
 
 const http: typeof webHttp = {
   async request(options) {
@@ -308,22 +301,10 @@ export async function syncWorktreeToProject(
 
   for (const [relPath, bytes] of files) {
     const node = byPath.get(relPath);
-    let kind = node?.kind === "binary" ? "binary" : detectKind(relPath);
-    let payload: string | Uint8Array = bytes;
-    if (kind === "text") {
-      try {
-        payload = new TextDecoder("utf-8", {
-          fatal: true,
-          ignoreBOM: true,
-        }).decode(bytes);
-        if (payload.includes("\0")) {
-          kind = "binary";
-          payload = bytes;
-        }
-      } catch {
-        kind = "binary";
-      }
-    }
+    const { kind, content } =
+      node?.kind === "binary"
+        ? { kind: node.kind, content: bytes }
+        : sourceContent(relPath, bytes);
     if (node && node.objectKey?.endsWith(`/${await sha256Hex(bytes)}`))
       continue;
     if (node && node.kind !== kind)
@@ -333,7 +314,7 @@ export async function syncWorktreeToProject(
       sources,
       projectId,
       relPath,
-      payload,
+      content,
       { kind, expectedObjectKey: node?.objectKey },
     );
     if (!saved.ok) throw new Error(saved.error);
@@ -358,6 +339,8 @@ export const gitOperationSchema = v.object({
     "commit",
     "createBranch",
     "switchBranch",
+    "deleteBranch",
+    "abortMerge",
     "pull",
     "push",
   ]),
@@ -366,6 +349,7 @@ export const gitOperationSchema = v.object({
   staged: v.optional(v.boolean()),
   remoteUrl: v.optional(v.pipe(v.string(), v.maxLength(2048))),
   branch: v.optional(v.pipe(v.string(), v.regex(/\S/), v.maxLength(255))),
+  force: v.optional(v.boolean()),
 });
 
 type GitOperation = Omit<v.InferOutput<typeof gitOperationSchema>, "action"> & {
@@ -570,9 +554,7 @@ async function executeGitOperation(
             ) ?? new Uint8Array())
           : (worktree.get(path) ?? new Uint8Array());
         patches.push(
-          detectKind(path) === "binary" ||
-            oldBytes.includes(0) ||
-            newBytes.includes(0)
+          isBinaryName(path) || oldBytes.includes(0) || newBytes.includes(0)
             ? `Binary file changed: ${path}\n`
             : createTwoFilesPatch(
                 head ? `a/${path}` : "/dev/null",
@@ -623,7 +605,7 @@ async function executeGitOperation(
       }
       const merge = await readMerge(dir);
       if (merge && opts.action === "unstage") {
-        throw new Error("Finish the merge before unstaging files.");
+        throw new Error("Finish or abort the merge before unstaging files.");
       }
       if (merge?.paths.includes(filepath)) {
         if (workdir) {
@@ -666,7 +648,7 @@ async function executeGitOperation(
 
   if (opts.action === "createBranch") {
     if (await readMerge(dir))
-      throw new Error("Finish the merge before changing branches.");
+      throw new Error("Finish or abort the merge before changing branches.");
     const next = opts.branch?.trim();
     if (!next || !validBranchName(next)) throw new Error("Invalid branch name");
     const hasCommits =
@@ -713,9 +695,73 @@ async function executeGitOperation(
     return { ok: true, branch: next };
   }
 
+  if (opts.action === "deleteBranch") {
+    const name = opts.branch?.trim();
+    const branches = await git.listBranches(gitOptions);
+    if (!name || !branches.includes(name))
+      throw new Error(`No branch named ${name ?? ""}.`);
+    if (name === ((await git.currentBranch(gitOptions)) || defaultBranch))
+      throw new Error("Switch to another branch before deleting this one.");
+    if (!opts.force && !(await isMerged(gitOptions, name)))
+      return {
+        ok: false,
+        branch: name,
+        unmerged: true,
+        message: `${name} has commits that are on no other branch. Deleting it loses them.`,
+      };
+    await git.deleteBranch({ ...gitOptions, ref: name });
+    await saveGitFs(sources, opts.projectId, dir);
+    return { ok: true, message: `Deleted ${name}.` };
+  }
+
+  if (opts.action === "abortMerge") {
+    const merge = await readMerge(dir);
+    if (!merge) throw new Error("There is no merge to abort.");
+    const snapshot = await writeProjectWorktreeToFs(
+      db,
+      sources,
+      opts.projectId,
+      dir,
+    );
+    const [ours, theirs] = merge.parents;
+    // Edits to files that the merge did not touch are not part of it.
+    for (const { filepath, blob } of await changedFiles(
+      gitOptions,
+      ours,
+      theirs,
+    )) {
+      const target = join(dir, filepath);
+      if (blob) {
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, blob);
+      } else {
+        await rm(target, { force: true });
+      }
+      await git.resetIndex({ ...gitOptions, filepath, ref: ours });
+    }
+    await unlink(join(dir, mergeState));
+    await syncWorktreeToProject(
+      db,
+      sources,
+      opts.projectId,
+      await listFiles(dir, { worktree: true }),
+      written,
+      snapshot,
+    );
+    await saveGitFs(sources, opts.projectId, dir);
+    return { ok: true, message: "Merge aborted." };
+  }
+
   if (opts.action === "fetch" && remoteUrl) {
     const credentials = await gitRemoteAuth(db, auth, opts.userId, remoteUrl);
-    await git.fetch({ ...gitOptions, http, remote: "origin", ...credentials });
+    await git.fetch({
+      ...gitOptions,
+      http,
+      remote: "origin",
+      // Branches that were deleted on the remote are no longer offered.
+      prune: true,
+      ...credentials,
+    });
     await saveGitFs(sources, opts.projectId, dir);
     return { ok: true, message: "Fetched origin." };
   }
@@ -768,6 +814,7 @@ async function executeGitOperation(
           parents: [head, fetched.fetchHead],
           paths: err.data.filepaths,
         };
+        await stageMerged(gitOptions, head, fetched.fetchHead, merge.paths);
         await writeFile(join(dir, mergeState), JSON.stringify(merge));
       }
     }
@@ -841,9 +888,82 @@ function validBranchName(name: string) {
   );
 }
 
+/** Whether another branch, local or on the remote, has all of its commits. */
+async function isMerged(opts: { fs: typeof fs; dir: string }, branch: string) {
+  const ancestor = await git.resolveRef({
+    ...opts,
+    ref: `refs/heads/${branch}`,
+  });
+  const refs = [
+    ...(await git.listBranches(opts))
+      .filter((name) => name !== branch)
+      .map((name) => `refs/heads/${name}`),
+    ...(await git.listBranches({ ...opts, remote: "origin" }))
+      .filter((name) => name !== "HEAD")
+      .map((name) => `refs/remotes/origin/${name}`),
+  ];
+  for (const ref of refs) {
+    const oid = await git.resolveRef({ ...opts, ref }).catch(() => null);
+    if (!oid) continue;
+    if (
+      oid === ancestor ||
+      (await git.isDescendent({ ...opts, oid, ancestor, depth: -1 }))
+    )
+      return true;
+  }
+  return false;
+}
+
+/** The files that differ between two commits, as the first one has them. */
+async function changedFiles(
+  opts: { fs: typeof fs; dir: string },
+  from: string,
+  to: string,
+): Promise<{ filepath: string; blob?: Uint8Array }[]> {
+  return git.walk({
+    ...opts,
+    trees: [git.TREE({ ref: from }), git.TREE({ ref: to })],
+    map: async (filepath, [before, after]) => {
+      const [kind, other] = [await before?.type(), await after?.type()];
+      if (kind !== "blob" && other !== "blob") return undefined;
+      if ((await before?.oid()) === (await after?.oid())) return undefined;
+      return {
+        filepath,
+        blob: kind === "blob" ? await before!.content() : undefined,
+      };
+    },
+  });
+}
+
+/**
+ * isomorphic-git writes the files that merged without a conflict, but does not
+ * stage them or delete the ones the remote deleted. The merge commit would undo
+ * those changes.
+ */
+async function stageMerged(
+  opts: { fs: typeof fs; dir: string },
+  ours: string,
+  theirs: string,
+  conflicts: string[],
+) {
+  const [base] = await git.findMergeBase({ ...opts, oids: [ours, theirs] });
+  const known = new Set(
+    base ? await git.listFiles({ ...opts, ref: base }) : [],
+  );
+  const kept = new Set(await git.listFiles({ ...opts, ref: theirs }));
+  for (const { filepath } of await changedFiles(opts, ours, theirs)) {
+    if (conflicts.includes(filepath)) continue;
+    if (known.has(filepath) && !kept.has(filepath)) {
+      await rm(join(opts.dir, filepath), { force: true });
+      await git.remove({ ...opts, filepath });
+    } else if (fs.existsSync(join(opts.dir, filepath)))
+      await git.add({ ...opts, filepath });
+  }
+}
+
 async function readMerge(
   dir: string,
-): Promise<{ paths: string[]; parents: string[] } | null> {
+): Promise<{ paths: string[]; parents: [string, string] } | null> {
   const payload = await readFile(join(dir, mergeState), "utf8").catch(
     () => null,
   );
@@ -852,7 +972,9 @@ async function readMerge(
 
 async function requireCleanWorktree(opts: { fs: typeof fs; dir: string }) {
   if (await readMerge(opts.dir))
-    throw new Error("Finish the merge before changing the working tree.");
+    throw new Error(
+      "Finish or abort the merge before changing the working tree.",
+    );
   const matrix = await git.statusMatrix(opts);
   if (
     matrix.some(

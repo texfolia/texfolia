@@ -8,6 +8,7 @@ import {
   type AgentRunRequest,
 } from "#lib/projects/agent-settings.ts";
 import type { AgentModel } from "#lib/server/agent/catalog.ts";
+import { listChanges } from "#lib/server/agent/changes.ts";
 import { reserveAgentBudget } from "#lib/server/billing/ledger.ts";
 import type { Db } from "#lib/server/db/index.ts";
 import { aiInterrupt, aiRun, aiThread, user } from "#lib/server/db/schema.ts";
@@ -41,6 +42,8 @@ export type AdmittedRun = {
   model: AgentModel;
   request: AgentRunRequest;
   activePath?: string;
+  /** Files where the agent's earlier changes were taken back. */
+  reverted?: string[];
   /** The new message, or none when the run continues after an approval. */
   messages: AgentParams["messages"];
   resume?: { items: NonNullable<AgentParams["resume"]>; parentRunId: string };
@@ -153,7 +156,7 @@ export async function admitRun(
 
 type Turn = Pick<
   AdmittedRun,
-  "model" | "request" | "activePath" | "messages" | "resume"
+  "model" | "request" | "activePath" | "reverted" | "messages" | "resume"
 >;
 
 async function newTurn(
@@ -212,8 +215,12 @@ async function newTurn(
     .update(aiThread)
     .set({ updatedAt: new Date(), model: model.id })
     .where(eq(aiThread.id, thread.id));
+  const reverted = (await listChanges(db, thread.id))
+    .filter((change) => change.reverted)
+    .map(({ path }) => path);
   return {
     model,
+    reverted: [...new Set(reverted)],
     request: { prompt, mode: thread.mode, permissions: settings.permissions },
     activePath: settings.activePath,
     messages: [message],

@@ -17,7 +17,7 @@ import {
 } from "#lib/projects/agent-settings.ts";
 import type { Services } from "#lib/server/services.ts";
 
-import { planEdits, replaceText } from "../collaboration/doc";
+import { planEdits, replaceText, undoEdits } from "../collaboration/doc";
 import { createDb, type Db } from "../db/index";
 import {
   aiInterrupt,
@@ -56,17 +56,24 @@ void mock.module("cloudflare:workers", () => ({
         fetch: async () => new Response(),
         announce: async () => {},
         read: () => current(name),
-        edit: async ({ edits }: { edits: Parameters<typeof planEdits>[1] }) => {
-          const plan = planEdits(text(name), edits);
+        edit: async (
+          change: { edits: Parameters<typeof planEdits>[1] } | { text: string },
+        ) => {
+          const plan =
+            "text" in change
+              ? { ok: true as const, text: change.text, changes: [] }
+              : planEdits(text(name), change.edits);
           if (!plan.ok) return { ok: false, status: 409, error: plan.error };
+          const undo = undoEdits(text(name), plan.changes);
           replaceText(documents.get(name)!, plan.text);
-          return current(name);
+          return { ...(await current(name)), undo };
         },
       }),
     },
   },
 }));
 const { admitRun } = await import("./admission");
+const { listChanges, revertChanges } = await import("./changes");
 const { abandonRun, openJournal, recoverRun, streamRun } =
   await import("./run");
 const { agentPersistence } = await import("./persistence");
@@ -216,6 +223,7 @@ describe.skipIf(!runDbTests)("agent runs", () => {
     };
 
     return {
+      projectId,
       threadId,
       start,
       text: () => text(room),
@@ -293,6 +301,33 @@ describe.skipIf(!runDbTests)("agent runs", () => {
       chat.start(new ScriptedModel([]), { resume: answer }),
     ).rejects.toMatchObject({ status: 409 });
     expect(chat.text()).toBe("Intro: the new text");
+  });
+
+  test("the agent is told which of its changes were taken back", async () => {
+    const chat = await startChat();
+    const permissions = agentPermissions({
+      access: "full",
+      permissions: riskBasedPermissions,
+    });
+    await chat.run(new ScriptedModel([edit("call_0"), say(["Done."])]), {
+      permissions,
+    });
+    const [change] = await listChanges(db, chat.threadId);
+    expect(change).toMatchObject({ path: "main.tex", reverted: false });
+    expect(JSON.stringify(await chat.transcript())).toContain(change!.id);
+    const services = { db, s3: {} as S3Client };
+    expect(
+      await revertChanges(services, chat.projectId, chat.threadId, [
+        change!.id,
+      ]),
+    ).toEqual({ ok: true });
+    expect(chat.text()).toBe("the old text");
+
+    const next = new ScriptedModel([say(["Understood."])]);
+    await chat.run(next, { prompt: "Thanks" });
+    expect(JSON.stringify(next.requests[0]!.systemPrompts)).toContain(
+      "taken back in main.tex",
+    );
   });
 
   test("a rejected edit does not run, and the agent is told", async () => {
