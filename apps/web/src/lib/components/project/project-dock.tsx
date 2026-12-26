@@ -1,9 +1,8 @@
-import { useSelector } from "@tanstack/react-store";
 import { FileText } from "lucide-react";
 import { memo } from "react";
 
 import { Button } from "#lib/components/ui/button.tsx";
-import { Dock } from "#lib/components/ui/dock/dock.tsx";
+import { Dock, DockPanelTools } from "#lib/components/ui/dock/dock.tsx";
 import type { DockPanel } from "#lib/components/ui/dock/types.ts";
 import * as Menu from "#lib/components/ui/menu.tsx";
 import {
@@ -11,6 +10,7 @@ import {
   toolPanelIds,
   toolPanels,
 } from "#lib/projects/dock-layout.ts";
+import { isSidebarTool } from "#lib/projects/sidebar-layout.ts";
 import {
   useProject,
   useWorkspace,
@@ -18,14 +18,17 @@ import {
 } from "#lib/projects/workspace-context.ts";
 import { mainNodeOf } from "#lib/projects/workspace-state.ts";
 
-import { FilePreview } from "./file-preview.tsx";
 import { ProjectDockCreateEntry } from "./project-dock-create-entry.tsx";
-import { ProjectEditor } from "./project-editor.tsx";
-import { ProjectPdfPanel } from "./project-pdf-panel.tsx";
-import { ProjectToolPanel } from "./project-tool-panel.tsx";
+import { type SidebarDrop, sidebarTargets } from "./sidebar-drag.ts";
 import { toolIcons } from "./tool-icons.ts";
+import { ToolMenu } from "./tool-menu.tsx";
+import { PanelSlot } from "./workspace-panels.tsx";
 
-export function ProjectDock() {
+export function ProjectDock({
+  onPreview,
+}: {
+  onPreview: (drop: SidebarDrop | null) => void;
+}) {
   const workspace = useWorkspace();
   const layout = useWorkspaceState((state) => state.layout);
   return (
@@ -33,6 +36,9 @@ export function ProjectDock() {
       <Dock
         aria-label="Workspace dock"
         layout={layout}
+        externalTargets={(panel, source) =>
+          sidebarTargets(workspace, onPreview, panel, source)
+        }
         onLayoutChange={(next) => workspace.setLayout(next)}
         Panel={WorkspacePanel}
         TabIcon={TabIcon}
@@ -49,29 +55,17 @@ const WorkspacePanel = memo(function WorkspacePanel({
 }: {
   panel: DockPanel;
 }) {
-  const { component, id, title, params } = panel;
-  if (isToolPanelId(component)) return <ProjectToolPanel id={component} />;
-  if (component === "generated")
-    return <ProjectPdfPanel path={String(params?.path ?? title)} />;
-  if (component === "preview")
-    return <SourcePreview nodeId={id.replace(/^preview:/, "")} />;
-  if (component === "editor") return <ProjectEditor key={id} nodeId={id} />;
-  return null;
-});
-
-function SourcePreview({ nodeId }: { nodeId: string }) {
-  const { projectId, texts } = useWorkspace();
-  const node = useProject(({ nodes }) => nodes.find(({ id }) => id === nodeId));
-  const content = useSelector(texts, (known) => known[nodeId]?.text);
-  if (!node) return null;
   return (
-    <FilePreview
-      path={node.path}
-      content={content}
-      url={`/api/sources/${projectId}/${nodeId}`}
-    />
+    <>
+      {isSidebarTool(panel.component) && (
+        <DockPanelTools>
+          <ToolMenu id={panel.component} />
+        </DockPanelTools>
+      )}
+      <PanelSlot id={panel.id} />
+    </>
   );
-}
+});
 
 function TabIcon({ panel }: { panel: DockPanel }) {
   const Icon = isToolPanelId(panel.component)

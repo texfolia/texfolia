@@ -5,6 +5,7 @@ import { useWorkspaceState } from "#lib/projects/workspace-context.ts";
 
 import { AgentPanel } from "./agent-panel.tsx";
 import { GitPanel } from "./git-panel.tsx";
+import { ProjectBottomPanel } from "./project-bottom-panel.tsx";
 import { ProjectFilesPanel } from "./project-files-panel.tsx";
 import { ProjectOutlinePanel } from "./project-outline-panel.tsx";
 import { ProjectSearchPanel } from "./project-search-panel.tsx";
@@ -15,6 +16,7 @@ import { ReviewPanel } from "./review-panel.tsx";
 /** Settings open in a dialog instead of a panel. */
 const panels: Record<Exclude<ToolPanelId, "settings">, ComponentType> = {
   project: ProjectFilesPanel,
+  problems: ProjectBottomPanel,
   search: ProjectSearchPanel,
   outline: ProjectOutlinePanel,
   symbols: ProjectSymbolsPanel,

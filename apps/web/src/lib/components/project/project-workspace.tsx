@@ -24,14 +24,16 @@ import {
   type WorkspaceOptions,
 } from "#lib/projects/workspace-state.ts";
 
-import { ProjectBottomPanel } from "./project-bottom-panel.tsx";
 import { ProjectDock } from "./project-dock.tsx";
 import { ProjectFooter } from "./project-footer.tsx";
 import { ProjectHeader } from "./project-header.tsx";
 import { ProjectMobileWorkspace } from "./project-mobile-workspace.tsx";
 import { ProjectPresenceScope } from "./project-presence-scope.tsx";
 import { ProjectSettingsDialog } from "./project-settings-dialog.tsx";
+import { WorkspaceSidebars } from "./project-sidebar.tsx";
 import { ShareDialog } from "./share-dialog.tsx";
+import type { SidebarDrop } from "./sidebar-drag.ts";
+import { PanelSlot, WorkspacePanels } from "./workspace-panels.tsx";
 
 import dockStyles from "#lib/components/ui/dock/dock.module.css";
 import styles from "./project-panels.module.css";
@@ -64,8 +66,10 @@ export function ProjectWorkspace(
 }
 
 function WorkspaceBody({ commands }: { commands: WorkspaceCommands }) {
+  const [preview, setPreview] = useState<SidebarDrop | null>(null);
   const compact = useWorkspaceState((state) => state.compact);
-  const bottomOpen = useWorkspaceState((state) => state.bottomOpen);
+  const workspace = useWorkspace();
+  const bottom = useWorkspaceState((state) => state.bottom);
 
   if (compact)
     return (
@@ -74,35 +78,40 @@ function WorkspaceBody({ commands }: { commands: WorkspaceCommands }) {
       </ProjectPresenceScope>
     );
   return (
-    <>
+    <WorkspacePanels>
       <Resizable
         aria-label="Workspace and bottom panel"
+        onLayoutCommit={(sizes) => {
+          if (sizes.length === 2) workspace.updateBottom({ size: sizes[1] });
+        }}
         orientation="vertical"
         className={styles.workspaceMain}
       >
         <ResizablePanel minSize={20} className={styles.workspacePane}>
           <ProjectPresenceScope>
-            <ProjectDock />
+            <WorkspaceSidebars preview={preview}>
+              <ProjectDock onPreview={setPreview} />
+            </WorkspaceSidebars>
           </ProjectPresenceScope>
         </ResizablePanel>
-        {bottomOpen && (
+        {bottom.display === "open" && (
           <>
             <ResizableHandle
               aria-label="Resize bottom panel"
               className={dockStyles.splitHandle}
             />
             <ResizablePanel
-              defaultSize={30}
+              defaultSize={bottom.size}
               minSize={12}
               className={styles.workspacePane}
             >
-              <ProjectBottomPanel />
+              <PanelSlot id="problems" />
             </ResizablePanel>
           </>
         )}
       </Resizable>
-      <ProjectFooter commands={commands} />
-    </>
+      <ProjectFooter commands={commands} preview={preview} />
+    </WorkspacePanels>
   );
 }
 

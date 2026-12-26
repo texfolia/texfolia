@@ -1,4 +1,11 @@
-import { CircleX, Info, Sparkles, TriangleAlert, X } from "lucide-react";
+import {
+  CircleX,
+  GripHorizontal,
+  Info,
+  Sparkles,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { useMemo } from "react";
 
 import { Badge } from "#lib/components/ui/badge.tsx";
@@ -15,6 +22,8 @@ import {
 } from "#lib/projects/workspace-context.ts";
 import { problemsOf } from "#lib/projects/workspace-state.ts";
 
+import { ToolMenu } from "./tool-menu.tsx";
+
 import styles from "./project-panels.module.css";
 
 const severities = {
@@ -26,25 +35,31 @@ const severities = {
 export function ProjectBottomPanel() {
   const workspace = useWorkspace();
   const shortcut = useShortcuts();
-  const tab = useWorkspaceState(({ bottomTab }) => bottomTab);
+  const { tab, display } = useWorkspaceState((state) => state.bottom);
+  const compact = useWorkspaceState((state) => state.compact);
   const byPath = useWorkspaceState((state) => state.diagnosticsByPath);
   const problems = useMemo(() => problemsOf(byPath), [byPath]);
 
   return (
     <section
       id="panel-bottom"
-      aria-label="Bottom panel"
+      aria-label={display === "moved" ? "Problems and output" : "Bottom panel"}
       className={styles.panel}
     >
-      <div className={styles.panelHeader}>
-        <Tabs.Root
-          value={tab}
-          onValueChange={(next) => {
-            if (next === "problems" || next === "output")
-              workspace.update({ bottomTab: next });
-          }}
-        >
-          <Tabs.List variant="underline">
+      <Tabs.Root
+        className="min-h-0 flex-1 gap-0"
+        value={tab}
+        onValueChange={(next) => {
+          if (next === "problems" || next === "output")
+            workspace.updateBottom({ tab: next });
+        }}
+      >
+        <div className={styles.panelHeader}>
+          <Tabs.List
+            variant="underline"
+            className="w-fit max-w-full overflow-x-auto"
+            aria-label="Problems and output"
+          >
             <Tabs.Tab value="problems">
               Problems
               {problems.length > 0 && (
@@ -55,25 +70,43 @@ export function ProjectBottomPanel() {
             </Tabs.Tab>
             <Tabs.Tab value="output">Output</Tabs.Tab>
           </Tabs.List>
-        </Tabs.Root>
-
-        <Tooltip.Root>
-          <Tooltip.Trigger
-            aria-label="Close panel"
-            onClick={() => workspace.update({ bottomOpen: false })}
-            render={<Button variant="ghost" size="icon-xs" />}
-          >
-            <X aria-hidden="true" />
-          </Tooltip.Trigger>
-          <Tooltip.Content side="top">
-            Close panel ({shortcut("view.toggleBottom")})
-          </Tooltip.Content>
-        </Tooltip.Root>
-      </div>
-
-      <div className={styles.panelScroll}>
-        {tab === "problems" ? <Problems problems={problems} /> : <CompileLog />}
-      </div>
+          {display === "open" && !compact && (
+            <>
+              <div
+                className="text-muted-foreground flex h-full flex-1 cursor-grab touch-none items-center justify-center"
+                onPointerDown={(event) =>
+                  workspace.dragToolPanel(
+                    "problems",
+                    event.nativeEvent,
+                    event.currentTarget,
+                  )
+                }
+              >
+                <GripHorizontal className="size-4" aria-hidden="true" />
+              </div>
+              <ToolMenu id="problems" side="bottom" />
+              <Tooltip.Root>
+                <Tooltip.Trigger
+                  aria-label="Close panel"
+                  onClick={() => workspace.toggleBottomPanel()}
+                  render={<Button variant="ghost" size="icon-xs" />}
+                >
+                  <X aria-hidden="true" />
+                </Tooltip.Trigger>
+                <Tooltip.Content side="top">
+                  Close panel ({shortcut("view.toggleBottom")})
+                </Tooltip.Content>
+              </Tooltip.Root>
+            </>
+          )}
+        </div>
+        <Tabs.Panel className={styles.panelScroll} value="problems">
+          <Problems problems={problems} />
+        </Tabs.Panel>
+        <Tabs.Panel className={styles.panelScroll} value="output">
+          <CompileLog />
+        </Tabs.Panel>
+      </Tabs.Root>
     </section>
   );
 }

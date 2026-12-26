@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { SquarePen } from "lucide-react";
 
 import { Button } from "#lib/components/ui/button.tsx";
-import * as Tooltip from "#lib/components/ui/tooltip.tsx";
 import { agentThreadsQuery } from "#lib/projects/agent.functions.ts";
 import {
   useWorkspace,
@@ -25,31 +24,26 @@ export function ProjectThreadsPanel() {
 
   return (
     <div className={styles.panel}>
-      <div className={styles.panelHeader}>
-        <span className={styles.panelTitle}>Chats</span>
-        <Tooltip.Root>
-          <Tooltip.Trigger
-            aria-label="New chat"
-            onClick={() => open()}
-            render={<Button variant="ghost" size="icon-xs" />}
-          >
-            <SquarePen aria-hidden="true" />
-          </Tooltip.Trigger>
-          <Tooltip.Content side="bottom">New chat</Tooltip.Content>
-        </Tooltip.Root>
-      </div>
-
       <div className={styles.panelScroll}>
+        <Button
+          className="mb-2 w-full"
+          variant="outline"
+          size="sm"
+          onClick={() => open()}
+        >
+          <SquarePen aria-hidden="true" /> New chat
+        </Button>
         {threads.length === 0 ? (
           <p className={styles.muted}>No chats yet.</p>
         ) : (
           <div className={styles.stackTight}>
             {threads.map(({ id, title, mode, visibility }) => (
-              <button
+              <Button
                 key={id}
+                variant="ghost"
                 type="button"
                 aria-current={selected === id ? "true" : undefined}
-                className={`${styles.rowButton} aria-current:bg-accent aria-current:font-medium`}
+                className={`${styles.rowButton} aria-current:bg-accent h-auto justify-start aria-current:font-medium`}
                 onClick={() => open(id)}
               >
                 <div className={styles.truncate}>
@@ -58,7 +52,7 @@ export function ProjectThreadsPanel() {
                     {visibility === "shared" ? `${mode} · shared` : mode}
                   </div>
                 </div>
-              </button>
+              </Button>
             ))}
           </div>
         )}

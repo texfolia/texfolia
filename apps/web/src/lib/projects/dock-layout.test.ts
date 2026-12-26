@@ -16,22 +16,36 @@ import {
   type DockLayoutStorage,
   projectDockLayoutKey,
   projectDockLayoutPrefix,
+  restoreWorkspaceLayout,
 } from "./dock-layout-storage.ts";
 import {
   defaultProjectDockLayout,
   type DockProjectFile,
+  encodeDockLayout,
   filePanel,
   outputPanel,
   previewPanel,
   restoreDockLayout,
-  serializeDockLayout,
   toolPanel,
 } from "./dock-layout.ts";
+import {
+  defaultBottom,
+  defaultSidebars,
+  moveTool,
+  reconcileSidebars,
+} from "./sidebar-layout.ts";
+
+function workspace(layout: DockLayout) {
+  return {
+    bottom: defaultBottom,
+    layout,
+    sidebars: reconcileSidebars(defaultSidebars(), layout),
+  };
+}
 
 function memoryStorage() {
   const data = new Map<string, string>();
   const writes: { key: string; value: string }[] = [];
-  const removals: string[] = [];
   const storage: DockLayoutStorage = {
     getItem(key) {
       return data.get(key) ?? null;
@@ -40,12 +54,8 @@ function memoryStorage() {
       writes.push({ key, value });
       data.set(key, value);
     },
-    removeItem(key) {
-      removals.push(key);
-      data.delete(key);
-    },
   };
-  return { storage, data, writes, removals };
+  return { storage, writes };
 }
 
 const mainFile: DockProjectFile = {
@@ -70,7 +80,8 @@ const filesById = new Map(projectFiles.map((file) => [file.id, file]));
 describe("dock layout persistence", () => {
   test("two different layouts survive reload with groups, tabs, split sizes, and active selection intact", () => {
     const { storage } = memoryStorage();
-    const fallback = () => defaultProjectDockLayout(projectFiles, mainFile.id);
+    const fallback = () =>
+      workspace(defaultProjectDockLayout(projectFiles, mainFile.id));
     const context = {
       filesById,
       outputPaths: new Set(["main.pdf"]),
@@ -95,7 +106,7 @@ describe("dock layout persistence", () => {
       delayMs: 10,
     });
     sessionA1.restore(context, fallback);
-    sessionA1.scheduleSave(layoutA);
+    sessionA1.scheduleSave(workspace(layoutA));
     sessionA1.flush();
 
     const sessionA2 = createDockLayoutPersistence({
@@ -104,7 +115,7 @@ describe("dock layout persistence", () => {
       storage,
       delayMs: 10,
     });
-    const restoredA = sessionA2.restore(context, fallback);
+    const { layout: restoredA } = sessionA2.restore(context, fallback);
 
     expect(restoredA.activePanelId).toBe(mainFile.id);
     expect(listDockGroups(restoredA.root).map((group) => group.tabs)).toEqual([
@@ -133,7 +144,7 @@ describe("dock layout persistence", () => {
       delayMs: 10,
     });
     sessionB1.restore(context, fallback);
-    sessionB1.scheduleSave(layoutB);
+    sessionB1.scheduleSave(workspace(layoutB));
     sessionB1.flush();
 
     const sessionB2 = createDockLayoutPersistence({
@@ -142,7 +153,7 @@ describe("dock layout persistence", () => {
       storage,
       delayMs: 10,
     });
-    const restoredB = sessionB2.restore(context, fallback);
+    const { layout: restoredB } = sessionB2.restore(context, fallback);
 
     expect(restoredB.activePanelId).toBe(`preview:${notesFile.id}`);
     expect(listDockGroups(restoredB.root).map((group) => group.tabs)).toEqual([
@@ -157,7 +168,8 @@ describe("dock layout persistence", () => {
 
   test("isolates layouts by account and project and uses the sign-out cache prefix", () => {
     const { storage } = memoryStorage();
-    const fallback = () => defaultProjectDockLayout(projectFiles, mainFile.id);
+    const fallback = () =>
+      workspace(defaultProjectDockLayout(projectFiles, mainFile.id));
     const context = { filesById };
 
     expect(projectDockLayoutKey("user-1", "proj-1")).toBe(
@@ -177,7 +189,7 @@ describe("dock layout persistence", () => {
       storage,
     });
     user1Proj1.restore(context, fallback);
-    user1Proj1.scheduleSave(custom);
+    user1Proj1.scheduleSave(workspace(custom));
     user1Proj1.flush();
 
     // Another account on the same project gets the default layout.
@@ -188,10 +200,8 @@ describe("dock layout persistence", () => {
     });
     const restoredOtherUser = user2Proj1.restore(context, fallback);
 
-    expect(Object.keys(restoredOtherUser.panels).sort()).toEqual([
-      mainFile.id,
-      "project",
-    ]);
+    expect(Object.keys(restoredOtherUser.layout.panels)).toEqual([mainFile.id]);
+    expect(restoredOtherUser.sidebars.left.active).toBe("project");
 
     // The same account on another project gets the default layout.
     const user1Proj2 = createDockLayoutPersistence({
@@ -201,10 +211,10 @@ describe("dock layout persistence", () => {
     });
     const restoredOtherProject = user1Proj2.restore(context, fallback);
 
-    expect(Object.keys(restoredOtherProject.panels).sort()).toEqual([
+    expect(Object.keys(restoredOtherProject.layout.panels)).toEqual([
       mainFile.id,
-      "project",
     ]);
+    expect(restoredOtherProject.sidebars.left.active).toBe("project");
   });
 
   test("never serializes document content, panel params, or file titles", () => {
@@ -218,13 +228,12 @@ describe("dock layout persistence", () => {
       },
     });
 
-    const raw = serializeDockLayout(layout);
+    const raw = JSON.stringify(encodeDockLayout(layout));
 
-    expect(raw).not.toBeNull();
-    expect(raw!).not.toContain("TOP SECRET DRAFT");
-    expect(raw!).not.toContain("secret-title.tex");
-    expect(raw!).not.toContain("params");
-    expect(raw!).not.toContain("title");
+    expect(raw).not.toContain("TOP SECRET DRAFT");
+    expect(raw).not.toContain("secret-title.tex");
+    expect(raw).not.toContain("params");
+    expect(raw).not.toContain("title");
   });
 
   test("ignores deleted files, stale outputs, unauthorized panels, and unknown components", () => {
@@ -236,7 +245,7 @@ describe("dock layout persistence", () => {
     layout = addDockPanel(layout, toolPanel("agent"), { position: "left" });
     layout = addDockPanel(layout, toolPanel("settings"), { position: "right" });
 
-    const raw = serializeDockLayout(layout);
+    const raw = encodeDockLayout(layout);
     // Rename main.tex -> paper.tex and delete refs.bib; disallow settings; remove stale.pdf.
     const renamedMain: DockProjectFile = {
       id: mainFile.id,
@@ -261,11 +270,12 @@ describe("dock layout persistence", () => {
   });
 
   test("falls back to default when all saved panels are stale, data is invalid, or storage throws", () => {
-    const fallback = () => defaultProjectDockLayout(projectFiles, mainFile.id);
+    const fallback = () =>
+      workspace(defaultProjectDockLayout(projectFiles, mainFile.id));
     const context = { filesById };
 
     // 1. All panels deleted -> fallback.
-    const staleOnly = serializeDockLayout(
+    const staleOnly = encodeDockLayout(
       addDockPanel(createEmptyDockLayout(), {
         id: "deleted-file",
         component: "editor",
@@ -273,18 +283,20 @@ describe("dock layout persistence", () => {
       }),
     );
 
-    expect(restoreDockLayout(staleOnly, context)).toBeNull();
+    expect(
+      restoreWorkspaceLayout(JSON.stringify(staleOnly), context),
+    ).toBeNull();
 
     // 2. Malformed JSON, wrong version, prototype keys, invalid nodes -> fallback.
-    expect(restoreDockLayout("{not json", context)).toBeNull();
+    expect(restoreWorkspaceLayout("{not json", context)).toBeNull();
     expect(
-      restoreDockLayout(
+      restoreWorkspaceLayout(
         JSON.stringify({ version: 2, root: null, panels: {} }),
         context,
       ),
     ).toBeNull();
     expect(
-      restoreDockLayout(
+      restoreWorkspaceLayout(
         JSON.stringify({
           version: 1,
           root: {
@@ -311,9 +323,6 @@ describe("dock layout persistence", () => {
       setItem() {
         throw new Error("QuotaExceededError");
       },
-      removeItem() {
-        throw new Error("SecurityError");
-      },
     };
     const persistence = createDockLayoutPersistence({
       userId: "user-1",
@@ -322,13 +331,11 @@ describe("dock layout persistence", () => {
     });
     const restored = persistence.restore(context, fallback);
 
-    expect(Object.keys(restored.panels).sort()).toEqual([
-      mainFile.id,
-      "project",
-    ]);
+    expect(Object.keys(restored.layout.panels)).toEqual([mainFile.id]);
+    expect(restored.sidebars.left.active).toBe("project");
     expect(() => {
       persistence.scheduleSave(
-        addDockPanel(createEmptyDockLayout(), toolPanel("agent")),
+        workspace(addDockPanel(createEmptyDockLayout(), toolPanel("agent"))),
       );
       persistence.flush();
     }).not.toThrow();
@@ -336,7 +343,8 @@ describe("dock layout persistence", () => {
 
   test("debounces rapid resize updates and flushes on dispose", async () => {
     const { storage, writes } = memoryStorage();
-    const fallback = () => defaultProjectDockLayout(projectFiles, mainFile.id);
+    const fallback = () =>
+      workspace(defaultProjectDockLayout(projectFiles, mainFile.id));
     const context = { filesById };
 
     const persistence = createDockLayoutPersistence({
@@ -345,7 +353,13 @@ describe("dock layout persistence", () => {
       storage,
       delayMs: 30,
     });
-    const initial = persistence.restore(context, fallback);
+    const { layout: initial } = persistence.restore(context, () =>
+      workspace(
+        addDockPanel(fallback().layout, filePanel(notesFile), {
+          position: "right",
+        }),
+      ),
+    );
 
     expect(initial.root?.type).toBe("split");
 
@@ -355,7 +369,7 @@ describe("dock layout persistence", () => {
     let current = initial;
     for (let i = 1; i <= 10; i += 1) {
       current = resizeDockSplit(current, splitId, [50 + i, 50 - i]);
-      persistence.scheduleSave(current);
+      persistence.scheduleSave(workspace(current));
     }
 
     // No synchronous write during drag frames.
@@ -367,14 +381,14 @@ describe("dock layout persistence", () => {
     expect(writes).toHaveLength(1);
 
     // Scheduling the exact same layout again does not write.
-    persistence.scheduleSave(current);
+    persistence.scheduleSave(workspace(current));
     await new Promise((resolve) => setTimeout(resolve, 60));
 
     expect(writes).toHaveLength(1);
 
     // A pending write is flushed synchronously on dispose.
     const finalLayout = resizeDockSplit(current, splitId, [40, 60]);
-    persistence.scheduleSave(finalLayout);
+    persistence.scheduleSave(workspace(finalLayout));
 
     expect(writes).toHaveLength(1);
 
@@ -384,7 +398,11 @@ describe("dock layout persistence", () => {
   });
 
   test("panel launcher opens or focuses an existing background tab without closing or duplicating", () => {
-    let layout = defaultProjectDockLayout(projectFiles, mainFile.id);
+    let layout = addDockPanel(
+      defaultProjectDockLayout(projectFiles, mainFile.id),
+      toolPanel("project"),
+      { position: "right" },
+    );
     // Open search in the same right group as project, pushing project to a background tab.
     layout = addDockPanel(layout, toolPanel("search"), {
       groupId: listDockGroups(layout.root).find((g) =>
@@ -419,4 +437,84 @@ describe("dock layout persistence", () => {
         .filter((id) => id === "project"),
     ).toHaveLength(1);
   });
+});
+
+test("a moved tool has one home, even when the center is empty on reload", () => {
+  const { storage } = memoryStorage();
+  const options = { userId: "user", projectId: "paper", storage };
+  const session = createDockLayoutPersistence(options);
+  const fallback = () => workspace(createEmptyDockLayout());
+  const initial = session.restore({ filesById }, fallback);
+  const centered = moveTool(initial, "search", "center");
+  expect(centered.layout.panels.search?.title).toBe("Search");
+  expect(centered.sidebars.left.panels).not.toContain("search");
+  const moved = moveTool(centered, "search", "right", 1);
+  expect(moved.layout.root).toBeNull();
+  expect(moved.sidebars.right.panels).toEqual(["chats", "search", "agent"]);
+  expect(moved.sidebars.right.active).toBe("search");
+  moved.sidebars.right.collapsed = true;
+  moved.sidebars.right.size = 32;
+  session.scheduleSave(moved);
+  session.dispose();
+  expect(
+    createDockLayoutPersistence(options).restore({ filesById }, fallback),
+  ).toEqual(moved);
+});
+
+test("legacy project panes migrate without discarding an open tool or file", () => {
+  let dock = addDockPanel(createEmptyDockLayout(), filePanel(mainFile));
+  dock = addDockPanel(dock, toolPanel("project"), { position: "right" });
+  dock = addDockPanel(dock, toolPanel("review"));
+  const saved = restoreWorkspaceLayout(JSON.stringify(encodeDockLayout(dock)), {
+    filesById,
+  })!;
+  expect(listDockGroups(saved.layout.root).map((group) => group.tabs)).toEqual([
+    [mainFile.id],
+    ["review"],
+  ]);
+  expect(saved.sidebars.left.active).toBe("project");
+  expect(saved.sidebars.left.panels).not.toContain("review");
+});
+
+test("invalid sidebar entries cannot duplicate tools or take documents out of the center", () => {
+  const dock = encodeDockLayout(
+    defaultProjectDockLayout(projectFiles, mainFile.id),
+  );
+  const sidebars = {
+    left: {
+      panels: ["project", "project", "settings", mainFile.id, "unknown"],
+      active: "settings",
+      size: -5,
+    },
+    right: {
+      panels: ["project", "agent", "review"],
+      active: "project",
+      size: 200,
+    },
+  };
+  const restored = restoreWorkspaceLayout(
+    JSON.stringify({ version: 2, dock, sidebars }),
+    { filesById, isToolPanelAllowed: (id) => id !== "review" },
+  )!;
+  expect(restored.sidebars.left.panels).toEqual(["project"]);
+  expect(restored.sidebars.right.panels).toEqual(["agent"]);
+  expect(restored.sidebars.right.active).toBe("agent");
+  expect(restored.sidebars.left.size).toBeGreaterThan(0);
+  expect(restored.sidebars.right.size).toBeLessThan(50);
+  expect(restored.layout.activePanelId).toBe(mainFile.id);
+});
+
+test("a stale last file does not reset a customized sidebar", () => {
+  const dock = encodeDockLayout(
+    defaultProjectDockLayout(projectFiles, mainFile.id),
+  );
+  const sidebars = defaultSidebars();
+  sidebars.left.size = 31;
+  sidebars.left.active = "git";
+  const restored = restoreWorkspaceLayout(
+    JSON.stringify({ version: 2, dock, sidebars }),
+    { filesById: new Map() },
+  );
+  expect(restored?.layout.root).toBeNull();
+  expect(restored?.sidebars).toEqual(sidebars);
 });
