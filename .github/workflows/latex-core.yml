@@ -43,5 +43,4 @@ jobs:
       - run: rustup toolchain install
       - name: Install the WASM binding generator
         run: wasm-bindgen --version || cargo install --locked wasm-bindgen-cli --version 0.2.121
-      - run: bun run --cwd scripts playwright install chromium --only-shell
-      - run: bun turbo run parity bench
+      - run: bun turbo run parity
