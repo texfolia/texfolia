@@ -257,8 +257,7 @@
     "scripts": {
       "name": "repo",
       "devDependencies": {
-        "@playwright/test": "^1.65.0",
-        "postcss": "8.5.33",
+        "github-slugger": "^2.0.0",
       },
     },
   },
