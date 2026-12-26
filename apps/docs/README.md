@@ -61,6 +61,9 @@ bun run --cwd apps/docs lint         # Run Bun lint
 bun fmt --check apps/docs           # Check docs formatting from the repository root
 ```
 
+Vercel builds previews with the command in `vercel.json`. It skips Turbo, which
+needs the Go and Rust toolchains that Vercel's build image lacks.
+
 Run `bun run deploy --filter=docs` from the repository root to build and deploy
 the docs Worker. For the production cutover, verify that `docs.texfolia.com`
 serves the new Worker before deploying the web app with updated links.
