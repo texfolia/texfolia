@@ -30,13 +30,26 @@ import { RequestError, requestErrorMessage } from "#lib/request-error.ts";
 
 import styles from "./git-panel.module.css";
 
-type GitOperation = Omit<Parameters<typeof changeGit>[0]["data"], "projectId">;
-type GitResult = Awaited<ReturnType<typeof changeGit>>;
+type GitOperation =
+  | Omit<Parameters<typeof changeGit>[0]["data"], "projectId">
+  | { action: "stageAll"; paths: string[] };
+type GitResult = Awaited<ReturnType<typeof runGit>>;
 type GitStatus = Awaited<
   ReturnType<NonNullable<ReturnType<typeof gitStatusQuery>["queryFn"]>>
 >;
 
-const maxCommits = 15;
+async function runGit(projectId: string, operation: GitOperation) {
+  if (operation.action === "stageAll") {
+    // The server stages one path at a time.
+    for (const path of operation.paths)
+      await runGit(projectId, { action: "stage", path });
+    return { ok: true as const };
+  }
+  const result = await changeGit({ data: { projectId, ...operation } });
+  if (!result.ok && !("unmerged" in result))
+    throw new RequestError(422, result.message ?? "Git request failed.");
+  return result;
+}
 
 function useGit() {
   const workspace = useWorkspace();
@@ -48,12 +61,9 @@ function useGit() {
       // Git works on the live text, so it has to include the latest edits.
       if (!(await saveProject(workspace)))
         throw new RequestError(409, workspace.state.statusText);
-      const result = await changeGit({ data: { projectId, ...data } });
-      if (!result.ok && !("unmerged" in result))
-        throw new RequestError(422, result.message ?? "Git request failed.");
-      return result;
+      return runGit(projectId, data);
     },
-    onSuccess: async (_result, { action }) => {
+    onSettled: async (_result, _error, { action }) => {
       if (action !== "diff")
         await queryClient.invalidateQueries(gitStatusQuery(projectId));
     },
@@ -65,9 +75,9 @@ export function GitPanel() {
   const { status, operation } = useGit();
   const canManage = useProject((project) => project.canManage);
   const canWrite = useProject((project) => project.canWrite);
-  const disabled = operation.isPending;
+  const running = operation.isPending ? operation.variables : null;
   const run: GitFormProps["run"] = (data, onSuccess) => {
-    if (!disabled) operation.mutate(data, { onSuccess });
+    if (!running) operation.mutate(data, { onSuccess });
   };
 
   const { changes = [], commits = [], branch = "main" } = status.data ?? {};
@@ -96,7 +106,8 @@ export function GitPanel() {
               type="button"
               size="xs"
               variant="ghost"
-              disabled={disabled}
+              disabled={Boolean(running)}
+              loading={running?.action === "diff"}
               onClick={() => run({ action: "diff" })}
               title="Show diff"
             >
@@ -109,7 +120,7 @@ export function GitPanel() {
             size="icon-xs"
             variant="ghost"
             aria-label="Refresh status"
-            disabled={disabled || status.isFetching}
+            disabled={Boolean(running) || status.isFetching}
             onClick={() => void status.refetch()}
           >
             <RefreshCw aria-hidden="true" />
@@ -151,17 +162,16 @@ export function GitPanel() {
                       <Merge
                         conflicts={status.data.merge.paths}
                         canWrite={canWrite}
-                        disabled={disabled}
+                        running={running}
                         run={run}
                       />
                     )}
-                    {canWrite && <CommitForm disabled={disabled} run={run} />}
+                    {canWrite && <CommitForm running={running} run={run} />}
                     <div className={styles.section}>
-                      <div className={styles.sectionTitle}>Working tree</div>
                       <Changes
                         changes={changes}
                         canWrite={canWrite}
-                        disabled={disabled}
+                        running={running}
                         run={run}
                       />
                       {diff && <pre className={styles.diff}>{diff}</pre>}
@@ -169,7 +179,7 @@ export function GitPanel() {
                     {canWrite && (
                       <Branches
                         status={status.data}
-                        disabled={disabled}
+                        running={running}
                         run={run}
                       />
                     )}
@@ -184,11 +194,11 @@ export function GitPanel() {
                   {status.data?.remoteUrl ? (
                     <LinkedRemote
                       url={status.data.remoteUrl}
-                      disabled={disabled}
+                      running={running}
                       run={run}
                     />
                   ) : (
-                    canManage && <LinkForm disabled={disabled} run={run} />
+                    canManage && <LinkForm running={running} run={run} />
                   )}
                 </Tabs.Panel>
               </Tabs.Root>
@@ -211,7 +221,8 @@ function Count({ of: items }: { of: readonly unknown[] }) {
 }
 
 interface GitFormProps {
-  disabled: boolean;
+  /** The operation in progress, which has to finish before the next. */
+  running: GitOperation | null;
   run: (
     operation: GitOperation,
     onSuccess?: (result: GitResult) => void,
@@ -221,7 +232,7 @@ interface GitFormProps {
 function Merge({
   conflicts,
   canWrite,
-  disabled,
+  running,
   run,
 }: GitFormProps & { conflicts: string[]; canWrite: boolean }) {
   const [isAborting, setIsAborting] = useState(false);
@@ -246,7 +257,8 @@ function Merge({
         <Button
           size="sm"
           variant="destructive-outline"
-          disabled={disabled}
+          disabled={Boolean(running)}
+          loading={running?.action === "abortMerge"}
           onClick={() => setIsAborting(true)}
         >
           Abort merge
@@ -264,7 +276,7 @@ function Merge({
   );
 }
 
-function CommitForm({ disabled, run }: GitFormProps) {
+function CommitForm({ running, run }: GitFormProps) {
   const { projectId } = useWorkspace();
   const [message, setMessage] = useState("");
   const suggestion = useMutation({
@@ -294,7 +306,12 @@ function CommitForm({ disabled, run }: GitFormProps) {
         />
       </Field.Root>
       <Alert.Notice variant="error">{suggestion.error?.message}</Alert.Notice>
-      <Button type="submit" size="sm" loading={disabled}>
+      <Button
+        type="submit"
+        size="sm"
+        disabled={Boolean(running)}
+        loading={running?.action === "commit"}
+      >
         Commit changes
       </Button>
       <Button
@@ -302,7 +319,7 @@ function CommitForm({ disabled, run }: GitFormProps) {
         type="button"
         variant="outline"
         loading={suggestion.isPending}
-        disabled={disabled}
+        disabled={Boolean(running)}
         onClick={() => suggestion.mutate()}
       >
         Suggest message
@@ -314,51 +331,76 @@ function CommitForm({ disabled, run }: GitFormProps) {
 function Changes({
   changes,
   canWrite,
-  disabled,
+  running,
   run,
 }: GitFormProps & {
   changes: NonNullable<GitStatus["changes"]>;
   canWrite: boolean;
 }) {
-  if (changes.length === 0)
-    return <p className={styles.muted}>Working tree clean.</p>;
+  const paths = changes.flatMap(({ path, unstaged }) =>
+    unstaged ? [path] : [],
+  );
+  const isRunning = (action: "stage" | "unstage", path: string) =>
+    running?.action === action && running.path === path;
   return (
-    <ul className={styles.list}>
-      {changes.map(({ path, status, staged, unstaged }) => (
-        <li key={path} className={styles.changeRow}>
-          <span className={styles.mono}>{path}</span>
-          <Badge variant="secondary" size="sm">
-            {staged ? `${status} · staged` : status}
-          </Badge>
-          {canWrite && unstaged && (
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={disabled}
-              onClick={() => run({ action: "stage", path })}
-            >
-              Stage
-            </Button>
-          )}
-          {canWrite && staged && (
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={disabled}
-              onClick={() => run({ action: "unstage", path })}
-            >
-              Unstage
-            </Button>
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      <div className="flex min-h-6 items-center justify-between gap-2">
+        <div className={styles.sectionTitle}>Working tree</div>
+        {canWrite && paths.length > 1 && (
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={Boolean(running)}
+            loading={running?.action === "stageAll"}
+            onClick={() => run({ action: "stageAll", paths })}
+          >
+            Stage all
+          </Button>
+        )}
+      </div>
+      {changes.length === 0 ? (
+        <p className={styles.muted}>Working tree clean.</p>
+      ) : (
+        <ul className={styles.list}>
+          {changes.map(({ path, status, staged, unstaged }) => (
+            <li key={path} className={styles.changeRow}>
+              <span className={styles.mono}>{path}</span>
+              <Badge variant="secondary" size="sm">
+                {staged ? `${status} · staged` : status}
+              </Badge>
+              {canWrite && unstaged && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={Boolean(running)}
+                  loading={isRunning("stage", path)}
+                  onClick={() => run({ action: "stage", path })}
+                >
+                  Stage
+                </Button>
+              )}
+              {canWrite && staged && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  disabled={Boolean(running)}
+                  loading={isRunning("unstage", path)}
+                  onClick={() => run({ action: "unstage", path })}
+                >
+                  Unstage
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
 function Branches({
   status,
-  disabled,
+  running,
   run,
 }: GitFormProps & { status?: GitStatus }) {
   const { branch = "main", branches = [], remoteBranches = [] } = status ?? {};
@@ -411,7 +453,13 @@ function Branches({
             value={selected}
             onValueChange={setChosen}
           />
-          <Button type="submit" size="sm" variant="outline" disabled={disabled}>
+          <Button
+            type="submit"
+            size="sm"
+            variant="outline"
+            disabled={Boolean(running)}
+            loading={running?.action === "switchBranch"}
+          >
             Checkout
           </Button>
           <Button
@@ -419,8 +467,11 @@ function Branches({
             variant="ghost"
             aria-label={`Delete branch ${selected}`}
             disabled={
-              disabled || selected === branch || !branches.includes(selected)
+              Boolean(running) ||
+              selected === branch ||
+              !branches.includes(selected)
             }
+            loading={running?.action === "deleteBranch"}
             onClick={() => setDeleting({ name: selected, unmerged: false })}
           >
             <Trash2 aria-hidden="true" />
@@ -435,7 +486,13 @@ function Branches({
           aria-label="New branch name"
           className={styles.flexOne}
         />
-        <Button type="submit" size="sm" variant="outline" disabled={disabled}>
+        <Button
+          type="submit"
+          size="sm"
+          variant="outline"
+          disabled={Boolean(running)}
+          loading={running?.action === "createBranch"}
+        >
           Create
         </Button>
       </form>
@@ -475,7 +532,7 @@ function History({ commits }: { commits: NonNullable<GitStatus["commits"]> }) {
     );
   return (
     <ol className={styles.list}>
-      {commits.slice(0, maxCommits).map(({ oid, message, author }) => (
+      {commits.map(({ oid, message, author }) => (
         <li key={oid} className={styles.commitRow}>
           <div className={styles.commitTop}>
             <Badge variant="outline" size="sm">
@@ -490,7 +547,7 @@ function History({ commits }: { commits: NonNullable<GitStatus["commits"]> }) {
   );
 }
 
-function LinkedRemote({ url, disabled, run }: GitFormProps & { url: string }) {
+function LinkedRemote({ url, running, run }: GitFormProps & { url: string }) {
   const canManage = useProject((project) => project.canManage);
   const canWrite = useProject((project) => project.canWrite);
   const [isUnlinking, setIsUnlinking] = useState(false);
@@ -504,7 +561,8 @@ function LinkedRemote({ url, disabled, run }: GitFormProps & { url: string }) {
           <Button
             size="sm"
             variant="outline"
-            disabled={disabled}
+            disabled={Boolean(running)}
+            loading={running?.action === "fetch"}
             onClick={() => run({ action: "fetch" })}
           >
             Fetch
@@ -512,7 +570,8 @@ function LinkedRemote({ url, disabled, run }: GitFormProps & { url: string }) {
           <Button
             size="sm"
             variant="outline"
-            disabled={disabled}
+            disabled={Boolean(running)}
+            loading={running?.action === "pull"}
             onClick={() => run({ action: "pull" })}
           >
             <ArrowDownToLine aria-hidden="true" />
@@ -521,7 +580,8 @@ function LinkedRemote({ url, disabled, run }: GitFormProps & { url: string }) {
           <Button
             size="sm"
             variant="outline"
-            disabled={disabled}
+            disabled={Boolean(running)}
+            loading={running?.action === "push"}
             onClick={() => run({ action: "push" })}
           >
             <ArrowUpFromLine aria-hidden="true" />
@@ -531,7 +591,8 @@ function LinkedRemote({ url, disabled, run }: GitFormProps & { url: string }) {
             <Button
               size="sm"
               variant="destructive-outline"
-              disabled={disabled}
+              disabled={Boolean(running)}
+              loading={running?.action === "unlink"}
               onClick={() => setIsUnlinking(true)}
             >
               <Unlink aria-hidden="true" />
@@ -552,7 +613,7 @@ function LinkedRemote({ url, disabled, run }: GitFormProps & { url: string }) {
   );
 }
 
-function LinkForm({ disabled, run }: GitFormProps) {
+function LinkForm({ running, run }: GitFormProps) {
   function link(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const remoteUrl = String(new FormData(event.currentTarget).get("url"));
@@ -571,7 +632,13 @@ function LinkForm({ disabled, run }: GitFormProps) {
         aria-label="Remote repository URL"
       />
       <div className={styles.row}>
-        <Button type="submit" size="sm" variant="outline" disabled={disabled}>
+        <Button
+          type="submit"
+          size="sm"
+          variant="outline"
+          disabled={Boolean(running)}
+          loading={running?.action === "link"}
+        >
           Link repository
         </Button>
         <Button

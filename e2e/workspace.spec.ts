@@ -427,6 +427,8 @@ test("the workspace is usable on a phone", async ({ page }) => {
 
 test("Git commits and branches persist across requests", async ({ page }) => {
   await createProject(page, "Versioned", article(sentence));
+  await newFile(page, "one.tex");
+  await newFile(page, "two.tex");
   const navigation = page.getByRole("navigation", {
     name: "Project navigation",
   });
@@ -454,6 +456,24 @@ test("Git commits and branches persist across requests", async ({ page }) => {
   await expect(git.getByText(message, { exact: true })).toBeVisible();
 
   await changes.click();
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/_serverFn/**", async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  const stageAll = git.getByRole("button", { name: "Stage all" });
+  await stageAll.click();
+  await expect(stageAll).toHaveAttribute("aria-busy", "true");
+  await expect(
+    git.getByRole("button", { name: "Commit changes" }),
+  ).not.toHaveAttribute("aria-busy");
+  gate.resolve();
+  await expect(git.getByRole("button", { name: "Unstage" })).toHaveCount(2);
+  await expect(stageAll).toHaveCount(0);
+  await git.getByPlaceholder("Describe your changes…").fill("Add the rest");
+  await git.getByRole("button", { name: "Commit changes" }).click();
+  await expect(git.getByText("Working tree clean.")).toBeVisible();
+
   await git
     .getByRole("textbox", { name: "New branch name" })
     .fill("review-edits");
