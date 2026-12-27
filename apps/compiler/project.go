@@ -8,8 +8,8 @@ import (
 const maxProjectBytes = 10 * 1024 * 1024
 const maxArtifactBytes = 32 * 1024 * 1024
 
-// The app refuses to add files past this, and to compile a project over it,
-// with the same limit and message (see TestSharedPathPolicy).
+// The app only checks this for ZIP archives, so a build says when a project is
+// over it (see TestSharedPathPolicy).
 const maxSourceFiles = 1000
 const tooManyFiles = "Projects can have at most 1,000 files."
 
