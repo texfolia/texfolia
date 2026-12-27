@@ -239,7 +239,7 @@ test("Problems and Output follow their panel and can return to the bottom", asyn
 test("the workspace remains usable when browser storage is blocked", async ({
   page,
 }) => {
-  await createProject(page, "Storage unavailable");
+  const editor = await createProject(page, "Storage unavailable");
   await page.addInitScript(() => {
     Object.defineProperty(window, "localStorage", {
       get() {
@@ -248,6 +248,8 @@ test("the workspace remains usable when browser storage is blocked", async ({
     });
   });
   await page.reload();
+  // The server renders the buttons, which do nothing until the page hydrates.
+  await expect(editor).toBeVisible();
   const search = toggle(controls(page, "Left"), "Search");
   await search.click();
   await expect(
