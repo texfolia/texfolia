@@ -7,16 +7,24 @@ import { eq, sql } from "drizzle-orm";
 import git from "isomorphic-git";
 import * as v from "valibot";
 
+import { RequestError } from "#lib/request-error.ts";
 import {
   announce,
   checkpointDrafts,
   reconcileDocuments,
 } from "#lib/server/collaboration.ts";
-import type { Db } from "#lib/server/db/index.ts";
+import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { project } from "#lib/server/db/schema.ts";
 import { validBranchName } from "#lib/server/git/branches.ts";
-import { listFiles, saveGitFs } from "#lib/server/git/bundle.ts";
-import { gitOperations } from "#lib/server/git/operations.ts";
+import {
+  gitBundleVersion,
+  listFiles,
+  saveGitFs,
+} from "#lib/server/git/bundle.ts";
+import {
+  gitOperations,
+  remoteSteps as gitRemoteSteps,
+} from "#lib/server/git/operations.ts";
 import { gitRemoteAuth, http, parseGitRemote } from "#lib/server/git/remote.ts";
 import { openRepository, type Repository } from "#lib/server/git/repository.ts";
 import {
@@ -87,36 +95,36 @@ const operations: {
   ) => Promise<GitResults[Action]>;
 } = gitOperations;
 
+const remoteSteps: {
+  [Action in GitAction]?: (
+    repo: Repository,
+    opts: GitOperation<Action>,
+  ) => Promise<void>;
+} = gitRemoteSteps;
+
+const MAX_ATTEMPTS = 3;
+
 /** Runs Git on the live project: what collaborators see is the working tree. */
 export async function runGitOperation<Action extends GitAction>(
-  { db, auth, s3: sources }: Services,
+  services: Services,
   opts: GitOperation<Action>,
 ): Promise<GitResults[Action]> {
+  const { db, s3: sources } = services;
   const { projectId, action } = opts;
-  const reads = action === "status" || action === "diff";
-  if (!reads) await checkpointDrafts(db, projectId);
+  const changesProject = !["status", "diff", "push"].includes(action);
+  if (changesProject) await checkpointDrafts(db, projectId);
 
-  const dir = await mkdtemp(join(tmpdir(), "texfolia-git-"));
-  const written: WrittenFile[] = [];
-  let result: GitResults[Action];
-  try {
-    result = await withProjectObjects(db, projectId, async (tx) => {
-      if (!reads)
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${`git:${projectId}`}, 0))`,
-        );
-      return operations[action](
-        await openRepository(tx, auth, sources, dir, opts, written),
-        opts,
+  let done: Awaited<ReturnType<typeof attempt<Action>>> = null;
+  for (let tries = 0; !done; tries++) {
+    if (tries === MAX_ATTEMPTS)
+      throw new RequestError(
+        409,
+        "The repository kept changing while Git was running. Try again.",
       );
-    });
-  } catch (error) {
-    await discardWritten(db, projectId, written);
-    throw error;
-  } finally {
-    await rm(dir, { recursive: true, force: true });
+    done = await attempt(services, opts, changesProject);
   }
-  if (reads) return result;
+  const { result, written } = done;
+  if (!changesProject) return result;
 
   // People may have typed while Git ran. Their edits merge with its files.
   const conflicts = await reconcileDocuments(
@@ -130,6 +138,48 @@ export async function runGitOperation<Action extends GitAction>(
     ...result,
     note: `Edits made during this operation conflict in ${conflicts.join(", ")}. Open each file to choose which text to keep.`,
   };
+}
+
+/**
+ * Returns null, and leaves the project as it is, when someone changed the
+ * repository while this operation waited for the remote.
+ */
+async function attempt<Action extends GitAction>(
+  { db, auth, s3: sources }: Services,
+  opts: GitOperation<Action>,
+  changesProject: boolean,
+) {
+  const { projectId, action } = opts;
+  const dir = await mkdtemp(join(tmpdir(), "texfolia-git-"));
+  const written: WrittenFile[] = [];
+  const open = (from: Db | Transaction) =>
+    openRepository(from, auth, sources, dir, opts, written);
+  const run = async (repo: Repository) => ({
+    result: await operations[action](repo, opts),
+    written,
+  });
+  try {
+    if (action === "push") return await run(await open(db));
+    const remoteStep = remoteSteps[action];
+    const fetched = remoteStep && (await open(db));
+    if (fetched) await remoteStep(fetched, opts);
+    return await withProjectObjects(db, projectId, async (tx) => {
+      if (changesProject)
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`git:${projectId}`}, 0))`,
+        );
+      if (!fetched) return run(await open(tx));
+      const version = await gitBundleVersion(sources, projectId);
+      return version === fetched.bundle.version
+        ? run({ ...fetched, db: tx })
+        : null;
+    });
+  } catch (error) {
+    await discardWritten(db, projectId, written);
+    throw error;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 /** Queues files whose rows were rolled back. Those still in use are kept. */

@@ -7,7 +7,11 @@ import git from "isomorphic-git";
 import type { Auth } from "#lib/server/auth.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { project } from "#lib/server/db/schema.ts";
-import { loadGitFs, saveGitFs } from "#lib/server/git/bundle.ts";
+import {
+  loadGitFs,
+  saveGitFs,
+  type StoredBundle,
+} from "#lib/server/git/bundle.ts";
 import type { WrittenFile } from "#lib/server/git/worktree.ts";
 
 /** A project's repository, unpacked in a temporary directory. */
@@ -19,8 +23,7 @@ export interface Repository {
   dir: string;
   /** The cache spares Git from parsing its packs again for every object. */
   gitOptions: { fs: typeof fs; dir: string; cache: object };
-  /** The hash of the stored bundle, if there is one. */
-  bundleHash?: string;
+  bundle: StoredBundle;
   remoteUrl: string | null;
   defaultBranch: string;
   userId?: string;
@@ -51,7 +54,7 @@ export async function openRepository(
     .where(eq(project.id, opts.projectId));
   if (!repo) throw new Error("Project not found.");
   const defaultBranch = repo.gitBranch || "main";
-  const bundleHash = await loadGitFs(
+  const bundle = await loadGitFs(
     sources,
     dir,
     opts.projectId,
@@ -65,7 +68,7 @@ export async function openRepository(
     projectId: opts.projectId,
     dir,
     gitOptions: { fs, dir, cache: {} },
-    bundleHash,
+    bundle,
     remoteUrl: repo.gitUrl,
     defaultBranch,
     userId: opts.userId,
@@ -77,8 +80,8 @@ export async function openRepository(
   };
 }
 
-export const save = ({ sources, projectId, dir, bundleHash }: Repository) =>
-  saveGitFs(sources, projectId, dir, bundleHash);
+export const save = ({ sources, projectId, dir, bundle }: Repository) =>
+  saveGitFs(sources, projectId, dir, bundle.hash);
 
 export const updateProject = (
   { db, projectId }: Repository,

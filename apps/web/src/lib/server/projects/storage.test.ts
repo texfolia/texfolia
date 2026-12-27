@@ -18,8 +18,10 @@ import {
   CopyObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   NoSuchKey,
+  NotFound,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -63,11 +65,17 @@ const s3 = Object.assign(new S3Client({ region: "none" }), {
       const stored = objects.get(command.input.Key!);
       if (!stored) throw new NoSuchKey({ message: "gone", $metadata: {} });
       return {
+        ETag: String(Bun.hash(stored)),
         Body: {
           transformToString: async () => new TextDecoder().decode(stored),
           transformToByteArray: async () => stored,
         },
       };
+    }
+    if (command instanceof HeadObjectCommand) {
+      const stored = objects.get(command.input.Key!);
+      if (!stored) throw new NotFound({ message: "gone", $metadata: {} });
+      return { ETag: String(Bun.hash(stored)) };
     }
     if (command instanceof ListObjectsV2Command) {
       const { Prefix, Bucket } = command.input;
@@ -116,15 +124,19 @@ void mock.module("partyserver", () => ({
 }));
 
 let remote = "";
+/** Runs before a request reaches the Git remote. */
+let beforeRemote: (() => Promise<unknown>) | null = null;
 // Mocking the module also replaces what this file imported from it.
 const { request } = webHttp;
 void mock.module("isomorphic-git/http/web", () => ({
   default: {
-    request: (options: Parameters<typeof request>[0]) =>
-      request({
+    request: async (options: Parameters<typeof request>[0]) => {
+      await beforeRemote?.();
+      return request({
         ...options,
         url: options.url.replace("https://github.com", remote),
-      }),
+      });
+    },
   },
 }));
 
@@ -284,6 +296,7 @@ describe.skipIf(!runDbTests)("project storage", () => {
 
   afterEach(() => {
     beforeRequest = null;
+    beforeRemote = null;
   });
 
   afterAll(async () => {
@@ -1251,6 +1264,90 @@ describe.skipIf(!runDbTests)("project storage", () => {
       expect(await run("status")).toMatchObject({
         branch: "main",
         branches: ["main"],
+      });
+    });
+
+    describe("others work while Git waits for the remote", () => {
+      let other: Db;
+      beforeAll(async () => {
+        other = await createDb(DATABASE_URL);
+      });
+      afterAll(() => other.$client.end());
+
+      /** A project that pulled `main`, before its remote got `feature`. */
+      const pulled = async () => {
+        const name = crypto.randomUUID();
+        const work = join(root, `${name}-work`);
+        const bare = join(root, "owner", name);
+        await git(root, "init", "--bare", "-b", "main", bare);
+        await git(bare, "config", "http.receivepack", "true");
+        await git(root, "init", "-b", "main", work);
+        await writeFile(join(work, "main.tex"), "Text\n");
+        await git(work, "add", ".");
+        await git(work, "commit", "-m", "First");
+        await git(work, "push", bare, "main");
+        const { id } = await create("Text\n");
+        await deleteProjectNode(db, id, (await main(id)).id);
+        const run = (
+          action: Parameters<typeof runGitOperation>[1]["action"],
+          more = {},
+          from = db,
+        ) =>
+          runGitOperation(
+            { ...services, db: from },
+            { projectId: id, action, ...more },
+          );
+        await run("link", { remoteUrl: `https://github.com/owner/${name}` });
+        await run("pull");
+        await git(work, "push", bare, "main:feature");
+        const status = async () =>
+          (await run("status")) as {
+            branch: string;
+            branches: string[];
+            remoteBranches: string[];
+          };
+        return { id, run, status, bare };
+      };
+
+      test("a fetch keeps what they did", async () => {
+        const { run, status } = await pulled();
+        beforeRemote = async () => {
+          beforeRemote = null;
+          await run("createBranch", { branch: "theirs" }, other);
+        };
+        await run("fetch");
+        expect(await status()).toMatchObject({
+          branch: "theirs",
+          remoteBranches: ["feature"],
+        });
+      });
+
+      test("a push sends the commits that there were", async () => {
+        const { id, run, status, bare } = await pulled();
+        await addProjectFiles(db, s3, id, [{ path: "new.tex", content: "" }]);
+        await run("stage", { path: "new.tex" });
+        await run("commit", { message: "Second" });
+        beforeRemote = async () => {
+          beforeRemote = null;
+          await run("createBranch", { branch: "theirs" }, other);
+        };
+        expect(await run("push")).toMatchObject({ ok: true, branch: "main" });
+        expect((await status()).branch).toBe("theirs");
+        expect(await git(bare, "log", "--format=%s", "main")).toBe(
+          "Second\nFirst\n",
+        );
+      });
+
+      test("a repository that never rests is left as it is", async () => {
+        const { run, status } = await pulled();
+        const branches = ["main"];
+        beforeRemote = async () => {
+          const branch = `theirs-${branches.length}`;
+          branches.push(branch);
+          await run("createBranch", { branch }, other);
+        };
+        await expect(run("fetch")).rejects.toMatchObject({ status: 409 });
+        expect((await status()).branches).toEqual(branches);
       });
     });
 

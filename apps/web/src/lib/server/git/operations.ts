@@ -296,22 +296,9 @@ async function abortMerge(repo: Repository) {
 }
 
 async function link(repo: Repository, { remoteUrl }: { remoteUrl?: string }) {
-  const { db, auth, gitOptions, userId } = repo;
-  if (repo.remoteUrl) throw new Error("Unlink the current remote first.");
-  const { url } = parseGitRemote(remoteUrl ?? "");
-  const credentials = await gitRemoteAuth(db, auth, userId, url);
-  await git.addRemote({ ...gitOptions, remote: "origin", url, force: true });
-  const refs = await git.listServerRefs({
-    http,
-    url,
-    prefix: "refs/heads/",
-    ...credentials,
-  });
-  if (refs.length)
-    await git.fetch({ ...gitOptions, http, remote: "origin", ...credentials });
   await save(repo);
   await updateProject(repo, {
-    gitUrl: url,
+    gitUrl: parseGitRemote(remoteUrl ?? "").url,
     gitObjectKey: gitBundleObjectKey(repo.projectId),
   });
   return { ok: true, message: "Repository linked." };
@@ -327,23 +314,19 @@ async function unlink(repo: Repository) {
 }
 
 async function fetch(repo: Repository) {
-  await git.fetch({
-    ...(await connectOrigin(repo)),
-    // Branches that were deleted on the remote are no longer offered.
-    prune: true,
-  });
   await save(repo);
   return { ok: true, message: "Fetched origin." };
 }
 
 async function pull(repo: Repository) {
   const { dir, gitOptions, author } = repo;
-  const origin = await connectOrigin(repo);
   const { nodes, files } = await compareWorktree(repo);
   await requireCleanWorktree(dir, files);
   const branch = await currentBranch(repo);
-  const { fetchHead } = await git.fetch({ ...origin, ref: branch });
-  if (!fetchHead) throw new Error(`No origin branch named ${branch}.`);
+  const fetchHead = await git.resolveRef({
+    ...gitOptions,
+    ref: `refs/remotes/origin/${branch}`,
+  });
   const head = await git
     .resolveRef({ ...gitOptions, ref: "HEAD" })
     .catch(() => null);
@@ -412,6 +395,37 @@ async function push(repo: Repository) {
     };
   }
 }
+
+/**
+ * What an operation gets from the remote first. The remote can be slow, so this
+ * works on a copy of the repository, while others can still use the project.
+ */
+export const remoteSteps = {
+  async link(repo: Repository, { remoteUrl }: { remoteUrl?: string }) {
+    if (repo.remoteUrl) throw new Error("Unlink the current remote first.");
+    const { url } = parseGitRemote(remoteUrl ?? "");
+    const origin = await connectOrigin({ ...repo, remoteUrl: url });
+    const refs = await git.listServerRefs({
+      ...origin,
+      url,
+      prefix: "refs/heads/",
+    });
+    if (refs.length) await git.fetch(origin);
+  },
+  async fetch(repo: Repository) {
+    await git.fetch({
+      ...(await connectOrigin(repo)),
+      // Branches that were deleted on the remote are no longer offered.
+      prune: true,
+    });
+  },
+  async pull(repo: Repository) {
+    const origin = await connectOrigin(repo);
+    const branch = await currentBranch(repo);
+    const { fetchHead } = await git.fetch({ ...origin, ref: branch });
+    if (!fetchHead) throw new Error(`No origin branch named ${branch}.`);
+  },
+};
 
 export const gitOperations = {
   status,

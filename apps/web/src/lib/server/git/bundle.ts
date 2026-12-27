@@ -4,7 +4,9 @@ import { dirname, join, relative } from "node:path";
 
 import {
   GetObjectCommand,
+  HeadObjectCommand,
   NoSuchKey,
+  NotFound,
   PutObjectCommand,
   type S3Client,
 } from "@aws-sdk/client-s3";
@@ -38,13 +40,19 @@ export async function listFiles(dir: string, { worktree = false } = {}) {
   return files;
 }
 
+/** Both are missing until a project's repository is stored. */
+export interface StoredBundle {
+  hash?: string;
+  version?: string;
+}
+
 export async function loadGitFs(
   sources: S3Client,
   dir: string,
   projectId: string,
   defaultBranch: string,
   linkedKey: string | null,
-) {
+): Promise<StoredBundle> {
   const key = gitBundleObjectKey(projectId);
   if (linkedKey && linkedKey !== key) {
     throw new Error(
@@ -85,14 +93,30 @@ export async function loadGitFs(
         await writeFile(target, Buffer.from(value, "base64"));
       }
       await readFile(join(dir, ".git", "HEAD"));
-      return await sha256Hex(body);
+      return { hash: await sha256Hex(body), version: response.ETag };
     } catch {
       throw new Error("This project’s Git working copy could not be read.");
     }
   }
   if (linkedKey) throw new Error("This project’s Git working copy is missing.");
   await git.init({ fs, dir, defaultBranch });
-  return undefined;
+  return {};
+}
+
+/** Tells whether the stored repository is still the one that was loaded. */
+export async function gitBundleVersion(sources: S3Client, projectId: string) {
+  try {
+    const { ETag } = await sources.send(
+      new HeadObjectCommand({
+        Bucket: env.SOURCES_BUCKET,
+        Key: gitBundleObjectKey(projectId),
+      }),
+    );
+    return ETag;
+  } catch (error) {
+    if (error instanceof NotFound) return undefined;
+    throw error;
+  }
 }
 
 /** Stores the repository, unless it is still what `storedHash` says. */
