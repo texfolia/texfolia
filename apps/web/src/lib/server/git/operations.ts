@@ -23,6 +23,7 @@ import {
 import {
   requireCleanWorktree,
   syncWorktreeToProject,
+  trackedFiles,
   writeProjectWorktreeToFs,
 } from "#lib/server/git/worktree.ts";
 import { isBinaryName } from "#lib/server/projects/uploads.ts";
@@ -118,35 +119,19 @@ async function diff(
   const { dir, gitOptions } = repo;
   await writeWorktree(repo);
   const matrix = await git.statusMatrix(gitOptions);
+  const tracked = await trackedFiles(gitOptions);
   const worktree = await listFiles(dir, { worktree: true });
+  const read = async (oid?: string) =>
+    oid ? (await git.readBlob({ ...gitOptions, oid })).blob : new Uint8Array();
   const decoder = new TextDecoder();
   const patches: string[] = [];
   for (const [path, head, workdir, stage] of matrix) {
     const target = staged ? stage : workdir;
     if (head === target || (only && only !== path)) continue;
-    const oldBytes = head
-      ? (
-          await git.readBlob({
-            ...gitOptions,
-            oid: await git.resolveRef({ ...gitOptions, ref: "HEAD" }),
-            filepath: path,
-          })
-        ).blob
-      : new Uint8Array();
-    const stagedFiles =
-      staged && target
-        ? await git.walk({
-            ...gitOptions,
-            trees: [git.STAGE()],
-            map: async (entryPath, [entry]) =>
-              entryPath === path ? entry?.content() : undefined,
-          })
-        : [];
+    const blobs = tracked.get(path);
+    const oldBytes = await read(blobs?.head);
     const newBytes = staged
-      ? (stagedFiles.find(
-          (content: unknown): content is Uint8Array =>
-            content instanceof Uint8Array,
-        ) ?? new Uint8Array())
+      ? await read(blobs?.stage)
       : (worktree.get(path) ?? new Uint8Array());
     patches.push(
       isBinaryName(path) || oldBytes.includes(0) || newBytes.includes(0)

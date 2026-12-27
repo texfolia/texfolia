@@ -40,6 +40,24 @@ export async function writeProjectWorktreeToFs(
   return nodes;
 }
 
+/** The blobs that the last commit and the index hold at each path. */
+export async function trackedFiles(opts: { fs: typeof fs; dir: string }) {
+  const files = new Map<string, { head?: string; stage?: string }>();
+  await git.walk({
+    ...opts,
+    trees: [git.TREE({ ref: "HEAD" }), git.STAGE()],
+    map: async (path, entries) => {
+      const [head, stage] = await Promise.all(
+        entries.map(async (entry) =>
+          (await entry?.type()) === "blob" ? entry?.oid() : undefined,
+        ),
+      );
+      if (head || stage) files.set(path, { head, stage });
+    },
+  });
+  return files;
+}
+
 /** A file that Git wrote, which live documents and cleanup need to know of. */
 export type WrittenFile = {
   nodeId: string;

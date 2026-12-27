@@ -795,6 +795,25 @@ describe.skipIf(!runDbTests)("project storage", () => {
     expect((await get(typed.headers.get("ETag")!)).status).toBe(304);
   });
 
+  test("a staged diff shows what the next commit would hold", async () => {
+    const created = await create("One\n");
+    const { id } = created;
+    const run = (
+      action: Parameters<typeof runGitOperation>[1]["action"],
+      more = {},
+    ) => runGitOperation(services, { projectId: id, action, ...more });
+    await run("stage", { path: "main.tex" });
+    await run("commit", { message: "One" });
+    await save(created, "One", "Two");
+    await run("stage", { path: "main.tex" });
+    await save(created, "Two", "Three");
+    const { diff } = (await run("diff", { staged: true })) as { diff: string };
+    expect(diff).toContain("-One\n+Two\n");
+    expect(await run("diff")).toMatchObject({
+      diff: expect.stringContaining("-One\n+Three\n"),
+    });
+  });
+
   test("an exported project is imported with what was just typed", async () => {
     const image = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0]);
     const { id } = await createProjectWithFiles(db, s3, {
