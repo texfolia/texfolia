@@ -29,7 +29,6 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { latex } from "@texfolia/codemirror-lang-latex";
-import { formatLatex, initTexFmt } from "@texfolia/fmt";
 import type { LintOptions } from "@texfolia/lint";
 import {
   type Ref,
@@ -52,6 +51,7 @@ import type {
   LatexAnalysis,
 } from "#lib/editor/latex/analysis/analysis.ts";
 import { latexCompletion } from "#lib/editor/latex/analysis/completion.ts";
+import { formatDocument } from "#lib/editor/latex/format.ts";
 import { toEditorDiagnostic } from "#lib/editor/latex/lint-diagnostics.ts";
 import { lintSource } from "#lib/editor/latex/linter.ts";
 import { cachedLatexMacros, mathPreview } from "#lib/editor/math/preview.ts";
@@ -167,16 +167,6 @@ const problemOf = ({ severity, message, source }: Diagnostic) => ({
 function insertText(view: EditorView, text: string) {
   view.dispatch(view.state.replaceSelection(text));
   view.focus();
-}
-
-async function formatDocument(view: EditorView) {
-  const { doc } = view.state;
-  const source = doc.toString();
-  await initTexFmt();
-  const { output } = await formatLatex(source);
-  // Someone may have typed while the formatter was loading.
-  if (view.state.doc !== doc || !output || output === source) return;
-  view.dispatch({ changes: { from: 0, to: doc.length, insert: output } });
 }
 
 function revealLine(view: EditorView, number: number) {
