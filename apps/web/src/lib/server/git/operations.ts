@@ -396,6 +396,26 @@ async function push(repo: Repository) {
  * works on a copy of the repository, while others can still use the project.
  */
 export const remoteSteps = {
+  async switchBranch(repo: Repository, { branch }: { branch?: string }) {
+    const { gitOptions, remoteUrl } = repo;
+    const ref = requireBranchName(branch);
+    if (!remoteUrl || (await git.listBranches(gitOptions)).includes(ref))
+      return;
+    const oid = await git
+      .resolveRef({ ...gitOptions, ref: `refs/remotes/origin/${ref}` })
+      .catch(() => null);
+    if (!oid) return;
+    // A clone knows of every branch, but has the commits of only one.
+    const known = await git
+      .readCommit({ ...gitOptions, oid })
+      .catch(() => null);
+    if (!known)
+      await git.fetch({
+        ...(await connectOrigin(repo)),
+        ref,
+        singleBranch: true,
+      });
+  },
   async link(repo: Repository, { remoteUrl }: { remoteUrl?: string }) {
     if (repo.remoteUrl) throw new Error("Unlink the current remote first.");
     const { url } = parseGitRemote(remoteUrl ?? "");

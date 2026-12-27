@@ -215,16 +215,35 @@ export async function cloneRemoteIntoProject(
     throw new Error("Invalid branch name");
   const dir = await mkdtemp(join(tmpdir(), "texfolia-git-"));
   try {
-    await git.clone({
-      fs,
+    const remote = {
       http,
-      dir,
       url: parseGitRemote(opts.remoteUrl).url,
-      ...(opts.branch ? { ref: opts.branch } : {}),
       ...(await gitRemoteAuth(db, auth, opts.userId, opts.remoteUrl)),
+    };
+    // Merges and the history need every commit of the branch, so no `depth`.
+    await git.clone({
+      ...remote,
+      fs,
+      dir,
+      singleBranch: true,
+      ...(opts.branch ? { ref: opts.branch } : {}),
     });
     const branch =
       (await git.currentBranch({ fs, dir })) || opts.branch || "main";
+    // The other branches are offered, and their commits fetched when needed.
+    for (const { ref, oid } of await git.listServerRefs({
+      ...remote,
+      prefix: "refs/heads/",
+    })) {
+      const name = ref.slice("refs/heads/".length);
+      if (name !== branch)
+        await git.writeRef({
+          fs,
+          dir,
+          ref: `refs/remotes/origin/${name}`,
+          value: oid,
+        });
+    }
     const files = await listFiles(dir, { worktree: true });
     await syncWorktreeToProject(db, sources, opts.projectId, files, []);
     await saveGitFs(sources, opts.projectId, dir);

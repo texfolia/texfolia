@@ -39,7 +39,10 @@ export async function isMerged(
     if (!oid) continue;
     if (
       oid === ancestor ||
-      (await git.isDescendent({ ...opts, oid, ancestor, depth: -1 }))
+      // The commits of a remote branch may not be here yet.
+      (await git
+        .isDescendent({ ...opts, oid, ancestor, depth: -1 })
+        .catch(() => false))
     )
       return true;
   }
