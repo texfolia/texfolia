@@ -93,9 +93,9 @@ export async function runGitOperation<Action extends GitAction>(
   opts: GitOperation<Action>,
 ): Promise<GitResults[Action]> {
   const { projectId, action } = opts;
-  await checkpointDrafts(db, projectId);
-
   const reads = action === "status" || action === "diff";
+  if (!reads) await checkpointDrafts(db, projectId);
+
   const dir = await mkdtemp(join(tmpdir(), "texfolia-git-"));
   const written: WrittenFile[] = [];
   let result: GitResults[Action];

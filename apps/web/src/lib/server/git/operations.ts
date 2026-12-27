@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { createTwoFilesPatch } from "diff";
@@ -21,19 +21,22 @@ import {
   updateProject,
 } from "#lib/server/git/repository.ts";
 import {
+  compareWorktree,
+  type GitFile,
   requireCleanWorktree,
   syncWorktreeToProject,
   trackedFiles,
-  writeProjectWorktreeToFs,
+  writeWorktree,
 } from "#lib/server/git/worktree.ts";
+import {
+  eachStored,
+  type ProjectNodeWithPath,
+} from "#lib/server/projects/tree.ts";
 import { isBinaryName } from "#lib/server/projects/uploads.ts";
-
-const writeWorktree = ({ db, sources, projectId, dir }: Repository) =>
-  writeProjectWorktreeToFs(db, sources, projectId, dir);
 
 const syncWorktree = async (
   { db, sources, projectId, dir, written }: Repository,
-  snapshot: Awaited<ReturnType<typeof writeWorktree>>,
+  snapshot: ProjectNodeWithPath[],
 ) =>
   syncWorktreeToProject(
     db,
@@ -63,6 +66,9 @@ async function connectOrigin({
   };
 }
 
+const decoder = new TextDecoder();
+const conflictMarker = /^(<{7}|={7}|>{7})(?: |$)/m;
+
 function requireBranchName(branch?: string) {
   const name = branch?.trim();
   if (!name || !validBranchName(name)) throw new Error("Invalid branch name");
@@ -71,7 +77,7 @@ function requireBranchName(branch?: string) {
 
 async function status(repo: Repository) {
   const { dir, gitOptions, remoteUrl } = repo;
-  await writeWorktree(repo);
+  const { files } = await compareWorktree(repo, { live: true });
   const branch = await currentBranch(repo);
   const branches = await git.listBranches(gitOptions);
   if (!branches.includes(branch)) branches.push(branch);
@@ -80,7 +86,6 @@ async function status(repo: Repository) {
         (name) => name !== "HEAD" && !branches.includes(name),
       )
     : [];
-  const matrix = await git.statusMatrix(gitOptions);
   const log = await git.log({ ...gitOptions, depth: 20 }).catch(() => []);
   return {
     ok: true,
@@ -89,16 +94,16 @@ async function status(repo: Repository) {
     remoteBranches,
     remoteUrl,
     merge: await readMerge(dir),
-    changes: matrix.flatMap(([path, head, workdir, stage]) => {
+    changes: files.flatMap(({ path, head, stage, work, ignored }) => {
       const staged = stage !== head;
-      const unstaged = stage !== workdir;
-      if (!staged && !unstaged) return [];
+      const unstaged = stage !== work;
+      if (ignored || (!staged && !unstaged)) return [];
       return [
         {
           path,
           staged,
           unstaged,
-          status: head === 0 ? "added" : workdir === 0 ? "deleted" : "modified",
+          status: !head ? "added" : work === undefined ? "deleted" : "modified",
         },
       ];
     }),
@@ -116,90 +121,90 @@ async function diff(
   repo: Repository,
   { path: only, staged }: { path?: string; staged?: boolean },
 ) {
-  const { dir, gitOptions } = repo;
-  await writeWorktree(repo);
-  const matrix = await git.statusMatrix(gitOptions);
-  const tracked = await trackedFiles(gitOptions);
-  const worktree = await listFiles(dir, { worktree: true });
+  const { gitOptions } = repo;
+  const { files } = await compareWorktree(repo, { live: true });
+  const targetOf = ({ stage, work }: GitFile) => (staged ? stage : work);
+  const changed = files.filter(
+    (file) =>
+      !file.ignored &&
+      file.head !== targetOf(file) &&
+      (!only || only === file.path),
+  );
   const read = async (oid?: string) =>
     oid ? (await git.readBlob({ ...gitOptions, oid })).blob : new Uint8Array();
-  const decoder = new TextDecoder();
-  const patches: string[] = [];
-  for (const [path, head, workdir, stage] of matrix) {
-    const target = staged ? stage : workdir;
-    if (head === target || (only && only !== path)) continue;
-    const blobs = tracked.get(path);
-    const oldBytes = await read(blobs?.head);
-    const newBytes = staged
-      ? await read(blobs?.stage)
-      : (worktree.get(path) ?? new Uint8Array());
-    patches.push(
+  const patches = new Map<string, string>();
+  await eachStored(changed, async (file) => {
+    const { path, head } = file;
+    const oldBytes = await read(head);
+    const newBytes = await (staged ? read(file.stage) : file.read());
+    patches.set(
+      path,
       isBinaryName(path) || oldBytes.includes(0) || newBytes.includes(0)
         ? `Binary file changed: ${path}\n`
         : createTwoFilesPatch(
             head ? `a/${path}` : "/dev/null",
-            target ? `b/${path}` : "/dev/null",
+            targetOf(file) === undefined ? "/dev/null" : `b/${path}`,
             decoder.decode(oldBytes),
             decoder.decode(newBytes),
           ),
     );
-  }
-  return { ok: true, diff: patches.join("\n") };
+  });
+  return {
+    ok: true,
+    diff: changed.map(({ path }) => patches.get(path)).join("\n"),
+  };
 }
 
-async function findChange(repo: Repository, path?: string) {
-  await writeWorktree(repo);
-  const matrix = await git.statusMatrix(repo.gitOptions);
-  const row = matrix.find(([filepath]) => filepath === path);
-  if (!row) throw new Error("File has no Git changes.");
-  const [filepath, head, workdir] = row;
-  return { filepath, head, workdir };
+async function findFile(repo: Repository, path?: string) {
+  const { files } = await compareWorktree(repo);
+  const file = files.find((file) => file.path === path && !file.ignored);
+  if (!file) throw new Error("File has no Git changes.");
+  return file;
 }
 
 async function stage(repo: Repository, { path }: { path?: string }) {
   const { dir, gitOptions } = repo;
-  const { filepath, workdir } = await findChange(repo, path);
-  if (workdir) await git.add({ ...gitOptions, filepath });
-  else await git.remove({ ...gitOptions, filepath });
+  const file = await findFile(repo, path);
+  const { path: filepath, work } = file;
   const merge = await readMerge(dir);
-  if (merge?.paths.includes(filepath)) {
-    if (
-      workdir &&
-      /^(<{7}|={7}|>{7})(?: |$)/m.test(
-        await readFile(join(dir, filepath), "utf8"),
-      )
-    )
-      throw new Error("Resolve the conflict markers before staging this file.");
+  const conflicted = merge?.paths.includes(filepath);
+  if (conflicted && conflictMarker.test(decoder.decode(await file.read())))
+    throw new Error("Resolve the conflict markers before staging this file.");
+  // The index still has every side of a conflict, even one that equals the file.
+  if (conflicted || work !== file.stage) {
+    await writeWorktree(dir, [file]);
+    if (work === undefined) await git.remove({ ...gitOptions, filepath });
+    else await git.add({ ...gitOptions, filepath });
+  }
+  if (merge && conflicted)
     await writeMerge(dir, {
       ...merge,
       paths: merge.paths.filter((other) => other !== filepath),
     });
-  }
   await save(repo);
   return { ok: true };
 }
 
 async function unstage(repo: Repository, { path }: { path?: string }) {
   const { dir, gitOptions } = repo;
-  const { filepath, head } = await findChange(repo, path);
+  const { path: filepath, head, stage } = await findFile(repo, path);
   if (await readMerge(dir))
     throw new Error("Finish or abort the merge before unstaging files.");
-  if (head) await git.resetIndex({ ...gitOptions, filepath });
-  else await git.remove({ ...gitOptions, filepath });
+  if (!head) await git.remove({ ...gitOptions, filepath });
+  else if (head !== stage) await git.resetIndex({ ...gitOptions, filepath });
   await save(repo);
   return { ok: true };
 }
 
 async function commit(repo: Repository, { message }: { message?: string }) {
   const { dir, gitOptions, author } = repo;
-  await writeWorktree(repo);
   const merge = await readMerge(dir);
   if (merge?.paths.length)
     throw new Error(
       "Resolve and stage each conflicted file before committing.",
     );
-  const matrix = await git.statusMatrix(gitOptions);
-  if (!merge && !matrix.some(([, head, , stage]) => head !== stage))
+  const tracked = await trackedFiles(gitOptions);
+  if (!merge && ![...tracked.values()].some((f) => f.head !== f.stage))
     throw new Error("Stage at least one change before committing.");
   const sha = await git.commit({
     ...gitOptions,
@@ -228,12 +233,13 @@ async function createBranch(repo: Repository, { branch }: { branch?: string }) {
 }
 
 async function switchBranch(repo: Repository, { branch }: { branch?: string }) {
-  const { gitOptions } = repo;
+  const { dir, gitOptions } = repo;
   const next = requireBranchName(branch);
-  const snapshot = await writeWorktree(repo);
-  await requireCleanWorktree(gitOptions);
+  const { nodes, files } = await compareWorktree(repo);
+  await requireCleanWorktree(dir, files);
+  await writeWorktree(dir, files);
   await git.checkout({ ...gitOptions, ref: next });
-  await syncWorktree(repo, snapshot);
+  await syncWorktree(repo, nodes);
   await save(repo);
   await updateProject(repo, { gitBranch: next });
   return { ok: true, branch: next };
@@ -265,7 +271,8 @@ async function abortMerge(repo: Repository) {
   const { dir, gitOptions } = repo;
   const merge = await readMerge(dir);
   if (!merge) throw new Error("There is no merge to abort.");
-  const snapshot = await writeWorktree(repo);
+  const { nodes, files } = await compareWorktree(repo);
+  await writeWorktree(dir, files);
   const [ours, theirs] = merge.parents;
   // Edits to files that the merge did not touch are not part of it.
   for (const { filepath, blob } of await changedFiles(
@@ -283,7 +290,7 @@ async function abortMerge(repo: Repository) {
     await git.resetIndex({ ...gitOptions, filepath, ref: ours });
   }
   await endMerge(dir);
-  await syncWorktree(repo, snapshot);
+  await syncWorktree(repo, nodes);
   await save(repo);
   return { ok: true, message: "Merge aborted." };
 }
@@ -332,14 +339,15 @@ async function fetch(repo: Repository) {
 async function pull(repo: Repository) {
   const { dir, gitOptions, author } = repo;
   const origin = await connectOrigin(repo);
-  const snapshot = await writeWorktree(repo);
-  await requireCleanWorktree(gitOptions);
+  const { nodes, files } = await compareWorktree(repo);
+  await requireCleanWorktree(dir, files);
   const branch = await currentBranch(repo);
   const { fetchHead } = await git.fetch({ ...origin, ref: branch });
   if (!fetchHead) throw new Error(`No origin branch named ${branch}.`);
   const head = await git
     .resolveRef({ ...gitOptions, ref: "HEAD" })
     .catch(() => null);
+  await writeWorktree(dir, files);
   let conflict = false;
   if (!head) {
     await git.branch({
@@ -351,14 +359,15 @@ async function pull(repo: Repository) {
     await git.checkout({ ...gitOptions, ref: branch, force: true });
   } else {
     try {
-      await git.merge({
+      const { alreadyMerged } = await git.merge({
         ...gitOptions,
         ours: branch,
         theirs: `origin/${branch}`,
         author,
         abortOnConflict: false,
       });
-      await git.checkout({ ...gitOptions, ref: branch, force: true });
+      if (!alreadyMerged)
+        await git.checkout({ ...gitOptions, ref: branch, force: true });
     } catch (err) {
       if (!(err instanceof git.Errors.MergeConflictError)) throw err;
       conflict = true;
@@ -367,7 +376,7 @@ async function pull(repo: Repository) {
       await writeMerge(dir, { parents: [head, fetchHead], paths });
     }
   }
-  await syncWorktree(repo, snapshot);
+  await syncWorktree(repo, nodes);
   await save(repo);
   return {
     ok: true,

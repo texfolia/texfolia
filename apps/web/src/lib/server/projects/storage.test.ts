@@ -616,7 +616,7 @@ describe.skipIf(!runDbTests)("project storage", () => {
       MissingSourceObject,
     );
     await expect(
-      runGitOperation(services, { projectId: id, action: "status" }),
+      runGitOperation(services, { projectId: id, action: "diff" }),
     ).rejects.toThrow(node.objectKey!);
   });
 
@@ -812,6 +812,74 @@ describe.skipIf(!runDbTests)("project storage", () => {
     expect(await run("diff")).toMatchObject({
       diff: expect.stringContaining("-One\n+Three\n"),
     });
+  });
+
+  test("Git reads only the files that differ from what it has", async () => {
+    const paths = Array.from({ length: 20 }, (_, i) => `chapters/${i}.tex`);
+    const { id } = await createProjectWithFiles(db, s3, {
+      organizationId,
+      name: `Tracked ${crypto.randomUUID()}`,
+      files: paths.map((path) => ({ path, content: `${path}\n` })),
+    });
+    /** Runs Git, and lists what it asked of storage. */
+    const run = async (
+      action: Parameters<typeof runGitOperation>[1]["action"],
+      more = {},
+    ) => {
+      const sources: string[] = [];
+      const uploads: string[] = [];
+      beforeRequest = (command) => {
+        if (command instanceof PutObjectCommand)
+          uploads.push(command.input.Key!);
+        if (command instanceof GetObjectCommand)
+          sources.push(command.input.Key!);
+      };
+      const result = await runGitOperation(services, {
+        projectId: id,
+        action,
+        ...more,
+      });
+      beforeRequest = null;
+      return {
+        result,
+        sources: sources.filter((key) => key.includes("/sources/")),
+        uploads,
+      };
+    };
+    for (const path of paths) await run("stage", { path });
+    await run("commit", { message: "All" });
+    expect(await run("status")).toMatchObject({
+      result: { changes: [] },
+      sources: [],
+      uploads: [],
+    });
+    expect(await run("stage", { path: paths[0] })).toMatchObject({
+      sources: [],
+      uploads: [],
+    });
+
+    const node = (await listProjectNodes(db, id)).find(
+      ({ path }) => path === paths[3],
+    )!;
+    await (await openRoom(`${id}:${node.id}`)).read();
+    await type(id, node.id, "chapters", "edited");
+    while (
+      !(await listProjectNodes(db, id)).some(({ draft }) => draft === true)
+    )
+      await Bun.sleep(5);
+    // Looking at the live text does not store it.
+    expect(await run("status")).toMatchObject({
+      result: { changes: [{ path: paths[3], status: "modified" }] },
+      sources: [],
+      uploads: [],
+    });
+    const { sources } = await run("stage", { path: paths[3] });
+    const edited = (await listProjectNodes(db, id)).find(
+      ({ path }) => path === paths[3],
+    )!;
+    expect(sources).toEqual([edited.objectKey!]);
+    expect((await run("commit", { message: "One" })).sources).toEqual([]);
+    expect((await run("status")).result).toMatchObject({ changes: [] });
   });
 
   test("an exported project is imported with what was just typed", async () => {

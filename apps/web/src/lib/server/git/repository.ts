@@ -17,7 +17,10 @@ export interface Repository {
   sources: S3Client;
   projectId: string;
   dir: string;
-  gitOptions: { fs: typeof fs; dir: string };
+  /** The cache spares Git from parsing its packs again for every object. */
+  gitOptions: { fs: typeof fs; dir: string; cache: object };
+  /** The hash of the stored bundle, if there is one. */
+  bundleHash?: string;
   remoteUrl: string | null;
   defaultBranch: string;
   userId?: string;
@@ -48,7 +51,7 @@ export async function openRepository(
     .where(eq(project.id, opts.projectId));
   if (!repo) throw new Error("Project not found.");
   const defaultBranch = repo.gitBranch || "main";
-  await loadGitFs(
+  const bundleHash = await loadGitFs(
     sources,
     dir,
     opts.projectId,
@@ -61,7 +64,8 @@ export async function openRepository(
     sources,
     projectId: opts.projectId,
     dir,
-    gitOptions: { fs, dir },
+    gitOptions: { fs, dir, cache: {} },
+    bundleHash,
     remoteUrl: repo.gitUrl,
     defaultBranch,
     userId: opts.userId,
@@ -73,8 +77,8 @@ export async function openRepository(
   };
 }
 
-export const save = ({ sources, projectId, dir }: Repository) =>
-  saveGitFs(sources, projectId, dir);
+export const save = ({ sources, projectId, dir, bundleHash }: Repository) =>
+  saveGitFs(sources, projectId, dir, bundleHash);
 
 export const updateProject = (
   { db, projectId }: Repository,

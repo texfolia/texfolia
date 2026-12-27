@@ -12,6 +12,8 @@ import { env } from "cloudflare:workers";
 import git from "isomorphic-git";
 import * as v from "valibot";
 
+import { sha256Hex } from "#lib/server/projects/access.ts";
+
 const bundleRoot = "/repo/";
 const bundleSchema = v.record(v.string(), v.pipe(v.string(), v.base64()));
 
@@ -57,10 +59,8 @@ export async function loadGitFs(
     });
   if (response?.Body) {
     try {
-      const bundle = v.parse(
-        bundleSchema,
-        JSON.parse(await response.Body.transformToString()),
-      );
+      const body = await response.Body.transformToString();
+      const bundle = v.parse(bundleSchema, JSON.parse(body));
       for (const [key, value] of Object.entries(bundle)) {
         if (!key.startsWith(bundleRoot))
           throw new Error("Invalid Git bundle path");
@@ -85,32 +85,40 @@ export async function loadGitFs(
         await writeFile(target, Buffer.from(value, "base64"));
       }
       await readFile(join(dir, ".git", "HEAD"));
-      return;
+      return await sha256Hex(body);
     } catch {
       throw new Error("This project’s Git working copy could not be read.");
     }
   }
   if (linkedKey) throw new Error("This project’s Git working copy is missing.");
   await git.init({ fs, dir, defaultBranch });
+  return undefined;
 }
 
+/** Stores the repository, unless it is still what `storedHash` says. */
 export async function saveGitFs(
   sources: S3Client,
   projectId: string,
   dir: string,
+  storedHash?: string,
 ) {
   const files = await listFiles(join(dir, ".git"));
-  const bundle = Object.fromEntries(
-    Array.from(files, ([path, bytes]) => [
-      `${bundleRoot}.git/${path}`,
-      Buffer.from(bytes).toString("base64"),
-    ]),
+  const body = JSON.stringify(
+    Object.fromEntries(
+      [...files]
+        .toSorted(([a], [b]) => (a < b ? -1 : 1))
+        .map(([path, bytes]) => [
+          `${bundleRoot}.git/${path}`,
+          Buffer.from(bytes).toString("base64"),
+        ]),
+    ),
   );
+  if ((await sha256Hex(body)) === storedHash) return;
   await sources.send(
     new PutObjectCommand({
       Bucket: env.SOURCES_BUCKET,
       Key: gitBundleObjectKey(projectId),
-      Body: JSON.stringify(bundle),
+      Body: body,
       ContentType: "application/json",
     }),
   );
