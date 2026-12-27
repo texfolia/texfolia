@@ -129,8 +129,10 @@
     cursor: pointer;
   }
 
-  .fullWidth {
-    width: 100%;
+  .match {
+    border-radius: 2px;
+    background-color: color-mix(in srgb, var(--warning) 35%, transparent);
+    color: inherit;
   }
 
   .truncate {

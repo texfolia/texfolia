@@ -190,11 +190,11 @@ test("search, find and symbols work on the open project", async ({ page }) => {
   await openPanel(page, "Search");
   const search = page.getByRole("region", { name: "Search project files" });
   await search.getByLabel("Search query", { exact: true }).fill(sentence);
-  await search.getByRole("button", { name: "Search", exact: true }).click();
-  await search
+  const result = search
     .getByRole("list", { name: "Search results" })
-    .getByRole("button", { name: `3: ${sentence}` })
-    .click();
+    .getByRole("button", { name: `3: ${sentence}` });
+  await expect(result.locator("mark")).toHaveText(sentence);
+  await result.click();
   await expect(
     page.getByRole("tab", { name: "main.tex", exact: true, selected: true }),
   ).toBeVisible();
@@ -218,6 +218,13 @@ test("search, find and symbols work on the open project", async ({ page }) => {
   await expect(editor).toContainText("\\alpha");
   await editor.press("ControlOrMeta+z");
   await expect(editor).not.toContainText("\\alpha");
+
+  await editor.fill("repeated line\n".repeat(120));
+  await openPanel(page, "Search");
+  await search.getByLabel("Search query", { exact: true }).fill("repeated");
+  await expect(
+    search.getByText("Showing the first 100 of 120 lines."),
+  ).toBeVisible();
 });
 
 test("LaTeX problems are reported and the document can be formatted", async ({
