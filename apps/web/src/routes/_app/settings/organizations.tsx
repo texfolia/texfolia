@@ -20,6 +20,7 @@ import {
 import * as Alert from "#lib/components/ui/alert.tsx";
 import { Badge } from "#lib/components/ui/badge.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
+import { ConfirmDialog } from "#lib/components/ui/confirm-dialog.tsx";
 import * as Empty from "#lib/components/ui/empty.tsx";
 import * as Field from "#lib/components/ui/field.tsx";
 import * as Frame from "#lib/components/ui/frame.tsx";
@@ -172,6 +173,7 @@ function Organization({
 }) {
   const { user } = useSuspenseQuery(viewerQuery).data;
   const [inviting, setInviting] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
   const { id: organizationId, members, invitations, teams } = organization;
   const canManage =
     organization.role === "owner" || organization.role === "admin";
@@ -195,16 +197,20 @@ function Organization({
               Invite member
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() =>
-              onChange(() => authData(organizations.leave({ organizationId })))
-            }
-          >
+          <Button variant="ghost" size="xs" onClick={() => setIsLeaving(true)}>
             Leave
           </Button>
         </div>
+        <ConfirmDialog
+          open={isLeaving}
+          onOpenChange={setIsLeaving}
+          title={`Leave ${organization.name}?`}
+          description="You lose access to its projects right away, except those shared with you by name or link. Coming back takes a new invitation."
+          action="Leave organization"
+          onConfirm={() =>
+            onChange(() => authData(organizations.leave({ organizationId })))
+          }
+        />
       </Frame.Header>
       <Frame.Panel>
         <div className="flex flex-col gap-5">
@@ -225,63 +231,13 @@ function Organization({
           <Group title={`Members (${members.length})`}>
             <Rows>
               {members.map((member) => (
-                <Row key={member.id}>
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-sm font-medium">
-                      {member.name || member.email}
-                    </span>
-                    <span className="text-muted-foreground text-xs">
-                      {member.email}
-                    </span>
-                  </div>
-                  {canManage &&
-                  member.userId !== user?.id &&
-                  isRole(member.role) ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <OptionSelect
-                        size="sm"
-                        aria-label={`Role for ${member.email}`}
-                        options={
-                          organization.role === "owner" ||
-                          member.role === "owner"
-                            ? roleOptions
-                            : invitedRoles
-                        }
-                        value={member.role}
-                        onValueChange={(role) =>
-                          onChange(() =>
-                            authData(
-                              organizations.updateMemberRole({
-                                organizationId,
-                                memberId: member.id,
-                                role,
-                              }),
-                            ),
-                          )
-                        }
-                      />
-                      <Button
-                        variant="destructive-outline"
-                        size="xs"
-                        aria-label={`Remove ${member.email}`}
-                        onClick={() =>
-                          onChange(() =>
-                            authData(
-                              organizations.removeMember({
-                                organizationId,
-                                memberIdOrEmail: member.id,
-                              }),
-                            ),
-                          )
-                        }
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  ) : (
-                    <Badge variant="secondary">{member.role}</Badge>
-                  )}
-                </Row>
+                <Member
+                  key={member.id}
+                  member={member}
+                  organization={organization}
+                  canManage={canManage && member.userId !== user?.id}
+                  onChange={onChange}
+                />
               ))}
             </Rows>
           </Group>
@@ -369,6 +325,82 @@ function Organization({
   );
 }
 
+function Member({
+  member,
+  organization,
+  canManage,
+  onChange,
+}: {
+  member: OrganizationDetails["members"][number];
+  organization: OrganizationDetails;
+  canManage: boolean;
+  onChange: Change;
+}) {
+  const [isRemoving, setIsRemoving] = useState(false);
+  const { id: memberId, name, email, role } = member;
+  const organizationId = organization.id;
+  return (
+    <Row>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-medium">{name || email}</span>
+        <span className="text-muted-foreground text-xs">{email}</span>
+      </div>
+      {canManage && isRole(role) ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <OptionSelect
+            size="sm"
+            aria-label={`Role for ${email}`}
+            options={
+              organization.role === "owner" || role === "owner"
+                ? roleOptions
+                : invitedRoles
+            }
+            value={role}
+            onValueChange={(role) =>
+              onChange(() =>
+                authData(
+                  organizations.updateMemberRole({
+                    organizationId,
+                    memberId,
+                    role,
+                  }),
+                ),
+              )
+            }
+          />
+          <Button
+            variant="destructive-outline"
+            size="xs"
+            aria-label={`Remove ${email}`}
+            onClick={() => setIsRemoving(true)}
+          >
+            Remove
+          </Button>
+          <ConfirmDialog
+            open={isRemoving}
+            onOpenChange={setIsRemoving}
+            title={`Remove ${name || email} from ${organization.name}?`}
+            description="They lose access to its projects right away, except those shared with them by name or link. Coming back takes a new invitation."
+            action="Remove member"
+            onConfirm={() =>
+              onChange(() =>
+                authData(
+                  organizations.removeMember({
+                    organizationId,
+                    memberIdOrEmail: memberId,
+                  }),
+                ),
+              )
+            }
+          />
+        </div>
+      ) : (
+        <Badge variant="secondary">{role}</Badge>
+      )}
+    </Row>
+  );
+}
+
 function InviteForm({
   onInvite,
 }: {
@@ -422,6 +454,7 @@ function Team({
   const candidates = organization.members
     .filter(({ userId }) => !team.members.some((one) => one.userId === userId))
     .map(({ userId, email }) => ({ value: userId, label: email }));
+  const [isDeleting, setIsDeleting] = useState(false);
   const [chosen, setChosen] = useState("");
   const userId = candidates.some(({ value }) => value === chosen)
     ? chosen
@@ -435,14 +468,22 @@ function Team({
           <Button
             variant="destructive-outline"
             size="xs"
-            onClick={() =>
-              onChange(() => authData(organizations.removeTeam(scope)))
-            }
+            onClick={() => setIsDeleting(true)}
           >
             Delete team
           </Button>
         )}
       </div>
+      <ConfirmDialog
+        open={isDeleting}
+        onOpenChange={setIsDeleting}
+        title={`Delete the team ${team.name}?`}
+        description="Its members lose the project access that the team gives them. They stay in the organization."
+        action="Delete team"
+        onConfirm={() =>
+          onChange(() => authData(organizations.removeTeam(scope)))
+        }
+      />
       {canManage && candidates.length > 0 && (
         <div className="flex flex-wrap items-end gap-2">
           <OptionSelect

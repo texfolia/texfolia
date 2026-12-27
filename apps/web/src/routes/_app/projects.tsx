@@ -25,6 +25,7 @@ import * as Alert from "#lib/components/ui/alert.tsx";
 import * as Avatar from "#lib/components/ui/avatar.tsx";
 import { Badge } from "#lib/components/ui/badge.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
+import { ConfirmDialog } from "#lib/components/ui/confirm-dialog.tsx";
 import * as Dialog from "#lib/components/ui/dialog.tsx";
 import * as Empty from "#lib/components/ui/empty.tsx";
 import * as Field from "#lib/components/ui/field.tsx";
@@ -117,6 +118,7 @@ function ProjectList({ trashed }: { trashed: boolean }) {
     project: Project;
     field: "name" | "tags";
   } | null>(null);
+  const [deleting, setDeleting] = useState<Project | null>(null);
   const change = useProjectChange();
   const copy = useProjectCopy();
 
@@ -156,6 +158,7 @@ function ProjectList({ trashed }: { trashed: boolean }) {
     onChange: change.mutate,
     onCopy: copy.mutate,
     onEdit: setEditing,
+    onDelete: setDeleting,
   };
 
   return (
@@ -305,6 +308,19 @@ function ProjectList({ trashed }: { trashed: boolean }) {
 
       <NewProjectDialog open={creating} onOpenChange={setCreating} />
       <EditDialog editing={editing} onClose={() => setEditing(null)} />
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        title={`Delete ${deleting?.name ?? "project"} forever?`}
+        description="Its files, Git history, comments and PDFs are lost for everyone. This cannot be undone."
+        action="Delete forever"
+        onConfirm={() =>
+          deleting &&
+          change.mutate({ action: "delete", projectId: deleting.id })
+        }
+      />
     </>
   );
 }
@@ -389,6 +405,7 @@ type ProjectActions = {
   onChange: (change: ProjectChange) => void;
   onCopy: (projectId: string) => void;
   onEdit: (editing: { project: Project; field: "name" | "tags" }) => void;
+  onDelete: (project: Project) => void;
 };
 
 function ProjectCard({
@@ -450,9 +467,7 @@ function ProjectCard({
           <Button
             size="xs"
             variant="destructive-outline"
-            onClick={() =>
-              actions.onChange({ action: "delete", projectId: id })
-            }
+            onClick={() => actions.onDelete(project)}
           >
             Delete forever
           </Button>
@@ -532,6 +547,7 @@ function ProjectMenu({
   onChange,
   onCopy,
   onEdit,
+  onDelete,
 }: ProjectActions & { project: Project }) {
   const projectId = project.id;
   return (
@@ -566,8 +582,7 @@ function ProjectMenu({
             <Menu.Item
               value="delete"
               variant="destructive"
-              data-agent-confirm="Deletes the project and all its files"
-              onSelect={() => onChange({ action: "delete", projectId })}
+              onSelect={() => onDelete(project)}
             >
               Delete forever
             </Menu.Item>

@@ -74,6 +74,28 @@ test("a project is copied with its files, as often as wanted", async ({
   ).toBeVisible();
 });
 
+test("deleting a project forever asks first", async ({ page }) => {
+  await createProject(page, "Keep me");
+  await page.getByRole("link", { name: "All projects", exact: true }).click();
+  await projectAction(page, "Keep me", "Move to trash");
+  await page.getByRole("link", { name: "Trash", exact: true }).click();
+
+  const project = projectRow(page, "Keep me");
+  const remove = project.getByRole("button", { name: "Delete forever" });
+  const question = page.getByRole("alertdialog", {
+    name: "Delete Keep me forever?",
+  });
+  await remove.click();
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toBeHidden();
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(project).toBeVisible();
+
+  await projectAction(page, "Keep me", "Delete forever");
+  await question.getByRole("button", { name: "Delete forever" }).click();
+  await expect(page.getByText("Trash is empty")).toBeVisible();
+});
+
 test("an uploaded project keeps its files, and private tags filter the list", async ({
   page,
 }) => {

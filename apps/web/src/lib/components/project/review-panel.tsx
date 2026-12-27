@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 
 import { Badge } from "#lib/components/ui/badge.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
+import { ConfirmDialog } from "#lib/components/ui/confirm-dialog.tsx";
 import * as Empty from "#lib/components/ui/empty.tsx";
 import * as Field from "#lib/components/ui/field.tsx";
 import { Input } from "#lib/components/ui/input.tsx";
@@ -240,6 +241,7 @@ function ReviewItem({
   const path = useProject(
     ({ nodes }) => nodes.find(({ id }) => id === thread.nodeId)?.path,
   );
+  const [isDeleting, setIsDeleting] = useState(false);
   const line = thread.startLine ?? 1;
   const [comment, ...replies] = thread.comments;
   const decide = (action: "resolve" | "reject" | "reopen" | "delete") =>
@@ -318,11 +320,19 @@ function ReviewItem({
           size="icon-xs"
           variant="ghost"
           aria-label="Delete thread"
-          onClick={() => decide("delete")}
+          onClick={() => setIsDeleting(true)}
         >
           <Trash2 aria-hidden="true" />
         </Button>
       </div>
+      <ConfirmDialog
+        open={isDeleting}
+        onOpenChange={setIsDeleting}
+        title={`Delete this ${kind} by ${thread.authorName}?`}
+        description={`The ${kind} and its replies are lost for everyone.`}
+        action="Delete thread"
+        onConfirm={() => decide("delete")}
+      />
 
       {status === "open" && (
         <form

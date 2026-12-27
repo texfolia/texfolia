@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import * as Alert from "#lib/components/ui/alert.tsx";
 import { Badge } from "#lib/components/ui/badge.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
+import { ConfirmDialog } from "#lib/components/ui/confirm-dialog.tsx";
 import * as Dialog from "#lib/components/ui/dialog.tsx";
 import { Input } from "#lib/components/ui/input.tsx";
 import { OptionSelect, optionsOf } from "#lib/components/ui/option-select.tsx";
@@ -106,17 +107,12 @@ function Sharing() {
                 {role}
               </Badge>
               {canManage && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Remove ${name}`}
-                  onClick={() =>
+                <RemovePerson
+                  name={name || email}
+                  onRemove={() =>
                     change.mutate({ action: "remove", userId: id })
                   }
-                >
-                  <Trash2 aria-hidden="true" />
-                </Button>
+                />
               )}
             </Person>
           ))}
@@ -139,24 +135,14 @@ function Sharing() {
                 {sharing?.links.map(({ id, role }, index) => {
                   const label = `${linkLabels[role]} link ${index + 1}`;
                   return (
-                    <div
+                    <ShareLink
                       key={id}
-                      className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-[0.8125rem]"
-                    >
-                      <span className={styles.truncate}>{label}</span>
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="ghost"
-                        aria-label={`Revoke ${label}`}
-                        onClick={() => {
-                          link.reset();
-                          change.mutate({ action: "revoke-link", linkId: id });
-                        }}
-                      >
-                        Revoke
-                      </Button>
-                    </div>
+                      label={label}
+                      onRevoke={() => {
+                        link.reset();
+                        change.mutate({ action: "revoke-link", linkId: id });
+                      }}
+                    />
                   );
                 })}
               </div>
@@ -194,6 +180,69 @@ function Person({
         {email && <div className={styles.tabular}>{email}</div>}
       </div>
       <div className="flex items-center gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+function RemovePerson({
+  name,
+  onRemove,
+}: {
+  name: string;
+  onRemove: () => void;
+}) {
+  const [isRemoving, setIsRemoving] = useState(false);
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label={`Remove ${name}`}
+        onClick={() => setIsRemoving(true)}
+      >
+        <Trash2 aria-hidden="true" />
+      </Button>
+      <ConfirmDialog
+        open={isRemoving}
+        onOpenChange={setIsRemoving}
+        title={`Remove ${name} from this project?`}
+        description="They lose the access given here right away, even while they edit. Their edits and comments stay."
+        action="Remove person"
+        onConfirm={onRemove}
+      />
+    </>
+  );
+}
+
+function ShareLink({
+  label,
+  onRevoke,
+}: {
+  label: string;
+  onRevoke: () => void;
+}) {
+  const [isRevoking, setIsRevoking] = useState(false);
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-[0.8125rem]">
+      <span className={styles.truncate}>{label}</span>
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        aria-label={`Revoke ${label}`}
+        onClick={() => setIsRevoking(true)}
+      >
+        Revoke
+      </Button>
+      <ConfirmDialog
+        open={isRevoking}
+        onOpenChange={setIsRevoking}
+        title={`Revoke ${label}?`}
+        description="It stops working for good, and everyone who joined with it loses access."
+        action="Revoke link"
+        onConfirm={onRevoke}
+      />
     </div>
   );
 }
