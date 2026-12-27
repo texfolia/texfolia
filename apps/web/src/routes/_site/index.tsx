@@ -64,18 +64,6 @@ const compilerSpecs = [
     detail: "Choose the engine that matches your document class and packages.",
   },
   {
-    value: "5 min",
-    label: "Priority build timeout",
-    detail:
-      "Pro and Team plans give long documents and complex figures more time to compile.",
-  },
-  {
-    value: "50 MiB",
-    label: "Project size limit",
-    detail:
-      "Keep chapters, high-resolution figures, custom class files, and bibliographies in one repository.",
-  },
-  {
     value: `${compileOverageRate}/hr`,
     label: "Extra compile time",
     detail:
@@ -250,7 +238,7 @@ function HomePage() {
             href="https://docs.texfolia.com/compiling/"
             label="Cloud compilation docs"
           />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {compilerSpecs.map((spec) => (
               <Card.Root key={spec.value}>
                 <Card.Content>

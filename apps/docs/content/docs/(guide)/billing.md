@@ -11,9 +11,7 @@ Prices are in US dollars, per month, before tax.
 | Git      | GitHub and GitLab | GitHub and GitLab | GitHub and GitLab                       |
 | AI agent | Not included      | Model cost + 20%  | Organization projects; model cost + 20% |
 
-See [Pricing](https://app.texfolia.com/pricing) for current upload, storage,
-collaborator, and compile timeout limits. Compiling on every plan is subject to
-fair use.
+Compiling on every plan is subject to fair use.
 
 ## Pro
 

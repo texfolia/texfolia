@@ -40,11 +40,7 @@ const plans = [
     featured: true,
     cta: "Upgrade to Pro",
     href: "/settings/billing",
-    features: [
-      "Priority compile queue & 5-min timeout",
-      "Git sync",
-      "Managed AI assistant credits",
-    ],
+    features: ["Git sync", "Managed AI assistant credits"],
   },
   {
     name: "Team",
