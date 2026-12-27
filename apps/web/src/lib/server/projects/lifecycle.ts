@@ -15,7 +15,7 @@ import {
 } from "#lib/server/db/schema.ts";
 import {
   canManage,
-  resolveProjectAccess,
+  requireProjectAccess,
 } from "#lib/server/projects/access.ts";
 import {
   discardProject,
@@ -189,33 +189,27 @@ export async function createProjectWithFiles(
         await ensureFolderPath(tx, created.id, file.path);
         continue;
       }
-      const saved = await writeProjectFileByPath(
-        tx,
-        sources,
-        created.id,
-        file.path,
-        file.content,
-        {
-          kind: file.kind,
-          contentType: file.contentType,
-        },
-      );
-      if (!saved.ok)
-        throw new RequestError(saved.status, `${file.path}: ${saved.error}`);
+      const { path, content, kind, contentType } = file;
+      await writeProjectFileByPath(tx, sources, created.id, path, content, {
+        kind,
+        contentType,
+      }).catch((error: unknown) => {
+        if (!(error instanceof RequestError)) throw error;
+        throw new RequestError(error.status, `${path}: ${error.message}`);
+      });
     }
 
     if (!hasToml && (opts.engine || opts.mainFile)) {
       const lines = ["[compile]"];
       if (opts.mainFile) lines.push(`main = ${JSON.stringify(opts.mainFile)}`);
       if (opts.engine) lines.push(`engine = ${JSON.stringify(opts.engine)}`);
-      const saved = await writeProjectFileByPath(
+      await writeProjectFileByPath(
         tx,
         sources,
         created.id,
         CONFIG_FILENAME,
         `${lines.join("\n")}\n`,
       );
-      if (!saved.ok) throw new Error(saved.error);
     }
 
     return created;
@@ -238,17 +232,9 @@ export async function duplicateProject(
   sourceProjectId: string,
   userId: string,
   targetOrganizationId: string,
-): Promise<
-  | { ok: true; project: typeof project.$inferSelect }
-  | { ok: false; status: number; error: string }
-> {
-  const access = await resolveProjectAccess(db, sourceProjectId, userId);
-  if (!access) {
-    return { ok: false, status: 404, error: "Project not found" };
-  }
-
-  const stored = await checkpointDrafts(db, sourceProjectId);
-  if (!stored.ok) return stored;
+) {
+  const access = await requireProjectAccess(db, sourceProjectId, { userId });
+  await checkpointDrafts(db, sourceProjectId);
   const files = await withProjectObjects(db, sourceProjectId, async (tx) => {
     const nodes = await listProjectNodes(tx, sourceProjectId);
     return Promise.all(
@@ -260,12 +246,11 @@ export async function duplicateProject(
     );
   });
 
-  const created = await createProjectWithFiles(db, sources, {
+  return createProjectWithFiles(db, sources, {
     organizationId: targetOrganizationId,
     name: `${access.project.name} (Copy)`,
     files,
   });
-  return { ok: true, project: created };
 }
 
 export async function renameProject(
@@ -273,20 +258,12 @@ export async function renameProject(
   projectId: string,
   userId: string,
   name: string,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const trimmed = name.trim();
-  if (!trimmed || trimmed.length > 160) {
-    return { ok: false, status: 400, error: "Invalid project name" };
-  }
-  const access = await resolveProjectAccess(db, projectId, userId);
-  if (!access || !canManage(access.role)) {
-    return { ok: false, status: 403, error: "Forbidden" };
-  }
+) {
+  await requireProjectAccess(db, projectId, { userId }, canManage);
   await db
     .update(project)
-    .set({ name: trimmed, updatedAt: new Date() })
+    .set({ name, updatedAt: new Date() })
     .where(eq(project.id, projectId));
-  return { ok: true };
 }
 
 async function projectStorageBytes(db: Db | Transaction, projectId: string) {
@@ -301,17 +278,11 @@ async function projectStorageBytes(db: Db | Transaction, projectId: string) {
   return BigInt(row?.bytes ?? 0);
 }
 
-export async function trashProject(
-  db: Db,
-  projectId: string,
-  userId: string,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const access = await resolveProjectAccess(db, projectId, userId);
-  if (!access || !canManage(access.role)) {
-    return { ok: false, status: 403, error: "Forbidden" };
-  }
+export async function trashProject(db: Db, projectId: string, userId: string) {
+  const {
+    project: { organizationId },
+  } = await requireProjectAccess(db, projectId, { userId }, canManage);
   await db.transaction(async (tx) => {
-    const organizationId = access.project.organizationId;
     await lockOrganizationWallet(tx, organizationId);
     const [updated] = await tx
       .update(project)
@@ -321,41 +292,36 @@ export async function trashProject(
     if (updated) await accountForStorage(tx, organizationId);
   });
   await accessChanged(db, [projectId]);
-  return { ok: true };
 }
 
 export async function restoreProject(
   db: Db,
   projectId: string,
   userId: string,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const access = await resolveProjectAccess(db, projectId, userId, null, {
+) {
+  const {
+    project: { organizationId },
+  } = await requireProjectAccess(db, projectId, { userId }, canManage, {
     includeDeleted: true,
   });
-  if (!access || !canManage(access.role)) {
-    return { ok: false, status: 403, error: "Forbidden" };
-  }
-  return db.transaction(async (tx) => {
-    const organizationId = access.project.organizationId;
+  await db.transaction(async (tx) => {
     await lockOrganizationWallet(tx, organizationId);
-    const [deleted] = await tx
+    const [stored] = await tx
       .select({ deletedAt: project.deletedAt })
       .from(project)
       .where(eq(project.id, projectId));
-    if (!deleted) return { ok: false, status: 404, error: "Project not found" };
-    if (!deleted.deletedAt) return { ok: true };
+    if (!stored) throw new RequestError(404, "Project not found");
+    if (!stored.deletedAt) return;
 
-    const storage = await accountForStorage(
+    await accountForStorage(
       tx,
       organizationId,
       await projectStorageBytes(tx, projectId),
     );
-    if (!storage.ok) return storage;
     await tx
       .update(project)
       .set({ deletedAt: null, updatedAt: new Date() })
       .where(eq(project.id, projectId));
-    return { ok: true };
   });
 }
 
@@ -363,21 +329,18 @@ export async function permanentlyDeleteProject(
   db: Db,
   projectId: string,
   userId: string,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const access = await resolveProjectAccess(db, projectId, userId, null, {
+) {
+  const {
+    project: { organizationId },
+  } = await requireProjectAccess(db, projectId, { userId }, canManage, {
     includeDeleted: true,
   });
-  if (!access || !canManage(access.role)) {
-    return { ok: false, status: 403, error: "Forbidden" };
-  }
   await db.transaction(async (tx) => {
-    const organizationId = access.project.organizationId;
     await lockOrganizationWallet(tx, organizationId);
     await discardProject(tx, { organizationId, projectId });
     await tx.delete(project).where(eq(project.id, projectId));
     await accountForStorage(tx, organizationId);
   });
-  return { ok: true };
 }
 
 export async function setProjectTags(
@@ -385,11 +348,8 @@ export async function setProjectTags(
   projectId: string,
   userId: string,
   rawNames: string[],
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const access = await resolveProjectAccess(db, projectId, userId);
-  if (!access) {
-    return { ok: false, status: 403, error: "Forbidden" };
-  }
+) {
+  await requireProjectAccess(db, projectId, { userId });
   const names = Array.from(
     new Set(rawNames.map((n) => n.trim()).filter(Boolean)),
   ).slice(0, 20);
@@ -429,6 +389,4 @@ export async function setProjectTags(
       .values({ projectId, tagId })
       .onConflictDoNothing();
   }
-
-  return { ok: true };
 }

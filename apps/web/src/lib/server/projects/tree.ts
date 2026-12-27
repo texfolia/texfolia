@@ -7,6 +7,7 @@ import {
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
+import { RequestError } from "#lib/request-error.ts";
 import { lockOrganizationWallet } from "#lib/server/billing/ledger.ts";
 import { accountForStorage } from "#lib/server/billing/storage.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
@@ -164,6 +165,7 @@ export async function readNodeBytes(
   return (await readObject(sources, objectKey)).transformToByteArray();
 }
 
+/** Takes the wallet lock that every change to a project's files needs. */
 export async function lockProjectStorage(
   db: Db | Transaction,
   projectId: string,
@@ -172,43 +174,77 @@ export async function lockProjectStorage(
     .select({ organizationId: project.organizationId })
     .from(project)
     .where(eq(project.id, projectId));
-  if (!row) return null;
-  await lockOrganizationWallet(db, row.organizationId);
+  if (row) await lockOrganizationWallet(db, row.organizationId);
   const [active] = await db
-    .select({ id: project.id })
+    .select({ organizationId: project.organizationId })
     .from(project)
     .where(and(eq(project.id, projectId), isNull(project.deletedAt)));
-  return active ? row.organizationId : null;
+  if (!active) throw new RequestError(404, "Project not found");
+  return active.organizationId;
 }
 
+const defaultContentType = {
+  text: "text/plain; charset=utf-8",
+  binary: "application/octet-stream",
+};
+
+/** Works out where a file is stored: objects are named by their content. */
+async function sourceObject(
+  projectId: string,
+  kind: "text" | "binary",
+  content: string | Uint8Array,
+  contentType = defaultContentType[kind],
+) {
+  const bytes =
+    typeof content === "string" ? new TextEncoder().encode(content) : content;
+  const maxBytes =
+    kind === "text" ? MAX_TEXT_FILE_BYTES : MAX_BINARY_FILE_BYTES;
+  if (bytes.byteLength > maxBytes)
+    throw new RequestError(413, "File exceeds maximum size limit");
+  const objectKey = `projects/${projectId}/sources/${await sha256Hex(bytes)}`;
+  return { objectKey, bytes, contentType };
+}
+
+async function putObject(
+  sources: S3Client,
+  { objectKey, bytes, contentType }: Awaited<ReturnType<typeof sourceObject>>,
+) {
+  const { env } = await import("cloudflare:workers");
+  await sources.send(
+    new PutObjectCommand({
+      Bucket: env.SOURCES_BUCKET,
+      Key: objectKey,
+      Body: bytes,
+      ContentType: contentType,
+    }),
+  );
+}
+
+/** Replaces what a file holds. Returns the key of its new object. */
 export async function saveNodeContent(
   db: Db | Transaction,
   sources: S3Client,
   projectId: string,
   nodeId: string,
   content: string | Uint8Array,
-  contentType = "text/plain; charset=utf-8",
   opts: {
+    contentType?: string;
     expectedObjectKey?: string | null;
     /** The content is the live text, so nothing is left to store. */
     storesDraft?: boolean;
   } = {},
-): Promise<
-  | { ok: true; objectKey: string; sizeBytes: number; updatedAt: Date }
-  | { ok: false; status: number; error: string }
-> {
-  const bytes =
-    typeof content === "string" ? new TextEncoder().encode(content) : content;
-  const maxBytes =
-    typeof content === "string" ? MAX_TEXT_FILE_BYTES : MAX_BINARY_FILE_BYTES;
-  if (bytes.byteLength > maxBytes) {
-    return { ok: false, status: 413, error: "File exceeds maximum size limit" };
-  }
+): Promise<string> {
+  const object = await sourceObject(
+    projectId,
+    typeof content === "string" ? "text" : "binary",
+    content,
+    opts.contentType,
+  );
+  const { objectKey } = object;
+  const sizeBytes = BigInt(object.bytes.byteLength);
 
   return db.transaction(async (tx) => {
     const organizationId = await lockProjectStorage(tx, projectId);
-    if (!organizationId)
-      return { ok: false, status: 404, error: "Project not found" } as const;
     const [existing] = await tx
       .select()
       .from(projectNode)
@@ -218,49 +254,19 @@ export async function saveNodeContent(
           eq(projectNode.projectId, projectId),
           isNull(projectNode.deletedAt),
         ),
-      )
-      .limit(1);
-
-    if (!existing) {
-      return { ok: false, status: 404, error: "File not found" } as const;
-    }
-    if (existing.kind === "folder") {
-      return {
-        ok: false,
-        status: 400,
-        error: "Cannot write content to a folder",
-      } as const;
-    }
+      );
+    if (!existing) throw new RequestError(404, "File not found");
+    if (existing.kind === "folder")
+      throw new RequestError(400, "Cannot write content to a folder");
     if (
       opts.expectedObjectKey !== undefined &&
       existing.objectKey !== opts.expectedObjectKey
-    ) {
-      return {
-        ok: false,
-        status: 409,
-        error: "File changed on server; reload and retry",
-      } as const;
-    }
+    )
+      throw new RequestError(409, "File changed on server; reload and retry");
 
-    const storage = await accountForStorage(
-      tx,
-      organizationId,
-      BigInt(bytes.byteLength) - existing.sizeBytes,
-    );
-    if (!storage.ok) return storage;
-
-    const hash = await sha256Hex(bytes);
-    const objectKey = `projects/${projectId}/sources/${hash}`;
+    await accountForStorage(tx, organizationId, sizeBytes - existing.sizeBytes);
     if (objectKey !== existing.objectKey) {
-      const { env } = await import("cloudflare:workers");
-      await sources.send(
-        new PutObjectCommand({
-          Bucket: env.SOURCES_BUCKET,
-          Key: objectKey,
-          Body: bytes,
-          ContentType: contentType,
-        }),
-      );
+      await putObject(sources, object);
       await discardObjects(tx, {
         organizationId,
         projectId,
@@ -269,59 +275,32 @@ export async function saveNodeContent(
       });
     }
 
-    const now = new Date();
-    const [updated] = await tx
+    const updatedAt = new Date();
+    await tx
       .update(projectNode)
       .set({
         objectKey,
         ...(opts.storesDraft ? { draft: false } : {}),
-        sizeBytes: BigInt(bytes.byteLength),
-        updatedAt: now,
+        sizeBytes,
+        updatedAt,
       })
-      .where(
-        and(
-          eq(projectNode.id, nodeId),
-          eq(projectNode.projectId, projectId),
-          isNull(projectNode.deletedAt),
-          opts.expectedObjectKey === undefined
-            ? undefined
-            : opts.expectedObjectKey === null
-              ? isNull(projectNode.objectKey)
-              : eq(projectNode.objectKey, opts.expectedObjectKey),
-        ),
-      )
-      .returning({ id: projectNode.id });
-
-    if (!updated) {
-      return {
-        ok: false,
-        status: 409,
-        error: "File changed on server; reload and retry",
-      } as const;
-    }
-
+      .where(eq(projectNode.id, nodeId));
     await tx
       .update(project)
-      .set({ updatedAt: now })
+      .set({ updatedAt })
       .where(eq(project.id, projectId));
-
-    return {
-      ok: true,
-      objectKey,
-      sizeBytes: bytes.byteLength,
-      updatedAt: now,
-    } as const;
+    return objectKey;
   });
 }
 
-async function assertValidParentFolder(
+async function requireParentFolder(
   db: Db | Transaction,
   projectId: string,
   parentId: string | null,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  if (!parentId) return { ok: true };
+) {
+  if (!parentId) return;
   const [parent] = await db
-    .select({ id: projectNode.id, kind: projectNode.kind })
+    .select({ kind: projectNode.kind })
     .from(projectNode)
     .where(
       and(
@@ -329,15 +308,10 @@ async function assertValidParentFolder(
         eq(projectNode.projectId, projectId),
         isNull(projectNode.deletedAt),
       ),
-    )
-    .limit(1);
-  if (!parent) {
-    return { ok: false, status: 404, error: "Parent folder not found" };
-  }
-  if (parent.kind !== "folder") {
-    return { ok: false, status: 400, error: "Parent must be a folder" };
-  }
-  return { ok: true };
+    );
+  if (!parent) throw new RequestError(404, "Parent folder not found");
+  if (parent.kind !== "folder")
+    throw new RequestError(400, "Parent must be a folder");
 }
 
 export async function ensureFolderPath(
@@ -402,65 +376,23 @@ export async function createProjectNode(
     content?: string | Uint8Array;
     contentType?: string;
   },
-): Promise<
-  | {
-      ok: true;
-      node: typeof projectNode.$inferSelect;
-      nodes: ProjectNodeWithPath[];
-    }
-  | { ok: false; status: number; error: string }
-> {
+): Promise<{ id: string; objectKey: string | null }> {
   const name = sanitizeNodeName(input.name);
-  if (!name) {
-    return { ok: false, status: 400, error: "Invalid file or folder name" };
-  }
-  const kind = input.kind ?? "text";
-  const parentId = input.parentId ?? null;
+  if (!name) throw new RequestError(400, "Invalid file or folder name");
+  const { kind = "text", parentId = null, content = "", contentType } = input;
+  const object =
+    kind === "folder"
+      ? null
+      : await sourceObject(projectId, kind, content, contentType);
+  const sizeBytes = BigInt(object?.bytes.byteLength ?? 0);
 
   return db.transaction(async (tx) => {
     const organizationId = await lockProjectStorage(tx, projectId);
-    if (!organizationId)
-      return { ok: false, status: 404, error: "Project not found" } as const;
-    const parentCheck = await assertValidParentFolder(tx, projectId, parentId);
-    if (!parentCheck.ok) return parentCheck;
-
-    let objectKey: string | null = null;
-    let sizeBytes = 0n;
-    if (kind !== "folder") {
-      const rawContent = input.content ?? "";
-      const bytes =
-        typeof rawContent === "string"
-          ? new TextEncoder().encode(rawContent)
-          : rawContent;
-      const maxBytes =
-        kind === "text" ? MAX_TEXT_FILE_BYTES : MAX_BINARY_FILE_BYTES;
-      if (bytes.byteLength > maxBytes) {
-        return {
-          ok: false,
-          status: 413,
-          error: "File exceeds maximum size limit",
-        } as const;
-      }
-      sizeBytes = BigInt(bytes.byteLength);
-      const storage = await accountForStorage(tx, organizationId, sizeBytes);
-      if (!storage.ok) return storage;
-      const hash = await sha256Hex(bytes);
-      objectKey = `projects/${projectId}/sources/${hash}`;
-      const { env } = await import("cloudflare:workers");
-      await sources.send(
-        new PutObjectCommand({
-          Bucket: env.SOURCES_BUCKET,
-          Key: objectKey,
-          Body: bytes,
-          ContentType:
-            input.contentType ??
-            (kind === "text"
-              ? "text/plain; charset=utf-8"
-              : "application/octet-stream"),
-        }),
-      );
+    await requireParentFolder(tx, projectId, parentId);
+    if (object) {
+      await accountForStorage(tx, organizationId, sizeBytes);
+      await putObject(sources, object);
     }
-
     const [node] = await tx
       .insert(projectNode)
       .values({
@@ -468,18 +400,15 @@ export async function createProjectNode(
         parentId,
         name,
         kind,
-        objectKey,
+        objectKey: object?.objectKey,
         sizeBytes,
       })
-      .returning();
-
+      .returning({ id: projectNode.id, objectKey: projectNode.objectKey });
     await tx
       .update(project)
       .set({ updatedAt: new Date() })
       .where(eq(project.id, projectId));
-
-    const nodes = await listProjectNodes(tx, projectId);
-    return { ok: true, node, nodes } as const;
+    return node!;
   });
 }
 
@@ -494,90 +423,43 @@ export async function writeProjectFileByPath(
     contentType?: string;
     expectedObjectKey?: string | null;
   } = {},
-): Promise<
-  | {
-      ok: true;
-      nodeId: string;
-      path: string;
-      objectKey: string;
-      sizeBytes: number;
-    }
-  | { ok: false; status: number; error: string }
-> {
-  const normalized = normalizeRelativePath(rawPath);
-  if (!normalized) {
-    return { ok: false, status: 400, error: "Invalid file path" };
-  }
-
+): Promise<{ nodeId: string; path: string; objectKey: string }> {
+  const path = normalizeRelativePath(rawPath);
+  if (!path) throw new RequestError(400, "Invalid file path");
   const kind = opts.kind ?? (typeof content === "string" ? "text" : "binary");
-  const nodes = await listProjectNodes(db, projectId);
-  const existing = nodes.find((n) => n.path === normalized);
+  const { contentType, expectedObjectKey } = opts;
+  const existing = (await listProjectNodes(db, projectId)).find(
+    (node) => node.path === path,
+  );
 
   if (existing) {
-    if (existing.kind === "folder") {
-      return {
-        ok: false,
-        status: 400,
-        error: `Cannot overwrite folder at ${normalized}`,
-      };
-    }
-    if (opts.expectedObjectKey !== undefined && existing.kind !== kind) {
-      return {
-        ok: false,
-        status: 409,
-        error: "File type does not match current file",
-      };
-    }
-    const saved = await saveNodeContent(
+    if (existing.kind === "folder")
+      throw new RequestError(400, `Cannot overwrite folder at ${path}`);
+    if (expectedObjectKey !== undefined && existing.kind !== kind)
+      throw new RequestError(409, "File type does not match current file");
+    const objectKey = await saveNodeContent(
       db,
       sources,
       projectId,
       existing.id,
       content,
-      opts.contentType ??
-        (kind === "text"
-          ? "text/plain; charset=utf-8"
-          : "application/octet-stream"),
-      { expectedObjectKey: opts.expectedObjectKey },
+      { contentType, expectedObjectKey },
     );
-    if (!saved.ok) return saved;
-    return {
-      ok: true,
-      nodeId: existing.id,
-      path: normalized,
-      objectKey: saved.objectKey,
-      sizeBytes: saved.sizeBytes,
-    };
+    return { nodeId: existing.id, path, objectKey };
   }
 
-  if (opts.expectedObjectKey !== undefined && opts.expectedObjectKey !== null) {
-    return {
-      ok: false,
-      status: 409,
-      error: "File changed on server; reload and retry",
-    };
-  }
-  const parts = normalized.split("/");
-  const name = parts.pop()!;
-  const dirPath = parts.join("/");
-  const parentId = await ensureFolderPath(db, projectId, dirPath);
-
+  if (expectedObjectKey != null)
+    throw new RequestError(409, "File changed on server; reload and retry");
+  const folders = path.split("/");
+  const name = folders.pop()!;
   const created = await createProjectNode(db, sources, projectId, {
     name,
     kind,
-    parentId,
+    parentId: await ensureFolderPath(db, projectId, folders.join("/")),
     content,
-    contentType: opts.contentType,
+    contentType,
   });
-  if (!created.ok) return created;
-
-  return {
-    ok: true,
-    nodeId: created.node.id,
-    path: normalized,
-    objectKey: created.node.objectKey ?? "",
-    sizeBytes: Number(created.node.sizeBytes),
-  };
+  return { nodeId: created.id, path, objectKey: created.objectKey! };
 }
 
 export const renameMoveNodeSchema = v.object({
@@ -592,48 +474,28 @@ export async function renameOrMoveProjectNode(
   db: Db | Transaction,
   projectId: string,
   { nodeId, name, parentId }: v.InferOutput<typeof renameMoveNodeSchema>,
-): Promise<
-  | { ok: true; nodes: ProjectNodeWithPath[] }
-  | { ok: false; status: number; error: string }
-> {
+) {
   const nodes = await listProjectNodes(db, projectId);
-  const target = nodes.find((n) => n.id === nodeId);
-  if (!target) {
-    return { ok: false, status: 404, error: "File or folder not found" };
-  }
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  if (!byId.has(nodeId))
+    throw new RequestError(404, "File or folder not found");
 
   const updates: Partial<typeof projectNode.$inferInsert> = {
     updatedAt: new Date(),
   };
-
   if (name !== undefined) {
     const safeName = sanitizeNodeName(name);
-    if (!safeName) {
-      return { ok: false, status: 400, error: "Invalid file or folder name" };
-    }
+    if (!safeName) throw new RequestError(400, "Invalid file or folder name");
     updates.name = safeName;
   }
-
   if (parentId !== undefined) {
-    const parentCheck = await assertValidParentFolder(db, projectId, parentId);
-    if (!parentCheck.ok) return parentCheck;
-
-    // Prevent moving a folder into itself or any of its descendants.
-    if (parentId !== null) {
-      const byId = new Map(nodes.map((n) => [n.id, n]));
-      let cursor: string | null = parentId;
-      while (cursor) {
-        if (cursor === nodeId) {
-          return {
-            ok: false,
-            status: 400,
-            error: "Cannot move a folder into itself or its descendant",
-          };
-        }
-        cursor = byId.get(cursor)?.parentId ?? null;
-      }
-    }
-
+    await requireParentFolder(db, projectId, parentId);
+    for (let id = parentId; id; id = byId.get(id)?.parentId ?? null)
+      if (id === nodeId)
+        throw new RequestError(
+          400,
+          "Cannot move a folder into itself or its descendant",
+        );
     updates.parentId = parentId;
   }
 
@@ -643,13 +505,10 @@ export async function renameOrMoveProjectNode(
     .where(
       and(eq(projectNode.id, nodeId), eq(projectNode.projectId, projectId)),
     );
-
   await db
     .update(project)
     .set({ updatedAt: new Date() })
     .where(eq(project.id, projectId));
-
-  return { ok: true, nodes: await listProjectNodes(db, projectId) };
 }
 
 /**
@@ -660,19 +519,12 @@ export async function deleteProjectNode(
   db: Db | Transaction,
   projectId: string,
   nodeId: string,
-): Promise<
-  | { ok: true; deletedIds: string[]; nodes: ProjectNodeWithPath[] }
-  | { ok: false; status: number; error: string }
-> {
-  return db.transaction(async (tx) => {
+) {
+  await db.transaction(async (tx) => {
     const organizationId = await lockProjectStorage(tx, projectId);
-    if (!organizationId)
-      return { ok: false, status: 404, error: "Project not found" };
     const nodes = await listProjectNodes(tx, projectId);
-    const target = nodes.find((n) => n.id === nodeId);
-    if (!target) {
-      return { ok: false, status: 404, error: "File or folder not found" };
-    }
+    if (!nodes.some((node) => node.id === nodeId))
+      throw new RequestError(404, "File or folder not found");
 
     const childrenByParent = new Map<string, string[]>();
     for (const node of nodes) {
@@ -730,12 +582,6 @@ export async function deleteProjectNode(
       .update(project)
       .set({ updatedAt: now })
       .where(eq(project.id, projectId));
-
-    return {
-      ok: true,
-      deletedIds: toDelete,
-      nodes: await listProjectNodes(tx, projectId),
-    };
   });
 }
 

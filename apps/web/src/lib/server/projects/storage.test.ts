@@ -350,9 +350,7 @@ describe.skipIf(!runDbTests)("project storage", () => {
   test("a deleted project loses everything, including late uploads", async () => {
     const [deleted, other] = [await create("Gone"), await create("Kept")];
     await save(deleted, "Gone", "Edited");
-    expect(await permanentlyDeleteProject(db, deleted.id, userId)).toEqual({
-      ok: true,
-    });
+    await permanentlyDeleteProject(db, deleted.id, userId);
     await collectGarbage(db, s3, deleted.id);
     const own = () =>
       [...objects.keys()].filter((key) => key.includes(deleted.id));
@@ -488,14 +486,14 @@ describe.skipIf(!runDbTests)("project storage", () => {
         agent.edited("Second line of the paper we write\n\n", ""),
       );
       await agent.type("Third", "Someone's third");
-      expect(await agent.revert(first)).toEqual({ ok: true });
+      await agent.revert(first);
       expect(await agent.files()).toEqual({
         "main.tex":
           "First line of the paper we write\n\nSomeone's third line of the paper we write\n",
       });
-      expect(await agent.revert(first)).toEqual({ ok: true });
+      await agent.revert(first);
       // The typing is next to what the agent deleted.
-      expect(await agent.revert(second)).toMatchObject({ status: 409 });
+      await expect(agent.revert(second)).rejects.toMatchObject({ status: 409 });
       expect((await agent.reverted()).sort()).toEqual([false, true]);
     });
 
@@ -507,10 +505,9 @@ describe.skipIf(!runDbTests)("project storage", () => {
       );
       await agent.type("the agent wrote", "we wrote together");
       const before = await agent.files();
-      expect(await agent.revert(change)).toMatchObject({
-        ok: false,
+      await expect(agent.revert(change)).rejects.toMatchObject({
         status: 409,
-        error: expect.stringContaining("main.tex was changed there since"),
+        message: expect.stringContaining("main.tex was changed there since"),
       });
       expect(await agent.files()).toEqual(before);
     });
@@ -555,11 +552,13 @@ describe.skipIf(!runDbTests)("project storage", () => {
         ({ path }) => path === "sections/new.tex",
       )!;
       await type(agent.id, node.id, "Newer", "Newer and ours");
-      expect(await agent.revert(...changes)).toMatchObject({ status: 409 });
+      await expect(agent.revert(...changes)).rejects.toMatchObject({
+        status: 409,
+      });
       expect(await read("thesis.tex")).toContain("One line");
 
       await type(agent.id, node.id, "Newer and ours", "Newer");
-      expect(await agent.revert(...changes)).toEqual({ ok: true });
+      await agent.revert(...changes);
       expect(await agent.files()).toEqual({ "main.tex": text });
       expect(new Set(await agent.reverted())).toEqual(new Set([true]));
     });
@@ -768,7 +767,9 @@ describe.skipIf(!runDbTests)("project storage", () => {
       expect(await read()).toBe(
         "Remote line\nSecond line\nThird line\nTyped line\n",
       );
-      expect(await checkpointDrafts(db, id)).toEqual({ ok: true, stored: 1 });
+      expect((await main(id)).draft).toBe(true);
+      await checkpointDrafts(db, id);
+      expect((await main(id)).draft).toBe(false);
     });
 
     test.each([
@@ -781,11 +782,13 @@ describe.skipIf(!runDbTests)("project storage", () => {
         expect(note).toContain("conflict in main.tex");
         // Nothing is lost or stored until someone chooses.
         expect(await read()).toStartWith("Typed line\n");
-        expect(await checkpointDrafts(db, id)).toMatchObject({ status: 409 });
+        await expect(checkpointDrafts(db, id)).rejects.toMatchObject({
+          status: 409,
+        });
 
         await resolveDraftConflict(id, nodeId, keep);
         expect(await read()).toBe(source.replace("First line\n", line));
-        expect(await checkpointDrafts(db, id)).toMatchObject({ ok: true });
+        await checkpointDrafts(db, id);
         expect((await main(id)).draft).toBe(false);
       },
     );

@@ -9,6 +9,7 @@ import { YServer } from "y-partyserver";
 import * as Y from "yjs";
 
 import { ACCESS_REVOKED } from "#lib/editor/protocol.ts";
+import { RequestError } from "#lib/request-error.ts";
 import {
   changedLines,
   documentRoomName,
@@ -46,8 +47,6 @@ type ConnectionState = CollaborationIdentity & { readOnly: boolean };
 export type DocumentEdit =
   { edits: TextEdit[]; revision?: string } | { text: string; revision: string };
 type DocumentRefusal = { ok: false; status: number; error: string };
-export type DocumentResult =
-  { ok: true; text: string; revision: string } | DocumentRefusal;
 /** `undo` takes the change back, where nobody has changed it since. */
 export type EditResult =
   | { ok: true; text: string; revision: string; undo: TextEdit[] }
@@ -256,7 +255,7 @@ export class ProjectCollaboration extends YServer {
   }
 
   /** The current document, including edits nobody has built or committed. */
-  async read(): Promise<DocumentResult> {
+  async read() {
     await this.#ready();
     return this.#current();
   }
@@ -300,27 +299,22 @@ export class ProjectCollaboration extends YServer {
   }
 
   /** Stores the live text as the revision that builds and Git read. */
-  async checkpoint(): Promise<
-    { ok: true } | { ok: false; status: number; error: string }
-  > {
+  async checkpoint(): Promise<{ ok: true } | DocumentRefusal> {
     const { projectId, nodeId } = this.#room;
     return this.#enqueue(() =>
-      withDb(async (db) => {
+      withDb(async (db): Promise<{ ok: true } | DocumentRefusal> => {
         if (!(await this.#sync(db))) return conflictError;
         if (!this.#draft) return { ok: true };
         const s3 = createS3Client();
         const version = this.#version;
-        const saved = await saveNodeContent(
+        this.#base = await saveNodeContent(
           db,
           s3,
           projectId,
           nodeId!,
           this.#text,
-          "text/plain; charset=utf-8",
           { expectedObjectKey: this.#base ?? null, storesDraft: true },
         );
-        if (!saved.ok) return saved;
-        this.#base = saved.objectKey;
         // Saving cleared the mark. Edits made meanwhile are a new draft.
         this.#marked = false;
         this.#draft = this.#version !== version;
@@ -329,7 +323,10 @@ export class ProjectCollaboration extends YServer {
         await collectGarbage(db, s3, projectId);
         return { ok: true };
       }),
-    );
+    ).catch((error: unknown) => {
+      if (!(error instanceof RequestError)) throw error;
+      return { ok: false, status: error.status, error: error.message };
+    });
   }
 
   /** Git wrote a new revision. A document nobody opened yet reads it later. */

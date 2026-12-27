@@ -105,13 +105,7 @@ export const revertAgentChanges = createServerFn({ method: "POST" })
     await requireProject(context, projectId, canWrite);
     if (!(await findThread(context, projectId, threadId)))
       throw new RequestError(404, "Chat not found");
-    const reverted = await revertChanges(
-      context,
-      projectId,
-      threadId,
-      changeIds,
-    );
-    if (!reverted.ok) throw new RequestError(reverted.status, reverted.error);
+    await revertChanges(context, projectId, threadId, changeIds);
   });
 
 export const changeAgentThread = createServerFn({ method: "POST" })

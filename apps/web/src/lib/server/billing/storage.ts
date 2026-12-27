@@ -6,6 +6,7 @@ import {
   includedLimits,
   storageNanosPerGbMonth,
 } from "#lib/billing/pricing.ts";
+import { RequestError } from "#lib/request-error.ts";
 import {
   getAvailablePrepaidBalanceNanos,
   getMeterSettings,
@@ -36,16 +37,16 @@ function excess(bytes: bigint, included: bigint) {
   return bytes > included ? bytes - included : 0n;
 }
 
-// Call inside the same transaction and organization wallet lock as the storage change.
+/**
+ * Holds credit for a change in stored bytes, or refuses it. Call it inside the
+ * same transaction and organization wallet lock as the change.
+ */
 export async function accountForStorage(
   db: Db | Transaction,
   organizationId: string,
   changeBytes = 0n,
   now = new Date(),
-): Promise<
-  | { ok: true; settledNanos: bigint; fullyFunded: boolean }
-  | { ok: false; status: 402; error: string }
-> {
+): Promise<{ settledNanos: bigint; fullyFunded: boolean }> {
   const [caps, bytes, plan, [pending]] = await Promise.all([
     getMeterSettings(db, organizationId),
     getOrganizationStorageBytes(db, organizationId),
@@ -68,13 +69,8 @@ export async function accountForStorage(
     changeBytes > 0n &&
     caps.storageBytes != null &&
     bytes + changeBytes > BigInt(caps.storageBytes)
-  ) {
-    return {
-      ok: false,
-      status: 402,
-      error: "Organization storage limit reached.",
-    };
-  }
+  )
+    throw new RequestError(402, "Organization storage limit reached.");
 
   const included = BigInt(includedLimits(plan).storageBytes);
   const projected = excess(bytes + changeBytes, included);
@@ -85,7 +81,7 @@ export async function accountForStorage(
   const month = startOfCurrentBillingMonth(new Date(currentTime));
   const id = `storage:${organizationId}:${month.toISOString().slice(0, 7)}`;
   if (!pending && projected === 0n)
-    return { ok: true, settledNanos: 0n, fullyFunded: true };
+    return { settledNanos: 0n, fullyFunded: true };
 
   let accrued = 0n;
   let oldHold = 0n;
@@ -121,14 +117,11 @@ export async function accountForStorage(
     oldHold -
     settledNanos;
   const funded = wallet > 0n ? wallet : 0n;
-  if (changeBytes > 0n && projected > 0n && desiredHold > funded) {
-    return {
-      ok: false,
-      status: 402,
-      error:
-        "Add prepaid credit to store more than the included storage allowance.",
-    };
-  }
+  if (changeBytes > 0n && projected > 0n && desiredHold > funded)
+    throw new RequestError(
+      402,
+      "Add prepaid credit to store more than the included storage allowance.",
+    );
 
   if (closedPeriod) {
     await db
@@ -146,7 +139,7 @@ export async function accountForStorage(
   if (projected === 0n && accrued === 0n && (!oldHold || closedPeriod)) {
     if (pending?.id === id)
       await db.delete(creditEntry).where(eq(creditEntry.id, id));
-    return { ok: true, settledNanos, fullyFunded: true };
+    return { settledNanos, fullyFunded: true };
   }
 
   const values = {
@@ -169,7 +162,7 @@ export async function accountForStorage(
     })
     .onConflictDoUpdate({ target: creditEntry.id, set: values });
 
-  return { ok: true, settledNanos, fullyFunded: desiredHold <= funded };
+  return { settledNanos, fullyFunded: desiredHold <= funded };
 }
 
 // Scan organizations with paid storage or a hold to settle, including inactive accounts.

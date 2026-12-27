@@ -181,15 +181,14 @@ export const copyProject = createServerFn({ method: "POST" })
   .validator(id)
   .handler(async ({ context, data: projectId }) => {
     const organization = await requireOrganization(context);
-    const result = await duplicateProject(
+    const copy = await duplicateProject(
       context.db,
       context.s3,
       projectId,
       requireUser(context).id,
       organization.id,
     );
-    if (!result.ok) throw new RequestError(result.status, result.error);
-    return result.project.id;
+    return copy.id;
   });
 
 export const changeProject = createServerFn({ method: "POST" })
@@ -207,25 +206,22 @@ export const changeProject = createServerFn({ method: "POST" })
       }),
     ]),
   )
-  .handler(async ({ context, data: change }) => {
+  .handler(({ context, data: change }) => {
     const { db } = context;
     const { projectId } = change;
     const { id: userId } = requireUser(context);
-    const result = await (() => {
-      switch (change.action) {
-        case "rename":
-          return renameProject(db, projectId, userId, change.name);
-        case "tag":
-          return setProjectTags(db, projectId, userId, change.tags);
-        case "trash":
-          return trashProject(db, projectId, userId);
-        case "restore":
-          return restoreProject(db, projectId, userId);
-        case "delete":
-          return permanentlyDeleteProject(db, projectId, userId);
-      }
-    })();
-    if (!result.ok) throw new RequestError(result.status, result.error);
+    switch (change.action) {
+      case "rename":
+        return renameProject(db, projectId, userId, change.name);
+      case "tag":
+        return setProjectTags(db, projectId, userId, change.tags);
+      case "trash":
+        return trashProject(db, projectId, userId);
+      case "restore":
+        return restoreProject(db, projectId, userId);
+      case "delete":
+        return permanentlyDeleteProject(db, projectId, userId);
+    }
   });
 
 export type ProjectChange = Parameters<typeof changeProject>[0]["data"];

@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import * as v from "valibot";
 
-import { RequestError } from "#lib/request-error.ts";
 import {
   announce,
   readDocument,
@@ -74,17 +73,12 @@ export const changeProjectNode = createServerFn({ method: "POST" })
     await requireProject(context, projectId, canWrite);
     let nodeId: string | null = null;
     if (operation.action === "create") {
-      const created = await createProjectNode(db, s3, projectId, operation);
-      if (!created.ok) throw new RequestError(created.status, created.error);
-      nodeId = created.node.id;
+      nodeId = (await createProjectNode(db, s3, projectId, operation)).id;
+    } else if (operation.action === "move") {
+      await renameOrMoveProjectNode(db, projectId, operation);
     } else {
-      const result =
-        operation.action === "move"
-          ? await renameOrMoveProjectNode(db, projectId, operation)
-          : await deleteProjectNode(db, projectId, operation.nodeId);
-      if (!result.ok) throw new RequestError(result.status, result.error);
-      if (operation.action === "delete")
-        await collectGarbage(db, s3, projectId);
+      await deleteProjectNode(db, projectId, operation.nodeId);
+      await collectGarbage(db, s3, projectId);
     }
     await announce(projectId, "project-changed");
     return nodeId;
@@ -107,14 +101,11 @@ export const uploadProjectFiles = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data: { projectId, parentId, files } }) => {
     await requireProject(context, projectId, canWrite);
-    for (const file of files) {
-      const created = await createProjectNode(
-        context.db,
-        context.s3,
-        projectId,
-        { name: file.name, parentId, ...(await readUpload(file)) },
-      );
-      if (!created.ok) throw new RequestError(created.status, created.error);
-    }
+    for (const file of files)
+      await createProjectNode(context.db, context.s3, projectId, {
+        name: file.name,
+        parentId,
+        ...(await readUpload(file)),
+      });
     await announce(projectId, "project-changed");
   });

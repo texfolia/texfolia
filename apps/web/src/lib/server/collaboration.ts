@@ -1,6 +1,7 @@
 import type { S3Client } from "@aws-sdk/client-s3";
 import { and, eq, isNull } from "drizzle-orm";
 
+import { RequestError } from "#lib/request-error.ts";
 import {
   documentRoomName,
   projectRoomName,
@@ -8,7 +9,6 @@ import {
 } from "#lib/server/collaboration/doc.ts";
 import type {
   DocumentEdit,
-  DocumentResult,
   EditResult,
 } from "#lib/server/collaboration/room.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
@@ -24,8 +24,6 @@ import {
   saveNodeContent,
 } from "#lib/server/projects/tree.ts";
 
-type Failure = { ok: false; status: number; error: string };
-
 /** Connects to a collaboration room by name. */
 export async function collaborationRoom(name: string) {
   const [{ exports }, { getServerByName }] = await Promise.all([
@@ -38,6 +36,12 @@ export async function collaborationRoom(name: string) {
 const documentRoom = (projectId: string, nodeId: string) =>
   collaborationRoom(documentRoomName(projectId, nodeId));
 
+/** Rooms return their refusals, because a call to one loses an error's type. */
+function accepted(result: EditResult) {
+  if (!result.ok) throw new RequestError(result.status, result.error);
+  return result;
+}
+
 /**
  * Reads the current text of a file. Its live document has it while there are
  * edits that no build or Git operation has stored, and storage has it otherwise.
@@ -49,11 +53,10 @@ export async function readDocument(
   node: { id: string; objectKey: string | null; draft: boolean },
 ): Promise<{ text: string; revision: string }> {
   if (node.draft) {
-    const live: DocumentResult = await (
+    const { text, revision } = await (
       await documentRoom(projectId, node.id)
     ).read();
-    if (!live.ok) throw new Error(live.error);
-    return { text: live.text, revision: live.revision };
+    return { text, revision };
   }
   try {
     const text = await readNodeText(sources, node.objectKey);
@@ -75,14 +78,22 @@ export async function readDocument(
   }
 }
 
-/** Changes the live document, or explains why the change no longer applies. */
+async function tryEdit(
+  projectId: string,
+  nodeId: string,
+  change: DocumentEdit,
+) {
+  const room = await documentRoom(projectId, nodeId);
+  return (await room.edit(change)) as EditResult;
+}
+
+/** Changes the live document, or refuses a change that no longer applies. */
 export async function editDocument(
   projectId: string,
   nodeId: string,
   change: DocumentEdit,
-): Promise<EditResult> {
-  const room = await documentRoom(projectId, nodeId);
-  return (await room.edit(change)) as EditResult;
+) {
+  return accepted(await tryEdit(projectId, nodeId, change));
 }
 
 /**
@@ -90,27 +101,25 @@ export async function editDocument(
  * in between only means computing it again, so `revise` alone decides whether
  * the change still fits.
  */
-export async function reviseDocument<Refusal extends Failure>(
+export async function reviseDocument(
   db: Db | Transaction,
   sources: S3Client,
   projectId: string,
   node: { id: string; objectKey: string | null; draft: boolean },
-  revise: (text: string) => { ok: true; text: string } | Refusal,
-): Promise<EditResult | Refusal> {
+  revise: (text: string) => string,
+) {
   let current = await readDocument(db, sources, projectId, node);
   for (;;) {
-    const revised = revise(current.text);
-    if (!revised.ok) return revised;
-    const edited = await editDocument(projectId, node.id, {
-      text: revised.text,
+    const edited = await tryEdit(projectId, node.id, {
+      text: revise(current.text),
       revision: current.revision,
     });
-    if (edited.ok || edited.status !== 409) return edited;
+    if (edited.ok || edited.status !== 409) return accepted(edited);
     const latest = await readDocument(db, sources, projectId, {
       ...node,
       draft: true,
     });
-    if (latest.revision === current.revision) return edited;
+    if (latest.revision === current.revision) return accepted(edited);
     current = latest;
   }
 }
@@ -129,26 +138,22 @@ export async function writeFile(
     /** Null when the caller expects no file at this path. */
     revision: string | null;
   },
-): Promise<
-  | {
-      ok: true;
-      nodeId: string;
-      path: string;
-      revision: string;
-      /** For text that was replaced. */
-      undo?: TextEdit[];
-    }
-  | Failure
-> {
+): Promise<{
+  nodeId: string;
+  path: string;
+  revision: string;
+  /** For text that was replaced. */
+  undo?: TextEdit[];
+}> {
   const path = normalizeRelativePath(file.path);
-  if (!path) return { ok: false, status: 400, error: "Invalid file path" };
+  if (!path) throw new RequestError(400, "Invalid file path");
   const kind = typeof file.content === "string" ? "text" : "binary";
   const node = (await listProjectNodes(db, projectId)).find(
     (item) => item.path === path,
   );
   if (!node) {
     if (file.revision !== null)
-      return { ok: false, status: 409, error: `${path} no longer exists.` };
+      throw new RequestError(409, `${path} no longer exists.`);
     const folders = path.split("/");
     const name = folders.pop()!;
     const created = await createProjectNode(db, sources, projectId, {
@@ -157,50 +162,37 @@ export async function writeFile(
       parentId: await ensureFolderPath(db, projectId, folders.join("/")),
       content: file.content,
     });
-    if (!created.ok) return created;
-    return {
-      ok: true,
-      nodeId: created.node.id,
-      path,
-      revision: storedRevision(created.node),
-    };
+    return { nodeId: created.id, path, revision: storedRevision(created) };
   }
   if (node.kind !== kind)
-    return {
-      ok: false,
-      status: 409,
-      error: `${path} is a ${node.kind === "folder" ? "folder" : `${node.kind} file`}.`,
-    };
+    throw new RequestError(
+      409,
+      `${path} is a ${node.kind === "folder" ? "folder" : `${node.kind} file`}.`,
+    );
   if (file.revision === null)
-    return { ok: false, status: 409, error: `${path} already exists.` };
+    throw new RequestError(409, `${path} already exists.`);
 
   if (typeof file.content === "string") {
-    const edited = await editDocument(projectId, node.id, {
+    const { revision, undo } = await editDocument(projectId, node.id, {
       text: file.content,
       revision: file.revision,
     });
-    if (!edited.ok) return edited;
-    const { revision, undo } = edited;
-    return { ok: true, nodeId: node.id, path, revision, undo };
+    return { nodeId: node.id, path, revision, undo };
   }
   if (storedRevision(node) !== file.revision)
-    return {
-      ok: false,
-      status: 409,
-      error: "The file changed since it was read. Read it again.",
-    };
-  const saved = await saveNodeContent(
+    throw new RequestError(
+      409,
+      "The file changed since it was read. Read it again.",
+    );
+  const objectKey = await saveNodeContent(
     db,
     sources,
     projectId,
     node.id,
     file.content,
-    "application/octet-stream",
     { expectedObjectKey: node.objectKey },
   );
-  return saved.ok
-    ? { ok: true, nodeId: node.id, path, revision: storedRevision(saved) }
-    : saved;
+  return { nodeId: node.id, path, revision: storedRevision({ objectKey }) };
 }
 
 /** Objects are named by the hash of their content. */
@@ -212,24 +204,19 @@ export function storedRevision({ objectKey }: { objectKey: string | null }) {
  * Stores the live text of every file that has unstored edits, so that builds
  * and Git read what collaborators see. Files without edits are not touched.
  */
-export async function checkpointDrafts(
-  db: Db,
-  projectId: string,
-): Promise<{ ok: true; stored: number } | Failure> {
+export async function checkpointDrafts(db: Db, projectId: string) {
   const drafts = (await listProjectNodes(db, projectId)).filter(
     ({ draft }) => draft,
   );
   const results = await Promise.all(
     drafts.map(async (node) => {
       const room = await documentRoom(projectId, node.id);
-      const result = (await room.checkpoint()) as { ok: true } | Failure;
-      return { node, result };
+      return { node, result: await room.checkpoint() };
     }),
   );
   for (const { node, result } of results)
     if (!result.ok)
-      return { ...result, error: `${node.path}: ${result.error}` };
-  return { ok: true, stored: drafts.length };
+      throw new RequestError(result.status, `${node.path}: ${result.error}`);
 }
 
 /**

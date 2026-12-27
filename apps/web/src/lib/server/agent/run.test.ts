@@ -316,11 +316,7 @@ describe.skipIf(!runDbTests)("agent runs", () => {
     expect(change).toMatchObject({ path: "main.tex", reverted: false });
     expect(JSON.stringify(await chat.transcript())).toContain(change!.id);
     const services = { db, s3: {} as S3Client };
-    expect(
-      await revertChanges(services, chat.projectId, chat.threadId, [
-        change!.id,
-      ]),
-    ).toEqual({ ok: true });
+    await revertChanges(services, chat.projectId, chat.threadId, [change!.id]);
     expect(chat.text()).toBe("the old text");
 
     const next = new ScriptedModel([say(["Understood."])]);

@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 
+import { RequestError } from "#lib/request-error.ts";
 import type { Db } from "#lib/server/db/index.ts";
 import {
   member,
@@ -173,6 +174,28 @@ export async function resolveProjectAccess(
 
   if (!role) return null;
   return { project: proj, role, guest };
+}
+
+/** Resolves someone's access to a project, or refuses it. */
+export async function requireProjectAccess(
+  db: Db,
+  projectId: string,
+  person: { userId: string | null; shareToken?: string },
+  permits?: (role: ProjectRole) => boolean,
+  opts?: Parameters<typeof resolveProjectAccess>[4],
+) {
+  const { userId, shareToken } = person;
+  const access = await resolveProjectAccess(
+    db,
+    projectId,
+    userId,
+    shareToken,
+    opts,
+  );
+  if (!access) throw new RequestError(404, "Project not found");
+  if (permits && !permits(access.role))
+    throw new RequestError(403, "You do not have permission to do that");
+  return access;
 }
 
 export interface ListedProject {

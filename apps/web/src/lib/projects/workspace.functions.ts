@@ -114,13 +114,8 @@ export const changeProjectConfig = createServerFn({ method: "POST" })
   .validator(v.object({ projectId: id, patch: projectConfigPatchSchema }))
   .handler(async ({ context, data: { projectId, patch } }) => {
     const access = await requireProject(context, projectId, canWrite);
-    const result = await updateProjectConfig(
-      context.db,
-      context.s3,
-      projectId,
-      patch,
-      { canRename: canManage(access.role) },
-    );
-    if (!result.ok) throw new RequestError(result.status, result.error);
+    if (patch.name !== undefined && !canManage(access.role))
+      throw new RequestError(403, "Only project owners can rename a project");
+    await updateProjectConfig(context.db, context.s3, projectId, patch);
     await announce(projectId, "project-changed");
   });

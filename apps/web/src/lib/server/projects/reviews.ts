@@ -2,6 +2,7 @@ import type { S3Client } from "@aws-sdk/client-s3";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
+import { RequestError } from "#lib/request-error.ts";
 import {
   anchorContextRadius,
   anchorFromQuote,
@@ -12,7 +13,6 @@ import {
   readDocument,
   reviseDocument,
 } from "#lib/server/collaboration.ts";
-import type { TextEdit } from "#lib/server/collaboration/doc.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import {
   projectComment,
@@ -146,37 +146,26 @@ export const reviewOperationSchema = v.variant("action", [
 type ReviewOperation = v.InferOutput<typeof reviewOperationSchema>;
 
 export async function applyReviewOperation(
-  { db, s3: sources }: Pick<Services, "db" | "s3">,
+  { db, s3 }: Pick<Services, "db" | "s3">,
   access: ProjectAccess,
   actor: ReviewActor,
   operation: ReviewOperation,
 ) {
   const { action } = operation;
   const projectId = access.project.id;
-  if (operation.projectId !== projectId) {
-    return { ok: false as const, status: 404, error: "Project not found" };
-  }
-  if (action === "accept") {
-    const accepted = await acceptTypedSuggestion(
-      db,
-      sources,
-      access,
-      actor,
-      operation.threadId,
-    );
-    if (!accepted.ok) return accepted;
-    await announce(projectId, "reviews-changed");
-    return { ...accepted, action };
-  }
-  const result = await (async () => {
+  if (operation.projectId !== projectId)
+    throw new RequestError(404, "Project not found");
+  const result = await (() => {
     switch (action) {
       case "comment":
       case "suggest":
-        return createReviewThread(db, sources, access, actor, operation);
+        return createReviewThread(db, s3, access, actor, operation);
       case "reply":
         return replyToReviewThread(db, access, actor, operation);
       case "delete":
         return deleteReviewThread(db, access, actor, operation.threadId);
+      case "accept":
+        return acceptTypedSuggestion(db, s3, access, actor, operation.threadId);
       case "resolve":
       case "reject":
       case "reopen":
@@ -193,16 +182,15 @@ export async function applyReviewOperation(
         );
     }
   })();
-
-  if (!result.ok) return result;
   await announce(projectId, "reviews-changed");
   return { ...result, action };
 }
 
-async function assertTextNodeInProject(
+async function requireTextNode(
   db: Db | Transaction,
   projectId: string,
   nodeId: string,
+  missing: string,
 ) {
   const [node] = await db
     .select()
@@ -213,10 +201,24 @@ async function assertTextNodeInProject(
         eq(projectNode.projectId, projectId),
         isNull(projectNode.deletedAt),
       ),
-    )
-    .limit(1);
-  if (!node || node.kind !== "text") return null;
+    );
+  if (node?.kind !== "text") throw new RequestError(404, missing);
   return node;
+}
+
+const threadIn = (access: ProjectAccess, threadId: string) =>
+  and(
+    eq(projectCommentThread.id, threadId),
+    eq(projectCommentThread.projectId, access.project.id),
+  );
+
+async function requireThread(db: Db, access: ProjectAccess, threadId: string) {
+  const [thread] = await db
+    .select()
+    .from(projectCommentThread)
+    .where(threadIn(access, threadId));
+  if (!thread) throw new RequestError(404, "Thread not found");
+  return thread;
 }
 
 async function createReviewThread(
@@ -225,12 +227,9 @@ async function createReviewThread(
   access: ProjectAccess,
   actor: ReviewActor,
   operation: Extract<ReviewOperation, { action: "comment" | "suggest" }>,
-): Promise<
-  { ok: true; threadId: string } | { ok: false; status: number; error: string }
-> {
-  if (!canComment(access.role)) {
-    return { ok: false, status: 403, error: "Review access required" };
-  }
+) {
+  if (!canComment(access.role))
+    throw new RequestError(403, "Review access required");
   const { body, action, projectId: _projectId, ...input } = operation;
   const projectId = access.project.id;
   const author = {
@@ -240,11 +239,12 @@ async function createReviewThread(
   };
 
   return db.transaction(async (tx) => {
-    const node = await assertTextNodeInProject(tx, projectId, input.nodeId);
-    if (!node) {
-      return { ok: false, status: 404, error: "Target file not found" };
-    }
-
+    const node = await requireTextNode(
+      tx,
+      projectId,
+      input.nodeId,
+      "Target file not found",
+    );
     const {
       quote,
       fromOffset,
@@ -266,16 +266,13 @@ async function createReviewThread(
         anchor = createAnchor(text, fromOffset, toOffset);
       } else {
         const selection = anchorFromQuote(text, quote, startLine ?? undefined);
-        if (!selection.ok) {
-          return {
-            ok: false,
-            status: 409,
-            error:
-              selection.reason === "ambiguous"
-                ? "The review quote matches multiple passages."
-                : "The review quote no longer matches the file.",
-          };
-        }
+        if (!selection.ok)
+          throw new RequestError(
+            409,
+            selection.reason === "ambiguous"
+              ? "The review quote matches multiple passages."
+              : "The review quote no longer matches the file.",
+          );
         anchor = selection.anchor;
       }
     }
@@ -298,7 +295,7 @@ async function createReviewThread(
       threadId: thread.id,
       body: body?.trim() || "Suggested edit",
     });
-    return { ok: true, threadId: thread.id };
+    return { threadId: thread.id };
   });
 }
 
@@ -307,24 +304,10 @@ async function replyToReviewThread(
   access: ProjectAccess,
   actor: ReviewActor,
   { threadId, body }: Extract<ReviewOperation, { action: "reply" }>,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  if (!canComment(access.role)) {
-    return { ok: false, status: 403, error: "Commenting is not allowed" };
-  }
-  const [thread] = await db
-    .select({ id: projectCommentThread.id })
-    .from(projectCommentThread)
-    .where(
-      and(
-        eq(projectCommentThread.id, threadId),
-        eq(projectCommentThread.projectId, access.project.id),
-      ),
-    )
-    .limit(1);
-  if (!thread) {
-    return { ok: false, status: 404, error: "Thread not found" };
-  }
-
+) {
+  if (!canComment(access.role))
+    throw new RequestError(403, "Commenting is not allowed");
+  await requireThread(db, access, threadId);
   await db.insert(projectComment).values({
     threadId,
     projectId: access.project.id,
@@ -333,7 +316,6 @@ async function replyToReviewThread(
     authorName: actor.name,
     createdByAgent: actor.agent ?? false,
   });
-  return { ok: true };
 }
 
 async function updateReviewThreadStatus(
@@ -342,38 +324,13 @@ async function updateReviewThreadStatus(
   actor: ReviewActor,
   threadId: string,
   nextStatus: "open" | "resolved" | "rejected",
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  if (!canComment(access.role)) {
-    return { ok: false, status: 403, error: "Not permitted" };
-  }
-  const [thread] = await db
-    .select()
-    .from(projectCommentThread)
-    .where(
-      and(
-        eq(projectCommentThread.id, threadId),
-        eq(projectCommentThread.projectId, access.project.id),
-      ),
-    )
-    .limit(1);
-  if (!thread) {
-    return { ok: false, status: 404, error: "Thread not found" };
-  }
-
-  if (nextStatus === "rejected" && thread.kind !== "suggestion") {
-    return {
-      ok: false,
-      status: 400,
-      error: "Only typed suggestions can be rejected",
-    };
-  }
-  if (nextStatus === "rejected" && !canWrite(access.role)) {
-    return {
-      ok: false,
-      status: 403,
-      error: "Only editors can reject suggestions",
-    };
-  }
+) {
+  if (!canComment(access.role)) throw new RequestError(403, "Not permitted");
+  const thread = await requireThread(db, access, threadId);
+  if (nextStatus === "rejected" && thread.kind !== "suggestion")
+    throw new RequestError(400, "Only typed suggestions can be rejected");
+  if (nextStatus === "rejected" && !canWrite(access.role))
+    throw new RequestError(403, "Only editors can reject suggestions");
 
   await db
     .update(projectCommentThread)
@@ -392,14 +349,7 @@ async function updateReviewThreadStatus(
             resolvedAt: new Date(),
           },
     )
-    .where(
-      and(
-        eq(projectCommentThread.id, threadId),
-        eq(projectCommentThread.projectId, access.project.id),
-      ),
-    );
-
-  return { ok: true };
+    .where(threadIn(access, threadId));
 }
 
 async function deleteReviewThread(
@@ -407,44 +357,16 @@ async function deleteReviewThread(
   access: ProjectAccess,
   actor: ReviewActor,
   threadId: string,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  if (!canComment(access.role)) {
-    return { ok: false, status: 403, error: "Not permitted" };
-  }
-  const [thread] = await db
-    .select({
-      id: projectCommentThread.id,
-      authorId: projectCommentThread.authorId,
-    })
-    .from(projectCommentThread)
-    .where(
-      and(
-        eq(projectCommentThread.id, threadId),
-        eq(projectCommentThread.projectId, access.project.id),
-      ),
-    )
-    .limit(1);
-  if (!thread) {
-    return { ok: false, status: 404, error: "Thread not found" };
-  }
+) {
+  if (!canComment(access.role)) throw new RequestError(403, "Not permitted");
+  const thread = await requireThread(db, access, threadId);
   const isAuthor = actor.id !== null && thread.authorId === actor.id;
-  if (!canWrite(access.role) && !isAuthor) {
-    return {
-      ok: false,
-      status: 403,
-      error: "Only editors or the thread author can delete this thread",
-    };
-  }
-
-  await db
-    .delete(projectCommentThread)
-    .where(
-      and(
-        eq(projectCommentThread.id, threadId),
-        eq(projectCommentThread.projectId, access.project.id),
-      ),
+  if (!canWrite(access.role) && !isAuthor)
+    throw new RequestError(
+      403,
+      "Only editors or the thread author can delete this thread",
     );
-  return { ok: true };
+  await db.delete(projectCommentThread).where(threadIn(access, threadId));
 }
 
 /**
@@ -457,63 +379,30 @@ async function acceptTypedSuggestion(
   access: ProjectAccess,
   actor: ReviewActor,
   threadId: string,
-): Promise<
-  | { ok: true; nodeId: string; revision: string; undo: TextEdit[] }
-  | { ok: false; status: number; error: string; reason?: string }
-> {
-  if (!canWrite(access.role)) {
-    return {
-      ok: false,
-      status: 403,
-      error: "Only editors can apply suggestions",
-    };
-  }
+) {
+  if (!canWrite(access.role))
+    throw new RequestError(403, "Only editors can apply suggestions");
 
   return db.transaction(async (tx) => {
     const [thread] = await tx
       .select()
       .from(projectCommentThread)
-      .where(
-        and(
-          eq(projectCommentThread.id, threadId),
-          eq(projectCommentThread.projectId, access.project.id),
-        ),
-      )
-      .limit(1)
+      .where(threadIn(access, threadId))
       .for("update");
-    if (!thread) {
-      return { ok: false as const, status: 404, error: "Suggestion not found" };
-    }
+    if (!thread) throw new RequestError(404, "Suggestion not found");
     const { suggestedText } = thread;
-    if (thread.kind !== "suggestion" || suggestedText === null) {
-      return {
-        ok: false as const,
-        status: 400,
-        error: "Only typed suggestions can be applied",
-      };
-    }
-    if (thread.status !== "open") {
-      return {
-        ok: false as const,
-        status: 409,
-        error: `Suggestion is already ${thread.status}`,
-      };
-    }
+    if (thread.kind !== "suggestion" || suggestedText === null)
+      throw new RequestError(400, "Only typed suggestions can be applied");
+    if (thread.status !== "open")
+      throw new RequestError(409, `Suggestion is already ${thread.status}`);
 
-    const node = await assertTextNodeInProject(
+    const node = await requireTextNode(
       tx,
       access.project.id,
       thread.nodeId,
+      "Target file no longer exists",
     );
-    if (!node) {
-      return {
-        ok: false as const,
-        status: 404,
-        error: "Target file no longer exists",
-      };
-    }
-
-    const written = await reviseDocument(
+    const { revision, undo } = await reviseDocument(
       tx,
       sources,
       access.project.id,
@@ -530,19 +419,15 @@ async function acceptTypedSuggestion(
           },
           suggestedText,
         );
-        if (applied.ok) return { ok: true, text: applied.updatedText };
-        return {
-          ok: false,
-          status: 409,
-          reason: applied.reason,
-          error:
-            applied.reason === "ambiguous"
-              ? "Suggestion matches multiple places in the file and cannot be safely applied"
-              : "The original passage has changed since this suggestion was created",
-        };
+        if (applied.ok) return applied.updatedText;
+        throw new RequestError(
+          409,
+          applied.reason === "ambiguous"
+            ? "Suggestion matches multiple places in the file and cannot be safely applied"
+            : "The original passage has changed since this suggestion was created",
+        );
       },
     );
-    if (!written.ok) return written;
 
     // Mark accepted only after the live edit succeeded.
     await tx
@@ -553,18 +438,8 @@ async function acceptTypedSuggestion(
         resolvedByName: actor.name,
         resolvedAt: new Date(),
       })
-      .where(
-        and(
-          eq(projectCommentThread.id, threadId),
-          eq(projectCommentThread.projectId, access.project.id),
-        ),
-      );
+      .where(threadIn(access, threadId));
 
-    return {
-      ok: true as const,
-      nodeId: node.id,
-      revision: written.revision,
-      undo: written.undo,
-    };
+    return { nodeId: node.id, revision, undo };
   });
 }

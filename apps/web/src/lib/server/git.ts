@@ -317,7 +317,6 @@ export async function syncWorktreeToProject(
       content,
       { kind, expectedObjectKey: node?.objectKey },
     );
-    if (!saved.ok) throw new Error(saved.error);
     written.push({ ...saved, kind });
   }
 
@@ -366,8 +365,7 @@ export async function runGitOperation(
   opts: GitOperation,
 ) {
   const { projectId, action } = opts;
-  const stored = await checkpointDrafts(db, projectId);
-  if (!stored.ok) throw new Error(stored.error);
+  await checkpointDrafts(db, projectId);
 
   const reads = action === "status" || action === "diff";
   const dir = await mkdtemp(join(tmpdir(), "texfolia-git-"));
