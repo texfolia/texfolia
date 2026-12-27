@@ -53,4 +53,27 @@ describe("compile outcome classification and response parsing", () => {
     expect(parsed.compileMs).toBe(2450);
     expect(parsed.queueWaitMs).toBe(8000);
   });
+
+  test("says why a project was refused before an engine ran", async () => {
+    const result = JSON.stringify({
+      log: "",
+      diagnostics: [],
+      files: [],
+      error: "Project exceeds 10 MiB",
+      timing: { compileMs: null },
+    });
+    const entry = new Uint8Array(1024);
+    const encoder = new TextEncoder();
+    encoder.encodeInto("result.json", entry);
+    encoder.encodeInto(result.length.toString(8), entry.subarray(124));
+    encoder.encodeInto(result, entry.subarray(512));
+    const parsed = await parseCompilerResponse(
+      new Response(entry, {
+        status: 413,
+        headers: { "Content-Type": "application/x-tar" },
+      }),
+    );
+    expect(parsed.error).toBe("Project exceeds 10 MiB");
+    expect(parsed.compileMs).toBe(0);
+  });
 });
