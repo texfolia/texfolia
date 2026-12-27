@@ -41,6 +41,7 @@
     "@iconify-react/thesvg": "^1.0.5",
     "@iconify-react/thesvg-color": "^1.0.10",
     "@lezer/highlight": "^1.2.5",
+    "@lezer/markdown": "^1.8.3",
     "@replit/codemirror-vim": "^6.4.0",
     "@tanstack/ai": "^1.16.0",
     "@tanstack/ai-cloudflare": "^1.4.0",
