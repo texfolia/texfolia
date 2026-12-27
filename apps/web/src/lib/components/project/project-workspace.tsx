@@ -24,14 +24,13 @@ import {
   type WorkspaceOptions,
 } from "#lib/projects/workspace-state.ts";
 
+import { ProjectDialogs } from "./project-dialogs.tsx";
 import { ProjectDock } from "./project-dock.tsx";
 import { ProjectFooter } from "./project-footer.tsx";
 import { ProjectHeader } from "./project-header.tsx";
 import { ProjectMobileWorkspace } from "./project-mobile-workspace.tsx";
 import { ProjectPresenceScope } from "./project-presence-scope.tsx";
-import { ProjectSettingsDialog } from "./project-settings-dialog.tsx";
 import { WorkspaceSidebars } from "./project-sidebar.tsx";
-import { ShareDialog } from "./share-dialog.tsx";
 import type { SidebarDrop } from "./sidebar-drag.ts";
 import { PanelSlot, WorkspacePanels } from "./workspace-panels.tsx";
 
@@ -59,8 +58,7 @@ export function ProjectWorkspace(
         <ProjectHeader commands={commands} />
         <WorkspaceBody commands={commands} />
       </main>
-      <ShareDialog />
-      <ProjectSettingsDialog />
+      <ProjectDialogs />
     </WorkspaceContext>
   );
 }

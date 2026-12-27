@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { initLint } from "@texfolia/lint";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
+import { lazyPart } from "#lib/components/lazy-part.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
 import * as SegmentedControl from "#lib/components/ui/segmented-control.tsx";
 import {
@@ -16,7 +17,10 @@ import {
   type CodeEditorProps,
   type SourceSelectionHandle,
 } from "./code-editor.tsx";
-import { VisualEditor } from "./visual-editor.tsx";
+
+const VisualEditor = lazyPart(() =>
+  import("./visual-editor.tsx").then((editor) => editor.VisualEditor),
+);
 
 interface EditorProps extends Omit<
   CodeEditorProps,
@@ -88,6 +92,12 @@ export function Editor(props: EditorProps) {
     };
   }, [projectId, nodeId, userId, userName, onOpen, onClose]);
 
+  const opening = (
+    <p className="text-muted-foreground p-4 text-sm" role="status">
+      Opening the visual editor…
+    </p>
+  );
+
   return (
     <div className="group/editor relative flex h-full min-h-0 w-full flex-col overflow-hidden">
       {draftConflict && (
@@ -138,18 +148,18 @@ export function Editor(props: EditorProps) {
           again from Source.
         </p>
       ) : visualMode === "latex" && !parser.data ? (
-        <p className="text-muted-foreground p-4 text-sm" role="status">
-          Opening the visual editor…
-        </p>
+        opening
       ) : (
-        <VisualEditor
-          {...source}
-          ref={selection}
-          mode={visualMode}
-          session={session}
-          initialSelection={initialSelection}
-          resolveImage={resolveImage}
-        />
+        <Suspense fallback={opening}>
+          <VisualEditor
+            {...source}
+            ref={selection}
+            mode={visualMode}
+            session={session}
+            initialSelection={initialSelection}
+            resolveImage={resolveImage}
+          />
+        </Suspense>
       )}
 
       {visualMode && (
@@ -168,7 +178,11 @@ export function Editor(props: EditorProps) {
               <SegmentedControl.Item value="source">
                 Source
               </SegmentedControl.Item>
-              <SegmentedControl.Item value="visual">
+              <SegmentedControl.Item
+                value="visual"
+                onPointerEnter={VisualEditor.preload}
+                onFocus={VisualEditor.preload}
+              >
                 Visual
               </SegmentedControl.Item>
             </SegmentedControl.Root>

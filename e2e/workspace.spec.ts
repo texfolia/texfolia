@@ -308,9 +308,12 @@ test("files and folders can be created, moved, uploaded and deleted", async ({
   await expect(target).toHaveCount(0);
   await expect(page.getByLabel("Source for sources.bib")).toBeVisible();
   await file.dragTo(folder);
-  await expect(
-    peerFolder.getByRole("treeitem", { name: "sources.bib", exact: true }),
-  ).toBeVisible();
+  for (const tab of [page, peer])
+    await expect(
+      fileTree(tab)
+        .getByRole("treeitem", { name: "notes", exact: true })
+        .getByRole("treeitem", { name: "sources.bib", exact: true }),
+    ).toBeVisible();
 
   const files = page.getByRole("region", {
     name: "Project files",
@@ -364,6 +367,30 @@ test("panes split and close", async ({ page }) => {
     .first()
     .click();
   await expect(page.getByLabel("Source for main.tex")).toBeVisible();
+});
+
+test("a panel or dialog that did not load can be tried again", async ({
+  page,
+}) => {
+  const editor = await createProject(page, "Offline", article(sentence));
+  const code = /\/assets\/(?:review-panel|share-dialog)-.*\.js$/;
+  await page.route(code, (route) => route.abort());
+  await openPanel(page, "Review");
+  const failure = page.getByRole("alert").filter({ hasText: "did not load" });
+  await expect(failure).toBeVisible();
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const failed = page.getByRole("dialog", { name: "This did not load" });
+  await expect(failed).toBeVisible();
+  await expect(editor).toContainText(sentence);
+
+  await page.unroute(code);
+  await failed.getByRole("button", { name: "Try again" }).click();
+  const share = page.getByRole("dialog", { name: "Share this project" });
+  await share.getByRole("button", { name: "Close", exact: true }).click();
+  await failure.getByRole("button", { name: "Try again" }).click();
+  await expect(
+    page.getByText("No review items", { exact: true }),
+  ).toBeVisible();
 });
 
 test("the workspace is usable on a phone", async ({ page }) => {

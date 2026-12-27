@@ -26,6 +26,7 @@ import {
 } from "#lib/projects/workspace-context.ts";
 
 import { ProjectCommandPalette } from "./project-command-palette.tsx";
+import { ProjectSettingsDialog, ShareDialog } from "./project-dialogs.tsx";
 import { ProjectPresenceFacepile } from "./project-presence-facepile.tsx";
 
 import styles from "./project-panels.module.css";
@@ -114,6 +115,8 @@ export function ProjectHeader({ commands }: { commands: WorkspaceCommands }) {
               variant="outline"
               size="xs"
               aria-label="Share"
+              onPointerEnter={ShareDialog.preload}
+              onFocus={ShareDialog.preload}
               onClick={() => workspace.update({ shareDialogOpen: true })}
             >
               <Share aria-hidden="true" />
@@ -123,6 +126,8 @@ export function ProjectHeader({ commands }: { commands: WorkspaceCommands }) {
               variant="ghost"
               size="icon-xs"
               aria-label="Settings"
+              onPointerEnter={ProjectSettingsDialog.preload}
+              onFocus={ProjectSettingsDialog.preload}
               title={`Settings (${shortcut("panel.settings")})`}
               onClick={() => commands.run("panel.settings")}
             >
