@@ -4,13 +4,23 @@ import { Client } from "pg";
 import { authRelations } from "./auth-schema";
 import { relations } from "./schema";
 
-/** Connects on the first query, so that a page without one opens no connection. */
+/**
+ * Connects at the first query, so that a page without one opens no connection.
+ * The loaders of a page run side by side on one client, so queries take turns.
+ */
 class LazyClient extends Client {
   #connected?: Promise<unknown>;
+  #last: Promise<unknown> = Promise.resolve();
 
-  override query = (async (...args: Parameters<Client["query"]>) => {
-    await (this.#connected ??= this.connect());
-    return super.query(...args);
+  override query = ((...args: Parameters<Client["query"]>) => {
+    const last = this.#last;
+    const result = (async () => {
+      await last;
+      await (this.#connected ??= this.connect());
+      return super.query(...args);
+    })();
+    this.#last = result.catch(() => {});
+    return result;
   }) as Client["query"];
 }
 
