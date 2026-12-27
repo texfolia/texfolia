@@ -23,7 +23,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import webHttp from "isomorphic-git/http/web";
 
 import { projectRoomName } from "../collaboration/doc";
@@ -129,7 +129,8 @@ const { checkpointDrafts, readDocument, resolveDraftConflict } =
   await import("../collaboration");
 const { listChanges, recordChange, revertChanges } =
   await import("../agent/changes");
-const { latestBuilds } = await import("../compile");
+const { deleteOldBuilds, KEPT_BUILDS, latestBuilds } =
+  await import("../compile");
 const { runGitOperation } = await import("../git");
 const { BUILD_LOST_AFTER_MS, collectGarbage, withProjectObjects } =
   await import("./garbage");
@@ -681,6 +682,36 @@ describe.skipIf(!runDbTests)("project storage", () => {
       },
       finishedId: jobs.at(-1)!.id,
     });
+  });
+
+  test("old builds are deleted, except the PDF and a build that still runs", async () => {
+    const [{ id }, other] = [await create("Pruned"), await create("Kept")];
+    const build = (projectId: string, minute: number) => ({
+      projectId,
+      status: "failed" as const,
+      sizeBytes: 0n,
+      createdAt: new Date(2026, 0, 1, 0, minute),
+    });
+    const jobs = await db
+      .insert(projectJob)
+      .values([
+        { ...build(id, 0), status: "succeeded", objectKey: "main.pdf" },
+        { ...build(id, 1), status: "running" },
+        ...Array.from({ length: KEPT_BUILDS + 2 }, (_, i) => build(id, i + 2)),
+        build(other.id, 0),
+      ])
+      .returning({ id: projectJob.id });
+    await deleteOldBuilds(db);
+    const left = await db
+      .select({ id: projectJob.id })
+      .from(projectJob)
+      .where(inArray(projectJob.projectId, [id, other.id]));
+    expect(left.map((job) => job.id).toSorted()).toEqual(
+      jobs
+        .filter((_, i) => i !== 2 && i !== 3)
+        .map((job) => job.id)
+        .toSorted(),
+    );
   });
 
   test("a deleted project loses everything, including late uploads", async () => {

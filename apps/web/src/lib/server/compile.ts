@@ -1,7 +1,18 @@
 import { GetObjectCommand, NoSuchKey, type S3Client } from "@aws-sdk/client-s3";
 import { type CompileEngineName, CONFIG_FILENAME } from "@texfolia/latex";
 import { env } from "cloudflare:workers";
-import { and, desc, eq, inArray, isNotNull, lt, type SQL } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 
 import {
   lockOrganizationWallet,
@@ -439,6 +450,43 @@ export async function failLostBuilds(db: Db, sources: S3Client) {
       status: "failed",
       error: "The build was interrupted.",
     });
+}
+
+/** Finished builds whose log a project keeps, besides the one that has the PDF. */
+export const KEPT_BUILDS = 20;
+
+/**
+ * Deletes the records of older builds. Their files are gone or queued already:
+ * only the build that has the PDF still stores any.
+ */
+export async function deleteOldBuilds(db: Db) {
+  const ranked = db
+    .select({
+      id: projectJob.id,
+      position: sql<number>`row_number() over (
+        partition by ${projectJob.projectId}
+        order by ${projectJob.createdAt} desc
+      )`.as("position"),
+    })
+    .from(projectJob)
+    .where(
+      and(
+        inArray(projectJob.status, ["succeeded", "failed"]),
+        isNull(projectJob.objectKey),
+      ),
+    )
+    .as("ranked");
+  await db
+    .delete(projectJob)
+    .where(
+      inArray(
+        projectJob.id,
+        db
+          .select({ id: ranked.id })
+          .from(ranked)
+          .where(gt(ranked.position, KEPT_BUILDS)),
+      ),
+    );
 }
 
 export async function getCompileJob(db: Db, projectId: string, jobId: string) {
