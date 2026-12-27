@@ -1,11 +1,7 @@
 import { loadSyncTex } from "#lib/editor/latex/synctex.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 
-import {
-  pdfPathOf,
-  previewBuildOf,
-  type ProjectWorkspaceState,
-} from "./workspace-state.ts";
+import { pdfPathOf, type ProjectWorkspaceState } from "./workspace-state.ts";
 import { compileSources } from "./workspace.functions.ts";
 
 /**
@@ -98,7 +94,7 @@ export function compileWhenIdle(workspace: ProjectWorkspaceState) {
 }
 
 async function previewSyncTex(workspace: ProjectWorkspaceState) {
-  const url = previewBuildOf(workspace.project)?.synctexUrl;
+  const url = workspace.project.builds.preview?.synctexUrl;
   const response = url && (await fetch(url));
   if (!response || !response.ok) return;
   return loadSyncTex(

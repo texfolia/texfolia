@@ -30,7 +30,6 @@ import {
 } from "#lib/projects/workspace-context.ts";
 import {
   pdfPathOf,
-  previewBuildOf,
   type ProjectWorkspaceState,
   type WorkspaceNode,
 } from "#lib/projects/workspace-state.ts";
@@ -151,7 +150,7 @@ export function ProjectFilesPanel() {
   const nodes = useProject((project) => project.nodes);
   const canWrite = useProject((project) => project.canWrite);
   const outputPath = useProject((project) =>
-    previewBuildOf(project) ? pdfPathOf(project) : null,
+    project.builds.preview ? pdfPathOf(project) : null,
   );
   const roots = useMemo(() => treeOf(nodes), [nodes]);
 

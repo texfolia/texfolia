@@ -137,11 +137,6 @@ export function mainNodeOf({ nodes, mainFile }: ProjectWorkspace) {
   );
 }
 
-/** The last good PDF stays visible when a later compile fails. */
-export function previewBuildOf({ builds }: ProjectWorkspace) {
-  return builds.find(({ pdfUrl }) => pdfUrl);
-}
-
 export function pdfPathOf({ mainFile }: ProjectWorkspace) {
   return mainFile.replace(/\.tex$/i, ".pdf");
 }
@@ -300,7 +295,7 @@ export class ProjectWorkspaceState {
             fileRefs(this.project).map((file) => [file.id, file]),
           ),
           outputPaths: new Set(
-            previewBuildOf(this.project) ? [pdfPathOf(this.project)] : [],
+            this.project.builds.preview ? [pdfPathOf(this.project)] : [],
           ),
           isToolPanelAllowed: (id) => id !== "settings",
         },

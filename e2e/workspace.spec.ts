@@ -151,10 +151,13 @@ test("a failed build keeps the last PDF, and the next good one replaces it", asy
     timeout: 45_000,
   });
   expect(await stored(pdfs[0]!)).toBe(200);
+  const log = page.getByRole("region", { name: "Bottom panel" });
+  await expect(log).toContainText("! LaTeX Error: File `missing.tex'");
 
   await source.click();
   await editor.fill(article("A second version."));
   await compile(page);
+  await expect(log).toContainText("Output written on");
   await expect.poll(() => pdfs.length).toBe(2);
   expect(await stored(pdfs[1]!)).toBe(200);
   expect(await stored(pdfs[0]!)).toBe(404);

@@ -21,7 +21,6 @@ import {
   mainNodeOf,
   type MobilePage,
   pdfPathOf,
-  previewBuildOf,
   problemsOf,
 } from "#lib/projects/workspace-state.ts";
 
@@ -181,7 +180,7 @@ function Page({ page }: { page: MobilePage }) {
 function PdfPage() {
   const workspace = useWorkspace();
   const path = useProject(pdfPathOf);
-  const hasPdf = useProject((project) => Boolean(previewBuildOf(project)));
+  const hasPdf = useProject((project) => Boolean(project.builds.preview));
   const compiling = useWorkspaceState((state) => state.compiling);
   if (hasPdf) return <ProjectPdfPanel path={path} />;
   return (

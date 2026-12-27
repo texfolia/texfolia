@@ -7,7 +7,8 @@ import { announce, readDocument } from "#lib/server/collaboration.ts";
 import {
   compileProject,
   CompileRefused,
-  listCompileJobs,
+  getCompileJob,
+  latestBuilds,
 } from "#lib/server/compile.ts";
 import {
   canComment,
@@ -30,7 +31,7 @@ async function loadWorkspace(context: RequestContext, projectId: string) {
   const { db, s3 } = context;
   const access = await requireProject(context, projectId);
   const nodes = await listProjectNodes(db, projectId);
-  const builds = await listCompileJobs(db, projectId, 10);
+  const builds = await latestBuilds(db, projectId);
   const config = await loadProjectConfig(db, s3, projectId, nodes);
   return {
     projectName: access.project.name,
@@ -72,6 +73,25 @@ export const projectWorkspaceQuery = (projectId: string) =>
     queryKey: ["project", projectId, "workspace"],
     queryFn: ({ signal }) => getProjectWorkspace({ data: projectId, signal }),
     // The project's room reports every change.
+    staleTime: Infinity,
+  });
+
+const readBuildLog = createServerFn()
+  .validator(v.object({ projectId: id, jobId: id }))
+  .handler(async ({ context, data: { projectId, jobId } }) => {
+    await requireProject(context, projectId);
+    const job = await getCompileJob(context.db, projectId, jobId);
+    if (!job) throw new RequestError(404, "Build not found");
+    // A build that never reached the compiler has only its error.
+    return job.log || (job.error ?? "");
+  });
+
+export const buildLogQuery = (projectId: string, jobId: string) =>
+  queryOptions({
+    queryKey: ["project", projectId, "build-log", jobId],
+    queryFn: ({ signal }) =>
+      readBuildLog({ data: { projectId, jobId }, signal }),
+    // A finished build never changes.
     staleTime: Infinity,
   });
 

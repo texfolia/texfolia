@@ -1,3 +1,4 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   CircleX,
   GripHorizontal,
@@ -21,6 +22,8 @@ import {
   useWorkspaceState,
 } from "#lib/projects/workspace-context.ts";
 import { problemsOf } from "#lib/projects/workspace-state.ts";
+import { buildLogQuery } from "#lib/projects/workspace.functions.ts";
+import { requestErrorMessage } from "#lib/request-error.ts";
 
 import { ToolMenu } from "./tool-menu.tsx";
 
@@ -185,14 +188,28 @@ function Problems({ problems }: { problems: Problem[] }) {
 }
 
 function CompileLog() {
-  const log = useProject(
-    ({ builds }) =>
-      builds.find(({ status }) => status === "succeeded" || status === "failed")
-        ?.log,
-  );
-  if (!log)
+  const { projectId } = useWorkspace();
+  const jobId = useProject(({ builds }) => builds.finishedId);
+  const { data, error } = useQuery({
+    ...buildLogQuery(projectId, jobId ?? ""),
+    enabled: jobId !== null,
+    placeholderData: keepPreviousData,
+  });
+  if (jobId === null)
     return (
       <p className={styles.muted}>Compile the project to see its log here.</p>
     );
-  return <pre className={styles.preLog}>{log}</pre>;
+  if (error)
+    return (
+      <p className={styles.muted} role="alert">
+        {requestErrorMessage(error, "Could not load the log.")}
+      </p>
+    );
+  if (data === undefined)
+    return (
+      <p className={styles.muted} role="status">
+        Loading the log…
+      </p>
+    );
+  return <pre className={styles.preLog}>{data}</pre>;
 }

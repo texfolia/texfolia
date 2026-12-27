@@ -129,6 +129,7 @@ const { checkpointDrafts, readDocument, resolveDraftConflict } =
   await import("../collaboration");
 const { listChanges, recordChange, revertChanges } =
   await import("../agent/changes");
+const { latestBuilds } = await import("../compile");
 const { runGitOperation } = await import("../git");
 const { BUILD_LOST_AFTER_MS, collectGarbage, withProjectObjects } =
   await import("./garbage");
@@ -652,6 +653,34 @@ describe.skipIf(!runDbTests)("project storage", () => {
       .where(eq(projectJob.id, job!.id));
     await collectGarbage(db, s3, created.id);
     expect(objects.has(building)).toBe(false);
+  });
+
+  test("the last PDF stays through any number of failed builds", async () => {
+    const { id } = await create("Rebuilt");
+    expect(await latestBuilds(db, id)).toEqual({
+      preview: null,
+      finishedId: null,
+    });
+    const build = (minute: number, status: "succeeded" | "failed") => ({
+      projectId: id,
+      status,
+      sizeBytes: 0n,
+      createdAt: new Date(2026, 0, 1, 0, minute),
+    });
+    const jobs = await db
+      .insert(projectJob)
+      .values([
+        { ...build(0, "succeeded"), objectKey: "main.pdf" },
+        ...Array.from({ length: 12 }, (_, i) => build(i + 1, "failed")),
+      ])
+      .returning({ id: projectJob.id });
+    expect(await latestBuilds(db, id)).toEqual({
+      preview: {
+        pdfUrl: `/api/pdf/${id}/${jobs[0]!.id}`,
+        synctexUrl: undefined,
+      },
+      finishedId: jobs.at(-1)!.id,
+    });
   });
 
   test("a deleted project loses everything, including late uploads", async () => {
