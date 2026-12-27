@@ -63,7 +63,7 @@ export async function remoteProjectTools(
           resource: {
             uri: `texfolia://projects/${projectId}/builds/${jobId}/output.${kind}`,
             mimeType,
-            blob: await object.transformToString("base64"),
+            blob: await object.Body!.transformToString("base64"),
           },
         },
       ],

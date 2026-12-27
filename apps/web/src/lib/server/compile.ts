@@ -504,6 +504,7 @@ export async function getCompileArtifact(
   projectId: string,
   jobId: string,
   kind: "pdf" | "synctex",
+  range?: string,
 ) {
   const [job] = await db
     .select({
@@ -518,10 +519,13 @@ export async function getCompileArtifact(
   const key = kind === "pdf" ? job.objectKey : job.timeline?.synctexKey;
   if (!key) return null;
   try {
-    const { Body } = await artifacts.send(
-      new GetObjectCommand({ Bucket: env.ARTIFACTS_BUCKET, Key: key }),
+    return await artifacts.send(
+      new GetObjectCommand({
+        Bucket: env.ARTIFACTS_BUCKET,
+        Key: key,
+        Range: range,
+      }),
     );
-    return Body ?? null;
   } catch (error) {
     if (error instanceof NoSuchKey) return null;
     throw error;

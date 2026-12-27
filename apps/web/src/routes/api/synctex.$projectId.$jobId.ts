@@ -18,7 +18,7 @@ export const Route = createFileRoute("/api/synctex/$projectId/$jobId")({
           "synctex",
         );
         if (!artifact) throw new RequestError(404, "Build artifact not found");
-        return new Response(artifact.transformToWebStream(), {
+        return new Response(artifact.Body!.transformToWebStream(), {
           headers: {
             "Content-Type": "application/octet-stream",
             "Cache-Control": "private, max-age=31536000, immutable",
