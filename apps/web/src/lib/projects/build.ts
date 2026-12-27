@@ -93,16 +93,29 @@ export function compileWhenIdle(workspace: ProjectWorkspaceState) {
   }, seconds * 1000);
 }
 
-async function previewSyncTex(workspace: ProjectWorkspaceState) {
+/** Reads the shown build's SyncTeX data once. It may have none that is usable. */
+function previewSyncTex(workspace: ProjectWorkspaceState) {
   const url = workspace.project.builds.preview?.synctexUrl;
-  const response = url && (await fetch(url));
-  if (!response || !response.ok) return;
-  return loadSyncTex(
-    response,
-    workspace.project.nodes.flatMap(({ kind, path }) =>
-      kind === "folder" ? [] : [path],
-    ),
-  );
+  if (!url) return;
+  if (workspace.synctex?.url !== url)
+    workspace.synctex = { url, map: readSyncTex(workspace, url) };
+  return workspace.synctex.map;
+}
+
+async function readSyncTex(workspace: ProjectWorkspaceState, url: string) {
+  try {
+    const response = await fetch(url);
+    if (response.ok)
+      return await loadSyncTex(
+        response,
+        workspace.project.nodes.flatMap(({ kind, path }) =>
+          kind === "folder" ? [] : [path],
+        ),
+      );
+  } catch {
+    // The next click tries again.
+  }
+  if (workspace.synctex?.url === url) workspace.synctex = null;
 }
 
 export async function showSourceInPdf(
@@ -110,8 +123,7 @@ export async function showSourceInPdf(
   path: string,
   line: number,
 ) {
-  // A build may have no usable SyncTeX data.
-  const synctex = await previewSyncTex(workspace).catch(() => undefined);
+  const synctex = await previewSyncTex(workspace);
   const hit = synctex?.forward(path, line)[0];
   if (!hit) return;
   workspace.update({ synctexTarget: hit, mobilePage: "pdf" });
@@ -124,7 +136,7 @@ export async function showPdfInSource(
   x: number,
   y: number,
 ) {
-  const synctex = await previewSyncTex(workspace).catch(() => undefined);
+  const synctex = await previewSyncTex(workspace);
   const hit = synctex?.inverse(page, x, y, { maxDistance: 24 });
   if (hit?.path && hit.line) workspace.revealSource(hit.path, hit.line);
 }

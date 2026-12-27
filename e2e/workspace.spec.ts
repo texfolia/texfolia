@@ -93,6 +93,10 @@ test("a compiled PDF reaches other tabs and links to its source both ways", asyn
   page,
   context,
 }) => {
+  const maps: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/synctex/")) maps.push(request.url());
+  });
   const editor = await createProject(page, "Compiled", article(sentence));
   const peer = await openTab(context, page);
   await compile(page);
@@ -126,6 +130,7 @@ test("a compiled PDF reaches other tabs and links to its source both ways", asyn
   await expect
     .poll(() => page.evaluate(() => getSelection()?.toString()))
     .toContain(sentence);
+  expect(maps).toHaveLength(1);
 });
 
 test("a failed build keeps the last PDF, and the next good one replaces it", async ({

@@ -1,6 +1,7 @@
 import { hashKey, type QueryClient } from "@tanstack/react-query";
 import { Store } from "@tanstack/react-store";
 import type { Config } from "@texfolia/latex";
+import type { SyncTex } from "@texfolia/synctex";
 
 import type { EditorDiagnostic } from "#lib/components/editor/code-editor.tsx";
 import type { EditorActions } from "#lib/components/editor/editor-actions.ts";
@@ -205,6 +206,8 @@ export class ProjectWorkspaceState {
   pendingSave: Promise<boolean> | null = null;
   editedSinceBuild = false;
   idleCompile: ReturnType<typeof setTimeout> | undefined;
+  /** Links the PDF that shows to its source. It can take hundreds of megabytes. */
+  synctex: { url: string; map: Promise<SyncTex | undefined> } | null = null;
 
   readonly #queryClient: QueryClient;
   readonly #persistence: ReturnType<typeof createDockLayoutPersistence>;
@@ -406,6 +409,8 @@ export class ProjectWorkspaceState {
       projectWorkspaceQuery(this.projectId),
       { throwOnError: true },
     );
+    if (this.synctex?.url !== this.project.builds.preview?.synctexUrl)
+      this.synctex = null;
     const changed = this.project.nodes.flatMap(({ id, objectKey, draft }) => {
       const known = before.get(id);
       return known &&
