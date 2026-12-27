@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 import * as Tooltip from "#lib/components/ui/tooltip.tsx";
+import { personColor } from "#lib/editor/person-color.ts";
 import { initialsOf } from "#lib/initials.ts";
 import {
   useWorkspace,
@@ -14,7 +15,7 @@ const maxFaces = 4;
 export function ProjectPresenceFacepile() {
   const workspace = useWorkspace();
   const people = useWorkspaceState(({ collaborators }) => collaborators);
-  const followingName = useWorkspaceState((state) => state.followingName);
+  const followingId = useWorkspaceState((state) => state.followingId);
   if (people.length === 0) return null;
   const extra = people.slice(maxFaces);
 
@@ -24,14 +25,14 @@ export function ProjectPresenceFacepile() {
       aria-label="Active collaborators"
       className={styles.facepile}
     >
-      {people.slice(0, maxFaces).map(({ clientId, name, color }) => (
+      {people.slice(0, maxFaces).map(({ clientId, userId, name }) => (
         <Tooltip.Root key={clientId}>
           <Tooltip.Trigger
             aria-label={`Follow ${name}`}
-            aria-pressed={followingName === name}
-            style={{ "--person-color": color } as CSSProperties}
+            aria-pressed={followingId === clientId}
+            style={{ "--person-color": personColor(userId) } as CSSProperties}
             className={styles.button}
-            onClick={() => workspace.toggleFollow(name)}
+            onClick={() => workspace.toggleFollow(clientId)}
           >
             <span className={styles.face}>{initialsOf(name)}</span>
           </Tooltip.Trigger>

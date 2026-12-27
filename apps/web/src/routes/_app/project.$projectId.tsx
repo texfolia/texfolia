@@ -40,7 +40,7 @@ function ProjectPage() {
       key={projectId}
       projectId={projectId}
       userId={user.id}
-      userName={user.name}
+      userName={user.name || user.email}
       mainSource={mainSource}
     />
   );

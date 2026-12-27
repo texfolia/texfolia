@@ -21,12 +21,13 @@ import type {
   DockLayout,
   OpenDockPanelOptions,
 } from "#lib/components/ui/dock/types.ts";
-import type { CollabPeer, CollabSession } from "#lib/editor/collab-session.ts";
+import type { CollabSession } from "#lib/editor/collab-session.ts";
 import {
   emptyAnalysis,
   type LatexAnalysis,
 } from "#lib/editor/latex/analysis/analysis.ts";
 import type { OutlineEntry } from "#lib/editor/latex/analysis/outline.ts";
+import type { Person } from "#lib/editor/protocol.ts";
 import type { SourceSelectionRange } from "#lib/editor/source-annotations.ts";
 import { createAnchor, type TextAnchor } from "#lib/review/anchor.ts";
 import { viewerQuery } from "#lib/settings/viewer.functions.ts";
@@ -101,8 +102,10 @@ interface WorkspaceState extends WorkspaceLayout {
   cursor: { line: number; col: number } | null;
   fileSelection: string[];
   diagnosticsByPath: Record<string, EditorDiagnostic[]>;
-  collaborators: CollabPeer[];
-  followingName: string | null;
+  /** The other tabs that have the project open. */
+  collaborators: Person[];
+  /** The `clientId` of the collaborator whose cursor the editor follows. */
+  followingId: string | null;
   /** The project's `texfolia.toml` as it reads now, once it has been parsed. */
   config: Config | undefined;
   /** Files with edits that the server has not confirmed yet. */
@@ -197,6 +200,8 @@ export class ProjectWorkspaceState {
   readonly projectId: string;
   readonly userId: string;
   readonly userName: string;
+  /** Names this tab to the other people in the project. */
+  readonly clientId = crypto.randomUUID();
   readonly store: Store<WorkspaceState>;
   /** Changes on every keystroke, so it is kept apart from the rest. */
   readonly texts: Store<Record<string, SourceText | undefined>>;
@@ -244,7 +249,7 @@ export class ProjectWorkspaceState {
       fileSelection: [],
       diagnosticsByPath: {},
       collaborators: [],
-      followingName: null,
+      followingId: null,
       config: undefined,
       unsaved: new Set<string>(),
       saving: false,
@@ -426,18 +431,20 @@ export class ProjectWorkspaceState {
     await this.#fetchTexts(changed);
   }
 
-  /**
-   * What commands do to the file being edited. A focused tool panel, such as
-   * Symbols, acts on the file that was active before it.
-   */
-  get editorActions(): EditorActions | null {
+  /** The file being edited. A focused tool panel, such as Symbols, keeps it. */
+  get currentFileId() {
     const { state } = this;
-    const id =
+    return (
       activeFileId(state) ??
       state.lastFileId ??
       mainNodeOf(this.project)?.id ??
-      "";
-    return state.actionsByFile[id] ?? null;
+      null
+    );
+  }
+
+  /** What commands do to the file being edited. */
+  get editorActions(): EditorActions | null {
+    return this.state.actionsByFile[this.currentFileId ?? ""] ?? null;
   }
 
   registerEditorActions(nodeId: string, actions: EditorActions | null) {
@@ -680,13 +687,24 @@ export class ProjectWorkspaceState {
     this.openToolPanel("agent");
   }
 
-  toggleFollow(name: string) {
-    const { followingName } = this.state;
-    this.update({ followingName: followingName === name ? null : name });
+  setPeople(people: Person[]) {
+    // A tab that has just reconnected can still have its old connection.
+    const tabs = new Map(people.map((person) => [person.clientId, person]));
+    tabs.delete(this.clientId);
+    const { followingId } = this.state;
+    this.update({
+      collaborators: [...tabs.values()],
+      followingId: followingId && tabs.has(followingId) ? followingId : null,
+    });
+  }
+
+  toggleFollow(clientId: string) {
+    const { followingId } = this.state;
+    this.update({ followingId: followingId === clientId ? null : clientId });
   }
 
   stopFollowing() {
-    this.update({ followingName: null });
+    if (this.state.followingId) this.update({ followingId: null });
   }
 
   setDiagnostics(path: string, diagnostics: EditorDiagnostic[]) {

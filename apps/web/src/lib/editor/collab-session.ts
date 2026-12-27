@@ -7,22 +7,15 @@ import { ACCESS_REVOKED } from "./protocol.ts";
 /** Edits are confirmed once typing pauses for this long. */
 const CONFIRM_AFTER_MS = 500;
 
-export interface CollabPeer {
-  clientId: string;
-  userId: string;
-  name: string;
-  color: string;
-  nodeId: string;
-}
-
 interface CollabSessionOptions {
   projectId: string;
   nodeId: string;
   onReady?: () => void;
   onDraftConflict?: (conflicted: boolean) => void;
+  /** Names this tab, so that others can follow its cursor. */
+  clientId: string;
   userId: string;
   userName: string;
-  onPeersChange?: (peers: CollabPeer[]) => void;
   onTextChange?: (text: string, isLocal: boolean) => void;
   /** Reports whether the server has yet to confirm local edits. */
   onPendingChange?: (pending: boolean) => void;
@@ -38,6 +31,18 @@ export interface CollabSession {
   flush(): Promise<void>;
   /** Disconnects after delivering the last edits. */
   close(): Promise<void>;
+}
+
+/** Where a tab's cursor is in the document, while it has one there. */
+export function cursorOf(
+  { awareness, doc, ytext }: CollabSession,
+  clientId: string,
+) {
+  for (const { user, cursor } of awareness.getStates().values()) {
+    if (user?.clientId !== clientId || !cursor) continue;
+    const head = Y.createAbsolutePositionFromRelativePosition(cursor.head, doc);
+    if (head?.type === ytext) return head.index;
+  }
 }
 
 export function createCollabSession(opts: CollabSessionOptions): CollabSession {
@@ -113,32 +118,10 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
   ytext.observe(handleYTextChange);
 
   provider.awareness.setLocalStateField("user", {
-    userId: opts.userId,
+    clientId: opts.clientId,
     name: opts.userName,
     color: personColor(opts.userId),
-    nodeId: opts.nodeId,
   });
-
-  const emitPeers = () => {
-    if (!opts.onPeersChange) return;
-    const peers: CollabPeer[] = [];
-    for (const [cid, state] of provider.awareness.getStates()) {
-      if (cid === provider.awareness.clientID) continue;
-      const user = state?.user as
-        | { userId?: string; name?: string; color?: string; nodeId?: string }
-        | undefined;
-      if (!user?.name) continue;
-      peers.push({
-        clientId: String(cid),
-        userId: user.userId ?? String(cid),
-        name: user.name,
-        color: user.color ?? "#2563eb",
-        nodeId: user.nodeId ?? opts.nodeId,
-      });
-    }
-    opts.onPeersChange(peers);
-  };
-  provider.awareness.on("change", emitPeers);
 
   provider.on("custom-message", (message: string) => {
     const [kind, id = ""] = message.split(":");
@@ -180,7 +163,6 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
     async close() {
       closing = true;
       clearTimeout(confirmation);
-      provider.awareness.off("change", emitPeers);
       provider.awareness.setLocalState(null);
       try {
         while (confirmed !== edits) {

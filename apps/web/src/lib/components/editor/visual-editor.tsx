@@ -65,7 +65,15 @@ export function VisualEditor(props: VisualEditorProps) {
       head: binding.current.toSource(head),
     };
   }
-  useImperativeHandle(ref, () => ({ sourceSelection }), []);
+  function scrollTo(offset: number) {
+    if (!editor.current || !binding.current) return;
+    const { node } = editor.current.view.domAtPos(
+      binding.current.toPosition(offset),
+    );
+    const element = node instanceof Element ? node : node.parentElement;
+    element?.scrollIntoView({ block: "nearest" });
+  }
+  useImperativeHandle(ref, () => ({ sourceSelection, scrollTo }), []);
 
   useEffect(() => {
     if (!host.current) return;

@@ -6,9 +6,9 @@ import { lazyPart } from "#lib/components/lazy-part.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
 import * as SegmentedControl from "#lib/components/ui/segmented-control.tsx";
 import {
-  type CollabPeer,
   type CollabSession,
   createCollabSession,
+  cursorOf,
 } from "#lib/editor/collab-session.ts";
 import { visualModeFor } from "#lib/editor/rich-text/visual-mode.ts";
 
@@ -30,11 +30,15 @@ interface EditorProps extends Omit<
   nodeId: string;
   /** Shows until the live document has loaded. */
   content: string;
+  clientId: string;
   userId: string;
   userName: string;
+  /** The tab whose cursor stays in view. */
+  followingId: string | null;
+  /** Called when this person moves in the file themselves. */
+  onTakeOver: () => void;
   resolveImage: (path: string) => string | undefined;
   onChange: (content: string, isLocal: boolean) => void;
-  onCollaboratorsChange: (collaborators: CollabPeer[]) => void;
   onResolveDraft: (keep: "draft" | "saved") => void;
   onOpen: (session: CollabSession) => void;
   /** Takes over the session, which may still have edits to deliver. */
@@ -45,8 +49,8 @@ interface EditorProps extends Omit<
 /** A file's live document, edited as source or visually. */
 export function Editor(props: EditorProps) {
   const { projectId, nodeId, content, resolveImage } = props;
-  const { userId, userName } = props;
-  const { onChange, onCollaboratorsChange, onResolveDraft } = props;
+  const { clientId, userId, userName, followingId, onTakeOver } = props;
+  const { onChange, onResolveDraft } = props;
   const { onOpen, onClose, onPendingChange, ...source } = props;
   const { filename, readOnly } = source;
 
@@ -68,29 +72,41 @@ export function Editor(props: EditorProps) {
     retry: false,
   });
 
-  const latest = useRef({ onChange, onCollaboratorsChange, onPendingChange });
+  const latest = useRef({ onChange, onPendingChange });
   useEffect(() => {
-    latest.current = { onChange, onCollaboratorsChange, onPendingChange };
+    latest.current = { onChange, onPendingChange };
   });
 
   useEffect(() => {
     const opened = createCollabSession({
       projectId,
       nodeId,
+      clientId,
       userId,
       userName,
       onReady: () => setSession(opened),
       onDraftConflict: setDraftConflict,
       onTextChange: (text, isLocal) => latest.current.onChange(text, isLocal),
       onPendingChange: (pending) => latest.current.onPendingChange(pending),
-      onPeersChange: (peers) => latest.current.onCollaboratorsChange(peers),
     });
     onOpen(opened);
     return () => {
       setSession(undefined);
       onClose(opened);
     };
-  }, [projectId, nodeId, userId, userName, onOpen, onClose]);
+  }, [projectId, nodeId, clientId, userId, userName, onOpen, onClose]);
+
+  useEffect(() => {
+    if (!session || !followingId) return;
+    const { awareness } = session;
+    const follow = () => {
+      const cursor = cursorOf(session, followingId);
+      if (cursor !== undefined) selection.current?.scrollTo(cursor);
+    };
+    follow();
+    awareness.on("change", follow);
+    return () => awareness.off("change", follow);
+  }, [session, followingId]);
 
   const opening = (
     <p className="text-muted-foreground p-4 text-sm" role="status">
@@ -125,42 +141,50 @@ export function Editor(props: EditorProps) {
           )}
         </div>
       )}
-      {!session ? (
-        <div
-          className="text-muted-foreground flex h-full min-h-0 flex-col gap-2 p-4"
-          aria-busy="true"
-        >
-          <p className="text-sm" role="status">
-            Connecting to the collaborative editor…
-          </p>
-          <pre className="overflow-auto text-xs">{content}</pre>
-        </div>
-      ) : !isVisual ? (
-        <CodeEditor
-          {...source}
-          ref={selection}
-          session={session}
-          initialSelection={initialSelection}
-        />
-      ) : visualMode === "latex" && parser.isError ? (
-        <p className="text-destructive p-4 text-sm" role="alert">
-          The visual editor could not load. Check your connection, then try
-          again from Source.
-        </p>
-      ) : visualMode === "latex" && !parser.data ? (
-        opening
-      ) : (
-        <Suspense fallback={opening}>
-          <VisualEditor
+      <div
+        className="contents"
+        onKeyDownCapture={onTakeOver}
+        onPointerDownCapture={onTakeOver}
+        onTouchMoveCapture={onTakeOver}
+        onWheelCapture={onTakeOver}
+      >
+        {!session ? (
+          <div
+            className="text-muted-foreground flex h-full min-h-0 flex-col gap-2 p-4"
+            aria-busy="true"
+          >
+            <p className="text-sm" role="status">
+              Connecting to the collaborative editor…
+            </p>
+            <pre className="overflow-auto text-xs">{content}</pre>
+          </div>
+        ) : !isVisual ? (
+          <CodeEditor
             {...source}
             ref={selection}
-            mode={visualMode}
             session={session}
             initialSelection={initialSelection}
-            resolveImage={resolveImage}
           />
-        </Suspense>
-      )}
+        ) : visualMode === "latex" && parser.isError ? (
+          <p className="text-destructive p-4 text-sm" role="alert">
+            The visual editor could not load. Check your connection, then try
+            again from Source.
+          </p>
+        ) : visualMode === "latex" && !parser.data ? (
+          opening
+        ) : (
+          <Suspense fallback={opening}>
+            <VisualEditor
+              {...source}
+              ref={selection}
+              mode={visualMode}
+              session={session}
+              initialSelection={initialSelection}
+              resolveImage={resolveImage}
+            />
+          </Suspense>
+        )}
+      </div>
 
       {visualMode && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center opacity-0 transition-opacity duration-150 group-focus-within/editor:opacity-100 group-hover/editor:opacity-100 [@media(hover:none)]:opacity-100">

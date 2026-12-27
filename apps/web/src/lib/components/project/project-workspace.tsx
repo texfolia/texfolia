@@ -126,9 +126,7 @@ const isField = (target: EventTarget | null) =>
 
 function WorkspaceHotkeys({ commands }: { commands: WorkspaceCommands }) {
   const workspace = useWorkspace();
-  const isFollowing = useWorkspaceState((state) =>
-    Boolean(state.followingName),
-  );
+  const isFollowing = useWorkspaceState((state) => Boolean(state.followingId));
   useHotkeys(
     [
       ...commands.list.flatMap(({ id, scope, hotkey }) =>

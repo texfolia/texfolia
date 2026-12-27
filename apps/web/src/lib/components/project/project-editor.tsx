@@ -77,7 +77,7 @@ function FileEditor({
 }) {
   const workspace = useWorkspace();
   const queryClient = useQueryClient();
-  const { projectId, userId, userName } = workspace;
+  const { projectId, clientId, userId, userName } = workspace;
   const { id: nodeId, path } = node;
   const settings = useSettings();
   const config = useWorkspaceState((state) => state.config);
@@ -85,6 +85,7 @@ function FileEditor({
     state.reveal?.nodeId === nodeId ? state.reveal : null,
   );
   const selectedId = useWorkspaceState((state) => state.selectedAnnotationId);
+  const followingId = useWorkspaceState((state) => state.followingId);
   const { data: reviews } = useQuery(projectReviewsQuery(projectId));
   const projectPaths = useProject(filePaths);
   const problems = useSelector(
@@ -148,6 +149,7 @@ function FileEditor({
       filename={path}
       content={content}
       readOnly={readOnly}
+      clientId={clientId}
       userId={userId}
       userName={userName}
       settings={settings.editor}
@@ -164,12 +166,13 @@ function FileEditor({
       onClose={close}
       onChange={(text, isLocal) => {
         workspace.edit(nodeId, text, isLocal);
-        if (isLocal) compileWhenIdle(workspace);
+        if (!isLocal) return;
+        workspace.stopFollowing();
+        compileWhenIdle(workspace);
       }}
       onPendingChange={(pending) => workspace.setUnsaved(nodeId, pending)}
-      onCollaboratorsChange={(collaborators) =>
-        workspace.update({ collaborators })
-      }
+      followingId={followingId}
+      onTakeOver={() => workspace.stopFollowing()}
       onResolveDraft={(keep) => void settleDraft(keep)}
       onAddWord={(word) => void addWord(word)}
       onNotice={(statusText) => workspace.update({ statusText })}

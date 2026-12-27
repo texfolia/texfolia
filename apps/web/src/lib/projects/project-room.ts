@@ -3,7 +3,11 @@ import { useRouter } from "@tanstack/react-router";
 import ReconnectingWebSocket from "partysocket/ws";
 import { useEffect } from "react";
 
-import { ACCESS_REVOKED } from "#lib/editor/protocol.ts";
+import {
+  ACCESS_REVOKED,
+  type Person,
+  type Presence,
+} from "#lib/editor/protocol.ts";
 import { RequestError } from "#lib/request-error.ts";
 import { projectReviewsQuery } from "#lib/review/reviews.functions.ts";
 
@@ -41,18 +45,37 @@ export function useProjectRoom(workspace: ProjectWorkspaceState) {
     );
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     const socket = new ReconnectingWebSocket(url.href);
-    socket.addEventListener("open", refreshAll);
+    const { clientId, userName: name } = workspace;
+    let nodeId: string | null;
+    const sharePresence = () => {
+      nodeId = workspace.currentFileId;
+      const presence: Presence = { clientId, name, nodeId };
+      socket.send(JSON.stringify(presence));
+    };
+    socket.addEventListener("open", () => {
+      sharePresence();
+      refreshAll();
+    });
+    const moves = workspace.store.subscribe(() => {
+      if (
+        workspace.currentFileId !== nodeId &&
+        socket.readyState === socket.OPEN
+      )
+        sharePresence();
+    });
     socket.addEventListener("close", ({ code }) => {
       if (code !== ACCESS_REVOKED) return;
       socket.close();
       reload();
     });
-    socket.addEventListener("message", ({ data }: MessageEvent) => {
+    socket.addEventListener("message", ({ data }: MessageEvent<string>) => {
       if (data === "reviews-changed") refreshReviews();
-      if (data === "project-changed") refreshProject();
+      else if (data === "project-changed") refreshProject();
+      else workspace.setPeople(JSON.parse(data) as Person[]);
     });
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
+      moves.unsubscribe();
       socket.close();
     };
   }, [workspace, queryClient, router]);

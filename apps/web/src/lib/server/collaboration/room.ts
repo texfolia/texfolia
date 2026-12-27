@@ -5,10 +5,15 @@ import {
   getServerByName,
   type WSMessage,
 } from "partyserver";
+import * as v from "valibot";
 import { YServer } from "y-partyserver";
 import * as Y from "yjs";
 
-import { ACCESS_REVOKED } from "#lib/editor/protocol.ts";
+import {
+  ACCESS_REVOKED,
+  type Person,
+  type Presence,
+} from "#lib/editor/protocol.ts";
 import { RequestError } from "#lib/request-error.ts";
 import {
   changedLines,
@@ -42,7 +47,11 @@ import {
 } from "#lib/server/projects/tree.ts";
 import { createS3Client } from "#lib/server/storage.ts";
 
-type ConnectionState = CollaborationIdentity & { readOnly: boolean };
+type ConnectionState = CollaborationIdentity & {
+  readOnly: boolean;
+  /** Set in the project's room, once the tab has said who and where it is. */
+  presence?: Presence;
+};
 
 export type DocumentEdit =
   { edits: TextEdit[]; revision?: string } | { text: string; revision: string };
@@ -51,6 +60,15 @@ type DocumentRefusal = { ok: false; status: number; error: string };
 export type EditResult =
   | { ok: true; text: string; revision: string; undo: TextEdit[] }
   | DocumentRefusal;
+
+const presenceSchema = v.object({
+  clientId: v.pipe(v.string(), v.uuid()),
+  name: v.pipe(
+    v.string(),
+    v.transform((name) => name.slice(0, 100)),
+  ),
+  nodeId: v.nullable(v.pipe(v.string(), v.uuid())),
+}) satisfies v.GenericSchema<Presence>;
 
 const YJS_PREFIX = "yjs:";
 const BASE_KEY = "base";
@@ -404,6 +422,7 @@ export class ProjectCollaboration extends YServer {
   ) {
     super.onClose(connection, code, reason, wasClean);
     const { nodeId } = this.#room;
+    if (nodeId === null) this.#sharePresence(connection);
     const abandoned = () =>
       [...this.getConnections()].every(({ id }) => id === connection.id);
     if (nodeId === null || this.#discarded || !abandoned()) return;
@@ -424,7 +443,29 @@ export class ProjectCollaboration extends YServer {
   }
 
   override onMessage(connection: Connection, message: WSMessage) {
-    if (this.#room.nodeId !== null) super.onMessage(connection, message);
+    if (this.#room.nodeId !== null) return super.onMessage(connection, message);
+    const presence = v.parse(presenceSchema, JSON.parse(String(message)));
+    connection.setState((previous: ConnectionState | null) => ({
+      ...previous!,
+      presence,
+    }));
+    this.#sharePresence();
+  }
+
+  /**
+   * Tells the tabs of signed-in people who has the project open, and in which
+   * file they are. A guest does not see who has access.
+   */
+  #sharePresence(closing?: Connection) {
+    const signedIn = [...this.getConnections<ConnectionState>()].filter(
+      ({ id, state }) => id !== closing?.id && state?.userId,
+    );
+    const people = signedIn.flatMap(({ state }): Person[] =>
+      state?.presence && state.userId
+        ? [{ ...state.presence, userId: state.userId }]
+        : [],
+    );
+    for (const connection of signedIn) connection.send(JSON.stringify(people));
   }
 
   /**
