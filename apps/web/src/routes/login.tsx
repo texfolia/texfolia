@@ -17,6 +17,7 @@ import * as Field from "#lib/components/ui/field.tsx";
 import { Input } from "#lib/components/ui/input.tsx";
 import * as OtpInput from "#lib/components/ui/otp-input.tsx";
 import { Separator } from "#lib/components/ui/separator.tsx";
+import { socialProviders } from "#lib/server/auth.ts";
 
 const providers = [
   { id: "github", label: "GitHub", Icon: GitHubIcon },
@@ -25,8 +26,8 @@ const providers = [
   { id: "microsoft", label: "Microsoft", Icon: MicrosoftIcon },
 ] as const;
 
-const listProviders = createServerFn().handler(({ context }) => {
-  const configured = context.auth.options.socialProviders;
+const listProviders = createServerFn().handler(() => {
+  const configured = socialProviders();
   return providers.flatMap(({ id }) => (configured[id] ? [id] : []));
 });
 
