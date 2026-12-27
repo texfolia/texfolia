@@ -107,7 +107,7 @@ export const uploadProjectFiles = createServerFn({ method: "POST" })
       context.s3,
       projectId,
       await Promise.all(files.map(readUpload)),
-      parentId,
+      { parentId },
     );
     await announce(projectId, "project-changed");
   });

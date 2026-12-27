@@ -35,7 +35,7 @@ import {
 } from "#lib/server/projects/access.ts";
 import { collectGarbage } from "#lib/server/projects/garbage.ts";
 import {
-  MAX_TEXT_FILE_BYTES,
+  MAX_PROJECT_BYTES,
   MissingSourceObject,
   readNodeText,
   saveNodeContent,
@@ -282,7 +282,7 @@ export class ProjectCollaboration extends YServer {
           }
         : planEdits(text, change.edits);
     if (!plan.ok) return { ok: false, status: 409, error: plan.error };
-    if (new TextEncoder().encode(plan.text).byteLength > MAX_TEXT_FILE_BYTES)
+    if (new TextEncoder().encode(plan.text).byteLength >= MAX_PROJECT_BYTES)
       return { ok: false, status: 413, error: "The file would be too large." };
     if ("edits" in change) {
       const ytext = this.document.getText("content");

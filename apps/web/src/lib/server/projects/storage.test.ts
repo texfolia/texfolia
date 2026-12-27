@@ -430,7 +430,7 @@ describe.skipIf(!runDbTests)("project storage", () => {
         s3,
         id,
         names.map((path) => ({ path, content: path })),
-        folderId,
+        { parentId: folderId },
       );
     await upload("one.tex", "nested/two.tex");
     const before = await paths();
@@ -445,6 +445,32 @@ describe.skipIf(!runDbTests)("project storage", () => {
       status: 409,
     });
     expect(await paths()).toEqual(before);
+  });
+
+  test("a file that no build could hold is refused, unless Git has it", async () => {
+    const content = new Uint8Array(10 * 1024 * 1024);
+    const { id } = await create("Text");
+    const files = [{ path: "figures/scan.png", content }];
+    const refusal = {
+      status: 413,
+      message:
+        "“figures/scan.png” is too large. A project must be smaller than 10 MiB to compile.",
+    };
+    await expect(addProjectFiles(db, s3, id, files)).rejects.toMatchObject(
+      refusal,
+    );
+    await expect(
+      createProjectWithFiles(db, s3, { organizationId, name: "Big", files }),
+    ).rejects.toMatchObject(refusal);
+    await addProjectFiles(db, s3, id, [
+      { path: "fits.png", content: content.subarray(1) },
+    ]);
+
+    await addProjectFiles(db, s3, id, files, { fromGit: true });
+    const copy = await duplicateProject(db, s3, id, userId, organizationId);
+    expect(
+      (await listProjectNodes(db, copy.id)).map(({ sizeBytes }) => sizeBytes),
+    ).toContain(content.length);
   });
 
   test("a file uploaded again is not collected with the deleted one", async () => {

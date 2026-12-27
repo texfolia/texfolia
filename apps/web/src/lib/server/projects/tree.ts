@@ -43,8 +43,10 @@ export interface ProjectNodeWithPath extends Omit<
   updatedAt: string;
 }
 
-export const MAX_TEXT_FILE_BYTES = 10 * 1024 * 1024; // 10 MiB
-export const MAX_BINARY_FILE_BYTES = 25 * 1024 * 1024; // 25 MiB
+/** The compiler refuses projects of this size, so no file may reach it. */
+export const MAX_PROJECT_BYTES = 10 * 1024 * 1024; // 10 MiB
+/** Repositories hold larger files. A build says that they are too large. */
+const MAX_GIT_BINARY_BYTES = 25 * 1024 * 1024; // 25 MiB
 
 export function sanitizeNodeName(raw: string): string | null {
   const name = raw.trim();
@@ -206,14 +208,25 @@ async function sourceObject(
   projectId: string,
   kind: "text" | "binary",
   content: string | Uint8Array,
-  contentType = defaultContentType[kind],
+  {
+    name = "The file",
+    contentType = defaultContentType[kind],
+    fromGit = false,
+  }: { name?: string; contentType?: string; fromGit?: boolean },
 ): Promise<SourceObject> {
   const bytes =
     typeof content === "string" ? new TextEncoder().encode(content) : content;
-  const maxBytes =
-    kind === "text" ? MAX_TEXT_FILE_BYTES : MAX_BINARY_FILE_BYTES;
-  if (bytes.byteLength > maxBytes)
-    throw new RequestError(413, "File exceeds maximum size limit");
+  if (fromGit && kind === "binary") {
+    if (bytes.byteLength > MAX_GIT_BINARY_BYTES)
+      throw new RequestError(
+        413,
+        `${name} is too large. Files from Git can be at most 25 MiB.`,
+      );
+  } else if (bytes.byteLength >= MAX_PROJECT_BYTES)
+    throw new RequestError(
+      413,
+      `${name} is too large. A project must be smaller than 10 MiB to compile.`,
+    );
   const objectKey = `${projectPrefix(projectId)}sources/${await sha256Hex(bytes)}`;
   // The encoded bytes are not kept, since a Worker has little memory.
   return { objectKey, sizeBytes: bytes.byteLength, content, contentType };
@@ -262,13 +275,14 @@ export async function saveNodeContent(
     expectedObjectKey?: string | null;
     /** The content is the live text, so nothing is left to store. */
     storesDraft?: boolean;
+    fromGit?: boolean;
   } = {},
 ): Promise<string> {
   const object = await sourceObject(
     projectId,
     typeof content === "string" ? "text" : "binary",
     content,
-    opts.contentType,
+    opts,
   );
   const { objectKey } = object;
   const sizeBytes = BigInt(object.sizeBytes);
@@ -354,7 +368,11 @@ type StoredNode = Pick<
 >;
 
 /** Checks files before any of them is stored, and works out where they go. */
-export async function prepareFiles(projectId: string, files: ProjectFile[]) {
+export async function prepareFiles(
+  projectId: string,
+  files: ProjectFile[],
+  { fromGit }: { fromGit?: boolean } = {},
+) {
   const nodes: StoredNode[] = [];
   const objects = new Map<string, SourceObject>();
   for (const file of files) {
@@ -367,7 +385,11 @@ export async function prepareFiles(projectId: string, files: ProjectFile[]) {
     }
     const { content, contentType } = file;
     const kind = file.kind ?? (typeof content === "string" ? "text" : "binary");
-    const object = await sourceObject(projectId, kind, content, contentType);
+    const object = await sourceObject(projectId, kind, content, {
+      name: `“${path}”`,
+      contentType,
+      fromGit,
+    });
     const { objectKey, sizeBytes } = object;
     objects.set(objectKey, object);
     nodes.push({ path, kind, objectKey, sizeBytes });
@@ -442,6 +464,13 @@ export async function insertNodes(
   return ids;
 }
 
+interface AddOptions {
+  /** The folder that the paths start from. */
+  parentId?: string | null;
+  /** The files come from a repository, which may hold larger ones. */
+  fromGit?: boolean;
+}
+
 /**
  * Adds files to a project, all of them or none. They are uploaded before the
  * wallet lock is taken, so that nobody else waits for storage. Returns the IDs
@@ -452,14 +481,14 @@ export async function addProjectFiles(
   sources: S3Client,
   projectId: string,
   files: ProjectFile[],
-  parentId: string | null = null,
+  { parentId = null, fromGit }: AddOptions = {},
 ) {
   const [owner] = await db
     .select({ organizationId: project.organizationId })
     .from(project)
     .where(and(eq(project.id, projectId), isNull(project.deletedAt)));
   if (!owner) throw new RequestError(404, "Project not found");
-  const { nodes, objects } = await prepareFiles(projectId, files);
+  const { nodes, objects } = await prepareFiles(projectId, files, { fromGit });
   const keys = [...objects.keys()];
   await expectUploads(db, { ...owner, projectId, keys });
   await uploadObjects(sources, objects);
@@ -509,7 +538,9 @@ export async function createProjectNode(
   if (!name) throw new RequestError(400, "Invalid file or folder name");
   if (kind !== "folder") {
     const file = { path: name, kind, content };
-    const ids = await addProjectFiles(db, sources, projectId, [file], parentId);
+    const ids = await addProjectFiles(db, sources, projectId, [file], {
+      parentId,
+    });
     return ids.get(name)!;
   }
   return db.transaction(async (tx) => {
@@ -526,6 +557,7 @@ export async function createProjectNode(
   });
 }
 
+/** Writes a file that Git checked out. */
 export async function writeProjectFileByPath(
   db: Db | Transaction,
   sources: S3Client,
@@ -557,16 +589,18 @@ export async function writeProjectFileByPath(
       projectId,
       existing.id,
       content,
-      { contentType, expectedObjectKey },
+      { contentType, expectedObjectKey, fromGit: true },
     );
     return { nodeId: existing.id, path, objectKey };
   }
 
   if (expectedObjectKey != null)
     throw new RequestError(409, "File changed on server; reload and retry");
-  const { nodes, objects } = await prepareFiles(projectId, [
-    { path, kind, content, contentType },
-  ]);
+  const { nodes, objects } = await prepareFiles(
+    projectId,
+    [{ path, kind, content, contentType }],
+    { fromGit: true },
+  );
   return db.transaction(async (tx) => {
     const organizationId = await lockProjectStorage(tx, projectId);
     await uploadObjects(sources, objects);
