@@ -6,6 +6,7 @@ import { RequestError } from "#lib/request-error.ts";
 import {
   anchorContextRadius,
   anchorFromQuote,
+  applySuggestionReplacement,
   createAnchor,
 } from "#lib/review/anchor.ts";
 import {
@@ -25,7 +26,6 @@ import {
   type ProjectAccess,
 } from "#lib/server/projects/access.ts";
 import type { Services } from "#lib/server/services.ts";
-import { applySuggestionReplacement } from "#lib/suggestions/apply.ts";
 
 export async function listProjectReviews(db: Db, projectId: string) {
   const threads = await db

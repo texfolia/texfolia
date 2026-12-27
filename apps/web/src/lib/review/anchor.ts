@@ -18,14 +18,8 @@ export type StoredAnchor = {
   toOffset?: number | null;
 };
 
-export type ResolvedAnchor = {
-  from: number;
-  to: number;
-  exact: boolean;
-};
-
 /** 1-based line number for a 0-based character offset in `text`. */
-export function lineNumberAt(text: string, offset: number): number {
+function lineNumberAt(text: string, offset: number): number {
   const clamped = Math.max(0, Math.min(offset, text.length));
   let line = 1;
   for (let i = 0; i < clamped; i++) {
@@ -65,7 +59,7 @@ export function createAnchor(
   };
 }
 
-export function commonSuffixLength(a: string, b: string): number {
+function commonSuffixLength(a: string, b: string): number {
   const max = Math.min(a.length, b.length);
   let matched = 0;
   while (
@@ -77,7 +71,7 @@ export function commonSuffixLength(a: string, b: string): number {
   return matched;
 }
 
-export function commonPrefixLength(a: string, b: string): number {
+function commonPrefixLength(a: string, b: string): number {
   const max = Math.min(a.length, b.length);
   let matched = 0;
   while (matched < max && a.charCodeAt(matched) === b.charCodeAt(matched))
@@ -85,7 +79,7 @@ export function commonPrefixLength(a: string, b: string): number {
   return matched;
 }
 
-export function allOccurrences(text: string, needle: string): number[] {
+function allOccurrences(text: string, needle: string): number[] {
   if (!needle) return [];
   const positions: number[] = [];
   let index = text.indexOf(needle, 0);
@@ -140,63 +134,68 @@ export function anchorFromQuote(
 }
 
 /**
- * Resolves a stored anchor against the current `text`.
- * Fast-paths when the stored offsets still match `quote`; otherwise searches
- * for `quote` and picks the occurrence with the best surrounding context match.
+ * The places in `text` that can be the anchored passage, the likeliest first.
+ * The stored offsets win outright if they still hold the quote. Otherwise each
+ * occurrence scores how much of the stored context surrounds it.
  */
-export function resolveAnchor(
+export function anchorMatches(
+  text: string,
+  { quote, contextBefore, contextAfter, fromOffset, toOffset }: StoredAnchor,
+) {
+  if (!quote) return [];
+  if (
+    fromOffset != null &&
+    toOffset != null &&
+    fromOffset >= 0 &&
+    toOffset <= text.length &&
+    text.slice(fromOffset, toOffset) === quote
+  )
+    return [{ from: fromOffset, to: toOffset, score: Infinity }];
+
+  const distance = (from: number) => Math.abs(from - (fromOffset ?? 0));
+  return allOccurrences(text, quote)
+    .map((from) => {
+      const to = from + quote.length;
+      const before = text.slice(Math.max(0, from - anchorContextRadius), from);
+      const after = text.slice(to, to + anchorContextRadius);
+      const score =
+        commonSuffixLength(before, contextBefore ?? "") +
+        commonPrefixLength(after, contextAfter ?? "");
+      return { from, to, score };
+    })
+    .sort((a, b) => b.score - a.score || distance(a.from) - distance(b.from));
+}
+
+/** Where to show a stored anchor: its likeliest place, if it has one. */
+export function resolveAnchor(text: string, anchor: StoredAnchor) {
+  return anchorMatches(text, anchor)[0] ?? null;
+}
+
+export type AppliedSuggestion =
+  | { ok: true; updatedText: string }
+  | { ok: false; reason: "missing-quote" | "stale" | "ambiguous" };
+
+/** So little context left around the quote means that it is another passage. */
+const minContextScore = 4;
+
+/**
+ * Replaces the anchored passage, but only where there is no doubt about which
+ * one that is. Text that changed since the suggestion was made stays as it is.
+ */
+export function applySuggestionReplacement(
   text: string,
   anchor: StoredAnchor,
-): ResolvedAnchor | null {
-  const quote = anchor.quote;
-  if (quote === null || quote === undefined || quote.length === 0) return null;
-
-  if (
-    anchor.fromOffset !== null &&
-    anchor.fromOffset !== undefined &&
-    anchor.toOffset !== null &&
-    anchor.toOffset !== undefined &&
-    anchor.fromOffset >= 0 &&
-    anchor.toOffset <= text.length &&
-    text.slice(anchor.fromOffset, anchor.toOffset) === quote
-  ) {
-    return { from: anchor.fromOffset, to: anchor.toOffset, exact: true };
-  }
-
-  const positions = allOccurrences(text, quote);
-  if (positions.length === 0) return null;
-  if (positions.length === 1) {
-    const pos = positions[0]!;
-    return { from: pos, to: pos + quote.length, exact: false };
-  }
-
-  const expectedBefore = anchor.contextBefore ?? "";
-  const expectedAfter = anchor.contextAfter ?? "";
-  const expectedOffset = anchor.fromOffset ?? 0;
-
-  let bestPos = positions[0]!;
-  let bestContextScore = -1;
-  let bestDistance = Number.POSITIVE_INFINITY;
-
-  for (const pos of positions) {
-    const before = text.slice(Math.max(0, pos - anchorContextRadius), pos);
-    const after = text.slice(
-      pos + quote.length,
-      Math.min(text.length, pos + quote.length + anchorContextRadius),
-    );
-    const score =
-      commonSuffixLength(before, expectedBefore) +
-      commonPrefixLength(after, expectedAfter);
-    const distance = Math.abs(pos - expectedOffset);
-    if (
-      score > bestContextScore ||
-      (score === bestContextScore && distance < bestDistance)
-    ) {
-      bestPos = pos;
-      bestContextScore = score;
-      bestDistance = distance;
-    }
-  }
-
-  return { from: bestPos, to: bestPos + quote.length, exact: false };
+  suggestedText: string,
+): AppliedSuggestion {
+  if (!anchor.quote) return { ok: false, reason: "missing-quote" };
+  const [best, next] = anchorMatches(text, anchor);
+  const context =
+    (anchor.contextBefore ?? "").length + (anchor.contextAfter ?? "").length;
+  if (!best || best.score < Math.min(minContextScore, context))
+    return { ok: false, reason: "stale" };
+  if (next?.score === best.score) return { ok: false, reason: "ambiguous" };
+  return {
+    ok: true,
+    updatedText: text.slice(0, best.from) + suggestedText + text.slice(best.to),
+  };
 }
