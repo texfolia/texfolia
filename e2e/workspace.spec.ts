@@ -312,6 +312,32 @@ test("files and folders can be created, moved, uploaded and deleted", async ({
     peerFolder.getByRole("treeitem", { name: "sources.bib", exact: true }),
   ).toBeVisible();
 
+  const files = page.getByRole("region", {
+    name: "Project files",
+    exact: true,
+  });
+  const { height } = (await files.boundingBox())!;
+  await file.dragTo(files, { targetPosition: { x: 40, y: height - 20 } });
+  await expect(
+    peerFolder.getByRole("treeitem", { name: "sources.bib", exact: true }),
+  ).toBeHidden();
+  await expect(
+    fileTree(peer).getByRole("treeitem", { name: "sources.bib", exact: true }),
+  ).toBeVisible();
+
+  await folder.click();
+  await expect(
+    fileTree(page).getByRole("treeitem", { name: "chapter.tex", exact: true }),
+  ).toBeHidden();
+  await treeMenu(page, "notes", "New file…");
+  const nested = page.getByLabel("New file name", { exact: true });
+  await nested.fill("nested.tex");
+  await nested.press("Enter");
+  await expect(page.getByLabel("Source for notes/nested.tex")).toBeVisible();
+  await expect(
+    fileTree(page).getByRole("treeitem", { name: "nested.tex", exact: true }),
+  ).toBeVisible();
+
   await treeMenu(page, "chapter.tex", "Delete");
   await page
     .getByRole("alertdialog", { name: "Delete notes/chapter.tex?" })

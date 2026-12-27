@@ -28,6 +28,7 @@ export function ProjectDockCreateEntry() {
           projectId: workspace.projectId,
           action: "create",
           kind: request.kind,
+          parentId: request.parentId,
           name,
         },
       });

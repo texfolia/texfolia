@@ -89,7 +89,11 @@ interface WorkspaceState extends WorkspaceLayout {
   commandPaletteOpen: boolean;
   shareDialogOpen: boolean;
   settingsDialogOpen: boolean;
-  createEntryRequest: { kind: "text" | "folder"; groupId?: string } | null;
+  createEntryRequest: {
+    kind: "text" | "folder";
+    parentId?: string | null;
+    groupId?: string;
+  } | null;
   /** What commands can do in each open editor. */
   actionsByFile: Record<string, EditorActions | null>;
   /** The file that was active before a tool panel took focus. */
