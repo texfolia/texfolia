@@ -94,28 +94,44 @@ function Sharing() {
       <div className={styles.stack}>
         <h3 className={styles.panelTitle}>People with access</h3>
         <div className="divide-border divide-y overflow-hidden rounded-lg border">
-          {sharing?.owners.map(({ id, name }) => (
-            <Person key={id} name={name}>
+          {sharing?.owners.map(({ id, name, email }) => (
+            <Person key={id} name={name} email={email}>
               <Badge variant="secondary" size="sm">
                 Owner
               </Badge>
             </Person>
           ))}
-          {sharing?.collaborators.map(({ id, name, email, role }) => (
-            <Person key={id} name={name} email={email}>
-              <Badge variant="outline" size="sm">
-                {role}
-              </Badge>
-              {canManage && (
-                <RemovePerson
-                  name={name || email}
-                  onRemove={() =>
-                    change.mutate({ action: "remove", userId: id })
-                  }
-                />
-              )}
-            </Person>
-          ))}
+          {sharing?.collaborators.map(
+            ({ id, name, email, role, shareLinkId }) => (
+              <Person key={`${id} ${shareLinkId}`} name={name} email={email}>
+                {canManage && !shareLinkId ? (
+                  <OptionSelect
+                    size="sm"
+                    aria-label={`Role for ${name || email}`}
+                    options={roleOptions}
+                    value={role as Role}
+                    onValueChange={(role) =>
+                      change.mutate({ action: "add", email, role })
+                    }
+                    disabled={change.isPending}
+                  />
+                ) : (
+                  // Someone who joined with a link has the role of that link.
+                  <Badge variant="outline" size="sm">
+                    {shareLinkId ? `${role} by link` : role}
+                  </Badge>
+                )}
+                {canManage && (
+                  <RemovePerson
+                    name={name || email}
+                    onRemove={() =>
+                      change.mutate({ action: "remove", userId: id })
+                    }
+                  />
+                )}
+              </Person>
+            ),
+          )}
           {!sharing?.collaborators.length && (
             <div className="text-muted-foreground px-3 py-2 text-xs">
               {sharing ? "Only you can open this project." : "Loading…"}
@@ -170,14 +186,14 @@ function Person({
   children,
 }: {
   name: string;
-  email?: string;
+  email: string;
   children: ReactNode;
 }) {
   return (
     <div className="flex items-center justify-between gap-2 px-3 py-2 text-[0.8125rem]">
       <div className={styles.truncate}>
         <div className="font-medium">{name}</div>
-        {email && <div className={styles.tabular}>{email}</div>}
+        <div className={styles.tabular}>{email}</div>
       </div>
       <div className="flex items-center gap-1.5">{children}</div>
     </div>

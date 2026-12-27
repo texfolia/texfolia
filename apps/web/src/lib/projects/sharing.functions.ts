@@ -26,7 +26,7 @@ const getProjectSharing = createServerFn()
     if (access.guest)
       throw new RequestError(403, "Sign in to see who has access");
     const owners = await db
-      .select({ id: user.id, name: user.name })
+      .select({ id: user.id, name: user.name, email: user.email })
       .from(member)
       .innerJoin(user, eq(user.id, member.userId))
       .where(
@@ -41,6 +41,7 @@ const getProjectSharing = createServerFn()
         name: user.name,
         email: user.email,
         role: projectCollaborator.role,
+        shareLinkId: projectCollaborator.shareLinkId,
       })
       .from(projectCollaborator)
       .innerJoin(user, eq(user.id, projectCollaborator.userId))
