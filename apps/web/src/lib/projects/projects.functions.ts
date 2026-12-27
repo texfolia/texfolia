@@ -5,11 +5,9 @@ import * as v from "valibot";
 
 import { RequestError } from "#lib/request-error.ts";
 import { project } from "#lib/server/db/schema.ts";
-import {
-  cloneRemoteIntoProject,
-  gitBundleObjectKey,
-  parseGitRemote,
-} from "#lib/server/git.ts";
+import { cloneRemoteIntoProject } from "#lib/server/git.ts";
+import { gitBundleObjectKey } from "#lib/server/git/bundle.ts";
+import { parseGitRemote } from "#lib/server/git/remote.ts";
 import { resolveUserOrganization } from "#lib/server/organizations.ts";
 import {
   listRecentProjects,
