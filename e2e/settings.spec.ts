@@ -121,9 +121,11 @@ test("a new organization opens its billing and can add and delete teams", async 
   await expect(
     page.getByRole("heading", { name: "Billing — Browser organization" }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Choose Team", exact: true }),
-  ).toBeVisible();
+  // This server has no Stripe keys.
+  await expect(page.getByText("Billing is not available here.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose Team" })).toHaveCount(
+    0,
+  );
 
   await page.getByRole("link", { name: "Organizations", exact: true }).click();
   const organization = page.locator("section").filter({
