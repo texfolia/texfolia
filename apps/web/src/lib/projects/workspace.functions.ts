@@ -127,7 +127,8 @@ export const changeProjectConfig = createServerFn({ method: "POST" })
     await requireProject(context, projectId, canWrite);
     if (name !== undefined)
       await renameProject(db, projectId, requireUser(context).id, name);
-    if (Object.values(config).some((value) => value !== undefined))
+    if (Object.values(config).some((value) => value !== undefined)) {
       await updateProjectConfig(db, s3, projectId, config);
-    await announce(projectId, "project-changed");
+      await announce(projectId, "project-changed");
+    }
   });

@@ -22,17 +22,24 @@ function projectRow(page: Page, name: string) {
 }
 
 async function projectAction(page: Page, name: string, action: string) {
-  await page.getByRole("button", { name: `Actions for ${name}` }).click();
+  await page
+    .getByRole("button", { name: `Actions for ${name}`, exact: true })
+    .click();
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
 test("projects can be renamed, trashed and restored", async ({ page }) => {
   await createProject(page, "First name");
+  const open = await page.context().newPage();
+  await open.goto(page.url());
+  await expect(open.getByTitle("First name")).toBeVisible();
   await page.getByRole("link", { name: "All projects", exact: true }).click();
   await projectAction(page, "First name", "Rename…");
   const rename = page.getByRole("dialog", { name: "Rename project" });
   await rename.getByLabel("Name").fill("Second name");
   await rename.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(open.getByTitle("Second name")).toBeVisible();
+  await open.close();
   await projectAction(page, "Second name", "Move to trash");
   await expect(projectRow(page, "Second name")).toBeHidden();
 

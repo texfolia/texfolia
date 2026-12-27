@@ -26,6 +26,7 @@ import {
 import { eq } from "drizzle-orm";
 import webHttp from "isomorphic-git/http/web";
 
+import { projectRoomName } from "../collaboration/doc";
 import type { ProjectCollaboration } from "../collaboration/room";
 import { createDb, type Db } from "../db/index";
 import {
@@ -334,6 +335,13 @@ describe.skipIf(!runDbTests)("project storage", () => {
     await trashProject(db, id, userId);
     await start();
     await expect(restoreProject(db, id, userId)).rejects.toMatchObject(taken);
+  });
+
+  test("people who have a project open hear of its new name", async () => {
+    const { id } = await create("Open");
+    const broadcast = spyOn(await openRoom(projectRoomName(id)), "broadcast");
+    await renameProject(db, id, userId, `Renamed ${crypto.randomUUID()}`);
+    expect(broadcast.mock.calls).toEqual([["project-changed"]]);
   });
 
   test("a project gets the tags given, and loses the rest", async () => {

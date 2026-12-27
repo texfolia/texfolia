@@ -4,7 +4,7 @@ import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { RequestError } from "#lib/request-error.ts";
 import { lockOrganizationWallet } from "#lib/server/billing/ledger.ts";
 import { accountForStorage } from "#lib/server/billing/storage.ts";
-import { checkpointDrafts } from "#lib/server/collaboration.ts";
+import { announce, checkpointDrafts } from "#lib/server/collaboration.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import {
   project,
@@ -273,6 +273,7 @@ export async function renameProject(
     .set({ name, updatedAt: new Date() })
     .where(eq(project.id, projectId))
     .catch(refuseTakenName);
+  await announce(projectId, "project-changed");
 }
 
 async function projectStorageBytes(db: Db | Transaction, projectId: string) {
