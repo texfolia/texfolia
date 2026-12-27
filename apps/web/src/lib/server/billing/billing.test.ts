@@ -350,6 +350,13 @@ describe.skipIf(!runDbTests)(
         stripeCustomerId,
         paymentMethod: "pm_card_visa",
       });
+      await saveAutoRefillConfig(db, personalOrgId, { thresholdCents: 5000 });
+      expect(
+        await runAutoRefillIfDue(db, mockStripePi, {
+          organizationId: personalOrgId,
+          stripeCustomerId,
+        }),
+      ).toEqual({ triggered: false });
       await handleStripeCreditEvent(db, {
         id: `evt_pi_fail_${personalOrgId}`,
         type: "payment_intent.payment_failed",

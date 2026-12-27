@@ -131,6 +131,7 @@ const { listChanges, recordChange, revertChanges } =
 const { runGitOperation } = await import("../git");
 const { BUILD_LOST_AFTER_MS, collectGarbage, withProjectObjects } =
   await import("./garbage");
+const { listUserProjects } = await import("./access");
 const { exportProject, readArchive } = await import("./archive");
 const {
   createProjectWithFiles,
@@ -138,6 +139,7 @@ const {
   permanentlyDeleteProject,
   renameProject,
   restoreProject,
+  setProjectTags,
   trashProject,
 } = await import("./lifecycle");
 const { projectTools } = await import("./tools");
@@ -332,6 +334,34 @@ describe.skipIf(!runDbTests)("project storage", () => {
     await trashProject(db, id, userId);
     await start();
     await expect(restoreProject(db, id, userId)).rejects.toMatchObject(taken);
+  });
+
+  test("a project gets the tags given, and loses the rest", async () => {
+    const { id } = await create("Tagged");
+    const { id: otherId } = await create("Tagged too");
+    const tagsOf = async (projectId: string) =>
+      (await listUserProjects(db, userId))
+        .find((listed) => listed.id === projectId)
+        ?.tags.map(({ name }) => name);
+    await setProjectTags(db, otherId, userId, ["Draft", "Thesis"]);
+
+    const countQueries = async (names: string[]) => {
+      const query = spyOn(db.$client, "query");
+      await setProjectTags(db, id, userId, names);
+      const { length } = query.mock.calls;
+      query.mockRestore();
+      return length;
+    };
+    const one = await countQueries(["Draft"]);
+    const many = Array.from({ length: 20 }, (_, i) => `Tag ${10 + i}`);
+    expect(await countQueries(many)).toBe(one);
+    expect(await tagsOf(id)).toEqual(many);
+
+    await setProjectTags(db, id, userId, [" Thesis ", "Thesis", ""]);
+    expect(await tagsOf(id)).toEqual(["Thesis"]);
+    await setProjectTags(db, id, userId, []);
+    expect(await tagsOf(id)).toEqual([]);
+    expect(await tagsOf(otherId)).toEqual(["Draft", "Thesis"]);
   });
 
   test("an import takes as many queries for many files as for few", async () => {

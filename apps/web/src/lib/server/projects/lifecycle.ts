@@ -1,5 +1,5 @@
 import { CopyObjectCommand, type S3Client } from "@aws-sdk/client-s3";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 
 import { RequestError } from "#lib/request-error.ts";
 import { lockOrganizationWallet } from "#lib/server/billing/ledger.ts";
@@ -364,39 +364,35 @@ export async function setProjectTags(
     new Set(rawNames.map((n) => n.trim()).filter(Boolean)),
   ).slice(0, 20);
 
-  const userTags = await db.select().from(tag).where(eq(tag.userId, userId));
-  const byName = new Map(userTags.map((t) => [t.name, t.id]));
-
-  const desiredTagIds = new Set<string>();
-  for (const name of names) {
-    let tagId = byName.get(name);
-    if (!tagId) {
-      const [created] = await db
+  await db.transaction(async (tx) => {
+    if (names.length)
+      await tx
         .insert(tag)
-        .values({ userId, name })
-        .returning();
-      tagId = created.id;
-      byName.set(name, tagId);
-    }
-    desiredTagIds.add(tagId);
-  }
-
-  for (const existing of userTags) {
-    if (!desiredTagIds.has(existing.id)) {
-      await db
-        .delete(projectTag)
-        .where(
-          and(
-            eq(projectTag.projectId, projectId),
-            eq(projectTag.tagId, existing.id),
-          ),
-        );
-    }
-  }
-  for (const tagId of desiredTagIds) {
-    await db
+        .values(names.map((name) => ({ userId, name })))
+        .onConflictDoNothing();
+    const dropped = tx
+      .select({ id: tag.id })
+      .from(tag)
+      .where(and(eq(tag.userId, userId), notInArray(tag.name, names)));
+    await tx
+      .delete(projectTag)
+      .where(
+        and(
+          eq(projectTag.projectId, projectId),
+          inArray(projectTag.tagId, dropped),
+        ),
+      );
+    await tx
       .insert(projectTag)
-      .values({ projectId, tagId })
+      .select(
+        tx
+          .select({
+            projectId: sql`${projectId}::uuid`.as("project_id"),
+            tagId: tag.id,
+          })
+          .from(tag)
+          .where(and(eq(tag.userId, userId), inArray(tag.name, names))),
+      )
       .onConflictDoNothing();
-  }
+  });
 }
