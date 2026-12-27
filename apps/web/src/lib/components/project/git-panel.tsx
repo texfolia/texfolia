@@ -30,26 +30,11 @@ import { RequestError, requestErrorMessage } from "#lib/request-error.ts";
 
 import styles from "./git-panel.module.css";
 
-type GitOperation =
-  | Omit<Parameters<typeof changeGit>[0]["data"], "projectId">
-  | { action: "stageAll"; paths: string[] };
-type GitResult = Awaited<ReturnType<typeof runGit>>;
+type GitOperation = Omit<Parameters<typeof changeGit>[0]["data"], "projectId">;
+type GitResult = Awaited<ReturnType<typeof changeGit>>;
 type GitStatus = Awaited<
   ReturnType<NonNullable<ReturnType<typeof gitStatusQuery>["queryFn"]>>
 >;
-
-async function runGit(projectId: string, operation: GitOperation) {
-  if (operation.action === "stageAll") {
-    // The server stages one path at a time.
-    for (const path of operation.paths)
-      await runGit(projectId, { action: "stage", path });
-    return { ok: true as const };
-  }
-  const result = await changeGit({ data: { projectId, ...operation } });
-  if (!result.ok && !("unmerged" in result))
-    throw new RequestError(422, result.message ?? "Git request failed.");
-  return result;
-}
 
 function useGit() {
   const workspace = useWorkspace();
@@ -61,7 +46,10 @@ function useGit() {
       // Git works on the live text, so it has to include the latest edits.
       if (!(await saveProject(workspace)))
         throw new RequestError(409, workspace.state.statusText);
-      return runGit(projectId, data);
+      const result = await changeGit({ data: { projectId, ...data } });
+      if (!result.ok && !("unmerged" in result))
+        throw new RequestError(422, result.message ?? "Git request failed.");
+      return result;
     },
     onSettled: async (_result, _error, { action }) => {
       if (action !== "diff")
@@ -351,8 +339,8 @@ function Changes({
             size="xs"
             variant="outline"
             disabled={Boolean(running)}
-            loading={running?.action === "stageAll"}
-            onClick={() => run({ action: "stageAll", paths })}
+            loading={running?.paths !== undefined}
+            onClick={() => run({ action: "stage", paths })}
           >
             Stage all
           </Button>
