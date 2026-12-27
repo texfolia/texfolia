@@ -30,6 +30,7 @@ import type {
   DockGroupNode,
   DockLayout,
   DockNode,
+  DockOptions,
   DockPanel,
   DockSplitDirection,
 } from "./types.ts";
@@ -38,6 +39,7 @@ import menuStyles from "../menu.module.css";
 import styles from "./dock.module.css";
 
 interface DockProps {
+  externalTargets?: DockOptions["externalTargets"];
   layout: DockLayout;
   onLayoutChange: (layout: DockLayout) => void;
   /** Shows a panel. Memoize it, so that resizing the dock leaves it alone. */
@@ -68,6 +70,7 @@ function useDock() {
 export function Dock({
   layout,
   onLayoutChange,
+  externalTargets,
   Panel,
   TabIcon,
   NewMenu,
@@ -77,6 +80,7 @@ export function Dock({
 }: DockProps) {
   const handle = usePrimitive(dock, {
     layout,
+    externalTargets,
     onLayoutChange: (next) => onLayoutChange(next),
   });
   return usePart(
@@ -226,7 +230,9 @@ function DockGroupTabs({ node }: { node: DockGroupNode }) {
   );
 }
 
-const PanelToolsHost = createContext<HTMLElement | null | undefined>(undefined);
+export const PanelToolsHost = createContext<HTMLElement | null | undefined>(
+  undefined,
+);
 
 /**
  * Puts a panel's own controls in the tab bar while the panel is showing. They

@@ -19,9 +19,6 @@ export function ProjectOutlinePanel() {
 
   return (
     <div className={styles.panel}>
-      <div className={styles.panelHeader}>
-        <span className={styles.panelTitle}>Outline</span>
-      </div>
       <div className={styles.panelScroll}>
         {outline.length === 0 ? (
           <p className={styles.muted}>

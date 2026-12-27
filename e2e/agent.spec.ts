@@ -5,7 +5,7 @@ import {
   say,
   scriptedServer,
 } from "../apps/web/src/lib/server/agent/testing.ts";
-import { article, createProject, expect, test } from "./support.ts";
+import { article, createProject, expect, openPanel, test } from "./support.ts";
 
 test.beforeEach(({ account: _account }) => {});
 
@@ -52,13 +52,6 @@ async function serve(
   return cancelled;
 }
 
-async function openAgent(page: Page) {
-  await page
-    .getByRole("toolbar", { name: "Agent tools", exact: true })
-    .getByRole("button", { name: "Agent", exact: true })
-    .click();
-}
-
 async function ask(page: Page, text: string) {
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   await message.fill(text);
@@ -80,7 +73,7 @@ test("an edit shows its exact change and waits for approval across reloads", asy
   await createProject(page, "Approved", article("Old claim."));
   const server = scriptedServer([edit, say(["I revised the claim."])]);
   await serve(page, server);
-  await openAgent(page);
+  await openPanel(page, "Agent");
   await ask(page, "Revise the claim");
 
   const approval = page.getByRole("region", { name: "Approve edit file" });
@@ -115,7 +108,7 @@ test("a rejected edit is not applied and the chat goes on", async ({
   await createProject(page, "Rejected", article("Old claim."));
   const server = scriptedServer([edit, say(["I left it alone."])]);
   await serve(page, server);
-  await openAgent(page);
+  await openPanel(page, "Agent");
   await ask(page, "Revise the claim");
   await page
     .getByRole("region", { name: "Approve edit file" })
@@ -139,7 +132,7 @@ test("stopping cancels the run on the server", async ({ page }) => {
       return new Promise(() => {});
     },
   );
-  await openAgent(page);
+  await openPanel(page, "Agent");
   await ask(page, "Write a chapter");
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(
@@ -151,7 +144,7 @@ test("stopping cancels the run on the server", async ({ page }) => {
 test("the panel says why a run was refused", async ({ page }) => {
   // The real endpoint, which has no model catalog to offer here.
   await createProject(page, "Refused");
-  await openAgent(page);
+  await openPanel(page, "Agent");
   await ask(page, "Hello");
   await expect(page.getByRole("alert")).toContainText(
     "No compatible Workers AI models are available",
@@ -178,7 +171,7 @@ test("agent access can be chosen in the panel and customized in settings", async
     (request) =>
       request.method() === "POST" && /\/api\/ai\//.test(request.url()),
   );
-  await openAgent(page);
+  await openPanel(page, "Agent");
   await expect(page.getByLabel("Agent access")).toHaveText(/Custom/);
   await ask(page, "Hello");
   expect(

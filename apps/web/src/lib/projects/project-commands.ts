@@ -62,7 +62,7 @@ export function projectCommands(workspace: ProjectWorkspaceState) {
         run: () => workspace.editorActions?.[action]?.run(),
       })),
     ...toolPanelIds
-      .filter((id) => id !== "search" && id !== "settings")
+      .filter((id) => id !== "search" && id !== "settings" && id !== "problems")
       .map((id): WorkspaceCommand => ({
         id: `panel.${id}`,
         label: `Show ${toolPanels[id].title} panel`,

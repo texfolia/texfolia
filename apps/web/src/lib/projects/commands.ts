@@ -31,7 +31,6 @@ export type WorkspaceCommandId =
   | "file.save"
   | "file.compile"
   | "view.toggleBottom"
-  | "panel.problems"
   | "panel.output"
   | `panel.${ToolPanelId}`
   | `editor.${EditorActionId}`;

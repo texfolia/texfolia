@@ -13,8 +13,8 @@ import {
   addDockPanel,
   keepDockPanel,
   previewDockPanel,
+  removeDockPanel,
   setDockPanelTitle,
-  toggleDockPanel,
 } from "#lib/components/ui/dock/operations.ts";
 import type {
   DockLayout,
@@ -40,9 +40,21 @@ import {
   previewPanel,
   toolPanel,
   type ToolPanelId,
-  toolPanels,
 } from "./dock-layout.ts";
 import { readProjectSources } from "./files.functions.ts";
+import {
+  type BottomPanel,
+  defaultBottom,
+  defaultSidebars,
+  moveToBottom,
+  moveTool,
+  reconcileSidebars,
+  resizeSidebar,
+  type Side,
+  sidebarFor,
+  type SidebarTool,
+  type WorkspaceLayout,
+} from "./sidebar-layout.ts";
 import {
   type ProjectWorkspace,
   projectWorkspaceQuery,
@@ -51,11 +63,7 @@ import {
 export type WorkspaceNode = ProjectWorkspace["nodes"][number];
 
 export type MobilePage =
-  | Exclude<ToolPanelId, "project" | "settings">
-  | "files"
-  | "editor"
-  | "pdf"
-  | "problems";
+  Exclude<ToolPanelId, "project" | "settings"> | "files" | "editor" | "pdf";
 
 export type DraftReview = TextAnchor & {
   kind: "comment" | "suggestion";
@@ -74,36 +82,9 @@ function documentTarget(layout: DockLayout): OpenDockPanelOptions {
   return { position: "center" };
 }
 
-function toolTarget(layout: DockLayout, id: ToolPanelId): OpenDockPanelOptions {
-  const spec = toolPanels[id];
-  if (spec.position === "center") return documentTarget(layout);
-  const groups = listDockGroups(layout.root);
-  const sameSide = groups.find((g) =>
-    g.tabs.some(
-      (tabId) =>
-        isToolPanelId(tabId) && toolPanels[tabId].position === spec.position,
-    ),
-  );
-  if (sameSide) {
-    return { groupId: sameSide.id, position: "center" };
-  }
-  const anchor = spec.position === "left" ? groups[0] : groups.at(-1);
-  if (anchor) {
-    return {
-      groupId: anchor.id,
-      position: spec.position,
-      size: spec.size,
-    };
-  }
-  return { position: "center" };
-}
-
-interface WorkspaceState {
-  layout: DockLayout;
+interface WorkspaceState extends WorkspaceLayout {
   compact: boolean;
   mobilePage: MobilePage;
-  bottomOpen: boolean;
-  bottomTab: "problems" | "output";
   commandPaletteOpen: boolean;
   shareDialogOpen: boolean;
   settingsDialogOpen: boolean;
@@ -188,10 +169,14 @@ function fileRefs({ nodes }: ProjectWorkspace) {
 }
 
 function defaultLayout(project: ProjectWorkspace) {
-  return defaultProjectDockLayout(
-    fileRefs(project),
-    mainNodeOf(project)?.id ?? null,
-  );
+  return {
+    layout: defaultProjectDockLayout(
+      fileRefs(project),
+      mainNodeOf(project)?.id,
+    ),
+    sidebars: defaultSidebars(),
+    bottom: defaultBottom,
+  };
 }
 
 export interface WorkspaceOptions {
@@ -244,11 +229,9 @@ export class ProjectWorkspaceState {
         : {},
     );
     this.store = new Store<WorkspaceState>({
-      layout: defaultLayout(this.project),
+      ...defaultLayout(this.project),
       compact: false,
       mobilePage: "editor",
-      bottomOpen: false,
-      bottomTab: "problems",
       commandPaletteOpen: false,
       shareDialogOpen: false,
       settingsDialogOpen: false,
@@ -310,8 +293,8 @@ export class ProjectWorkspaceState {
   }
 
   hydrateBrowser() {
-    this.update({
-      layout: this.#persistence.restore(
+    this.update(
+      this.#persistence.restore(
         {
           filesById: new Map(
             fileRefs(this.project).map((file) => [file.id, file]),
@@ -323,9 +306,9 @@ export class ProjectWorkspaceState {
         },
         () => defaultLayout(this.project),
       ),
-    });
+    );
     this.selectAgentThread(
-      localStorage.getItem(this.#agentThreadKey) ?? this.state.agentThreadId,
+      this.#savedAgentThread() ?? this.state.agentThreadId,
     );
 
     const query = window.matchMedia("(width < 48rem)");
@@ -459,34 +442,88 @@ export class ProjectWorkspaceState {
     });
   }
 
-  setLayout(next: DockLayout) {
+  #commitLayout(next: WorkspaceLayout) {
     this.update({
-      layout: next,
+      ...next,
       lastFileId: activeFileId(this.state) ?? this.state.lastFileId,
     });
     this.#persistence.scheduleSave(next);
   }
 
-  openBottomPanel(tab?: "problems" | "output") {
-    this.update({ bottomOpen: true, ...(tab && { bottomTab: tab }) });
+  setLayout(layout: DockLayout) {
+    this.#commitLayout({
+      layout,
+      sidebars: reconcileSidebars(this.state.sidebars, layout),
+      bottom: layout.panels.problems
+        ? { ...this.state.bottom, display: "moved" }
+        : this.state.bottom,
+    });
+  }
+
+  moveTool(id: SidebarTool, target: Side | "center", index?: number) {
+    this.#commitLayout(moveTool(this.state, id, target, index));
+  }
+
+  selectSidebar(side: Side, id: SidebarTool | null) {
+    const { layout, sidebars } = this.state;
+    const current = sidebars[side];
+    this.#commitLayout({
+      layout,
+      bottom: this.state.bottom,
+      sidebars: {
+        ...sidebars,
+        [side]: {
+          ...current,
+          active: id ?? current.active,
+          collapsed: id === null,
+        },
+      },
+    });
+  }
+
+  resizeSidebars([left, , right]: number[]) {
+    const { layout, sidebars } = this.state;
+    this.#commitLayout({
+      layout,
+      bottom: this.state.bottom,
+      sidebars: {
+        left: resizeSidebar(sidebars.left, left),
+        right: resizeSidebar(sidebars.right, right),
+      },
+    });
+  }
+
+  updateBottom(changes: Partial<BottomPanel>) {
+    const { layout, sidebars, bottom } = this.state;
+    this.#commitLayout({ layout, sidebars, bottom: { ...bottom, ...changes } });
+  }
+
+  returnToBottom() {
+    this.#commitLayout(moveToBottom(this.state));
+  }
+
+  openBottomPanel(tab = this.state.bottom.tab) {
+    if (this.state.compact) {
+      this.update({
+        mobilePage: "problems",
+        bottom: { ...this.state.bottom, tab },
+      });
+    } else if (this.state.bottom.display === "moved") {
+      this.updateBottom({ tab });
+      this.openToolPanel("problems");
+    } else this.updateBottom({ display: "open", tab });
   }
 
   openToolPanel(id: ToolPanelId, groupId?: string) {
-    const { compact, layout } = this.state;
+    if (id === "settings") return;
+    const { compact, layout, sidebars } = this.state;
     if (compact) {
-      if (id !== "settings")
-        this.update({ mobilePage: id === "project" ? "files" : id });
+      this.update({ mobilePage: id === "project" ? "files" : id });
       return;
     }
-    const options = groupId
-      ? { groupId, position: "center" as const }
-      : toolTarget(layout, id);
-    this.setLayout(addDockPanel(layout, toolPanel(id), options));
-  }
-
-  toggleToolPanel(id: ToolPanelId) {
-    const options = toolTarget(this.state.layout, id);
-    this.setLayout(toggleDockPanel(this.state.layout, toolPanel(id), options));
+    const side = sidebarFor(sidebars, id);
+    if (!groupId && side) this.selectSidebar(side, id);
+    else this.setLayout(addDockPanel(layout, toolPanel(id), { groupId }));
   }
 
   dragToolPanel(id: ToolPanelId, event: PointerEvent, el: HTMLElement) {
@@ -564,10 +601,19 @@ export class ProjectWorkspaceState {
     this.setLayout(next);
   }
 
-  toggleBottomPanel(tab?: "problems" | "output") {
-    const { bottomOpen, bottomTab } = this.state;
-    if (tab && tab !== bottomTab) this.openBottomPanel(tab);
-    else this.update({ bottomOpen: !bottomOpen });
+  toggleBottomPanel() {
+    const { layout, sidebars, bottom } = this.state;
+    const side = sidebarFor(sidebars, "problems");
+    if (bottom.display === "open") this.updateBottom({ display: "closed" });
+    else if (
+      side &&
+      !sidebars[side].collapsed &&
+      sidebars[side].active === "problems"
+    )
+      this.selectSidebar(side, null);
+    else if (layout.activePanelId === "problems")
+      this.setLayout(removeDockPanel(layout, "problems"));
+    else this.openBottomPanel();
   }
 
   revealSource(path: string, line: number) {
@@ -601,9 +647,21 @@ export class ProjectWorkspaceState {
     return `texfolia:agent-thread:${this.userId}:${this.projectId}`;
   }
 
+  #savedAgentThread() {
+    try {
+      return localStorage.getItem(this.#agentThreadKey);
+    } catch {
+      return null;
+    }
+  }
+
   selectAgentThread(threadId: string = crypto.randomUUID()) {
     this.update({ agentThreadId: threadId });
-    localStorage.setItem(this.#agentThreadKey, threadId);
+    try {
+      localStorage.setItem(this.#agentThreadKey, threadId);
+    } catch {
+      return;
+    }
   }
 
   /** Adds to the next message to the agent, which the person still sends. */

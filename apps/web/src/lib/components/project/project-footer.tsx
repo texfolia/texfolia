@@ -1,15 +1,14 @@
 import { Button } from "@ui-sdk/react/button";
-import { Toolbar } from "@ui-sdk/react/toolbar";
-import { CircleAlert, CircleX, PanelBottom, Sparkles } from "lucide-react";
-import type { ReactNode } from "react";
+import { CircleAlert, CircleX, PanelBottom } from "lucide-react";
 
-import { findDockGroupByPanel } from "#lib/components/ui/dock/layout.ts";
+import * as Toggle from "#lib/components/ui/toggle.tsx";
 import * as Tooltip from "#lib/components/ui/tooltip.tsx";
 import {
   useShortcuts,
   type WorkspaceCommands,
 } from "#lib/projects/commands.ts";
-import { type ToolPanelId, toolPanels } from "#lib/projects/dock-layout.ts";
+import { toolPanels } from "#lib/projects/dock-layout.ts";
+import { isSidebarTool, type Side } from "#lib/projects/sidebar-layout.ts";
 import {
   useActiveFile,
   useProject,
@@ -18,18 +17,10 @@ import {
 } from "#lib/projects/workspace-context.ts";
 import { problemsOf } from "#lib/projects/workspace-state.ts";
 
+import type { SidebarDrop } from "./sidebar-drag.ts";
 import { toolIcons } from "./tool-icons.ts";
 
 import styles from "./project-panels.module.css";
-
-const leftPanels = [
-  "project",
-  "search",
-  "outline",
-  "symbols",
-  "git",
-  "review",
-] as const satisfies ToolPanelId[];
 
 const engineLabels = {
   pdflatex: "pdfLaTeX",
@@ -55,29 +46,21 @@ interface CommandProps {
   commands: WorkspaceCommands;
 }
 
-export function ProjectFooter({ commands }: CommandProps) {
+export function ProjectFooter({
+  commands,
+  preview,
+}: CommandProps & { preview: SidebarDrop | null }) {
   const shortcut = useShortcuts();
   const engine = useProject((project) => project.engine);
-  const bottomOpen = useWorkspaceState((state) => state.bottomOpen);
+  const workspace = useWorkspace();
+  const bottomOpen = useWorkspaceState(
+    (state) => state.bottom.display === "open",
+  );
 
   return (
     <footer aria-label="Project status" className={styles.footer}>
       <div className={styles.footerLeft}>
-        <Toolbar aria-label="Workspace panels" className={styles.footerGroup}>
-          {leftPanels.map((id) => {
-            const Icon = toolIcons[id];
-            return (
-              <PanelLauncher
-                key={id}
-                id={id}
-                commands={commands}
-                className={styles.statusIconBtn}
-              >
-                <Icon aria-hidden="true" />
-              </PanelLauncher>
-            );
-          })}
-        </Toolbar>
+        <SidebarControls side="left" preview={preview} />
 
         <span className={styles.footerDivider} aria-hidden="true" />
 
@@ -85,7 +68,14 @@ export function ProjectFooter({ commands }: CommandProps) {
 
         <Tooltip.Root>
           <Tooltip.Trigger
-            aria-label="Bottom panel"
+            aria-label="Show Output"
+            onPointerDown={(event) =>
+              workspace.dragToolPanel(
+                "problems",
+                event.nativeEvent,
+                event.currentTarget,
+              )
+            }
             aria-controls={bottomOpen ? "panel-bottom" : undefined}
             data-open={bottomOpen ? "" : undefined}
             className={styles.statusIconBtn}
@@ -115,65 +105,82 @@ export function ProjectFooter({ commands }: CommandProps) {
 
         <span className={styles.footerDivider} aria-hidden="true" />
 
-        <Toolbar aria-label="Agent tools" className={styles.footerGroup}>
-          <PanelLauncher
-            id="chats"
-            commands={commands}
-            className={styles.statusIconBtn}
-          >
-            <toolIcons.chats aria-hidden="true" />
-          </PanelLauncher>
-          <PanelLauncher
-            id="agent"
-            commands={commands}
-            className={styles.agentLauncherBtn}
-          >
-            <Sparkles aria-hidden="true" />
-            <span>Agent</span>
-          </PanelLauncher>
-        </Toolbar>
+        <SidebarControls side="right" preview={preview} />
       </div>
     </footer>
   );
 }
 
-function PanelLauncher({
-  id,
-  commands,
-  className,
-  children,
-}: CommandProps & {
-  id: Exclude<ToolPanelId, "settings">;
-  className?: string;
-  children: ReactNode;
+function SidebarControls({
+  side,
+  preview,
+}: {
+  side: Side;
+  preview: SidebarDrop | null;
 }) {
   const workspace = useWorkspace();
-  const open = useWorkspaceState(({ layout }) =>
-    Boolean(findDockGroupByPanel(layout.root, id)),
-  );
-  const active = useWorkspaceState(({ layout }) => layout.activePanelId === id);
-  const { title } = toolPanels[id];
   const shortcut = useShortcuts();
-
-  return (
-    <Tooltip.Root>
-      <Tooltip.Trigger
-        aria-label={title}
-        data-open={open ? "" : undefined}
-        data-active={active ? "" : undefined}
-        className={className}
-        onClick={() => commands.run(`panel.${id}`)}
-        onPointerDown={(event) =>
-          workspace.dragToolPanel(id, event.nativeEvent, event.currentTarget)
-        }
-        render={<Button />}
+  const { active, collapsed, panels } = useWorkspaceState(
+    (state) => state.sidebars[side],
+  );
+  const drop = preview?.side === side ? preview : null;
+  const buttons = panels.map((id) => {
+    const Icon = toolIcons[id];
+    const { title } = toolPanels[id];
+    return (
+      <Tooltip.Root key={id}>
+        <Tooltip.Trigger
+          aria-label={title}
+          data-tool={id}
+          data-moving={drop?.id === id ? "" : undefined}
+          aria-controls={`sidebar-${side}`}
+          className={styles.sidebarToggle}
+          onPointerDown={(event) =>
+            workspace.dragToolPanel(id, event.nativeEvent, event.currentTarget)
+          }
+          render={<Toggle.Root value={id} />}
+        >
+          <Icon aria-hidden="true" />
+        </Tooltip.Trigger>
+        <Tooltip.Content side="top">
+          {title} ({shortcut(`panel.${id}`)})
+        </Tooltip.Content>
+      </Tooltip.Root>
+    );
+  });
+  if (drop) {
+    const Icon = toolIcons[drop.id];
+    const source = panels.indexOf(drop.id);
+    const index = drop.index + (source >= 0 && source <= drop.index ? 1 : 0);
+    buttons.splice(
+      index,
+      0,
+      <span
+        key="preview"
+        data-insertion-preview={drop.id}
+        className={styles.insertionPreview}
+        aria-hidden="true"
       >
-        {children}
-      </Tooltip.Trigger>
-      <Tooltip.Content side="top">
-        {title} ({shortcut(`panel.${id}`)})
-      </Tooltip.Content>
-    </Tooltip.Root>
+        <Icon />
+      </span>,
+    );
+  }
+  return (
+    <Toggle.Group
+      aria-label={
+        side === "left" ? "Left sidebar panels" : "Right sidebar panels"
+      }
+      className={styles.footerGroup}
+      data-sidebar-controls={side}
+      value={active && !collapsed ? [active] : []}
+      onValueChange={([id]) => {
+        if (id === undefined) workspace.selectSidebar(side, null);
+        else if (isSidebarTool(id) && panels.includes(id))
+          workspace.selectSidebar(side, id);
+      }}
+    >
+      {buttons}
+    </Toggle.Group>
   );
 }
 
@@ -182,7 +189,9 @@ function ProblemCounts({ commands }: CommandProps) {
   const problems = problemsOf(
     useWorkspaceState((state) => state.diagnosticsByPath),
   );
-  const bottomOpen = useWorkspaceState((state) => state.bottomOpen);
+  const bottomOpen = useWorkspaceState(
+    (state) => state.bottom.display === "open",
+  );
   const count = (severity: string) =>
     problems.filter((problem) => problem.severity === severity).length;
   const errors = count("error");

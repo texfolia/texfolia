@@ -67,6 +67,15 @@ export type OpenDockPanelOptions = {
 };
 
 export type DockOptions = {
+  externalTargets?: (
+    panel: DockPanel,
+    source: HTMLElement,
+  ) =>
+    | {
+        move: (x: number, y: number) => boolean;
+        end: (commit: boolean) => void;
+      }
+    | undefined;
   layout?: DockLayout;
   defaultLayout?: DockLayout;
   onLayoutChange?: (

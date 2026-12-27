@@ -151,7 +151,7 @@ export async function runCommand(page: Page, name: RegExp) {
 
 export async function openPanel(page: Page, name: string) {
   await page
-    .getByRole("toolbar", { name: "Workspace panels", exact: true })
+    .getByLabel("Project status", { exact: true })
     .getByRole("button", { name, exact: true })
     .click();
 }

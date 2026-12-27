@@ -7,6 +7,7 @@ import {
   MessageSquareText,
   MessagesSquare,
   Omega,
+  PanelBottom,
   Search,
   Settings,
 } from "lucide-react";
@@ -23,4 +24,5 @@ export const toolIcons: Record<ToolPanelId, LucideIcon> = {
   review: MessageSquareText,
   project: Files,
   settings: Settings,
+  problems: PanelBottom,
 };

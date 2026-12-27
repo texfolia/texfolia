@@ -2,12 +2,8 @@ import {
   createEmptyDockLayout,
   normalizeDockLayout,
 } from "../components/ui/dock/layout.ts";
-import {
-  addDockPanel,
-  previewDockPanel,
-} from "../components/ui/dock/operations.ts";
+import { previewDockPanel } from "../components/ui/dock/operations.ts";
 import type {
-  DockDropZone,
   DockGroupNode,
   DockLayout,
   DockNode,
@@ -17,51 +13,17 @@ import type {
 import { hasSourcePreview } from "../source-files.ts";
 
 export const toolPanels = {
-  chats: {
-    title: "Chats",
-    position: "left",
-    size: 20,
-  },
-  agent: {
-    title: "Agent",
-    position: "left",
-    size: 28,
-  },
-  search: {
-    title: "Search",
-    position: "right",
-    size: 28,
-  },
-  outline: {
-    title: "Outline",
-    position: "right",
-    size: 24,
-  },
-  symbols: {
-    title: "Symbols",
-    position: "right",
-    size: 24,
-  },
-  git: { title: "Git", position: "right", size: 26 },
-  review: {
-    title: "Review",
-    position: "right",
-    size: 28,
-  },
-  project: {
-    title: "Project",
-    position: "right",
-    size: 24,
-  },
-  settings: {
-    title: "Settings",
-    position: "center",
-    size: 42,
-  },
-} as const satisfies Record<
-  string,
-  { title: string; position: DockDropZone; size: number }
->;
+  chats: { title: "Chats" },
+  agent: { title: "Agent" },
+  search: { title: "Search" },
+  outline: { title: "Outline" },
+  symbols: { title: "Symbols" },
+  git: { title: "Git" },
+  review: { title: "Review" },
+  project: { title: "Project" },
+  problems: { title: "Problems & Output" },
+  settings: { title: "Settings" },
+} as const satisfies Record<string, { title: string }>;
 export type ToolPanelId = keyof typeof toolPanels;
 export const toolPanelIds = Object.keys(toolPanels).filter(isToolPanelId);
 
@@ -119,14 +81,9 @@ export function defaultProjectDockLayout(
   const first =
     (mainFileId ? files.find((file) => file.id === mainFileId) : undefined) ??
     files[0];
-  const base = first
+  return first
     ? previewDockPanel(createEmptyDockLayout(), filePanel(first))
     : createEmptyDockLayout();
-  return addDockPanel(base, toolPanel("project"), {
-    position: "right",
-    size: toolPanels.project.size,
-    activate: !first,
-  });
 }
 
 type PersistedDockPanel = {
@@ -174,26 +131,24 @@ function serializeNode(node: DockNode): DockNode {
  * Serializes lightweight dock layout metadata (structure, panel IDs, split
  * sizes, active selection) without document content, titles, or params.
  */
-export function serializeDockLayout(layout: DockLayout): string | null {
+export function encodeDockLayout(layout: DockLayout): PersistedDockLayout {
   const normalized = normalizeDockLayout(layout);
-  if (!normalized.root) return null;
   const panels: Record<string, PersistedDockPanel> = {};
   for (const [id, panel] of Object.entries(normalized.panels)) {
     panels[id] = panel.preview
       ? { id: panel.id, component: panel.component, preview: true }
       : { id: panel.id, component: panel.component };
   }
-  const persisted: PersistedDockLayout = {
+  return {
     version: 1,
-    root: serializeNode(normalized.root),
+    root: normalized.root ? serializeNode(normalized.root) : null,
     panels,
     activeGroupId: normalized.activeGroupId,
     activePanelId: normalized.activePanelId,
   };
-  return JSON.stringify(persisted);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -249,13 +204,7 @@ function parseNode(value: unknown, depth = 0): DockNode | null {
   return null;
 }
 
-function parsePersistedLayout(raw: string): PersistedDockLayout | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
+function parsePersistedDockLayout(parsed: unknown): PersistedDockLayout | null {
   if (!isRecord(parsed) || parsed.version !== 1) return null;
   if (!isRecord(parsed.panels)) return null;
 
@@ -335,35 +284,24 @@ function resolvePersistedPanel(
   return null;
 }
 
-/**
- * Restores a persisted dock layout against the current project's files,
- * outputs, and permissions. Returns null if the data is invalid or no valid
- * panels remain.
- */
 export function restoreDockLayout(
-  raw: string | null | undefined,
+  value: unknown,
   context: RestoreDockLayoutContext,
 ): DockLayout | null {
-  if (!raw) return null;
-  const persisted = parsePersistedLayout(raw);
-  if (!persisted || !persisted.root) return null;
-
+  const persisted = parsePersistedDockLayout(value);
+  if (!persisted) return null;
+  if (!persisted.root) return createEmptyDockLayout();
   const panels: Record<string, DockPanel> = {};
   for (const [key, saved] of Object.entries(persisted.panels)) {
     const resolved = resolvePersistedPanel(saved, context);
     if (resolved) panels[key] = resolved;
   }
 
-  const normalized = normalizeDockLayout({
+  return normalizeDockLayout({
     version: 1,
     root: persisted.root,
     panels,
     activeGroupId: persisted.activeGroupId,
     activePanelId: persisted.activePanelId,
   });
-
-  if (!normalized.root || Object.keys(normalized.panels).length === 0) {
-    return null;
-  }
-  return normalized;
 }

@@ -10,7 +10,6 @@ import {
 
 import {
   createEmptyDockLayout,
-  findDockGroupByPanel,
   listDockDropTargets,
   normalizeDockLayout,
 } from "./layout.ts";
@@ -91,6 +90,7 @@ export const dock = definePrimitive({
   options: {
     layout: "value",
     defaultLayout: "value",
+    externalTargets: "action",
     onLayoutChange: "callback",
   },
   controlled: ["layout"],
@@ -214,7 +214,7 @@ export const dock = definePrimitive({
 
     // Drags a panel, by its tab or from a panel source, and drops it on a group or one of its edges.
     function startDrag(
-      panelId: string,
+      panel: DockPanel,
       event: PointerEvent,
       el: HTMLElement,
       drop: (target: DockDropTarget, endEvent: Event) => void,
@@ -222,6 +222,8 @@ export const dock = definePrimitive({
     ) {
       if (event.button !== 0) return;
       stopDrag?.();
+      const { id: panelId } = panel;
+      let external: ReturnType<NonNullable<DockOptions["externalTargets"]>>;
       let preview: DragPreview | undefined;
       const doc = el.ownerDocument;
       // A drag crosses editors and panels, so text under the pointer stays unselected.
@@ -231,6 +233,7 @@ export const dock = definePrimitive({
         threshold: dragThreshold,
         cancelOnEscape: true,
         onStart: () => {
+          external = context.options().externalTargets?.(panel, el);
           doc.getSelection()?.removeAllRanges();
           doc.addEventListener("selectstart", blockSelection, true);
           preview = bindDragPreview(el, { x: event.clientX, y: event.clientY });
@@ -239,7 +242,10 @@ export const dock = definePrimitive({
           preview?.move(x, y);
           const current = context.store.get();
           let hit: DockDropTarget | null = null;
-          for (const target of listDockDropTargets(current.layout.root)) {
+          const outside = external?.move(x, y);
+          for (const target of outside
+            ? []
+            : listDockDropTargets(current.layout.root)) {
             if (target.id === ignoreGroupId) continue;
             const groupEl = context.element("group", target.id);
             if (!groupEl) continue;
@@ -258,7 +264,7 @@ export const dock = definePrimitive({
             }
           }
           const rootEl = context.element("root");
-          if (!hit && current.layout.root === null && rootEl) {
+          if (!outside && !hit && current.layout.root === null && rootEl) {
             const rect = rootEl.getBoundingClientRect();
             if (
               x >= rect.left &&
@@ -282,11 +288,14 @@ export const dock = definePrimitive({
         onEnd: (endEvent, canceled) => {
           const target = context.store.get().dropTarget;
           context.store.set({ draggingPanelId: null, dropTarget: null });
+          external?.end(!canceled);
+          external = undefined;
           stopDrag?.();
           if (!canceled && target) drop(target, endEvent);
         },
       });
       stopDrag = () => {
+        external?.end(false);
         release();
         doc.removeEventListener("selectstart", blockSelection, true);
         preview?.remove();
@@ -313,12 +322,11 @@ export const dock = definePrimitive({
       ) {
         return;
       }
-      if (!findDockGroupByPanel(context.store.get().layout.root, panelId))
-        return;
-      startDrag(panelId, event, el, (target, endEvent) => {
-        const panel = context.store.get().layout.panels[panelId];
+      const panel = context.store.get().layout.panels[panelId];
+      if (!panel) return;
+      startDrag(panel, event, el, (target, endEvent) => {
         movePanel(panelId, target.groupId, target.zone, undefined, endEvent);
-        if (panel) announceDrop(panel.title, target.zone, "Moved");
+        announceDrop(panel.title, target.zone, "Moved");
       });
     }
 
@@ -331,7 +339,7 @@ export const dock = definePrimitive({
         context.store.get().layout.root,
       ).find((target) => context.element("group", target.id)?.contains(el))?.id;
       startDrag(
-        panel.id,
+        panel,
         event,
         el,
         (target, endEvent) => {
