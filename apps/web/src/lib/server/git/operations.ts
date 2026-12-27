@@ -155,39 +155,58 @@ async function diff(
   };
 }
 
-async function findFile(repo: Repository, path?: string) {
+async function findFiles(repo: Repository, paths: (string | undefined)[]) {
   const { files } = await compareWorktree(repo);
-  const file = files.find((file) => file.path === path && !file.ignored);
-  if (!file) throw new Error("File has no Git changes.");
-  return file;
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  return paths.map((path = "") => {
+    const file = byPath.get(path);
+    if (!file || file.ignored) throw new Error("File has no Git changes.");
+    return file;
+  });
 }
 
-async function stage(repo: Repository, { path }: { path?: string }) {
+async function stage(
+  repo: Repository,
+  { path, paths = [path] }: { path?: string; paths?: (string | undefined)[] },
+) {
   const { dir, gitOptions } = repo;
-  const file = await findFile(repo, path);
-  const { path: filepath, work } = file;
+  const files = await findFiles(repo, paths);
   const merge = await readMerge(dir);
-  const conflicted = merge?.paths.includes(filepath);
-  if (conflicted && conflictMarker.test(decoder.decode(await file.read())))
-    throw new Error("Resolve the conflict markers before staging this file.");
+  const conflicts = new Set(merge?.paths);
+  for (const file of files)
+    if (
+      conflicts.has(file.path) &&
+      conflictMarker.test(decoder.decode(await file.read()))
+    )
+      throw new Error(
+        `Resolve the conflict markers in ${file.path} before staging it.`,
+      );
   // The index still has every side of a conflict, even one that equals the file.
-  if (conflicted || work !== file.stage) {
-    await writeWorktree(dir, [file]);
-    if (work === undefined) await git.remove({ ...gitOptions, filepath });
-    else await git.add({ ...gitOptions, filepath });
-  }
-  if (merge && conflicted)
+  const changed = files.filter(
+    ({ path, work, stage }) => conflicts.has(path) || work !== stage,
+  );
+  await writeWorktree(dir, changed);
+  const pathsOf = (deleted: boolean) =>
+    changed.flatMap(({ path, work }) =>
+      (work === undefined) === deleted ? [path] : [],
+    );
+  await git.add({ ...gitOptions, filepath: pathsOf(false) });
+  await git.remove({ ...gitOptions, filepath: pathsOf(true) });
+  if (merge) {
+    const resolved = new Set(files.map(({ path }) => path));
     await writeMerge(dir, {
       ...merge,
-      paths: merge.paths.filter((other) => other !== filepath),
+      paths: merge.paths.filter((path) => !resolved.has(path)),
     });
+  }
   await save(repo);
   return { ok: true };
 }
 
 async function unstage(repo: Repository, { path }: { path?: string }) {
   const { dir, gitOptions } = repo;
-  const { path: filepath, head, stage } = await findFile(repo, path);
+  const [file] = await findFiles(repo, [path]);
+  const { path: filepath, head, stage } = file!;
   if (await readMerge(dir))
     throw new Error("Finish or abort the merge before unstaging files.");
   if (!head) await git.remove({ ...gitOptions, filepath });

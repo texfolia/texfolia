@@ -38,6 +38,8 @@ import {
 } from "#lib/server/projects/garbage.ts";
 import type { Services } from "#lib/server/services.ts";
 
+const path = v.pipe(v.string(), v.minLength(1), v.maxLength(1024));
+
 export const gitOperationSchema = v.object({
   action: v.picklist([
     "diff",
@@ -55,7 +57,9 @@ export const gitOperationSchema = v.object({
     "push",
   ]),
   message: v.optional(v.pipe(v.string(), v.maxLength(2000))),
-  path: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(1024))),
+  path: v.optional(path),
+  /** For `stage`, instead of `path`. */
+  paths: v.optional(v.array(path)),
   staged: v.optional(v.boolean()),
   remoteUrl: v.optional(v.pipe(v.string(), v.maxLength(2048))),
   branch: v.optional(v.pipe(v.string(), v.regex(/\S/), v.maxLength(255))),

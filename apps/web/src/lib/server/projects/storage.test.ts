@@ -861,7 +861,14 @@ describe.skipIf(!runDbTests)("project storage", () => {
         uploads,
       };
     };
-    for (const path of paths) await run("stage", { path });
+    const staged = await run("stage", { paths });
+    expect(staged.sources).toHaveLength(paths.length);
+    expect(staged.uploads).toEqual([gitBundleObjectKey(id)]);
+    expect((await run("status")).result).toMatchObject({
+      changes: paths
+        .toSorted()
+        .map((path) => ({ path, staged: true, unstaged: false })),
+    });
     await run("commit", { message: "All" });
     expect(await run("status")).toMatchObject({
       result: { changes: [] },
