@@ -243,7 +243,15 @@ async function createBranch(repo: Repository, { branch }: { branch?: string }) {
   const next = requireBranchName(branch);
   const [latest] = await git.log({ ...gitOptions, depth: 1 }).catch(() => []);
   if (latest) await git.branch({ ...gitOptions, ref: next, checkout: true });
-  else await git.init({ ...gitOptions, defaultBranch: next });
+  else
+    // Without a commit there is no branch yet, only the name it will get.
+    await git.writeRef({
+      ...gitOptions,
+      ref: "HEAD",
+      value: `refs/heads/${next}`,
+      symbolic: true,
+      force: true,
+    });
   await save(repo);
   await updateProject(repo, { gitBranch: next });
   const branches = await git.listBranches(gitOptions);

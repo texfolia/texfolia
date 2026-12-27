@@ -27,15 +27,14 @@ import {
 } from "#lib/server/git/operations.ts";
 import { gitRemoteAuth, http, parseGitRemote } from "#lib/server/git/remote.ts";
 import { openRepository, type Repository } from "#lib/server/git/repository.ts";
-import {
-  syncWorktreeToProject,
-  type WrittenFile,
-} from "#lib/server/git/worktree.ts";
+import type { WrittenFile } from "#lib/server/git/worktree.ts";
 import {
   collectGarbage,
   discardObjects,
   withProjectObjects,
 } from "#lib/server/projects/garbage.ts";
+import { addProjectFiles } from "#lib/server/projects/tree.ts";
+import { sourceContent } from "#lib/server/projects/uploads.ts";
 import type { Services } from "#lib/server/services.ts";
 
 const path = v.pipe(v.string(), v.minLength(1), v.maxLength(1024));
@@ -249,7 +248,16 @@ export async function cloneRemoteIntoProject(
         });
     }
     const files = await listFiles(dir, { worktree: true });
-    await syncWorktreeToProject(db, sources, opts.projectId, files, []);
+    await addProjectFiles(
+      db,
+      sources,
+      opts.projectId,
+      Array.from(files, ([path, bytes]) => ({
+        path,
+        ...sourceContent(path, bytes),
+      })),
+      { fromGit: true },
+    );
     await saveGitFs(sources, opts.projectId, dir);
     await db
       .update(project)

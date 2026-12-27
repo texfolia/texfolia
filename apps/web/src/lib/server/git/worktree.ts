@@ -147,35 +147,29 @@ export async function syncWorktreeToProject(
   projectId: string,
   files: Map<string, Uint8Array>,
   written: WrittenFile[],
-  snapshot?: ProjectNodeWithPath[],
+  snapshot: ProjectNodeWithPath[],
 ) {
-  if (snapshot) {
-    await db
-      .select({ id: projectNode.id })
-      .from(projectNode)
-      .where(
-        and(
-          eq(projectNode.projectId, projectId),
-          isNull(projectNode.deletedAt),
-        ),
-      )
-      .for("update");
-    await db
-      .select({ id: project.id })
-      .from(project)
-      .where(eq(project.id, projectId))
-      .for("update");
-  }
+  await db
+    .select({ id: projectNode.id })
+    .from(projectNode)
+    .where(
+      and(eq(projectNode.projectId, projectId), isNull(projectNode.deletedAt)),
+    )
+    .for("update");
+  await db
+    .select({ id: project.id })
+    .from(project)
+    .where(eq(project.id, projectId))
+    .for("update");
   const existing = await listProjectNodes(db, projectId);
   const byPath = new Map(existing.map((n) => [n.path, n]));
 
   if (
-    snapshot &&
-    (snapshot.length !== existing.length ||
-      snapshot.some((node) => {
-        const current = byPath.get(node.path);
-        return current?.id !== node.id || current.objectKey !== node.objectKey;
-      }))
+    snapshot.length !== existing.length ||
+    snapshot.some((node) => {
+      const current = byPath.get(node.path);
+      return current?.id !== node.id || current.objectKey !== node.objectKey;
+    })
   )
     throw new Error(
       "Project files changed while Git was running. Retry with the latest revision.",

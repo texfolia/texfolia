@@ -810,6 +810,20 @@ describe.skipIf(!runDbTests)("project storage", () => {
     expect((await get(typed.headers.get("ETag")!)).status).toBe(304);
   });
 
+  test("a branch can be created before the first commit", async () => {
+    const { id } = await create("One");
+    const run = (
+      action: Parameters<typeof runGitOperation>[1]["action"],
+      more = {},
+    ) => runGitOperation(services, { projectId: id, action, ...more });
+    await run("createBranch", { branch: "draft" });
+    expect(await run("status")).toMatchObject({ branch: "draft" });
+    await run("stage", { path: "main.tex" });
+    expect(await run("commit", { message: "One" })).toMatchObject({
+      branch: "draft",
+    });
+  });
+
   test("a staged diff shows what the next commit would hold", async () => {
     const created = await create("One\n");
     const { id } = created;
@@ -1398,7 +1412,14 @@ describe.skipIf(!runDbTests)("project storage", () => {
         .update(project)
         .set({ gitUrl: remoteUrl, gitObjectKey: gitBundleObjectKey(id) })
         .where(eq(project.id, id));
+      const inserted = spyOn(db.$client, "query");
       await cloneRemoteIntoProject(services, { projectId: id, remoteUrl });
+      const inserts = inserted.mock.calls.filter(([query]) =>
+        JSON.stringify(query).includes('insert into \\"project_node\\"'),
+      );
+      inserted.mockRestore();
+      // Both files arrive in one statement.
+      expect(inserts).toHaveLength(1);
       expect(objects.get(gitBundleObjectKey(id))!.length).toBeLessThan(50_000);
       const run = (
         action: Parameters<typeof runGitOperation>[1]["action"],
