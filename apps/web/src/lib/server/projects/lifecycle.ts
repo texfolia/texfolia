@@ -22,6 +22,7 @@ import {
   withProjectObjects,
 } from "#lib/server/projects/garbage.ts";
 import { accessChanged } from "#lib/server/projects/membership.ts";
+import { refuseTakenName } from "#lib/server/projects/names.ts";
 import {
   ensureFolderPath,
   listProjectNodes,
@@ -178,7 +179,8 @@ export async function createProjectWithFiles(
         gitObjectKey: opts.gitObjectKey ?? null,
         gitBranch: opts.gitBranch ?? null,
       })
-      .returning();
+      .returning()
+      .catch(refuseTakenName);
 
     const hasToml = opts.files.some(
       (f) => f.path.replace(/^\/+/, "") === CONFIG_FILENAME,
@@ -226,6 +228,24 @@ export async function createProjectWithFiles(
   }
 }
 
+async function freeCopyName(db: Db, organizationId: string, original: string) {
+  const rows = await db
+    .select({ name: project.name })
+    .from(project)
+    .where(
+      and(
+        eq(project.organizationId, organizationId),
+        isNull(project.deletedAt),
+        sql`starts_with(${project.name}, ${`${original} (Copy`})`,
+      ),
+    );
+  const taken = new Set(rows.map(({ name }) => name));
+  let name = `${original} (Copy)`;
+  for (let copy = 2; taken.has(name); copy++)
+    name = `${original} (Copy ${copy})`;
+  return name;
+}
+
 export async function duplicateProject(
   db: Db,
   sources: S3Client,
@@ -248,7 +268,7 @@ export async function duplicateProject(
 
   return createProjectWithFiles(db, sources, {
     organizationId: targetOrganizationId,
-    name: `${access.project.name} (Copy)`,
+    name: await freeCopyName(db, targetOrganizationId, access.project.name),
     files,
   });
 }
@@ -263,7 +283,8 @@ export async function renameProject(
   await db
     .update(project)
     .set({ name, updatedAt: new Date() })
-    .where(eq(project.id, projectId));
+    .where(eq(project.id, projectId))
+    .catch(refuseTakenName);
 }
 
 async function projectStorageBytes(db: Db | Transaction, projectId: string) {
@@ -321,7 +342,8 @@ export async function restoreProject(
     await tx
       .update(project)
       .set({ deletedAt: null, updatedAt: new Date() })
-      .where(eq(project.id, projectId));
+      .where(eq(project.id, projectId))
+      .catch(refuseTakenName);
   });
 }
 

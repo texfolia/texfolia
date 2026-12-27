@@ -125,10 +125,21 @@ const { runGitOperation } = await import("../git");
 const { BUILD_LOST_AFTER_MS, collectGarbage, withProjectObjects } =
   await import("./garbage");
 const { exportProject, readArchive } = await import("./archive");
-const { createProjectWithFiles, permanentlyDeleteProject } =
-  await import("./lifecycle");
+const {
+  createProjectWithFiles,
+  duplicateProject,
+  permanentlyDeleteProject,
+  renameProject,
+  restoreProject,
+  trashProject,
+} = await import("./lifecycle");
 const { projectTools } = await import("./tools");
-const { listProjectNodes, MissingSourceObject } = await import("./tree");
+const {
+  createProjectNode,
+  listProjectNodes,
+  MissingSourceObject,
+  renameOrMoveProjectNode,
+} = await import("./tree");
 
 async function startRoom(name: string) {
   const stored = new Map<string, unknown>();
@@ -293,6 +304,100 @@ describe.skipIf(!runDbTests)("project storage", () => {
     expect(await room.checkpoint()).toEqual({ ok: true });
     return (await main(id)).objectKey!;
   };
+
+  test("a project name that is taken is refused, and named", async () => {
+    const name = `Taken, twice (${crypto.randomUUID()})`;
+    const start = () =>
+      createProjectWithFiles(db, s3, { organizationId, name, files: [] });
+    const taken = {
+      status: 409,
+      message: `There is already a project named “${name}”.`,
+    };
+    const { id } = await start();
+    await expect(start()).rejects.toMatchObject(taken);
+    const other = await create("Other");
+    await expect(
+      renameProject(db, other.id, userId, name),
+    ).rejects.toMatchObject(taken);
+
+    await trashProject(db, id, userId);
+    await start();
+    await expect(restoreProject(db, id, userId)).rejects.toMatchObject(taken);
+  });
+
+  test("a project can be duplicated again and again", async () => {
+    const { id, name } = await createProjectWithFiles(db, s3, {
+      organizationId,
+      name: `Copied 100%_${crypto.randomUUID()}`,
+      files: [
+        { path: "main.tex", content: "Text" },
+        { path: "figures/plot.png", content: new Uint8Array([0]) },
+        { path: "empty", kind: "folder" },
+      ],
+    });
+    const copy = () => duplicateProject(db, s3, id, userId, organizationId);
+    const outline = async (projectId: string) =>
+      (await listProjectNodes(db, projectId)).map(
+        ({ path, kind, sizeBytes, objectKey }) => [
+          path,
+          kind,
+          sizeBytes,
+          objectKey && Buffer.from(objects.get(objectKey)!).toString(),
+        ],
+      );
+    const first = await copy();
+    expect([first.name, (await copy()).name]).toEqual([
+      `${name} (Copy)`,
+      `${name} (Copy 2)`,
+    ]);
+    expect(await outline(first.id)).toEqual(await outline(id));
+    await trashProject(db, first.id, userId);
+    expect((await copy()).name).toBe(`${name} (Copy)`);
+    expect((await copy()).name).toBe(`${name} (Copy 3)`);
+  });
+
+  test("a file name that is taken is refused, and named", async () => {
+    const taken = {
+      status: 409,
+      message: "There is already a file or folder named “Main.TEX” here.",
+    };
+    const { id } = await create("Text");
+    await expect(
+      createProjectNode(db, s3, id, { name: "Main.TEX" }),
+    ).rejects.toMatchObject(taken);
+    const other = await createProjectNode(db, s3, id, { name: "other.tex" });
+    await expect(
+      renameOrMoveProjectNode(db, id, { nodeId: other.id, name: "Main.TEX" }),
+    ).rejects.toMatchObject(taken);
+    await expect(
+      createProjectWithFiles(db, s3, {
+        organizationId,
+        name: crypto.randomUUID(),
+        files: [
+          { path: "main.tex", content: "One" },
+          { path: "Main.TEX", content: "Two" },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("“Main.TEX”"),
+    });
+    const tools = projectTools({
+      services,
+      actor: { id: userId, name: "Agent", email: "", agent: true },
+      projectId: id,
+      decide: () => "allow",
+    });
+    for (const [name, input] of [
+      ["create_file", { path: "Main.TEX", content: "" }],
+      ["move_file", { path: "other.tex", newPath: "Main.TEX" }],
+    ] as const) {
+      const { execute } = tools.find((tool) => tool.name === name)!;
+      await expect(
+        (execute as (input: object) => Promise<unknown>)(input),
+      ).rejects.toThrow(taken.message);
+    }
+  });
 
   test("a missing object is an error, not an empty file", async () => {
     const { id, node } = await create("Text");

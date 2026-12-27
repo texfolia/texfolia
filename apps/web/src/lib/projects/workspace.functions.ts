@@ -19,7 +19,8 @@ import {
   projectConfigPatchSchema,
   updateProjectConfig,
 } from "#lib/server/projects/config.ts";
-import { requireProject } from "#lib/server/projects/request.ts";
+import { renameProject } from "#lib/server/projects/lifecycle.ts";
+import { requireProject, requireUser } from "#lib/server/projects/request.ts";
 import { listProjectNodes, pickMainFile } from "#lib/server/projects/tree.ts";
 import type { RequestContext } from "#lib/server/services.ts";
 
@@ -111,11 +112,24 @@ export const compileSources = createServerFn({ method: "POST" })
   });
 
 export const changeProjectConfig = createServerFn({ method: "POST" })
-  .validator(v.object({ projectId: id, patch: projectConfigPatchSchema }))
+  .validator(
+    v.object({
+      projectId: id,
+      patch: v.object({
+        ...projectConfigPatchSchema.entries,
+        name: v.optional(
+          v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(160)),
+        ),
+      }),
+    }),
+  )
   .handler(async ({ context, data: { projectId, patch } }) => {
-    const access = await requireProject(context, projectId, canWrite);
-    if (patch.name !== undefined && !canManage(access.role))
-      throw new RequestError(403, "Only project owners can rename a project");
-    await updateProjectConfig(context.db, context.s3, projectId, patch);
+    const { db, s3 } = context;
+    const { name, ...config } = patch;
+    await requireProject(context, projectId, canWrite);
+    if (name !== undefined)
+      await renameProject(db, projectId, requireUser(context).id, name);
+    if (Object.values(config).some((value) => value !== undefined))
+      await updateProjectConfig(db, s3, projectId, config);
     await announce(projectId, "project-changed");
   });

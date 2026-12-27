@@ -14,6 +14,7 @@ import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { project, projectNode } from "#lib/server/db/schema.ts";
 import { sha256Hex } from "#lib/server/projects/access.ts";
 import { discardObjects } from "#lib/server/projects/garbage.ts";
+import { refuseTakenName } from "#lib/server/projects/names.ts";
 
 export interface ProjectNodeRow {
   id: string;
@@ -350,7 +351,8 @@ export async function ensureFolderPath(
         objectKey: null,
         sizeBytes: 0n,
       })
-      .returning();
+      .returning()
+      .catch(refuseTakenName);
     folderIdByPath.set(currentPath, created.id);
     parentId = created.id;
   }
@@ -403,7 +405,8 @@ export async function createProjectNode(
         objectKey: object?.objectKey,
         sizeBytes,
       })
-      .returning({ id: projectNode.id, objectKey: projectNode.objectKey });
+      .returning({ id: projectNode.id, objectKey: projectNode.objectKey })
+      .catch(refuseTakenName);
     await tx
       .update(project)
       .set({ updatedAt: new Date() })
@@ -504,7 +507,8 @@ export async function renameOrMoveProjectNode(
     .set(updates)
     .where(
       and(eq(projectNode.id, nodeId), eq(projectNode.projectId, projectId)),
-    );
+    )
+    .catch(refuseTakenName);
   await db
     .update(project)
     .set({ updatedAt: new Date() })

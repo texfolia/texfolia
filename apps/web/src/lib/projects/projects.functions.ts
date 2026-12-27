@@ -27,6 +27,7 @@ import {
   STARTER_TEMPLATES,
   trashProject,
 } from "#lib/server/projects/lifecycle.ts";
+import { refuseTakenName } from "#lib/server/projects/names.ts";
 import { requireUser } from "#lib/server/projects/request.ts";
 import { readUpload } from "#lib/server/projects/uploads.ts";
 import type { RequestContext } from "#lib/server/services.ts";
@@ -154,14 +155,17 @@ export const importGit = createServerFn({ method: "POST" })
     const { id: organizationId } = await requireOrganization(context);
 
     const projectId = crypto.randomUUID();
-    await db.insert(project).values({
-      id: projectId,
-      organizationId,
-      name: data.name,
-      gitUrl: remoteUrl,
-      gitObjectKey: gitBundleObjectKey(projectId),
-      gitBranch: "main",
-    });
+    await db
+      .insert(project)
+      .values({
+        id: projectId,
+        organizationId,
+        name: data.name,
+        gitUrl: remoteUrl,
+        gitObjectKey: gitBundleObjectKey(projectId),
+        gitBranch: "main",
+      })
+      .catch(refuseTakenName);
     try {
       await cloneRemoteIntoProject(context, { projectId, remoteUrl, userId });
     } catch (cause) {
