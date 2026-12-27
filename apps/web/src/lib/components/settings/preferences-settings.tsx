@@ -26,28 +26,17 @@ import {
   useSettingsChange,
 } from "#lib/settings/viewer.functions.ts";
 
+import { preferenceSections } from "./preference-sections.ts";
 import {
   PreferenceRow,
   PreferenceRows,
   PreferencesPage,
 } from "./settings-ui.tsx";
 
-export const preferenceSections = {
-  editor: {
-    title: "Editor",
-    description: "Customize how you write and navigate your documents.",
-    Rows: EditorRows,
-  },
-  compile: {
-    title: "Compile",
-    description: "Choose how your documents build and update.",
-    Rows: CompileRows,
-  },
-  spelling: {
-    title: "Spelling and grammar",
-    description: "Choose a dictionary and configure grammar checks.",
-    Rows: SpellingRows,
-  },
+const sectionRows = {
+  editor: EditorRows,
+  compile: CompileRows,
+  spelling: SpellingRows,
 };
 
 type RowsProps = { settings: Settings; save: (patch: SettingsPatch) => void };
@@ -57,7 +46,8 @@ export function PreferencesSettings({
 }: {
   section: keyof typeof preferenceSections;
 }) {
-  const { title, description, Rows } = preferenceSections[section];
+  const { title, description } = preferenceSections[section];
+  const Rows = sectionRows[section];
   const settings = useSettings();
   const change = useSettingsChange();
   return (

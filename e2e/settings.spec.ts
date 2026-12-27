@@ -59,6 +59,27 @@ test("a chosen theme previews, persists and stays out of the marketing pages", a
   );
 });
 
+test("pages load the theme catalog only where a theme is chosen", async ({
+  page,
+}) => {
+  const catalogScripts = () =>
+    page.evaluate(async () => {
+      const urls = performance
+        .getEntriesByType("resource")
+        .map(({ name }) => name)
+        .filter((name) => name.endsWith(".js"));
+      const loaded = await Promise.all(
+        urls.map(async (url) => (await fetch(url)).text()),
+      );
+      return loaded.filter((code) => code.includes("Dracula")).length;
+    });
+
+  await page.goto("/projects", { waitUntil: "networkidle" });
+  expect(await catalogScripts()).toBe(0);
+  await page.goto("/settings/appearance", { waitUntil: "networkidle" });
+  expect(await catalogScripts()).toBeGreaterThan(0);
+});
+
 test("preferences, profile and usage limits persist", async ({ page }) => {
   await page.goto("/settings/preferences", { waitUntil: "networkidle" });
   await page.getByRole("link", { name: "Compile", exact: true }).click();

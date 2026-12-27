@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { RequestError } from "#lib/request-error.ts";
 
 import { Footer } from "./footer.tsx";
-import { Header } from "./header.tsx";
+import { PlainHeader } from "./plain-header.tsx";
 import { Button } from "./ui/button.tsx";
 
 export function ErrorPage({ error }: { error: unknown }) {
@@ -21,7 +21,7 @@ export function NotFoundPage() {
 function StatusPage({ status, message }: { status: number; message: string }) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <Header />
+      <PlainHeader />
       <main
         id="main"
         className="flex flex-1 flex-col items-center justify-center gap-3 px-5 py-16 text-center"

@@ -1,3 +1,4 @@
+import type { Scheme } from "./appearance";
 import type { SlotId, VariantColors } from "./catalog";
 import { type Mode, type Palette, roleList } from "./roles";
 
@@ -7,6 +8,9 @@ export type ThemeSource = {
   mode: Mode;
   colors: VariantColors;
 };
+
+/** The themes a person chose for each mode. */
+export type ChosenThemes = Record<Mode, ThemeSource>;
 
 export type ResolvedTheme = {
   id: SlotId;
@@ -30,5 +34,7 @@ export function resolveVariant(source: ThemeSource): ResolvedTheme {
   return theme;
 }
 
-export const appearanceStorageKey = (userId: string) =>
-  `texfolia.appearance.v2:${userId}`;
+export function activeMode(scheme: Scheme, systemDark: boolean): Mode {
+  if (scheme !== "system") return scheme;
+  return systemDark ? "dark" : "light";
+}
