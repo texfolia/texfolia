@@ -376,19 +376,14 @@ async function push(repo: Repository) {
   const branch = await currentBranch(repo);
   try {
     const { ok } = await git.push({ ...origin, ref: branch });
-    return {
-      ok,
-      branch,
-      synced: ok,
-      note: ok
-        ? `Pushed ${branch} to origin.`
-        : `Origin rejected the push of ${branch}.`,
-    };
+    return ok
+      ? { ok, branch, note: `Pushed ${branch} to origin.` }
+      : { ok, branch, message: `Origin rejected the push of ${branch}.` };
   } catch (err) {
     return {
       ok: false,
       branch,
-      note:
+      message:
         err instanceof Error
           ? `Remote push failed: ${err.message}`
           : "Remote push failed.",

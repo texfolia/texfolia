@@ -1336,6 +1336,13 @@ describe.skipIf(!runDbTests)("project storage", () => {
         expect(await git(bare, "log", "--format=%s", "main")).toBe(
           "Second\nFirst\n",
         );
+
+        // The panel shows the message of what failed.
+        await git(bare, "config", "http.receivepack", "false");
+        expect(await run("push")).toMatchObject({
+          ok: false,
+          message: expect.stringContaining("403"),
+        });
       });
 
       test("a repository that never rests is left as it is", async () => {
