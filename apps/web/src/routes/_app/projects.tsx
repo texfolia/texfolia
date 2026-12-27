@@ -4,6 +4,8 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createIsomorphicFn } from "@tanstack/react-start";
+import { getCookie } from "@tanstack/react-start/server";
 import {
   FolderOpen,
   LayoutGrid,
@@ -13,7 +15,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import * as v from "valibot";
 
 import { authClient } from "#lib/auth-client.ts";
@@ -67,7 +69,16 @@ type Project = Awaited<
 >[number];
 
 type Layout = "list" | "grid";
-const LAYOUT_KEY = "texfolia:projects-view";
+
+/** A cookie, so that the server renders the layout that was chosen. */
+const layoutCookie = "texfolia-projects-layout";
+const savedLayout = createIsomorphicFn()
+  .server((): Layout => (getCookie(layoutCookie) === "list" ? "list" : "grid"))
+  .client((): Layout =>
+    document.cookie.split("; ").includes(`${layoutCookie}=list`)
+      ? "list"
+      : "grid",
+  );
 
 const sorts = [
   { value: "modified", label: "Last modified" },
@@ -112,7 +123,7 @@ function ProjectList({ trashed }: { trashed: boolean }) {
   const [owner, setOwner] = useState("all");
   const [tag, setTag] = useState("all");
   const [sort, setSort] = useState("modified");
-  const [layout, setLayout] = useState<Layout>("grid");
+  const [layout, setLayout] = useState(savedLayout);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<{
     project: Project;
@@ -121,11 +132,6 @@ function ProjectList({ trashed }: { trashed: boolean }) {
   const [deleting, setDeleting] = useState<Project | null>(null);
   const change = useProjectChange();
   const copy = useProjectCopy();
-
-  useEffect(() => {
-    const saved = localStorage.getItem(LAYOUT_KEY);
-    if (saved === "list" || saved === "grid") setLayout(saved);
-  }, []);
 
   const tags = [
     ...new Set(projects.flatMap(({ tags }) => tags.map(({ name }) => name))),
@@ -266,7 +272,7 @@ function ProjectList({ trashed }: { trashed: boolean }) {
                     onValueChange={([next]) => {
                       if (next !== "list" && next !== "grid") return;
                       setLayout(next);
-                      localStorage.setItem(LAYOUT_KEY, next);
+                      document.cookie = `${layoutCookie}=${next}; path=/; max-age=31536000; samesite=lax`;
                     }}
                   >
                     <Toggle.Root size="sm" value="list" aria-label="List view">
@@ -412,7 +418,7 @@ function ProjectCard({
   project,
   ...actions
 }: ProjectActions & { project: Project }) {
-  const { id, name, tags, role, latestBuildId, updatedAt } = project;
+  const { id, role, latestBuildId, updatedAt } = project;
   return (
     <li className="border-border bg-card hover:border-input flex min-w-0 flex-col justify-between rounded-2xl border p-4 shadow-xs transition-colors">
       {latestBuildId && (
@@ -426,54 +432,85 @@ function ProjectCard({
       )}
       <div className="flex min-w-0 items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <Link
-            to="/project/$projectId"
-            params={{ projectId: id }}
-            className="block truncate text-sm font-semibold hover:underline hover:underline-offset-3"
-          >
-            {name}
-          </Link>
+          <ProjectName project={project} trashed={actions.trashed} />
           <p className="text-muted-foreground mt-1 text-xs">
             Updated <LocalDate value={updatedAt} /> · {role}
           </p>
         </div>
         <ProjectMenu project={project} {...actions} />
       </div>
-      {tags.length > 0 && (
-        <ul
-          aria-label="Tags"
-          className="mt-2.5 flex list-none flex-wrap gap-1 p-0"
-        >
-          {tags.map((tag) => (
-            <li key={tag.name}>
-              <Badge variant="secondary" size="sm">
-                {tag.name}
-              </Badge>
-            </li>
-          ))}
-        </ul>
+      {project.tags.length > 0 && (
+        <div className="mt-2.5">
+          <Tags project={project} />
+        </div>
       )}
       {actions.trashed && (
         <div className="mt-3.5 flex items-center justify-between gap-2">
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() =>
-              actions.onChange({ action: "restore", projectId: id })
-            }
-          >
-            Restore
-          </Button>
-          <Button
-            size="xs"
-            variant="destructive-outline"
-            onClick={() => actions.onDelete(project)}
-          >
-            Delete forever
-          </Button>
+          <TrashActions project={project} {...actions} />
         </div>
       )}
     </li>
+  );
+}
+
+/** Projects in the trash cannot be opened. */
+function ProjectName({
+  project: { id, name },
+  trashed,
+}: {
+  project: Project;
+  trashed: boolean;
+}) {
+  const className = "block truncate text-sm font-semibold";
+  if (trashed) return <span className={className}>{name}</span>;
+  return (
+    <Link
+      to="/project/$projectId"
+      params={{ projectId: id }}
+      className={`${className} hover:underline hover:underline-offset-3`}
+    >
+      {name}
+    </Link>
+  );
+}
+
+function Tags({ project: { tags } }: { project: Project }) {
+  if (tags.length === 0) return null;
+  return (
+    <ul aria-label="Tags" className="flex list-none flex-wrap gap-1 p-0">
+      {tags.map(({ name }) => (
+        <li key={name}>
+          <Badge variant="secondary" size="sm">
+            {name}
+          </Badge>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function TrashActions({
+  project,
+  onChange,
+  onDelete,
+}: Pick<ProjectActions, "onChange" | "onDelete"> & { project: Project }) {
+  return (
+    <>
+      <Button
+        size="xs"
+        variant="outline"
+        onClick={() => onChange({ action: "restore", projectId: project.id })}
+      >
+        Restore
+      </Button>
+      <Button
+        size="xs"
+        variant="destructive-outline"
+        onClick={() => onDelete(project)}
+      >
+        Delete forever
+      </Button>
+    </>
   );
 }
 
@@ -488,6 +525,7 @@ function ProjectTable({
           <Table.Header>
             <Table.Row>
               <Table.Head>Name</Table.Head>
+              {!actions.trashed && <Table.Head>Tags</Table.Head>}
               <Table.Head>Role</Table.Head>
               <Table.Head>Last modified</Table.Head>
               <Table.Head className="text-right">
@@ -499,14 +537,13 @@ function ProjectTable({
             {projects.map((project) => (
               <Table.Row key={project.id}>
                 <Table.Cell>
-                  <Link
-                    to="/project/$projectId"
-                    params={{ projectId: project.id }}
-                    className="block truncate text-sm font-semibold hover:underline"
-                  >
-                    {project.name}
-                  </Link>
+                  <ProjectName project={project} trashed={actions.trashed} />
                 </Table.Cell>
+                {!actions.trashed && (
+                  <Table.Cell>
+                    <Tags project={project} />
+                  </Table.Cell>
+                )}
                 <Table.Cell className="text-muted-foreground capitalize">
                   {project.role}
                 </Table.Cell>
@@ -516,18 +553,7 @@ function ProjectTable({
                 <Table.Cell>
                   <div className="flex items-center justify-end gap-1.5">
                     {actions.trashed && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() =>
-                          actions.onChange({
-                            action: "restore",
-                            projectId: project.id,
-                          })
-                        }
-                      >
-                        Restore
-                      </Button>
+                      <TrashActions project={project} {...actions} />
                     )}
                     <ProjectMenu project={project} {...actions} />
                   </div>
@@ -549,7 +575,7 @@ function ProjectMenu({
   onEdit,
   onDelete,
 }: ProjectActions & { project: Project }) {
-  const projectId = project.id;
+  const { id: projectId, canManage } = project;
   return (
     <Menu.Root>
       <Menu.Trigger
@@ -564,12 +590,6 @@ function ProjectMenu({
         }
       />
       <Menu.Content align="end">
-        <Menu.Item
-          value="open"
-          render={<Link to="/project/$projectId" params={{ projectId }} />}
-        >
-          Open
-        </Menu.Item>
         {trashed ? (
           <>
             <Menu.Item
@@ -590,11 +610,19 @@ function ProjectMenu({
         ) : (
           <>
             <Menu.Item
-              value="rename"
-              onSelect={() => onEdit({ project, field: "name" })}
+              value="open"
+              render={<Link to="/project/$projectId" params={{ projectId }} />}
             >
-              Rename…
+              Open
             </Menu.Item>
+            {canManage && (
+              <Menu.Item
+                value="rename"
+                onSelect={() => onEdit({ project, field: "name" })}
+              >
+                Rename…
+              </Menu.Item>
+            )}
             <Menu.Item
               value="tags"
               onSelect={() => onEdit({ project, field: "tags" })}
@@ -610,14 +638,18 @@ function ProjectMenu({
             >
               Download ZIP
             </Menu.Item>
-            <Menu.Separator />
-            <Menu.Item
-              value="trash"
-              variant="destructive"
-              onSelect={() => onChange({ action: "trash", projectId })}
-            >
-              Move to trash
-            </Menu.Item>
+            {canManage && (
+              <>
+                <Menu.Separator />
+                <Menu.Item
+                  value="trash"
+                  variant="destructive"
+                  onSelect={() => onChange({ action: "trash", projectId })}
+                >
+                  Move to trash
+                </Menu.Item>
+              </>
+            )}
           </>
         )}
       </Menu.Content>

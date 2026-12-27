@@ -96,6 +96,64 @@ test("deleting a project forever asks first", async ({ page }) => {
   await expect(page.getByText("Trash is empty")).toBeVisible();
 });
 
+test("the list layout shows tags, works in the trash and is there on load", async ({
+  page,
+}) => {
+  await createProject(page, "Listed");
+  await page.getByRole("link", { name: "All projects", exact: true }).click();
+  await projectAction(page, "Listed", "Edit tags…");
+  const tagsDialog = page.getByRole("dialog", { name: "Edit tags" });
+  await tagsDialog.getByLabel("Tags").fill("thesis");
+  await tagsDialog.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "List view" }).click();
+  const row = page.getByRole("row").filter({ hasText: "Listed" });
+  await expect(
+    row.getByRole("list", { name: "Tags" }).getByRole("listitem"),
+  ).toHaveText(["thesis"]);
+
+  const html = await (await page.request.get("/projects")).text();
+  expect(html).toContain("<table");
+  expect(html).not.toContain('aria-label="Project cards"');
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(row).toBeVisible();
+
+  await projectAction(page, "Listed", "Move to trash");
+  await page.getByRole("link", { name: "Trash", exact: true }).click();
+  await expect(row).toBeVisible();
+  await expect(row.getByRole("link")).toHaveCount(0);
+  await page.getByRole("button", { name: "Actions for Listed" }).click();
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "Restore",
+    "Delete forever",
+  ]);
+  await page.keyboard.press("Escape");
+  await row.getByRole("button", { name: "Delete forever" }).click();
+  await page.getByRole("alertdialog").getByText("Cancel").click();
+  await row.getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText("Trash is empty")).toBeVisible();
+});
+
+test("only people who manage a project can rename or trash it", async ({
+  page,
+  colleague: { page: peer, email },
+}) => {
+  await createProject(page, "Managed");
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Share this project" });
+  await dialog.getByLabel("Collaborator email").fill(email);
+  await dialog.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(dialog.getByText(email, { exact: true })).toBeVisible();
+
+  await peer.goto("/projects", { waitUntil: "networkidle" });
+  await peer.getByRole("button", { name: "Actions for Managed" }).click();
+  await expect(peer.getByRole("menuitem")).toHaveText([
+    "Open",
+    "Edit tags…",
+    "Duplicate",
+    "Download ZIP",
+  ]);
+});
+
 test("an uploaded project keeps its files, and private tags filter the list", async ({
   page,
 }) => {
