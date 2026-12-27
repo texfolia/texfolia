@@ -50,7 +50,9 @@ test("spelling and grammar are checked in the browser and can be fixed", async (
   await expect(page.locator(".cm-grammar").first()).toBeVisible();
 
   const project = page.url();
-  await page.goto("/settings/preferences?section=spelling");
+  await page.goto("/settings/preferences?section=spelling", {
+    waitUntil: "networkidle",
+  });
   await page.getByRole("button", { name: "Remove Texfolio" }).click();
   await expect(page.getByText("Texfolio")).toHaveCount(0);
   await saved(page, () =>

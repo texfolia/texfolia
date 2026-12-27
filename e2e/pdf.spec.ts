@@ -168,6 +168,10 @@ test("a guest follows the PDF and the files until the link is revoked", async ({
   expect((await guest.request.get(pdfUrl)).status()).toBe(200);
   await page.getByRole("button", { name: "Share", exact: true }).click();
   await page.getByRole("button", { name: "Revoke View link 1" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Revoke link" })
+    .click();
   await expect(guestPage).toHaveURL(/\/login/);
   expect((await guest.request.get(pdfUrl)).status()).toBe(404);
   await guest.close();
