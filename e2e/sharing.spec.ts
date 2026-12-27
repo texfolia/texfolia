@@ -33,6 +33,9 @@ test("a reviewer follows comments live but cannot edit", async ({
   await expect(peer.locator('.cm-content[contenteditable="true"]')).toHaveCount(
     0,
   );
+  await expect(
+    peer.getByRole("button", { name: "Compile", exact: true }),
+  ).toBeDisabled();
   await openPanel(peer, "Review");
   await expect(
     peer.getByText("No review items", { exact: true }),

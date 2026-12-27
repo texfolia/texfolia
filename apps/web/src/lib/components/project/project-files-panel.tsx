@@ -547,12 +547,12 @@ function FileMenu({ node, tree }: { node: WorkspaceNode; tree: FileTree }) {
       {!isFolder && (
         <Menu.Item
           value="download"
-          onSelect={() => {
-            window.open(
-              `/api/sources/${workspace.projectId}/${node.id}`,
-              "_blank",
-            );
-          }}
+          render={
+            <a
+              href={`/api/sources/${workspace.projectId}/${node.id}`}
+              download={node.name}
+            />
+          }
         >
           Download
         </Menu.Item>

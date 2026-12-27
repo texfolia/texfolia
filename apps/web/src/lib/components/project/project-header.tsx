@@ -91,6 +91,7 @@ export function ProjectHeader({ commands }: { commands: WorkspaceCommands }) {
               aria-label="Compile"
               title={`Compile (${shortcut("file.compile")})`}
               loading={compiling}
+              disabled={!canWrite}
               onClick={() => commands.run("file.compile")}
             >
               <Play aria-hidden="true" fill="currentColor" />

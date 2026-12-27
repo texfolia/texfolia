@@ -181,6 +181,7 @@ function PdfPage() {
   const workspace = useWorkspace();
   const path = useProject(pdfPathOf);
   const hasPdf = useProject((project) => Boolean(project.builds.preview));
+  const canWrite = useProject((project) => project.canWrite);
   const compiling = useWorkspaceState((state) => state.compiling);
   if (hasPdf) return <ProjectPdfPanel path={path} />;
   return (
@@ -189,6 +190,7 @@ function PdfPage() {
       <Button
         size="sm"
         loading={compiling}
+        disabled={!canWrite}
         onClick={() => void compileProject(workspace)}
       >
         <Play aria-hidden="true" fill="currentColor" />

@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
 
+import { readFile } from "node:fs/promises";
+
 import type { WebSocketRoute } from "@playwright/test";
 
 import {
@@ -271,6 +273,12 @@ test("files and folders can be created, moved, uploaded and deleted", async ({
     exact: true,
   });
   await expect(peerChapter).toBeVisible();
+  const download = page.waitForEvent("download");
+  await treeMenu(page, "chapter.tex", "Download");
+  expect((await download).suggestedFilename()).toBe("chapter.tex");
+  expect(await readFile(await (await download).path(), "utf8")).toBe(
+    "This text follows the move.",
+  );
 
   const upload = await page.evaluateHandle(() => {
     const transfer = new DataTransfer();
