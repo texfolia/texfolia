@@ -26,6 +26,7 @@ interface EditorProps extends Omit<
   nodeId: string;
   /** Shows until the live document has loaded. */
   content: string;
+  userId: string;
   userName: string;
   resolveImage: (path: string) => string | undefined;
   onChange: (content: string, isLocal: boolean) => void;
@@ -39,7 +40,8 @@ interface EditorProps extends Omit<
 
 /** A file's live document, edited as source or visually. */
 export function Editor(props: EditorProps) {
-  const { projectId, nodeId, content, userName, resolveImage } = props;
+  const { projectId, nodeId, content, resolveImage } = props;
+  const { userId, userName } = props;
   const { onChange, onCollaboratorsChange, onResolveDraft } = props;
   const { onOpen, onClose, onPendingChange, ...source } = props;
   const { filename, readOnly } = source;
@@ -71,9 +73,8 @@ export function Editor(props: EditorProps) {
     const opened = createCollabSession({
       projectId,
       nodeId,
-      userId: userName,
+      userId,
       userName,
-      color: "#3b82f6",
       onReady: () => setSession(opened),
       onDraftConflict: setDraftConflict,
       onTextChange: (text, isLocal) => latest.current.onChange(text, isLocal),
@@ -85,7 +86,7 @@ export function Editor(props: EditorProps) {
       setSession(undefined);
       onClose(opened);
     };
-  }, [projectId, nodeId, userName, onOpen, onClose]);
+  }, [projectId, nodeId, userId, userName, onOpen, onClose]);
 
   return (
     <div className="group/editor relative flex h-full min-h-0 w-full flex-col overflow-hidden">

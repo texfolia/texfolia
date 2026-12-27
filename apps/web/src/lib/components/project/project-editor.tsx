@@ -77,7 +77,7 @@ function FileEditor({
 }) {
   const workspace = useWorkspace();
   const queryClient = useQueryClient();
-  const { projectId, userName } = workspace;
+  const { projectId, userId, userName } = workspace;
   const { id: nodeId, path } = node;
   const settings = useSettings();
   const config = useWorkspaceState((state) => state.config);
@@ -148,6 +148,7 @@ function FileEditor({
       filename={path}
       content={content}
       readOnly={readOnly}
+      userId={userId}
       userName={userName}
       settings={settings.editor}
       lintRules={config?.lint?.rules}

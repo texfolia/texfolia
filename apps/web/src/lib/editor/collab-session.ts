@@ -1,6 +1,7 @@
 import YProvider from "y-partyserver/provider";
 import * as Y from "yjs";
 
+import { personColor } from "./person-color.ts";
 import { ACCESS_REVOKED } from "./protocol.ts";
 
 /** Edits are confirmed once typing pauses for this long. */
@@ -21,7 +22,6 @@ interface CollabSessionOptions {
   onDraftConflict?: (conflicted: boolean) => void;
   userId: string;
   userName: string;
-  color: string;
   onPeersChange?: (peers: CollabPeer[]) => void;
   onTextChange?: (text: string, isLocal: boolean) => void;
   /** Reports whether the server has yet to confirm local edits. */
@@ -115,7 +115,7 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
   provider.awareness.setLocalStateField("user", {
     userId: opts.userId,
     name: opts.userName,
-    color: opts.color,
+    color: personColor(opts.userId),
     nodeId: opts.nodeId,
   });
 
