@@ -1,5 +1,4 @@
-import type { S3Client } from "@aws-sdk/client-s3";
-import { type CompileEngineName, CONFIG_FILENAME } from "@texfolia/latex";
+import { CopyObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { RequestError } from "#lib/request-error.ts";
@@ -19,30 +18,25 @@ import {
 } from "#lib/server/projects/access.ts";
 import {
   discardProject,
+  expectUploads,
+  keepUploads,
+  projectPrefix,
   withProjectObjects,
 } from "#lib/server/projects/garbage.ts";
 import { accessChanged } from "#lib/server/projects/membership.ts";
 import { refuseTakenName } from "#lib/server/projects/names.ts";
 import {
-  ensureFolderPath,
+  eachStored,
+  insertNodes,
   listProjectNodes,
-  readNodeBytes,
-  readNodeText,
-  writeProjectFileByPath,
+  prepareFiles,
+  type ProjectFile,
+  uploadObjects,
 } from "#lib/server/projects/tree.ts";
-
-export type StarterFile =
-  | {
-      path: string;
-      content: string | Uint8Array;
-      kind?: "text" | "binary";
-      contentType?: string;
-    }
-  | { path: string; kind: "folder" };
 
 export const STARTER_TEMPLATES: Record<
   string,
-  { label: string; description: string; files: StarterFile[] }
+  { label: string; description: string; files: ProjectFile[] }
 > = {
   blank: {
     label: "Blank article",
@@ -152,84 +146,58 @@ See~\\cite{knuth1984} for the foundations of \\TeX.
   },
 };
 
+/** Inserts a project whose files are uploaded already. */
+function insertProject(
+  db: Db,
+  opts: {
+    id: string;
+    organizationId: string;
+    name: (tx: Transaction) => string | Promise<string>;
+    nodes: Parameters<typeof insertNodes>[2];
+  },
+) {
+  const { id, organizationId, nodes } = opts;
+  return db.transaction(async (tx) => {
+    await lockOrganizationWallet(tx, organizationId);
+    await keepUploads(tx, id, [projectPrefix(id)]);
+    const [created] = await tx
+      .insert(project)
+      .values({ id, organizationId, name: await opts.name(tx) })
+      .returning()
+      .catch(refuseTakenName);
+    await insertNodes(tx, created!, nodes);
+    return created!;
+  });
+}
+
 export async function createProjectWithFiles(
   db: Db,
   sources: S3Client,
-  opts: {
-    organizationId: string;
-    name: string;
-    files: StarterFile[];
-    engine?: CompileEngineName;
-    mainFile?: string;
-    gitUrl?: string;
-    gitObjectKey?: string;
-    gitBranch?: string;
-  },
+  opts: { organizationId: string; name: string; files: ProjectFile[] },
 ) {
   const id = crypto.randomUUID();
-  const creation = db.transaction(async (tx) => {
-    await lockOrganizationWallet(tx, opts.organizationId);
-    const [created] = await tx
-      .insert(project)
-      .values({
-        id,
-        organizationId: opts.organizationId,
-        name: opts.name.trim() || "Untitled Project",
-        gitUrl: opts.gitUrl ?? null,
-        gitObjectKey: opts.gitObjectKey ?? null,
-        gitBranch: opts.gitBranch ?? null,
-      })
-      .returning()
-      .catch(refuseTakenName);
-
-    const hasToml = opts.files.some(
-      (f) => f.path.replace(/^\/+/, "") === CONFIG_FILENAME,
-    );
-
-    for (const file of opts.files) {
-      if (file.kind === "folder") {
-        await ensureFolderPath(tx, created.id, file.path);
-        continue;
-      }
-      const { path, content, kind, contentType } = file;
-      await writeProjectFileByPath(tx, sources, created.id, path, content, {
-        kind,
-        contentType,
-      }).catch((error: unknown) => {
-        if (!(error instanceof RequestError)) throw error;
-        throw new RequestError(error.status, `${path}: ${error.message}`);
-      });
-    }
-
-    if (!hasToml && (opts.engine || opts.mainFile)) {
-      const lines = ["[compile]"];
-      if (opts.mainFile) lines.push(`main = ${JSON.stringify(opts.mainFile)}`);
-      if (opts.engine) lines.push(`engine = ${JSON.stringify(opts.engine)}`);
-      await writeProjectFileByPath(
-        tx,
-        sources,
-        created.id,
-        CONFIG_FILENAME,
-        `${lines.join("\n")}\n`,
-      );
-    }
-
-    return created;
+  const { organizationId, name } = opts;
+  const { nodes, objects } = await prepareFiles(id, opts.files);
+  await expectUploads(db, {
+    organizationId,
+    projectId: id,
+    keys: [projectPrefix(id)],
   });
-  try {
-    return await creation;
-  } catch (error) {
-    // Files that were uploaded before the failure belong to no project.
-    await discardProject(db, {
-      organizationId: opts.organizationId,
-      projectId: id,
-    });
-    throw error;
-  }
+  await uploadObjects(sources, objects);
+  return insertProject(db, {
+    id,
+    organizationId,
+    name: () => name.trim(),
+    nodes,
+  });
 }
 
-async function freeCopyName(db: Db, organizationId: string, original: string) {
-  const rows = await db
+async function freeCopyName(
+  tx: Transaction,
+  organizationId: string,
+  original: string,
+) {
+  const rows = await tx
     .select({ name: project.name })
     .from(project)
     .where(
@@ -251,25 +219,45 @@ export async function duplicateProject(
   sources: S3Client,
   sourceProjectId: string,
   userId: string,
-  targetOrganizationId: string,
+  organizationId: string,
 ) {
   const access = await requireProjectAccess(db, sourceProjectId, { userId });
   await checkpointDrafts(db, sourceProjectId);
-  const files = await withProjectObjects(db, sourceProjectId, async (tx) => {
-    const nodes = await listProjectNodes(tx, sourceProjectId);
-    return Promise.all(
-      nodes.map(async ({ kind, path, objectKey }): Promise<StarterFile> => {
-        if (kind === "folder") return { path, kind };
-        const read = kind === "text" ? readNodeText : readNodeBytes;
-        return { path, kind, content: await read(sources, objectKey) };
-      }),
-    );
-  });
 
-  return createProjectWithFiles(db, sources, {
-    organizationId: targetOrganizationId,
-    name: await freeCopyName(db, targetOrganizationId, access.project.name),
-    files,
+  const id = crypto.randomUUID();
+  const copied = (key: string) => key.replace(sourceProjectId, id);
+  await expectUploads(db, {
+    organizationId,
+    projectId: id,
+    keys: [projectPrefix(id)],
+  });
+  const nodes = await withProjectObjects(db, sourceProjectId, async (tx) => {
+    const originals = await listProjectNodes(tx, sourceProjectId);
+    const { env } = await import("cloudflare:workers");
+    const Bucket = env.SOURCES_BUCKET;
+    await eachStored(
+      new Set(originals.flatMap(({ objectKey }) => objectKey ?? [])),
+      (key) =>
+        sources.send(
+          new CopyObjectCommand({
+            Bucket,
+            CopySource: `${Bucket}/${key}`,
+            Key: copied(key),
+          }),
+        ),
+    );
+    return originals.map(({ path, kind, objectKey, sizeBytes }) => ({
+      path,
+      kind,
+      objectKey: objectKey && copied(objectKey),
+      sizeBytes,
+    }));
+  });
+  return insertProject(db, {
+    id,
+    organizationId,
+    name: (tx) => freeCopyName(tx, organizationId, access.project.name),
+    nodes,
   });
 }
 

@@ -20,11 +20,9 @@ import {
   exportProject,
   readArchive,
 } from "#lib/server/projects/archive.ts";
-import {
-  createProjectWithFiles,
-  type StarterFile,
-} from "#lib/server/projects/lifecycle.ts";
+import { createProjectWithFiles } from "#lib/server/projects/lifecycle.ts";
 import { projectTools } from "#lib/server/projects/tools.ts";
+import type { ProjectFile } from "#lib/server/projects/tree.ts";
 import type { Services } from "#lib/server/services.ts";
 
 const text = v.pipe(v.string(), v.regex(/\S/));
@@ -98,7 +96,7 @@ export async function remoteProjectTools(
       throw new Error("You do not belong to the requested organization.");
     if (archive && files?.length)
       throw new Error("Give either files or an archive.");
-    const starting: StarterFile[] = archive
+    const starting: ProjectFile[] = archive
       ? readArchive(`${name}.zip`, Buffer.from(archive, "base64"))
       : files?.length
         ? files

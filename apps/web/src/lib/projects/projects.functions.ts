@@ -128,12 +128,7 @@ export const importFiles = createServerFn({ method: "POST" })
               archive!.name,
               new Uint8Array(await archive!.arrayBuffer()),
             )
-          : await Promise.all(
-              files.map(async (file) => ({
-                path: file.name,
-                ...(await readUpload(file)),
-              })),
-            ),
+          : await Promise.all(files.map(readUpload)),
     });
     return created.id;
   });

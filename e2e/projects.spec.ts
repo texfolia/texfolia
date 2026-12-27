@@ -44,6 +44,29 @@ test("projects can be renamed, trashed and restored", async ({ page }) => {
   await expect(projectRow(page, "Second name")).toBeVisible();
 });
 
+test("a project is copied with its files, as often as wanted", async ({
+  page,
+}) => {
+  const source = article("Copied text");
+  await createProject(page, "Original", source);
+  for (const name of ["Original (Copy)", "Original (Copy 2)"]) {
+    await page.goto("/projects", { waitUntil: "networkidle" });
+    await projectAction(page, "Original", "Duplicate");
+    await expect(page).toHaveTitle(new RegExp(name.replace(/[()]/g, "\\$&")));
+    await expect(page.getByLabel("Source for main.tex")).toContainText(
+      "Copied text",
+    );
+  }
+  await page.goto("/projects", { waitUntil: "networkidle" });
+  await projectAction(page, "Original (Copy)", "Rename…");
+  const rename = page.getByRole("dialog", { name: "Rename project" });
+  await rename.getByLabel("Name").fill("Original");
+  await rename.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    rename.getByText("There is already a project named “Original”."),
+  ).toBeVisible();
+});
+
 test("an uploaded project keeps its files, and private tags filter the list", async ({
   page,
 }) => {

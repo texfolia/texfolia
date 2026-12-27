@@ -10,6 +10,7 @@ import { canWrite } from "#lib/server/projects/access.ts";
 import { collectGarbage } from "#lib/server/projects/garbage.ts";
 import { requireProject } from "#lib/server/projects/request.ts";
 import {
+  addProjectFiles,
   createNodeSchema,
   createProjectNode,
   deleteProjectNode,
@@ -73,7 +74,7 @@ export const changeProjectNode = createServerFn({ method: "POST" })
     await requireProject(context, projectId, canWrite);
     let nodeId: string | null = null;
     if (operation.action === "create") {
-      nodeId = (await createProjectNode(db, s3, projectId, operation)).id;
+      nodeId = await createProjectNode(db, s3, projectId, operation);
     } else if (operation.action === "move") {
       await renameOrMoveProjectNode(db, projectId, operation);
     } else {
@@ -101,11 +102,12 @@ export const uploadProjectFiles = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data: { projectId, parentId, files } }) => {
     await requireProject(context, projectId, canWrite);
-    for (const file of files)
-      await createProjectNode(context.db, context.s3, projectId, {
-        name: file.name,
-        parentId,
-        ...(await readUpload(file)),
-      });
+    await addProjectFiles(
+      context.db,
+      context.s3,
+      projectId,
+      await Promise.all(files.map(readUpload)),
+      parentId,
+    );
     await announce(projectId, "project-changed");
   });

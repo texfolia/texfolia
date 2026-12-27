@@ -380,13 +380,19 @@ export function projectTools(opts: {
         if (nodes.some((item) => item.id !== node.id && item.path === target))
           throw new Error(`${target} already exists.`);
         const folders = target.split("/");
-        const to = {
-          name: folders.pop()!,
-          parentId: await ensureFolderPath(db, projectId, folders.join("/")),
-        };
-        await renameOrMoveProjectNode(db, projectId, {
-          nodeId: node.id,
-          ...to,
+        const name = folders.pop()!;
+        const to = await db.transaction(async (tx) => {
+          const parentId = await ensureFolderPath(
+            tx,
+            projectId,
+            folders.join("/"),
+          );
+          const place = { name, parentId };
+          await renameOrMoveProjectNode(tx, projectId, {
+            nodeId: node.id,
+            ...place,
+          });
+          return place;
         });
         await announce(projectId, "project-changed");
         return recorded(

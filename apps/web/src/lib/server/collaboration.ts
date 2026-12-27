@@ -15,8 +15,7 @@ import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { projectNode } from "#lib/server/db/schema.ts";
 import { sha256Hex } from "#lib/server/projects/access.ts";
 import {
-  createProjectNode,
-  ensureFolderPath,
+  addProjectFiles,
   listProjectNodes,
   MissingSourceObject,
   normalizeRelativePath,
@@ -154,15 +153,15 @@ export async function writeFile(
   if (!node) {
     if (file.revision !== null)
       throw new RequestError(409, `${path} no longer exists.`);
-    const folders = path.split("/");
-    const name = folders.pop()!;
-    const created = await createProjectNode(db, sources, projectId, {
-      name,
-      kind,
-      parentId: await ensureFolderPath(db, projectId, folders.join("/")),
-      content: file.content,
-    });
-    return { nodeId: created.id, path, revision: storedRevision(created) };
+    const { content } = file;
+    const created = await addProjectFiles(db, sources, projectId, [
+      { path, content },
+    ]);
+    return {
+      nodeId: created.get(path)!,
+      path,
+      revision: await sha256Hex(content),
+    };
   }
   if (node.kind !== kind)
     throw new RequestError(

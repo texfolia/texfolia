@@ -5,6 +5,7 @@ import {
   describe,
   expect,
   mock,
+  spyOn,
   test,
 } from "bun:test";
 import { execFile } from "node:child_process";
@@ -14,6 +15,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import {
+  CopyObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   ListObjectsV2Command,
@@ -49,6 +51,11 @@ const s3 = Object.assign(new S3Client({ region: "none" }), {
     if (command instanceof PutObjectCommand) {
       const { Key, Body } = command.input;
       objects.set(Key!, Buffer.from(Body as string | Uint8Array));
+      return {};
+    }
+    if (command instanceof CopyObjectCommand) {
+      const { CopySource, Key } = command.input;
+      objects.set(Key!, objects.get(CopySource!.replace("sources/", ""))!);
       return {};
     }
     if (command instanceof GetObjectCommand) {
@@ -135,7 +142,9 @@ const {
 } = await import("./lifecycle");
 const { projectTools } = await import("./tools");
 const {
+  addProjectFiles,
   createProjectNode,
+  deleteProjectNode,
   listProjectNodes,
   MissingSourceObject,
   renameOrMoveProjectNode,
@@ -325,6 +334,135 @@ describe.skipIf(!runDbTests)("project storage", () => {
     await expect(restoreProject(db, id, userId)).rejects.toMatchObject(taken);
   });
 
+  test("an import takes as many queries for many files as for few", async () => {
+    const queries = async (count: number) => {
+      const query = spyOn(db.$client, "query");
+      const { id } = await createProjectWithFiles(db, s3, {
+        organizationId,
+        name: `Import ${crypto.randomUUID()}`,
+        files: Array.from({ length: count }, (_, i) => ({
+          path: `chapters/${i % 7}/${i}.tex`,
+          content: `File ${i}`,
+        })),
+      });
+      const { length } = query.mock.calls;
+      query.mockRestore();
+      const nodes = await listProjectNodes(db, id);
+      expect(nodes.filter(({ kind }) => kind === "text")).toHaveLength(count);
+      return length;
+    };
+    const few = await queries(2);
+    expect(await queries(600)).toBe(few);
+    expect(few).toBeLessThan(20);
+  });
+
+  /** Runs `act` before the import's first file is uploaded. */
+  const whileUploading = (act: (projectId: string) => Promise<unknown>) => {
+    beforeRequest = async (command) => {
+      if (!(command instanceof PutObjectCommand)) return;
+      beforeRequest = null;
+      await act(command.input.Key!.split("/")[1]!);
+    };
+    return createProjectWithFiles(db, s3, {
+      organizationId,
+      name: crypto.randomUUID(),
+      files: [
+        { path: "main.tex", content: "Main" },
+        { path: "other.tex", content: "Other" },
+      ],
+    });
+  };
+  const stored = (projectId: string) =>
+    [...objects.keys()].filter((key) => key.includes(projectId));
+  const expire = (projectId: string) =>
+    db
+      .update(objectGarbage)
+      .set({ deleteAfter: new Date(0) })
+      .where(eq(objectGarbage.projectId, projectId));
+
+  test("files are not collected while they are imported", async () => {
+    const collect = async (projectId: string) => {
+      await collectGarbage(db, s3, projectId);
+      expect(await queued(projectId)).toHaveLength(1);
+    };
+    const { id } = await whileUploading(collect);
+    expect(await queued(id)).toEqual([]);
+    await collectGarbage(db, s3, id);
+    expect(stored(id)).toHaveLength(2);
+  });
+
+  test("files of an import that failed are collected", async () => {
+    let id = "";
+    const failing = whileUploading(async (projectId) => {
+      id = projectId;
+      throw new Error("Storage is down");
+    });
+    await expect(failing).rejects.toThrow("Storage is down");
+    objects.set(`projects/${id}/sources/late`, new Uint8Array());
+    await expire(id);
+    await collectGarbage(db, s3, id);
+    expect(stored(id)).toEqual([]);
+    expect(await queued(id)).toEqual([]);
+  });
+
+  test("an import is refused when its files were collected", async () => {
+    let id = "";
+    const slow = whileUploading(async (projectId) => {
+      id = projectId;
+      await expire(id);
+      await collectGarbage(db, s3, id);
+    });
+    await expect(slow).rejects.toMatchObject({ status: 409 });
+    expect(await listProjectNodes(db, id)).toEqual([]);
+  });
+
+  test("files are uploaded all together, or not at all", async () => {
+    const { id } = await create("Text");
+    const folderId = await createProjectNode(db, s3, id, {
+      name: "sections",
+      kind: "folder",
+    });
+    const paths = async () =>
+      (await listProjectNodes(db, id)).map(({ path }) => path);
+    const upload = (...names: string[]) =>
+      addProjectFiles(
+        db,
+        s3,
+        id,
+        names.map((path) => ({ path, content: path })),
+        folderId,
+      );
+    await upload("one.tex", "nested/two.tex");
+    const before = await paths();
+    expect(before).toEqual([
+      "sections",
+      "sections/nested",
+      "main.tex",
+      "sections/nested/two.tex",
+      "sections/one.tex",
+    ]);
+    await expect(upload("three.tex", "one.tex")).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(await paths()).toEqual(before);
+  });
+
+  test("a file uploaded again is not collected with the deleted one", async () => {
+    const { id, node } = await create("Same");
+    // A reader keeps the deleted file's object in the queue.
+    await withProjectObjects(db, id, () => deleteProjectNode(db, id, node.id));
+    beforeRequest = async (command) => {
+      if (!(command instanceof PutObjectCommand)) return;
+      beforeRequest = null;
+      objects.set(command.input.Key!, Buffer.from("Same"));
+      await collectGarbage(db, s3, id);
+      expect(objects.has(node.objectKey!)).toBe(true);
+    };
+    await addProjectFiles(db, s3, id, [{ path: "again.tex", content: "Same" }]);
+    await collectGarbage(db, s3, id);
+    expect(stored(id)).toEqual([node.objectKey!]);
+  });
+
   test("a project can be duplicated again and again", async () => {
     const { id, name } = await createProjectWithFiles(db, s3, {
       organizationId,
@@ -365,9 +503,9 @@ describe.skipIf(!runDbTests)("project storage", () => {
     await expect(
       createProjectNode(db, s3, id, { name: "Main.TEX" }),
     ).rejects.toMatchObject(taken);
-    const other = await createProjectNode(db, s3, id, { name: "other.tex" });
+    const nodeId = await createProjectNode(db, s3, id, { name: "other.tex" });
     await expect(
-      renameOrMoveProjectNode(db, id, { nodeId: other.id, name: "Main.TEX" }),
+      renameOrMoveProjectNode(db, id, { nodeId, name: "Main.TEX" }),
     ).rejects.toMatchObject(taken);
     await expect(
       createProjectWithFiles(db, s3, {
@@ -380,7 +518,7 @@ describe.skipIf(!runDbTests)("project storage", () => {
       }),
     ).rejects.toMatchObject({
       status: 409,
-      message: expect.stringContaining("“Main.TEX”"),
+      message: expect.stringMatching(/“main.tex”/i),
     });
     const tools = projectTools({
       services,
