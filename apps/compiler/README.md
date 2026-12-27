@@ -42,13 +42,8 @@ Turbo runs this module through `go.work`. Run them from the repository root.
 | `bun run build --filter=compiler`                                       | Build the binary                                |
 | `bun run format:check --filter=compiler`                                | Fail on any `gofmt` difference                  |
 
-The compiler targets Linux. Its race tests require Linux and a C compiler.
-On other hosts, run them in Docker from the repository root. The init process
-reaps the child processes started by the sandbox tests.
-
-```sh
-docker run --rm --init -v "$PWD/apps/compiler:/src:ro" -w /src golang:1.26 go test -race ./...
-```
+The compiler targets Linux. Its race tests require Linux and a C compiler. On
+other hosts, `bun run test` runs them in Docker.
 
 With the production image running, the integration tests compile real documents
 with every engine and exercise process and file isolation:

@@ -22,7 +22,7 @@
       "command": ["env", "GOOS=linux", "CGO_ENABLED=0", "go", "vet", "./..."]
     },
     "test": {
-      "command": ["go", "test", "-race", "./..."]
+      "command": ["sh", "scripts/test.sh"]
     }
   }
 }
