@@ -13,18 +13,15 @@ const getGitStatus = createServerFn()
   .validator(id)
   .handler(async ({ context, data: projectId }) => {
     await requireProject(context, projectId);
-    const result = await runGitOperation(context, {
-      projectId,
-      action: "status",
-    });
-    if (!result.changes) throw new RequestError(500, "Git status unavailable");
-    return result;
+    return runGitOperation(context, { projectId, action: "status" });
   });
 
 export const gitStatusQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["project", projectId, "git"],
     queryFn: ({ signal }) => getGitStatus({ data: projectId, signal }),
+    // The project's room reports changes. This is for those it missed.
+    staleTime: 5 * 60_000,
   });
 
 export const changeGit = createServerFn({ method: "POST" })
