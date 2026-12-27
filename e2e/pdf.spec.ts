@@ -1,4 +1,13 @@
-import { article, compile, createProject, expect, test } from "./support.ts";
+import type { Page } from "@playwright/test";
+
+import {
+  article,
+  compile,
+  createProject,
+  expect,
+  test,
+  treeMenu,
+} from "./support.ts";
 
 test.beforeEach(({ account: _account }) => {});
 
@@ -120,4 +129,95 @@ test("a PDF that did not load can be tried again", async ({ page }) => {
   await expect(page.getByLabel("PDF page 1", { exact: true })).toContainText(
     "Here after all.",
   );
+});
+
+/** Makes a view link in the share dialog, which stays open. */
+async function shareLink(page: Page) {
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Share this project" });
+  await dialog.getByRole("button", { name: "Copy link" }).click();
+  return dialog.getByLabel("New share link").inputValue();
+}
+
+test("a guest follows the PDF and the files until the link is revoked", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const editor = await createProject(page, "Followed", article("First draft."));
+  const url = await shareLink(page);
+  const guest = await browser.newContext({ baseURL });
+  const guestPage = await guest.newPage();
+  await guestPage.goto(url);
+  const file = guestPage.getByRole("region", { name: "File preview" });
+  const pdf = guestPage.getByLabel("PDF page 1", { exact: true });
+  await expect(guestPage.getByText("No PDF yet")).toBeVisible();
+  await expect(file).toContainText("First draft.");
+
+  // The guest's page stays open throughout.
+  await page.keyboard.press("Escape");
+  await compile(page);
+  await expect(pdf).toContainText("First draft.");
+  await editor.fill(article("Second draft."));
+  await expect(file).toContainText("Second draft.", { timeout: 10_000 });
+  const requested = guestPage.waitForRequest(/\/api\/pdf\//);
+  await compile(page);
+  await expect(pdf).toContainText("Second draft.");
+
+  const pdfUrl = (await requested).url();
+  expect((await guest.request.get(pdfUrl)).status()).toBe(200);
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await page.getByRole("button", { name: "Revoke View link 1" }).click();
+  await expect(guestPage).toHaveURL(/\/login/);
+  expect((await guest.request.get(pdfUrl)).status()).toBe(404);
+  await guest.close();
+});
+
+test("a guest sees the PDF, images and text on a phone", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await createProject(page, "Pocket", article("Small screen."));
+  await compile(page);
+  const chooser = page.waitForEvent("filechooser");
+  await treeMenu(page, "main.tex", "Upload files…");
+  await (
+    await chooser
+  ).setFiles({
+    name: "dot.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  });
+  const url = await shareLink(page);
+  const guest = await browser.newContext({
+    baseURL,
+    viewport: { width: 390, height: 844 },
+  });
+  const guestPage = await guest.newPage();
+  await guestPage.goto(url);
+  await expect(
+    guestPage.getByLabel("PDF page 1", { exact: true }),
+  ).toContainText("Small screen.");
+
+  const pick = async (name: string) => {
+    await guestPage.getByLabel("File", { exact: true }).click();
+    await guestPage.getByRole("option", { name, exact: true }).click();
+  };
+  await pick("dot.png");
+  const image = guestPage.getByRole("img", { name: "dot.png" });
+  await expect(image).toHaveJSProperty("naturalWidth", 1);
+  await pick("main.tex");
+  await expect(
+    guestPage.getByRole("region", { name: "File preview" }),
+  ).toContainText("Small screen.");
+  expect(
+    await guestPage.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await guest.close();
 });

@@ -1,43 +1,105 @@
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import {
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import { FileText } from "lucide-react";
+import { useMemo, useState } from "react";
 
 import { Badge } from "#lib/components/ui/badge.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
+import { cn } from "#lib/components/ui/cn.ts";
+import * as Empty from "#lib/components/ui/empty.tsx";
+import { OptionSelect } from "#lib/components/ui/option-select.tsx";
+import * as SegmentedControl from "#lib/components/ui/segmented-control.tsx";
 import { readProjectSources } from "#lib/projects/files.functions.ts";
-import { mainNodeOf } from "#lib/projects/workspace-state.ts";
-import { projectWorkspaceQuery } from "#lib/projects/workspace.functions.ts";
+import { useProjectRoom } from "#lib/projects/project-room.ts";
+import { mainNodeOf, pdfPathOf } from "#lib/projects/workspace-state.ts";
+import {
+  type ProjectWorkspace,
+  projectWorkspaceQuery,
+} from "#lib/projects/workspace.functions.ts";
+
+import { FilePreview } from "./file-preview.tsx";
+import { PdfViewer } from "./pdf-viewer.tsx";
 
 import styles from "./project-panels.module.css";
 
 /** A project opened from a view-only link, by someone without an account. */
 export function GuestProjectView({ projectId }: { projectId: string }) {
   const { data: project } = useSuspenseQuery(projectWorkspaceQuery(projectId));
+  const queryClient = useQueryClient();
+  const room = useMemo(
+    () => ({
+      projectId,
+      refresh: () =>
+        queryClient.invalidateQueries(
+          { queryKey: ["project", projectId] },
+          { throwOnError: true },
+        ),
+    }),
+    [projectId, queryClient],
+  );
+  useProjectRoom(room);
+
   const files = project.nodes.filter(({ kind }) => kind !== "folder");
   const [selectedId, setSelectedId] = useState<string>();
   const active =
     files.find(({ id }) => id === selectedId) ??
     mainNodeOf(project) ??
     files[0];
+  const pdfUrl = project.builds.preview?.pdfUrl;
+  // Narrow screens show the file or the PDF, wide ones both.
+  const [shown, setShown] = useState(pdfUrl ? "pdf" : "file");
 
   return (
     <div className={`${styles.panel} h-dvh`} data-density="compact">
       <header className={`${styles.panelHeader} h-11 px-4`}>
-        <h1 className="text-sm font-semibold">{project.projectName}</h1>
-        <Badge variant="secondary">View-only access</Badge>
+        <h1 className="truncate text-sm font-semibold">
+          {project.projectName}
+        </h1>
+        <Badge variant="secondary" className="shrink-0">
+          View-only access
+        </Badge>
         <Button
           variant="outline"
           size="xs"
-          className="ms-auto"
+          className="ms-auto shrink-0"
           render={<a href={`/api/export/${projectId}`} download />}
         >
           Download ZIP
         </Button>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[16rem_minmax(0,1fr)]">
+      <div className="bg-sidebar flex items-center gap-2 border-b p-2 lg:hidden">
+        <SegmentedControl.Root
+          size="sm"
+          aria-label="Show"
+          value={shown}
+          onValueChange={(next) => next && setShown(next)}
+        >
+          <SegmentedControl.Item value="file">File</SegmentedControl.Item>
+          <SegmentedControl.Item value="pdf">PDF</SegmentedControl.Item>
+        </SegmentedControl.Root>
+        {active && (
+          <OptionSelect
+            aria-label="File"
+            size="sm"
+            className="min-w-0 flex-1"
+            options={files.map(({ id, path }) => ({ value: id, label: path }))}
+            value={active.id}
+            onValueChange={(id) => {
+              setSelectedId(id);
+              setShown("file");
+            }}
+          />
+        )}
+      </div>
+
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[13rem_minmax(0,1fr)_minmax(0,1fr)]">
         <nav
           aria-label="Project files"
-          className="bg-sidebar flex flex-col gap-1 overflow-y-auto border-e p-3"
+          className="bg-sidebar flex flex-col gap-1 overflow-y-auto border-e p-3 max-lg:hidden"
         >
           {files.map(({ id, path }) => (
             <Button
@@ -45,7 +107,7 @@ export function GuestProjectView({ projectId }: { projectId: string }) {
               type="button"
               variant={active?.id === id ? "secondary" : "ghost"}
               size="sm"
-              className="justify-start"
+              className="justify-start text-start"
               onClick={() => setSelectedId(id)}
             >
               <span className={styles.truncate}>{path}</span>
@@ -55,25 +117,39 @@ export function GuestProjectView({ projectId }: { projectId: string }) {
 
         <section
           aria-label="File preview"
-          className="min-h-0 overflow-auto p-4"
+          className={cn("min-h-0 min-w-0", shown === "pdf" && "max-lg:hidden")}
         >
-          {!active ? (
-            <p className={styles.muted}>No files in this project.</p>
-          ) : active.kind === "text" ? (
-            <SourceText projectId={projectId} nodeId={active.id} />
+          {active ? (
+            <GuestFile key={active.id} projectId={projectId} node={active} />
           ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              render={
-                <a
-                  href={`/api/sources/${projectId}/${active.id}`}
-                  download={active.name}
-                />
-              }
-            >
-              Download file ({active.path})
-            </Button>
+            <p className={styles.muted}>No files in this project.</p>
+          )}
+        </section>
+
+        <section
+          aria-label="PDF"
+          className={cn(
+            "min-h-0 min-w-0 lg:border-s",
+            shown === "file" && "max-lg:hidden",
+          )}
+        >
+          {pdfUrl ? (
+            <PdfViewer
+              url={pdfUrl}
+              downloadName={pdfPathOf(project).split("/").at(-1)!}
+            />
+          ) : (
+            <Empty.Root className="h-full rounded-none border-0">
+              <Empty.Media>
+                <FileText aria-hidden="true" />
+              </Empty.Media>
+              <Empty.Header>
+                <Empty.Title>No PDF yet</Empty.Title>
+                <Empty.Description>
+                  It appears here when someone compiles the project.
+                </Empty.Description>
+              </Empty.Header>
+            </Empty.Root>
           )}
         </section>
       </div>
@@ -81,18 +157,22 @@ export function GuestProjectView({ projectId }: { projectId: string }) {
   );
 }
 
-function SourceText({
+function GuestFile({
   projectId,
-  nodeId,
+  node: { id, kind, path, objectKey, draft },
 }: {
   projectId: string;
-  nodeId: string;
+  node: ProjectWorkspace["nodes"][number];
 }) {
+  const isText = kind === "text";
   const { data: text, isError } = useQuery({
-    queryKey: ["project", projectId, "source", nodeId],
+    queryKey: ["project", projectId, "source", id],
     queryFn: ({ signal }) =>
-      readProjectSources({ data: { projectId, nodeIds: [nodeId] }, signal }),
+      readProjectSources({ data: { projectId, nodeIds: [id] }, signal }),
     select: ([source]) => source?.text ?? "",
+    enabled: isText,
+    // The room reports that a draft started, not what is typed in it.
+    refetchInterval: draft && 5000,
   });
   if (isError)
     return (
@@ -100,5 +180,18 @@ function SourceText({
         Could not load this file.
       </p>
     );
-  return <pre className={styles.preLog}>{text ?? "Loading…"}</pre>;
+  if (isText && text === undefined)
+    return (
+      <p className={styles.muted} role="status">
+        Loading…
+      </p>
+    );
+  return (
+    <FilePreview
+      path={path}
+      content={text}
+      // A page shows an image it has without asking for it again.
+      url={`/api/sources/${projectId}/${id}?${objectKey}`}
+    />
+  );
 }
