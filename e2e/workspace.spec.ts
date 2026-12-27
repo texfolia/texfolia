@@ -385,6 +385,17 @@ test("the workspace is usable on a phone", async ({ page }) => {
   ).toBeVisible();
   await panels.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor).toBeVisible();
+
+  const status = page.getByRole("status").filter({ visible: true });
+  await editor.fill(article(String.raw`\input{missing}`));
+  await page.getByRole("button", { name: "Compile", exact: true }).click();
+  await expect(status.getByText("Compiling…", { exact: true })).toBeVisible();
+  await expect(status.getByText("LaTeX compilation failed")).toBeInViewport({
+    timeout: 45_000,
+  });
+  await panels.getByRole("button", { name: "Editor", exact: true }).click();
+  await editor.fill(article(sentence));
+  await compile(page);
 });
 
 test("Git commits and branches persist across requests", async ({ page }) => {

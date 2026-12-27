@@ -27,6 +27,7 @@ import {
 import { ProjectBottomPanel } from "./project-bottom-panel.tsx";
 import { ProjectDockCreateEntry } from "./project-dock-create-entry.tsx";
 import { ProjectEditor } from "./project-editor.tsx";
+import { LiveStatus } from "./project-footer.tsx";
 import { ProjectPdfPanel } from "./project-pdf-panel.tsx";
 import { ProjectToolPanel } from "./project-tool-panel.tsx";
 import { toolIcons } from "./tool-icons.ts";
@@ -102,6 +103,9 @@ export function ProjectMobileWorkspace() {
             )}
           </div>
           <Page page={page} />
+          <div className={styles.status}>
+            <LiveStatus />
+          </div>
         </div>
 
         <div className={styles.floatingBarWrap}>

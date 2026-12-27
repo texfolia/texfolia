@@ -224,7 +224,7 @@ function ProblemCounts({ commands }: CommandProps) {
   );
 }
 
-function LiveStatus() {
+export function LiveStatus() {
   const status = useWorkspaceState(({ compiling, saving, statusText }) =>
     compiling ? "Compiling…" : saving ? "Saving…" : statusText,
   );
