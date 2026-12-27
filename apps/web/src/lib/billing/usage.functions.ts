@@ -40,17 +40,15 @@ const loadUsage = createServerFn()
     if (requestedId && !active)
       throw new RequestError(404, "Organization not found");
 
-    const [rows, limits] = active
-      ? await Promise.all([
-          db
-            .select()
-            .from(creditEntry)
-            .where(eq(creditEntry.accountId, active.id))
-            .orderBy(desc(creditEntry.createdAt))
-            .limit(50),
-          getMeterSettings(db, active.id),
-        ])
-      : [[], {}];
+    const rows = active
+      ? await db
+          .select()
+          .from(creditEntry)
+          .where(eq(creditEntry.accountId, active.id))
+          .orderBy(desc(creditEntry.createdAt))
+          .limit(50)
+      : [];
+    const limits = active ? await getMeterSettings(db, active.id) : {};
 
     return {
       storageRate: formatUsdFromNanos(Number(storageNanosPerGbMonth)),

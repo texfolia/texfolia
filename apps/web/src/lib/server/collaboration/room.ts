@@ -502,31 +502,29 @@ export class ProjectCollaboration extends YServer {
     const people = Map.groupBy(connections, ({ state }) =>
       JSON.stringify([state?.userId, state?.shareToken]),
     );
-    await withDb((db) =>
-      Promise.all(
-        [...people.values()].map(async (theirs) => {
-          const { state } = theirs[0]!;
-          const access =
-            state &&
-            (await resolveProjectAccess(
-              db,
-              projectId,
-              state.userId,
-              state.shareToken,
-            ));
-          for (const connection of theirs) {
-            if (!access) {
-              connection.close(ACCESS_REVOKED, "Access revoked");
-            } else {
-              // y-partyserver keeps its own fields in the same state.
-              connection.setState((previous) => ({
-                ...previous!,
-                readOnly: !canWrite(access.role),
-              }));
-            }
+    await withDb(async (db) => {
+      for (const theirs of people.values()) {
+        const { state } = theirs[0]!;
+        const access =
+          state &&
+          (await resolveProjectAccess(
+            db,
+            projectId,
+            state.userId,
+            state.shareToken,
+          ));
+        for (const connection of theirs) {
+          if (!access) {
+            connection.close(ACCESS_REVOKED, "Access revoked");
+          } else {
+            // y-partyserver keeps its own fields in the same state.
+            connection.setState((previous) => ({
+              ...previous!,
+              readOnly: !canWrite(access.role),
+            }));
           }
-        }),
-      ),
-    );
+        }
+      }
+    });
   }
 }

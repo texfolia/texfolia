@@ -29,10 +29,8 @@ const id = v.pipe(v.string(), v.uuid());
 async function loadWorkspace(context: RequestContext, projectId: string) {
   const { db, s3 } = context;
   const access = await requireProject(context, projectId);
-  const [nodes, builds] = await Promise.all([
-    listProjectNodes(db, projectId),
-    listCompileJobs(db, projectId, 10),
-  ]);
+  const nodes = await listProjectNodes(db, projectId);
+  const builds = await listCompileJobs(db, projectId, 10);
   const config = await loadProjectConfig(db, s3, projectId, nodes);
   return {
     projectName: access.project.name,

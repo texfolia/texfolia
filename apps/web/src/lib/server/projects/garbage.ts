@@ -232,26 +232,21 @@ async function collectProject(
         lte(objectGarbage.deleteAfter, new Date()),
       ),
     );
-  const [nodes, builds] = await Promise.all([
-    tx
-      .select({ key: projectNode.objectKey })
-      .from(projectNode)
-      .where(
-        and(
-          eq(projectNode.projectId, projectId),
-          isNull(projectNode.deletedAt),
-        ),
+  const nodes = await tx
+    .select({ key: projectNode.objectKey })
+    .from(projectNode)
+    .where(
+      and(eq(projectNode.projectId, projectId), isNull(projectNode.deletedAt)),
+    );
+  const builds = await tx
+    .select({ keys: projectJob.sourceKeys })
+    .from(projectJob)
+    .where(
+      and(
+        eq(projectJob.projectId, projectId),
+        eq(projectJob.status, "running"),
       ),
-    tx
-      .select({ keys: projectJob.sourceKeys })
-      .from(projectJob)
-      .where(
-        and(
-          eq(projectJob.projectId, projectId),
-          eq(projectJob.status, "running"),
-        ),
-      ),
-  ]);
+    );
   const live = new Set(nodes.map(({ key }) => key));
   const [remaining] = await tx
     .select({ id: project.id })

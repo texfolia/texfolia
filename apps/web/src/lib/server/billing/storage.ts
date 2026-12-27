@@ -47,23 +47,21 @@ export async function accountForStorage(
   changeBytes = 0n,
   now = new Date(),
 ): Promise<{ settledNanos: bigint; fullyFunded: boolean }> {
-  const [caps, bytes, plan, [pending]] = await Promise.all([
-    getMeterSettings(db, organizationId),
-    getOrganizationStorageBytes(db, organizationId),
-    getOrganizationPlanTier(db, organizationId),
-    db
-      .select()
-      .from(creditEntry)
-      .where(
-        and(
-          eq(creditEntry.accountId, organizationId),
-          eq(creditEntry.meter, "storage"),
-          eq(creditEntry.state, "pending"),
-        ),
-      )
-      .orderBy(desc(creditEntry.periodStart))
-      .limit(1),
-  ]);
+  const caps = await getMeterSettings(db, organizationId);
+  const bytes = await getOrganizationStorageBytes(db, organizationId);
+  const plan = await getOrganizationPlanTier(db, organizationId);
+  const [pending] = await db
+    .select()
+    .from(creditEntry)
+    .where(
+      and(
+        eq(creditEntry.accountId, organizationId),
+        eq(creditEntry.meter, "storage"),
+        eq(creditEntry.state, "pending"),
+      ),
+    )
+    .orderBy(desc(creditEntry.periodStart))
+    .limit(1);
 
   if (
     changeBytes > 0n &&

@@ -42,20 +42,18 @@ const loadBilling = createServerFn()
       managed[0];
     if (!active) return null;
 
-    const [subscriptions, balanceNanos, autoRefill, [row]] = await Promise.all([
-      db
-        .select()
-        .from(subscription)
-        .where(eq(subscription.referenceId, active.id))
-        .orderBy(desc(subscription.periodEnd))
-        .limit(5),
-      getPrepaidBalanceNanos(db, active.id),
-      readAutoRefillConfig(db, active.id),
-      db
-        .select({ stripeCustomerId: organization.stripeCustomerId })
-        .from(organization)
-        .where(eq(organization.id, active.id)),
-    ]);
+    const subscriptions = await db
+      .select()
+      .from(subscription)
+      .where(eq(subscription.referenceId, active.id))
+      .orderBy(desc(subscription.periodEnd))
+      .limit(5);
+    const balanceNanos = await getPrepaidBalanceNanos(db, active.id);
+    const autoRefill = await readAutoRefillConfig(db, active.id);
+    const [row] = await db
+      .select({ stripeCustomerId: organization.stripeCustomerId })
+      .from(organization)
+      .where(eq(organization.id, active.id));
     const current =
       subscriptions.find(
         ({ status }) => status === "active" || status === "trialing",

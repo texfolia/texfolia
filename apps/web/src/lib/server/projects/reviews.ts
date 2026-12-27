@@ -28,27 +28,25 @@ import type { Services } from "#lib/server/services.ts";
 import { applySuggestionReplacement } from "#lib/suggestions/apply.ts";
 
 export async function listProjectReviews(db: Db, projectId: string) {
-  const [threads, comments] = await Promise.all([
-    db
-      .select()
-      .from(projectCommentThread)
-      .where(eq(projectCommentThread.projectId, projectId))
-      .orderBy(
-        desc(projectCommentThread.updatedAt),
-        asc(projectCommentThread.id),
-      ),
-    db
-      .select({
-        id: projectComment.id,
-        threadId: projectComment.threadId,
-        authorName: projectComment.authorName,
-        body: projectComment.body,
-        createdAt: projectComment.createdAt,
-      })
-      .from(projectComment)
-      .where(eq(projectComment.projectId, projectId))
-      .orderBy(asc(projectComment.createdAt), asc(projectComment.id)),
-  ]);
+  const threads = await db
+    .select()
+    .from(projectCommentThread)
+    .where(eq(projectCommentThread.projectId, projectId))
+    .orderBy(
+      desc(projectCommentThread.updatedAt),
+      asc(projectCommentThread.id),
+    );
+  const comments = await db
+    .select({
+      id: projectComment.id,
+      threadId: projectComment.threadId,
+      authorName: projectComment.authorName,
+      body: projectComment.body,
+      createdAt: projectComment.createdAt,
+    })
+    .from(projectComment)
+    .where(eq(projectComment.projectId, projectId))
+    .orderBy(asc(projectComment.createdAt), asc(projectComment.id));
   const commentsByThread = new Map<
     string,
     {

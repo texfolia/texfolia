@@ -27,53 +27,51 @@ const loadOrganizations = createServerFn().handler(async ({ context }) => {
     .where(eq(member.userId, userId));
   const ids = organizations.map(({ id }) => id);
 
-  const [members, invitations, teams, teamMembers] = await Promise.all([
-    db
-      .select({
-        id: member.id,
-        organizationId: member.organizationId,
-        userId: member.userId,
-        role: member.role,
-        email: user.email,
-        name: user.name,
-      })
-      .from(member)
-      .innerJoin(user, eq(user.id, member.userId))
-      .where(inArray(member.organizationId, ids)),
-    db
-      .select({
-        id: invitation.id,
-        organizationId: invitation.organizationId,
-        email: invitation.email,
-        role: invitation.role,
-      })
-      .from(invitation)
-      .where(
-        and(
-          inArray(invitation.organizationId, ids),
-          eq(invitation.status, "pending"),
-        ),
+  const members = await db
+    .select({
+      id: member.id,
+      organizationId: member.organizationId,
+      userId: member.userId,
+      role: member.role,
+      email: user.email,
+      name: user.name,
+    })
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(inArray(member.organizationId, ids));
+  const invitations = await db
+    .select({
+      id: invitation.id,
+      organizationId: invitation.organizationId,
+      email: invitation.email,
+      role: invitation.role,
+    })
+    .from(invitation)
+    .where(
+      and(
+        inArray(invitation.organizationId, ids),
+        eq(invitation.status, "pending"),
       ),
-    db
-      .select({
-        id: team.id,
-        organizationId: team.organizationId,
-        name: team.name,
-      })
-      .from(team)
-      .where(inArray(team.organizationId, ids)),
-    db
-      .select({
-        id: teamMember.id,
-        teamId: teamMember.teamId,
-        userId: teamMember.userId,
-        email: user.email,
-      })
-      .from(teamMember)
-      .innerJoin(user, eq(user.id, teamMember.userId))
-      .innerJoin(team, eq(team.id, teamMember.teamId))
-      .where(inArray(team.organizationId, ids)),
-  ]);
+    );
+  const teams = await db
+    .select({
+      id: team.id,
+      organizationId: team.organizationId,
+      name: team.name,
+    })
+    .from(team)
+    .where(inArray(team.organizationId, ids));
+  const teamMembers = await db
+    .select({
+      id: teamMember.id,
+      teamId: teamMember.teamId,
+      userId: teamMember.userId,
+      email: user.email,
+    })
+    .from(teamMember)
+    .innerJoin(user, eq(user.id, teamMember.userId))
+    .innerJoin(team, eq(team.id, teamMember.teamId))
+    .where(inArray(team.organizationId, ids));
 
   return organizations.map((organization) => {
     const belongs = ({ organizationId }: { organizationId: string }) =>

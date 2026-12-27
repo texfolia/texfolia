@@ -25,34 +25,32 @@ const getProjectSharing = createServerFn()
     const access = await requireProject(context, projectId);
     if (access.guest)
       throw new RequestError(403, "Sign in to see who has access");
-    const [owners, collaborators, links] = await Promise.all([
-      db
-        .select({ id: user.id, name: user.name })
-        .from(member)
-        .innerJoin(user, eq(user.id, member.userId))
-        .where(
-          and(
-            eq(member.organizationId, access.project.organizationId),
-            eq(member.role, "owner"),
-          ),
+    const owners = await db
+      .select({ id: user.id, name: user.name })
+      .from(member)
+      .innerJoin(user, eq(user.id, member.userId))
+      .where(
+        and(
+          eq(member.organizationId, access.project.organizationId),
+          eq(member.role, "owner"),
         ),
-      db
-        .select({
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: projectCollaborator.role,
-        })
-        .from(projectCollaborator)
-        .innerJoin(user, eq(user.id, projectCollaborator.userId))
-        .where(eq(projectCollaborator.projectId, projectId)),
-      canManage(access.role)
-        ? db
-            .select({ id: projectShareLink.id, role: projectShareLink.role })
-            .from(projectShareLink)
-            .where(eq(projectShareLink.projectId, projectId))
-        : [],
-    ]);
+      );
+    const collaborators = await db
+      .select({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: projectCollaborator.role,
+      })
+      .from(projectCollaborator)
+      .innerJoin(user, eq(user.id, projectCollaborator.userId))
+      .where(eq(projectCollaborator.projectId, projectId));
+    const links = canManage(access.role)
+      ? await db
+          .select({ id: projectShareLink.id, role: projectShareLink.role })
+          .from(projectShareLink)
+          .where(eq(projectShareLink.projectId, projectId))
+      : [];
     return { owners, collaborators, links };
   });
 

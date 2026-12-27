@@ -15,26 +15,24 @@ import { requireUser } from "#lib/server/projects/request.ts";
 const loadConnections = createServerFn().handler(async ({ context }) => {
   const { db } = context;
   const { id: userId } = requireUser(context);
-  const [accounts, clients] = await Promise.all([
-    db
-      .select({
-        id: account.id,
-        providerId: account.providerId,
-        createdAt: account.createdAt,
-      })
-      .from(account)
-      .where(eq(account.userId, userId)),
-    db
-      .select({
-        id: oauthConsent.id,
-        clientId: oauthConsent.clientId,
-        scopes: oauthConsent.scopes,
-        name: oauthClient.name,
-      })
-      .from(oauthConsent)
-      .leftJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
-      .where(eq(oauthConsent.userId, userId)),
-  ]);
+  const accounts = await db
+    .select({
+      id: account.id,
+      providerId: account.providerId,
+      createdAt: account.createdAt,
+    })
+    .from(account)
+    .where(eq(account.userId, userId));
+  const clients = await db
+    .select({
+      id: oauthConsent.id,
+      clientId: oauthConsent.clientId,
+      scopes: oauthConsent.scopes,
+      name: oauthClient.name,
+    })
+    .from(oauthConsent)
+    .leftJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
+    .where(eq(oauthConsent.userId, userId));
   return {
     accounts: accounts.map(({ createdAt, ...account }) => ({
       ...account,

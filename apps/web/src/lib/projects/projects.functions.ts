@@ -54,10 +54,8 @@ export const projectsQuery = (view: v.InferOutput<typeof viewSchema>) =>
 
 const loadNavigation = createServerFn().handler(async ({ context }) => {
   const { id } = requireUser(context);
-  const [recentProjects, usageMeters] = await Promise.all([
-    listRecentProjects(context.db, id, 8),
-    loadUserUsageMeters(context.db, id),
-  ]);
+  const recentProjects = await listRecentProjects(context.db, id, 8);
+  const usageMeters = await loadUserUsageMeters(context.db, id);
   return { recentProjects, usageMeters };
 });
 
