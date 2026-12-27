@@ -28,23 +28,27 @@ export const Route = createFileRoute("/api/sources/$projectId/$nodeId")({
         if (!node || node.kind === "folder")
           throw new RequestError(404, "File not found");
 
+        // Proxies that compress a response mark its ETag as weak.
+        const known = request.headers.get("If-None-Match")?.replace(/^W\//, "");
         const respond = (
           revision: string,
-          type: string,
-          body: ReadableStream | string | null,
+          content?: { type: string; body: ReadableStream | string | null },
         ) => {
           const headers = {
-            "Content-Type": type,
             "Cache-Control": "private, no-cache",
             ETag: `"${revision}"`,
             // Project files are untrusted and share this origin.
             "Content-Security-Policy": "sandbox",
           };
-          return request.headers.get("If-None-Match") === headers.ETag
-            ? new Response(null, { status: 304, headers })
-            : new Response(body, { headers });
+          return content && known !== headers.ETag
+            ? new Response(content.body, {
+                headers: { ...headers, "Content-Type": content.type },
+              })
+            : new Response(null, { status: 304, headers });
         };
 
+        const stored = storedRevision(node);
+        if (!node.draft && known === `"${stored}"`) return respond(stored);
         if (node.kind === "text") {
           const { text, revision } = await readDocument(
             context.db,
@@ -52,11 +56,16 @@ export const Route = createFileRoute("/api/sources/$projectId/$nodeId")({
             projectId,
             node,
           );
-          return respond(revision, "text/plain; charset=utf-8", text);
+          return respond(revision, {
+            type: "text/plain; charset=utf-8",
+            body: text,
+          });
         }
-        const revision = storedRevision(node);
         if (!node.objectKey)
-          return respond(revision, "application/octet-stream", null);
+          return respond(stored, {
+            type: "application/octet-stream",
+            body: null,
+          });
         const object = await context.s3
           .send(
             new GetObjectCommand({
@@ -72,11 +81,10 @@ export const Route = createFileRoute("/api/sources/$projectId/$nodeId")({
               );
             throw cause;
           });
-        return respond(
-          revision,
-          object.ContentType ?? "application/octet-stream",
-          object.Body!.transformToWebStream(),
-        );
+        return respond(stored, {
+          type: object.ContentType ?? "application/octet-stream",
+          body: object.Body!.transformToWebStream(),
+        });
       },
     },
   },

@@ -93,6 +93,10 @@ void mock.module("cloudflare:workers", () => ({
   exports: {},
 }));
 
+void mock.module("@tanstack/react-start/server", () => ({
+  getCookie: () => undefined,
+}));
+
 const rooms = new Map<string, Promise<ProjectCollaboration>>();
 function openRoom(name: string) {
   const room = rooms.get(name) ?? startRoom(name);
@@ -154,6 +158,8 @@ const {
   MissingSourceObject,
   renameOrMoveProjectNode,
 } = await import("./tree");
+const { Route: SourceRoute } =
+  await import("../../../routes/api/sources.$projectId.$nodeId");
 
 async function startRoom(name: string) {
   const stored = new Map<string, unknown>();
@@ -754,6 +760,39 @@ describe.skipIf(!runDbTests)("project storage", () => {
     })) as { diff: string };
     expect(diff).toContain("+Typed again");
     expect(diff).not.toContain("Just typed");
+  });
+
+  test("a file that did not change is not read again, but a draft is", async () => {
+    const { id, node } = await create("Cached");
+    const { GET } = SourceRoute.options.server!.handlers as unknown as {
+      GET: (request: object) => Promise<Response>;
+    };
+    const get = (etag = "") =>
+      GET({
+        context: { db, s3, user: { id: userId } },
+        params: { projectId: id, nodeId: node.id },
+        request: new Request("http://localhost", {
+          headers: { "If-None-Match": etag },
+        }),
+      });
+    const first = await get();
+    expect(await first.text()).toBe("Cached");
+    const etag = first.headers.get("ETag")!;
+    const room = await openRoom(`${id}:${node.id}`);
+    await room.read();
+
+    beforeRequest = () => {
+      throw new Error("Storage was read");
+    };
+    expect((await get(etag)).status).toBe(304);
+    expect((await get(`W/${etag}`)).status).toBe(304);
+
+    await type(id, node.id, "Cached", "Typed");
+    // Waits for the draft to be recorded.
+    await room.read();
+    const typed = await get(etag);
+    expect(await typed.text()).toBe("Typed");
+    expect((await get(typed.headers.get("ETag")!)).status).toBe(304);
   });
 
   test("an exported project is imported with what was just typed", async () => {
