@@ -67,7 +67,7 @@ test("preferences, profile and usage limits persist", async ({ page }) => {
   await saved(page, () =>
     page.getByText("Compile on save", { exact: true }).click(),
   );
-  await page.reload();
+  await page.reload({ waitUntil: "networkidle" });
   await expect(compileOnSave).toBeChecked({ checked: !enabled });
 
   await page.getByRole("link", { name: "Account", exact: true }).click();
@@ -75,7 +75,7 @@ test("preferences, profile and usage limits persist", async ({ page }) => {
   await displayName.fill("Browser test");
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByText("Profile saved.")).toBeVisible();
-  await page.reload();
+  await page.reload({ waitUntil: "networkidle" });
   await expect(displayName).toHaveValue("Browser test");
 
   await page.getByRole("link", { name: "Connections", exact: true }).click();
