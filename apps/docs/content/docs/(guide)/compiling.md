@@ -60,8 +60,8 @@ For security, documents can't run commands: shell escape is off, and
 
 ## Time limits
 
-Your plan sets the compile timeout. See [Pricing](https://app.texfolia.com/pricing)
-for current limits. Compiling on every plan is subject to fair use.
+A build can run for up to 60 seconds. Compiling on every plan is subject to fair
+use.
 
 ## Problems and logs
 
