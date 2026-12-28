@@ -1,26 +1,31 @@
-import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { ChevronLeft, ChevronRight, Download } from "lucide-react";
-import type {
-  PDFDocumentLoadingTask,
-  PDFDocumentProxy,
-  RenderTask,
-} from "pdfjs-dist";
-import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import {
+  Toolbar,
+  ToolbarButton,
+  ToolbarInput,
+  ToolbarSeparator,
+} from "@ui-sdk/react/toolbar";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  MoveHorizontal,
+  Search,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
-import { DockPanelTools } from "#lib/components/ui/dock/dock.tsx";
+import { Button } from "#lib/components/ui/button.tsx";
+import { cn } from "#lib/components/ui/cn.ts";
+import { Input } from "#lib/components/ui/input.tsx";
+
+import type { PdfPages, PdfTarget, PdfView } from "./pdf-pages.ts";
 
 import toolbarStyles from "#lib/components/editor/editor-toolbar.module.css";
-
-const scale = 1.25;
-
-interface PdfTarget {
-  page: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+import styles from "./pdf-viewer.module.css";
 
 export function PdfViewer({
   url,
@@ -34,161 +39,302 @@ export function PdfViewer({
   target?: PdfTarget | null;
   onLocate?: (page: number, x: number, y: number) => void;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
-  const [error, setError] = useState("");
-  const [page, setPage] = useState(target?.page ?? 1);
-  const [shownTarget, setShownTarget] = useState(target);
-  if (target !== shownTarget) {
-    setShownTarget(target);
-    if (target) setPage(target.page);
-  }
-  const pageCount = document?.numPages ?? 0;
-  const pageNumber = pageCount ? Math.min(page, pageCount) : page;
+  const container = useRef<HTMLDivElement>(null);
+  const pages = useRef<PdfPages | null>(null);
+  const latestTarget = useRef(target);
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [{ page, pageCount, fitsWidth, matches }, setView] = useState<PdfView>({
+    page: 1,
+    pageCount: 0,
+    fitsWidth: true,
+    matches: null,
+  });
 
-  // A newer PDF replaces the one that shows only once it has loaded.
+  useEffect(() => {
+    latestTarget.current = target;
+    pages.current?.setTarget(target);
+  }, [target]);
+
   useEffect(() => {
     if (!url) return;
-    let cancelled = false;
-    let task: PDFDocumentLoadingTask | undefined;
+    const replaced = new AbortController();
+    const fail = () => setFailed(true);
     void (async () => {
       try {
-        const pdfjs = await import("pdfjs-dist");
-        if (cancelled) return;
-        pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
-        task = pdfjs.getDocument({ url });
-        const loaded = await task.promise;
-        if (cancelled) return;
-        task = undefined;
-        setError("");
-        setDocument(loaded);
+        const { PdfPages } = await import("./pdf-pages.ts");
+        if (replaced.signal.aborted) return;
+        if (!pages.current) {
+          pages.current = new PdfPages(
+            container.current!,
+            (change) => setView((view) => ({ ...view, ...change })),
+            fail,
+          );
+          pages.current.setTarget(latestTarget.current);
+        }
+        await pages.current.open(url, replaced.signal);
+        if (!replaced.signal.aborted) setFailed(false);
       } catch {
-        if (!cancelled) setError("Could not load compiled PDF.");
+        if (!replaced.signal.aborted) fail();
       }
     })();
-    return () => {
-      cancelled = true;
-      void task?.destroy().catch(() => {});
-    };
-  }, [url]);
+    return () => replaced.abort();
+  }, [url, attempt]);
 
   useEffect(
-    () => () => void document?.loadingTask.destroy().catch(() => {}),
-    [document],
+    () => () => {
+      pages.current?.close();
+      pages.current = null;
+    },
+    [],
   );
 
-  useEffect(() => {
-    const element = canvas.current;
-    if (!document || !element) return;
-    let cancelled = false;
-    let rendering: RenderTask | undefined;
-    void (async () => {
-      try {
-        const page = await document.getPage(pageNumber);
-        if (cancelled) return;
-        const viewport = page.getViewport({ scale });
-        const density = Math.min(window.devicePixelRatio || 1, 2);
-        element.width = Math.floor(viewport.width * density);
-        element.height = Math.floor(viewport.height * density);
-        element.style.width = `${viewport.width}px`;
-        element.style.height = `${viewport.height}px`;
-        rendering = page.render({
-          canvas: element,
-          viewport,
-          transform: [density, 0, 0, density, 0, 0],
-        });
-        await rendering.promise;
-      } catch {
-        if (!cancelled) setError("Could not render PDF page.");
-      }
-    })();
-    return () => {
-      cancelled = true;
-      rendering?.cancel();
-    };
-  }, [document, pageNumber]);
-
-  function locate(event: MouseEvent<HTMLCanvasElement>) {
-    if (!event.metaKey && !event.ctrlKey) return;
-    const { left, top } = event.currentTarget.getBoundingClientRect();
-    onLocate?.(
-      pageNumber,
-      (event.clientX - left) / scale,
-      (event.clientY - top) / scale,
-    );
-  }
-
   return (
-    <>
-      <DockPanelTools>
-        <Toolbar aria-label="PDF tools" className={toolbarStyles.fileTools}>
-          <ToolbarButton
-            aria-label="Previous page"
-            disabled={pageNumber <= 1}
-            onClick={() => setPage(pageNumber - 1)}
+    <div
+      className="bg-secondary flex h-full min-h-0 flex-1 flex-col"
+      onKeyDown={(event) => {
+        if (!pageCount || event.key !== "f") return;
+        if (!event.metaKey && !event.ctrlKey) return;
+        event.preventDefault();
+        setFinding(true);
+      }}
+    >
+      <Toolbar
+        aria-label="PDF tools"
+        className={cn(
+          toolbarStyles.fileTools,
+          "bg-sidebar flex shrink-0 items-center border-b",
+        )}
+      >
+        <ToolbarButton
+          aria-label="Previous page"
+          disabled={page <= 1}
+          onClick={() => pages.current?.goToPage(page - 1)}
+        >
+          <ChevronLeft aria-hidden="true" />
+        </ToolbarButton>
+        <PageInput
+          page={page}
+          disabled={!pageCount}
+          onJump={(next) => pages.current?.goToPage(next)}
+        />
+        <output className="text-muted-foreground pe-1 text-xs whitespace-nowrap tabular-nums">
+          / {pageCount || "—"}
+        </output>
+        <ToolbarButton
+          aria-label="Next page"
+          disabled={page >= pageCount}
+          onClick={() => pages.current?.goToPage(page + 1)}
+        >
+          <ChevronRight aria-hidden="true" />
+        </ToolbarButton>
+        <ToolbarSeparator className="bg-border mx-1 h-4 w-px shrink-0" />
+        <ToolbarButton
+          aria-label="Zoom out"
+          disabled={!pageCount}
+          onClick={() => pages.current?.zoomOut()}
+        >
+          <ZoomOut aria-hidden="true" />
+        </ToolbarButton>
+        <ToolbarButton
+          aria-label="Zoom in"
+          disabled={!pageCount}
+          onClick={() => pages.current?.zoomIn()}
+        >
+          <ZoomIn aria-hidden="true" />
+        </ToolbarButton>
+        <ToolbarButton
+          aria-label="Fit width"
+          aria-pressed={fitsWidth}
+          data-pressed={fitsWidth ? "" : undefined}
+          disabled={!pageCount}
+          onClick={() => pages.current?.fitWidth()}
+        >
+          <MoveHorizontal aria-hidden="true" />
+        </ToolbarButton>
+        <ToolbarSeparator className="bg-border mx-1 h-4 w-px shrink-0" />
+        <ToolbarButton
+          aria-label="Find in PDF"
+          disabled={!pageCount}
+          onClick={() => setFinding(true)}
+        >
+          <Search aria-hidden="true" />
+        </ToolbarButton>
+        {url && (
+          <a
+            href={url}
+            download={downloadName}
+            data-slot="toolbar-button"
+            aria-label="Download PDF"
           >
-            <ChevronLeft aria-hidden="true" />
-          </ToolbarButton>
-          <output className="text-muted-foreground min-w-14 px-1 text-center text-xs tabular-nums">
-            {pageCount ? `${pageNumber} / ${pageCount}` : "—"}
-          </output>
-          <ToolbarButton
-            aria-label="Next page"
-            disabled={pageNumber >= pageCount}
-            onClick={() => setPage(pageNumber + 1)}
+            <Download aria-hidden="true" />
+          </a>
+        )}
+      </Toolbar>
+      {finding && (
+        <FindBar
+          matches={matches}
+          onFind={(query, step) => pages.current?.find(query, step)}
+          onClose={() => {
+            setFinding(false);
+            container.current?.focus();
+          }}
+        />
+      )}
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={container}
+          role="region"
+          aria-label="PDF pages"
+          tabIndex={0}
+          className={styles.container}
+          onClickCapture={(event) => {
+            if (!onLocate || (!event.metaKey && !event.ctrlKey)) return;
+            const at = pages.current?.pointAt(event.nativeEvent);
+            if (!at) return;
+            // Links in the PDF take the same click.
+            event.preventDefault();
+            event.stopPropagation();
+            onLocate(at.page, at.x, at.y);
+          }}
+        >
+          <div className={styles.pages} />
+        </div>
+        {failed ? (
+          <div
+            role="alert"
+            className="bg-secondary absolute inset-0 flex flex-col items-center gap-3 p-8 text-xs"
           >
-            <ChevronRight aria-hidden="true" />
-          </ToolbarButton>
-          {url && (
-            <a
-              href={url}
-              download={downloadName}
-              data-slot="toolbar-button"
-              aria-label="Download PDF"
+            <p className="text-destructive">Could not show this PDF.</p>
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => setAttempt(attempt + 1)}
             >
-              <Download aria-hidden="true" />
-              <span>Download PDF</span>
-            </a>
-          )}
-        </Toolbar>
-      </DockPanelTools>
-
-      <div className="bg-secondary flex h-full min-h-0 flex-1 flex-col items-center overflow-auto p-4">
-        {error ? (
-          <p className="text-destructive py-8 text-xs">{error}</p>
+              Try again
+            </Button>
+          </div>
         ) : !url ? (
-          <p className="text-muted-foreground py-8 text-xs">
+          <p className="text-muted-foreground absolute inset-0 p-8 text-center text-xs">
             Compile the project to preview its PDF.
           </p>
         ) : (
-          <div className="bg-background relative inline-block shadow-md">
-            {!document && (
-              <div
-                className="bg-muted aspect-[612/792] w-[min(765px,85vw)] animate-pulse"
-                aria-busy="true"
-              />
-            )}
-            <canvas
-              ref={canvas}
-              aria-label={`PDF page ${pageNumber}`}
-              className="block cursor-crosshair"
-              onClick={locate}
+          !pageCount && (
+            <div
+              className="bg-muted absolute inset-x-5 top-3 aspect-[612/792] animate-pulse"
+              aria-busy="true"
             />
-            {target?.page === pageNumber && (
-              <div
-                aria-label="Source location in PDF"
-                className="border-highlight bg-highlight/30 pointer-events-none absolute border"
-                style={{
-                  left: target.x * scale,
-                  top: target.y * scale,
-                  width: Math.max(12, target.width * scale),
-                  height: Math.max(12, target.height * scale),
-                }}
-              />
-            )}
-          </div>
+          )
         )}
       </div>
-    </>
+    </div>
+  );
+}
+
+/** The page that shows. Typing another number goes there. */
+function PageInput({
+  page,
+  disabled,
+  onJump,
+}: {
+  page: number;
+  disabled: boolean;
+  onJump: (page: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  function jump() {
+    if (draft) onJump(Number.parseInt(draft));
+    setDraft(null);
+  }
+  return (
+    <ToolbarInput
+      aria-label="Page number"
+      inputMode="numeric"
+      autoComplete="off"
+      disabled={disabled}
+      value={draft ?? String(page)}
+      className="border-input bg-background focus-visible:border-ring h-5 w-8 rounded-sm border text-center text-xs tabular-nums outline-none"
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => setDraft(event.currentTarget.value)}
+      onBlur={jump}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") jump();
+      }}
+    />
+  );
+}
+
+function FindBar({
+  matches,
+  onFind,
+  onClose,
+}: {
+  matches: PdfView["matches"];
+  onFind: (query: string, step?: "next" | "previous") => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const close = () => {
+    onFind("");
+    onClose();
+  };
+  return (
+    <div
+      role="search"
+      aria-label="Find in PDF"
+      className="bg-sidebar flex items-center gap-1 border-b p-1.5"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") close();
+      }}
+    >
+      <Input
+        autoFocus
+        aria-label="Find"
+        placeholder="Find"
+        size="sm"
+        className="min-w-0 flex-1"
+        value={query}
+        onValueChange={(next) => {
+          setQuery(next);
+          onFind(next);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter")
+            onFind(query, event.shiftKey ? "previous" : "next");
+        }}
+      />
+      <output className="text-muted-foreground min-w-16 px-1 text-center text-xs tabular-nums">
+        {query &&
+          matches &&
+          (matches.total
+            ? `${matches.current} of ${matches.total}`
+            : "No results")}
+      </output>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Previous match"
+        onClick={() => onFind(query, "previous")}
+      >
+        <ArrowUp aria-hidden="true" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Next match"
+        onClick={() => onFind(query, "next")}
+      >
+        <ArrowDown aria-hidden="true" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Close find"
+        onClick={close}
+      >
+        <X aria-hidden="true" />
+      </Button>
+    </div>
   );
 }

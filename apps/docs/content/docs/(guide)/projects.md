@@ -38,7 +38,7 @@ organization's projects.
 
 Tags are private to you: collaborators never see your tags, and you never see
 theirs. You can tag any project you can open, including ones you only view. A
-project takes up to 12 tags, each up to 32 characters. Tag names are stored in
+project takes up to 20 tags. Tag names are stored in
 lowercase.
 
 ## Project actions
@@ -48,7 +48,7 @@ Each row's menu has these actions. The ones you see depend on your access.
 | Action             | Who can use it                                      |
 | ------------------ | --------------------------------------------------- |
 | Open               | Anyone with access                                  |
-| Rename             | Editors                                             |
+| Rename             | The owner, or an organization owner or admin        |
 | Your tags          | Anyone with access                                  |
 | Share              | People who manage access. See [Sharing](/sharing/). |
 | Download ZIP       | Anyone with access. See [Download](#download).      |
@@ -66,7 +66,7 @@ to get the same files and folders back.
 ### Duplicate
 
 **Duplicate** copies the saved files, folders, and formatting and spelling
-settings into a new personal project named "… copy". Copying an organization's
+settings into a new personal project named "… (Copy)". Copying an organization's
 project also creates a personal project, owned by you.
 
 The copy starts with none of the original's collaborators, share links,
@@ -94,7 +94,8 @@ to see your trashed projects.
 
 - **Restore** brings back the project's files, collaborators, share links,
   chats, tags, Git link, and scratchpad. Builds are not kept, so
-  compile again. If you've reused the name meanwhile, a number is added to it.
+  compile again. If you've reused the name meanwhile, rename the other project
+  first.
 - **Delete permanently** removes the project and everything stored with it. This
   can't be undone. It never touches the Git repository or any duplicates.
 - Projects are deleted permanently after 30 days in the trash.

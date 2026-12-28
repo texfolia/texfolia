@@ -13,18 +13,43 @@ import { projectReviewsQuery } from "#lib/review/reviews.functions.ts";
 
 import type { ProjectWorkspaceState } from "./workspace-state.ts";
 
-/** Refreshes project data when the project's room reports a change by anyone. */
-export function useProjectRoom(workspace: ProjectWorkspaceState) {
+/** Tells the project's room who has this tab open, and in which file they are. */
+function sharePresence(
+  socket: ReconnectingWebSocket,
+  workspace: ProjectWorkspaceState,
+) {
+  const { clientId, userName: name } = workspace;
+  let nodeId: string | null;
+  const share = () => {
+    nodeId = workspace.currentFileId;
+    const presence: Presence = { clientId, name, nodeId };
+    socket.send(JSON.stringify(presence));
+  };
+  socket.addEventListener("open", share);
+  return workspace.store.subscribe(() => {
+    if (workspace.currentFileId !== nodeId && socket.readyState === socket.OPEN)
+      share();
+  });
+}
+
+/**
+ * Refreshes project data when the project's room reports a change by anyone.
+ * A guest has no workspace, and does not take part in who is there.
+ */
+export function useProjectRoom(
+  room: { projectId: string; refresh: () => Promise<unknown> },
+  workspace?: ProjectWorkspaceState,
+) {
   const queryClient = useQueryClient();
   const router = useRouter();
 
   useEffect(() => {
-    const { projectId } = workspace;
+    const { projectId } = room;
     // Loading the page again shows what this person may still open.
     const reload = () => void router.invalidate();
     // A failed refresh keeps the current data until the next message or reconnect.
     const refreshProject = () =>
-      void workspace.refresh().catch((error: unknown) => {
+      void room.refresh().catch((error: unknown) => {
         if (error instanceof RequestError && error.status === 404) reload();
       });
     const refreshReviews = () =>
@@ -45,24 +70,8 @@ export function useProjectRoom(workspace: ProjectWorkspaceState) {
     );
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     const socket = new ReconnectingWebSocket(url.href);
-    const { clientId, userName: name } = workspace;
-    let nodeId: string | null;
-    const sharePresence = () => {
-      nodeId = workspace.currentFileId;
-      const presence: Presence = { clientId, name, nodeId };
-      socket.send(JSON.stringify(presence));
-    };
-    socket.addEventListener("open", () => {
-      sharePresence();
-      refreshAll();
-    });
-    const moves = workspace.store.subscribe(() => {
-      if (
-        workspace.currentFileId !== nodeId &&
-        socket.readyState === socket.OPEN
-      )
-        sharePresence();
-    });
+    socket.addEventListener("open", refreshAll);
+    const presence = workspace && sharePresence(socket, workspace);
     socket.addEventListener("close", ({ code }) => {
       if (code !== ACCESS_REVOKED) return;
       socket.close();
@@ -71,12 +80,12 @@ export function useProjectRoom(workspace: ProjectWorkspaceState) {
     socket.addEventListener("message", ({ data }: MessageEvent<string>) => {
       if (data === "reviews-changed") refreshReviews();
       else if (data === "project-changed") refreshProject();
-      else workspace.setPeople(JSON.parse(data) as Person[]);
+      else workspace?.setPeople(JSON.parse(data) as Person[]);
     });
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
-      moves.unsubscribe();
+      presence?.unsubscribe();
       socket.close();
     };
-  }, [workspace, queryClient, router]);
+  }, [room, workspace, queryClient, router]);
 }

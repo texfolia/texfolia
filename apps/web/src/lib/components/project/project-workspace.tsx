@@ -48,7 +48,7 @@ export function ProjectWorkspace(
   const [commands] = useState(() => projectCommands(workspace));
 
   useProjectAnalysis(workspace);
-  useProjectRoom(workspace);
+  useProjectRoom(workspace, workspace);
   useEffect(() => workspace.hydrateBrowser(), [workspace]);
 
   return (

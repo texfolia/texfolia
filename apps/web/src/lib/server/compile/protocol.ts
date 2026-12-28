@@ -11,7 +11,8 @@ export const diagnosticSchema = v.array(
 export type CompileDiagnostic = v.InferOutput<typeof diagnosticSchema>[number];
 
 const timingSchema = v.object({
-  compileMs: v.optional(v.pipe(v.number(), v.minValue(0))),
+  /** Null when the compiler refused a project before it ran an engine. */
+  compileMs: v.nullish(v.pipe(v.number(), v.minValue(0))),
   engineStartedAt: v.optional(v.number()),
 });
 const placementSchema = v.object({

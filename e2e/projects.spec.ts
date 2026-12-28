@@ -238,6 +238,41 @@ test("a compiled project shows its first page in the project list", async ({
   ).toBeVisible();
 });
 
+test("project previews load near the viewport, two at a time", async ({
+  page,
+}) => {
+  for (const name of ["One", "Two", "Three", "Four"]) {
+    await createProject(page, name, article(`Project ${name}.`));
+    await compile(page);
+  }
+  let hold = Promise.resolve();
+  const requested: string[] = [];
+  await page.route("**/api/pdf/**", async (route) => {
+    requested.push(route.request().url());
+    await hold;
+    await route.continue();
+  });
+  const previews = page.getByRole("img", { name: "First PDF page" });
+
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto("/projects", { waitUntil: "networkidle" });
+  await expect(previews.first()).toBeVisible();
+  expect(new Set(requested).size).toBeLessThan(4);
+  await projectRow(page, "One").scrollIntoViewIfNeeded();
+  await expect(previews).toHaveCount(4);
+
+  let release = () => {};
+  hold = new Promise((resolve) => (release = resolve));
+  requested.length = 0;
+  await page.setViewportSize({ width: 390, height: 2400 });
+  await page.reload();
+  await expect.poll(() => new Set(requested).size).toBe(2);
+  await page.waitForTimeout(500);
+  expect(new Set(requested).size).toBe(2);
+  release();
+  await expect(previews).toHaveCount(4);
+});
+
 test("the mobile projects drawer navigates and returns focus", async ({
   page,
 }) => {
