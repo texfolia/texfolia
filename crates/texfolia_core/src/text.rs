@@ -34,6 +34,19 @@ pub trait Unit: Copy + Eq + Default + core::fmt::Debug + 'static {
     /// The text as a string, replacing invalid sequences.
     fn to_string(text: &[Self]) -> String;
 
+    /// Adds `text`, which must be ASCII, to `out`.
+    fn push_ascii(text: &[Self], out: &mut String);
+
+    /// Whether an offset in `text` is also its UTF-16 length up to there.
+    fn is_ascii_or_utf16(text: &[Self]) -> bool;
+
+    /// The offset of the first line feed or carriage return at or after
+    /// `from`, or the length.
+    fn find_break(text: &[Self], from: usize) -> usize;
+
+    /// The end of the run of ASCII letters that starts at `from`.
+    fn letters_end(text: &[Self], from: usize) -> usize;
+
     /// Whether `text` has a unit equal to `unit`.
     fn contains(text: &[Self], unit: u8) -> bool {
         text.iter().any(|u| u.code() == u32::from(unit))
@@ -49,8 +62,74 @@ pub trait Unit: Copy + Eq + Default + core::fmt::Debug + 'static {
     }
 }
 
+/// The lowest bit of each lane of a word: of eight bytes, or four UTF-16 units.
+const BYTES: u64 = 0x0101_0101_0101_0101;
+const UNITS: u64 = 0x0001_0001_0001_0001;
+
+#[inline(always)]
+fn word(units: &[u16; 4]) -> u64 {
+    let [a, b, c, d] = units.map(u64::from);
+    a | b << 16 | c << 32 | d << 48
+}
+
+/// The lanes of `word` equal to `unit`: each one's high bit, `HIGH`, is set.
+/// Lanes after the first one may be set too, but none before it.
+#[inline(always)]
+fn equal<const ONES: u64, const HIGH: u64>(word: u64, unit: u64) -> u64 {
+    let zero = word ^ (unit * ONES);
+    zero.wrapping_sub(ONES) & !zero & (HIGH * ONES)
+}
+
+/// The lanes of `word` that aren't ASCII letters, marked as in `equal`.
+#[inline(always)]
+fn not_letters<const ONES: u64, const HIGH: u64>(word: u64) -> u64 {
+    let high = HIGH * ONES;
+    // With the high bit cleared, the additions can't carry into the next lane.
+    let lower = (word | (0x20 * ONES)) & !high;
+    let from_a = lower + (HIGH - u64::from(b'a')) * ONES;
+    let past_z = lower + (HIGH - u64::from(b'z') - 1) * ONES;
+    (!from_a | past_z | word) & high
+}
+
 impl Unit for u8 {
     const UTF16: bool = false;
+
+    fn is_ascii_or_utf16(text: &[u8]) -> bool {
+        text.is_ascii()
+    }
+
+    #[inline]
+    fn find_break(text: &[u8], mut from: usize) -> usize {
+        while let Some(chunk) = text.get(from..).and_then(|rest| rest.first_chunk::<8>()) {
+            let word = u64::from_le_bytes(*chunk);
+            let found = equal::<BYTES, 0x80>(word, 10) | equal::<BYTES, 0x80>(word, 13);
+            if found != 0 {
+                return from + (found.trailing_zeros() / 8) as usize;
+            }
+            from += 8;
+        }
+        while text.get(from).is_some_and(|unit| !matches!(unit, 10 | 13)) {
+            from += 1;
+        }
+        from.min(text.len())
+    }
+
+    #[inline]
+    fn letters_end(text: &[u8], mut from: usize) -> usize {
+        // A word's length is what the scanner's branches can't predict, so
+        // find it without one for each letter.
+        while let Some(chunk) = text.get(from..).and_then(|rest| rest.first_chunk::<8>()) {
+            let other = not_letters::<BYTES, 0x80>(u64::from_le_bytes(*chunk));
+            if other != 0 {
+                return from + (other.trailing_zeros() / 8) as usize;
+            }
+            from += 8;
+        }
+        while text.get(from).is_some_and(u8::is_ascii_alphabetic) {
+            from += 1;
+        }
+        from
+    }
 
     #[inline]
     fn code(self) -> u32 {
@@ -109,15 +188,24 @@ impl Unit for u8 {
         String::from_utf8_lossy(text).into_owned()
     }
 
+    fn push_ascii(text: &[u8], out: &mut String) {
+        out.push_str(core::str::from_utf8(text).expect("ASCII text"));
+    }
+
     fn contains(text: &[u8], unit: u8) -> bool {
         text.contains(&unit)
     }
 
-    fn find(text: &[u8], unit: u8, from: usize) -> Option<usize> {
-        text.get(from..)?
-            .iter()
-            .position(|&u| u == unit)
-            .map(|p| p + from)
+    fn find(text: &[u8], unit: u8, mut from: usize) -> Option<usize> {
+        while let Some(chunk) = text.get(from..)?.first_chunk::<8>() {
+            let found = equal::<BYTES, 0x80>(u64::from_le_bytes(*chunk), u64::from(unit));
+            if found != 0 {
+                return Some(from + (found.trailing_zeros() / 8) as usize);
+            }
+            from += 8;
+        }
+        let rest = text[from..].iter().position(|&u| u == unit)?;
+        Some(from + rest)
     }
 }
 
@@ -142,6 +230,44 @@ fn decode_utf8(text: &[u8], i: usize) -> Option<(u32, usize)> {
 
 impl Unit for u16 {
     const UTF16: bool = true;
+
+    fn is_ascii_or_utf16(_: &[u16]) -> bool {
+        true
+    }
+
+    #[inline]
+    fn find_break(text: &[u16], mut from: usize) -> usize {
+        while let Some(chunk) = text.get(from..).and_then(|rest| rest.first_chunk::<4>()) {
+            let word = word(chunk);
+            let found = equal::<UNITS, 0x8000>(word, 10) | equal::<UNITS, 0x8000>(word, 13);
+            if found != 0 {
+                return from + (found.trailing_zeros() / 16) as usize;
+            }
+            from += 4;
+        }
+        while text.get(from).is_some_and(|unit| !matches!(unit, 10 | 13)) {
+            from += 1;
+        }
+        from.min(text.len())
+    }
+
+    #[inline]
+    fn letters_end(text: &[u16], mut from: usize) -> usize {
+        while let Some(chunk) = text.get(from..).and_then(|rest| rest.first_chunk::<4>()) {
+            let other = not_letters::<UNITS, 0x8000>(word(chunk));
+            if other != 0 {
+                return from + (other.trailing_zeros() / 16) as usize;
+            }
+            from += 4;
+        }
+        while text
+            .get(from)
+            .is_some_and(|&unit| unit < 0x80 && (unit as u8).is_ascii_alphabetic())
+        {
+            from += 1;
+        }
+        from
+    }
 
     #[inline]
     fn code(self) -> u32 {
@@ -176,7 +302,22 @@ impl Unit for u16 {
     }
 
     fn to_string(text: &[u16]) -> String {
+        if text.iter().fold(0, |all, unit| all | unit) < 0x80 {
+            let bytes = text.iter().map(|&unit| unit as u8).collect();
+            return String::from_utf8(bytes).expect("ASCII text");
+        }
         String::from_utf16_lossy(text)
+    }
+
+    fn push_ascii(text: &[u16], out: &mut String) {
+        // A block at a time on the stack, narrowed without a branch for each.
+        for block in text.chunks(64) {
+            let mut bytes = [0; 64];
+            for (byte, &unit) in bytes.iter_mut().zip(block) {
+                *byte = unit as u8;
+            }
+            out.push_str(core::str::from_utf8(&bytes[..block.len()]).expect("ASCII text"));
+        }
     }
 }
 
@@ -237,4 +378,57 @@ pub(crate) fn is_js_space(c: u32) -> bool {
 #[inline]
 pub(crate) fn is_js_line_terminator(c: u32) -> bool {
     matches!(c, 0x0a | 0x0d | 0x2028 | 0x2029)
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::{vec, vec::Vec};
+
+    use super::Unit;
+
+    #[test]
+    fn finds_the_first_break() {
+        for (length, fill) in (0..40).flat_map(|length| [(length, 11), (length, 0x8a)]) {
+            for unit in [10, 13] {
+                let mut bytes = vec![fill; 40];
+                bytes[length..].fill(unit);
+                let units: Vec<u16> = bytes.iter().map(|&byte| u16::from(byte) * 0x101).collect();
+                let mut breaks = units.clone();
+                breaks[length] = u16::from(unit);
+                for from in 0..=length {
+                    assert_eq!(u8::find_break(&bytes, from), length);
+                    assert_eq!(u16::find_break(&breaks, from), length);
+                }
+                assert_eq!(u8::find_break(&bytes[..length], 0), length);
+                assert_eq!(u16::find_break(&units, 0), 40);
+            }
+        }
+    }
+
+    #[test]
+    fn letters_end_at_the_first_unit_that_is_not_one() {
+        for length in 0..20 {
+            for other in 0..=u16::MAX {
+                let letter = u8::try_from(other).is_ok_and(|unit| unit.is_ascii_alphabetic());
+                if letter || (other > 0x200 && other % 0x101 > 1) {
+                    continue;
+                }
+                let mut units = vec![u16::from(b'z'); 20];
+                units[length] = other;
+                assert_eq!(u16::letters_end(&units, 0), length, "{other:#x}");
+                assert_eq!(u16::letters_end(&units[..length], 0), length);
+                if let Ok(other) = u8::try_from(other) {
+                    let mut bytes = vec![b'A'; 20];
+                    bytes[length] = other;
+                    assert_eq!(u8::letters_end(&bytes, 0), length, "{other:#x}");
+                    assert_eq!(u8::letters_end(&bytes[..length], 0), length);
+                }
+            }
+        }
+        for letter in (b'a'..=b'z').chain(b'A'..=b'Z') {
+            assert_eq!(u8::letters_end(&[letter; 9], 1), 9);
+            assert_eq!(u16::letters_end(&[u16::from(letter); 9], 1), 9);
+        }
+        assert_eq!(u8::letters_end(b"ab", 5), 5);
+    }
 }

@@ -68,7 +68,7 @@ impl ProseDocument {
             (name.into(), arguments.collect())
         });
         Self {
-            document: Document::new(text),
+            document: Document::for_syntax(text),
             options: ProseOptions {
                 mode: if check { Mode::Check } else { Mode::Count },
                 macros: macros.collect(),

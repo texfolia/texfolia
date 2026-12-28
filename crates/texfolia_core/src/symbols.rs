@@ -175,7 +175,7 @@ impl<U: Unit> Document<U> {
     /// Extracts labels, references, citations, includes, graphics paths,
     /// packages, and outline markers from the document's per-chunk cached symbols.
     ///
-    /// Requires a document created with `Document::new` (`keep_events = true`).
+    /// Requires a document that keeps its events: `Document::new` or `Document::for_syntax`.
     pub fn symbols(&self) -> DocumentSymbols {
         let mut out = DocumentSymbols::default();
         for chunk in &self.chunks {

@@ -1,8 +1,10 @@
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
 
 use crate::{
-    Diagnostic, Document, EventKind, LintOptions, RuleLevel, Span, diagnostics::LineIndex,
+    Diagnostic, Document, EventKind, LintOptions, RuleLevel, Span,
+    diagnostics::LineIndex,
     rules::RULES,
+    scanner::{Keep, Scanner, State},
 };
 
 /// A statically resolvable `\input` or `\include` directive in a LaTeX file.
@@ -19,16 +21,24 @@ pub struct IncludeDirective {
 /// Finds all statically resolvable `\input` and `\include` directives in `text`,
 /// ignoring comments and verbatim environments.
 pub fn find_includes(text: &str) -> Vec<IncludeDirective> {
-    if !may_include(text) {
+    let Some(last) = last_candidate(text) else {
         return Vec::new();
-    }
+    };
     let bytes = text.as_bytes();
-    let doc = Document::new(bytes.to_vec());
+    let mut commands = Vec::new();
+    let mut collect = |scanner: &mut Scanner<u8>| {
+        let events = scanner.events.drain(..);
+        commands.extend(events.filter(|event| event.kind == EventKind::Command));
+    };
+    // Nothing after the last candidate matters, nor does any lint rule.
+    let mut scanner = Scanner::new(bytes, State::default(), 0, Keep::EVENTS);
+    scanner.run(0, |scanner, offset| {
+        collect(scanner);
+        offset > last
+    });
+    collect(&mut scanner);
     let mut found = Vec::new();
-    for event in doc.events() {
-        if event.kind != EventKind::Command {
-            continue;
-        }
+    for event in commands {
         let cmd = &text[event.span.from..event.span.to];
         let is_include = match cmd {
             r"\input" => false,
@@ -93,15 +103,15 @@ pub fn find_includes(text: &str) -> Vec<IncludeDirective> {
     found
 }
 
-/// Whether `text` may have an `\input` or `\include` command, before parsing
-/// it to know: a command name ends at the first character that isn't a letter
-/// or `@`, so `\includegraphics` and `\inputencoding` don't count. Most files
-/// with figures have `\includegraphics` and no include.
-fn may_include(text: &str) -> bool {
+/// Where the last `\input` or `\include` in `text` is, before parsing it to
+/// know whether it's a command: a name ends at the first character that isn't
+/// a letter or `@`, so `\includegraphics` and `\inputencoding` don't count.
+/// Most files with figures have `\includegraphics` and no include.
+fn last_candidate(text: &str) -> Option<usize> {
     let bytes = text.as_bytes();
-    let mut from = 0;
-    while let Some(found) = text[from..].find("\\in") {
-        let rest = &bytes[from + found + 3..];
+    let mut to = text.len();
+    while let Some(found) = text[..to].rfind("\\in") {
+        let rest = &bytes[found + 3..];
         let command = |name: &[u8]| {
             rest.starts_with(name)
                 && !rest
@@ -109,11 +119,11 @@ fn may_include(text: &str) -> bool {
                     .is_some_and(|&next| next.is_ascii_alphabetic() || next == b'@')
         };
         if command(b"put") || command(b"clude") {
-            return true;
+            return Some(found);
         }
-        from += found + 3;
+        to = found;
     }
-    false
+    None
 }
 
 fn is_static_target(target: &str) -> bool {

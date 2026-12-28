@@ -1,4 +1,4 @@
-use alloc::{string::String, vec::Vec};
+use alloc::{collections::BTreeMap, string::String, vec::Vec};
 
 use serde::{Deserialize, Serialize};
 
@@ -191,38 +191,16 @@ impl LineIndex {
         index
     }
 
-    fn scan<U: Unit>(text: &[U], mut from: usize, to: usize, breaks: &mut Vec<usize>) {
-        const BLOCK: usize = 16;
-        let to = to.min(text.len());
-        let step = |from: &mut usize, breaks: &mut Vec<usize>| {
-            let code = text[*from].code();
-            *from += 1;
-            if code > 13 {
+    fn scan<U: Unit>(all: &[U], mut from: usize, to: usize, breaks: &mut Vec<usize>) {
+        let text = &all[..to.min(all.len())];
+        loop {
+            from = U::find_break(text, from);
+            if from >= text.len() {
                 return;
             }
-            if code == 13 && at(text, *from) == 10 {
-                *from += 1;
-                breaks.push(*from);
-            } else if matches!(code, 10 | 13) {
-                breaks.push(*from);
-            }
-        };
-        while from + BLOCK <= to {
-            let end = from + BLOCK;
-            // Most blocks have no CR or LF. No short circuit, so it vectorizes.
-            let control = text[from..end]
-                .iter()
-                .fold(false, |any, unit| any | (unit.code() <= 13));
-            if !control {
-                from = end;
-                continue;
-            }
-            while from < end {
-                step(&mut from, breaks);
-            }
-        }
-        while from < to {
-            step(&mut from, breaks);
+            let crlf = text[from].code() == 13 && at(all, from + 1) == 10;
+            from += 1 + usize::from(crlf);
+            breaks.push(from);
         }
     }
 
@@ -253,16 +231,17 @@ impl LineIndex {
     }
 
     fn utf16_blocks<U: Unit>(text: &[U]) -> Vec<usize> {
-        if U::UTF16 || U::utf16_len(text) == text.len() {
+        if U::is_ascii_or_utf16(text) {
             return Vec::new();
         }
         let mut total = 0;
-        core::iter::once(0)
-            .chain(text.chunks(UTF16_BLOCK).map(|block| {
-                total += U::utf16_len(block);
-                total
-            }))
-            .collect()
+        let mut blocks = Vec::with_capacity(text.len().div_ceil(UTF16_BLOCK) + 1);
+        blocks.push(0);
+        blocks.extend(text.chunks(UTF16_BLOCK).map(|block| {
+            total += U::utf16_len(block);
+            total
+        }));
+        blocks
     }
 
     pub fn line_at(&self, offset: usize) -> usize {
@@ -363,7 +342,26 @@ impl LineIndex {
 /// Apply the first eligible fix for each diagnostic, in the supplied order.
 /// A fix with conflicting edits is skipped as a unit.
 pub fn apply_fixes(text: &str, diagnostics: &[Diagnostic], unsafe_fixes: bool) -> (String, usize) {
+    if !fixable(diagnostics, unsafe_fixes) {
+        return (text.into(), 0);
+    }
     let index = LineIndex::new(text.as_bytes());
+    apply_fixes_at(text, &index, diagnostics, unsafe_fixes)
+}
+
+/// Whether any diagnostic has an eligible fix.
+pub(crate) fn fixable(diagnostics: &[Diagnostic], unsafe_fixes: bool) -> bool {
+    let mut fixes = diagnostics.iter().flat_map(|diagnostic| &diagnostic.fixes);
+    fixes.any(|fix| fix.safe || unsafe_fixes)
+}
+
+/// `apply_fixes` with the line index of `text`.
+pub(crate) fn apply_fixes_at(
+    text: &str,
+    index: &LineIndex,
+    diagnostics: &[Diagnostic],
+    unsafe_fixes: bool,
+) -> (String, usize) {
     let (chosen, applied) = choose_fixes(diagnostics, unsafe_fixes, |location| {
         let from = index.offset(text, location.line, location.column?)?;
         let to = index.offset(text, location.end_line?, location.end_column?)?;
@@ -389,7 +387,9 @@ pub(crate) fn choose_fixes(
     unsafe_fixes: bool,
     span: impl Fn(&Location) -> Option<Span>,
 ) -> (Vec<(Span, &str)>, usize) {
-    let mut chosen: Vec<(Span, &str)> = Vec::new();
+    // By start. None overlap, so their ends are in the same order, and a span
+    // can only overlap the ones next to it.
+    let mut chosen: BTreeMap<usize, (Span, &str)> = BTreeMap::new();
     let mut applied = 0;
     for diagnostic in diagnostics {
         let Some(fix) = diagnostic.fixes.iter().find(|fix| fix.safe || unsafe_fixes) else {
@@ -407,15 +407,20 @@ pub(crate) fn choose_fixes(
             let overlaps = previous
                 .replace(span)
                 .is_some_and(|other| span.overlaps(other));
-            overlaps || chosen.iter().any(|&(other, _)| span.overlaps(other))
+            let before = chosen.range(..=span.from).next_back();
+            let after = chosen.range(span.from..).next();
+            overlaps
+                || before
+                    .into_iter()
+                    .chain(after)
+                    .any(|(_, &(other, _))| span.overlaps(other))
         });
         if !edits.is_empty() && !conflicts {
-            chosen.extend(edits);
+            chosen.extend(edits.into_iter().map(|edit| (edit.0.from, edit)));
             applied += 1;
         }
     }
-    chosen.sort_unstable_by_key(|(span, _)| span.from);
-    (chosen, applied)
+    (chosen.into_values().collect(), applied)
 }
 
 /// Sorts diagnostics into source order: by line, column, then rule code.

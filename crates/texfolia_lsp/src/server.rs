@@ -25,7 +25,7 @@ use texfolia_core::{Document, LintOptions, Span, fix};
 use crate::config::ConfigStore;
 use crate::convert::{
     CODE_ACTION_FIX_ALL_TEXFOLIA, diagnostic_to_lsp, fix_to_code_action, full_document_range,
-    lsp_position_to_utf16_offset, ranges_overlap,
+    position_to_offset, ranges_overlap,
 };
 use crate::format::{format_text_edits, is_config_file, is_formattable, is_lintable};
 use crate::uri::uri_to_path;
@@ -275,8 +275,8 @@ impl Server {
         for change in params.content_changes {
             let replacement: Vec<u16> = change.text.encode_utf16().collect();
             if let Some(range) = change.range {
-                let from = lsp_position_to_utf16_offset(open_doc.doc.text(), range.start);
-                let to = lsp_position_to_utf16_offset(open_doc.doc.text(), range.end);
+                let from = position_to_offset(&open_doc.doc, range.start);
+                let to = position_to_offset(&open_doc.doc, range.end);
                 let span = Span::new(from.min(to), to.max(from));
                 if open_doc.doc.replace(span, &replacement).is_err() {
                     // Fallback to full replacement if client sent an out-of-sync range.
@@ -512,7 +512,10 @@ impl Server {
             }
         }
 
-        if wants_fix_all {
+        // Clients ask for actions whenever the cursor moves, so only lint the
+        // whole document again when there is something to fix.
+        let mut fixes = open_doc.diagnostics.iter().flat_map(|diag| &diag.fixes);
+        if wants_fix_all && fixes.any(|fix| fix.safe) {
             let path = open_doc.path.clone();
             let text = open_doc.text_utf8();
             let full_range = full_document_range(open_doc.doc.text());

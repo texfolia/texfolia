@@ -143,7 +143,7 @@ pub fn run_fmt(io: &mut CliIO<'_>, paths: &[String], options: &FmtOptions) -> i3
         return EXIT_ERROR;
     }
 
-    let mut cache = FileCache::load(&io.cwd, !options.no_cache);
+    let mut cache = FileCache::<FmtCacheEntry>::load(&io.cwd, !options.no_cache);
     let cwd = &io.cwd;
     let check = options.check;
 
@@ -155,7 +155,7 @@ pub fn run_fmt(io: &mut CliIO<'_>, paths: &[String], options: &FmtOptions) -> i3
         let stamp = FileStamp::from_path(file);
 
         // Fast path: 1 stat hit when file hasn't changed and config matches.
-        if let (Some(stamp), Some(entry)) = (stamp, cache.get_fmt(&key))
+        if let (Some(stamp), Some(entry)) = (stamp, cache.get(&key))
             && entry.stamp == stamp
             && entry.config_hash == config_hash
             && (check || !entry.changed)
@@ -177,10 +177,10 @@ pub fn run_fmt(io: &mut CliIO<'_>, paths: &[String], options: &FmtOptions) -> i3
                 };
             }
         };
-        let content_hash = *blake3::hash(input.as_bytes()).as_bytes();
+        let content_hash = cache.content_hash(&input);
 
         // Second-level cache hit: mtime changed but content + config are identical.
-        if let Some(entry) = cache.get_fmt(&key)
+        if let Some(entry) = cache.get(&key)
             && entry.content_hash == content_hash
             && entry.config_hash == config_hash
             && (check || !entry.changed)
@@ -222,7 +222,7 @@ pub fn run_fmt(io: &mut CliIO<'_>, paths: &[String], options: &FmtOptions) -> i3
                 };
             }
             let new_stamp = FileStamp::from_path(file);
-            let new_hash = *blake3::hash(output.as_bytes()).as_bytes();
+            let new_hash = cache.content_hash(&output);
             let update = new_stamp.map(|s| {
                 (
                     key,
@@ -287,7 +287,7 @@ pub fn run_fmt(io: &mut CliIO<'_>, paths: &[String], options: &FmtOptions) -> i3
                     }
                 }
                 if let Some((key, entry)) = cache_update {
-                    cache.put_fmt(key, entry);
+                    cache.put(key, entry);
                 }
             }
             FmtFileOutcome::Err { shown, error } => {

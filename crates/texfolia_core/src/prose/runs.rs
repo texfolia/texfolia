@@ -1,7 +1,7 @@
 use alloc::{string::String, vec::Vec};
 
 use super::{Context, Role};
-use crate::Span;
+use crate::{Span, Unit};
 
 /// A stretch of prose, such as a paragraph, as one line of plain text without
 /// markup. Offsets into `text` count the document's units.
@@ -112,6 +112,13 @@ impl Runs {
     pub fn word(&mut self, text: &str, units: usize, span: Span, exact: bool, context: Context) {
         self.emit(text, units, span, exact, context);
         self.has_words = true;
+    }
+
+    /// Adds ASCII source that starts with a word and is its own text.
+    pub fn plain<U: Unit>(&mut self, source: &[U], span: Span, context: Context) {
+        self.word("", 0, span, true, context);
+        U::push_ascii(source, &mut self.run.text);
+        self.length += source.len();
     }
 
     pub fn placeholder(&mut self, text: &str, span: Span, context: Context) {

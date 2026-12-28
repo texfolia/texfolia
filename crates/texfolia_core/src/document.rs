@@ -12,11 +12,12 @@ use serde::Serialize;
 use crate::{
     Diagnostic, Event, Location, RuleLevel, Span, Unit,
     diagnostics::{
-        LineIndex, SpannedDiagnostic, SpannedFix, apply_fixes, choose_fixes, sort_diagnostics,
+        LineIndex, SpannedDiagnostic, SpannedFix, apply_fixes_at, choose_fixes, fixable,
+        sort_diagnostics,
     },
     messages,
     rules::Rule,
-    scanner::{Change, Delimiter, Problem, ProblemKind, Scanner, State},
+    scanner::{Change, Delimiter, Keep, Problem, ProblemKind, Scanner, State},
     suppressions::{self, Directive},
     symbols::{ChunkSymbols, extract_chunk_symbols},
     text::{is_js_space, is_word},
@@ -55,7 +56,7 @@ impl LintOptions<'_> {
 pub(crate) struct Chunk {
     pub(crate) start: usize,
     state: State,
-    events: Vec<Event>,
+    pub(crate) events: Vec<Event>,
     problems: Vec<Problem>,
     /// `% texfolia-ignore` comments, read once when the chunk is scanned.
     directives: Vec<Directive>,
@@ -79,15 +80,19 @@ impl Chunk {
         }
     }
 
-    fn capture<U: Unit>(&mut self, text: &[U], scanner: &mut Scanner<U>, keep_events: bool) {
-        self.events = mem::take(&mut scanner.events);
-        self.problems = mem::take(&mut scanner.problems);
+    fn capture<U: Unit>(&mut self, text: &[U], scanner: &mut Scanner<U>) {
+        // Copied out, so the scanner's buffers don't grow again for each chunk
+        // and chunks keep no spare capacity.
+        self.events = scanner.events.as_slice().into();
+        self.problems = scanner.problems.as_slice().into();
+        scanner.events.clear();
+        scanner.problems.clear();
         self.directives = scanner
             .comments
             .drain(..)
             .filter_map(|span| Directive::read(text, span))
             .collect();
-        self.symbols = if keep_events {
+        self.symbols = if scanner.keep.events {
             extract_chunk_symbols(text, self.start, &self.events)
         } else {
             ChunkSymbols::default()
@@ -128,36 +133,55 @@ pub struct Document<U> {
     pub(crate) lines: LineIndex,
     pub(crate) chunks: Vec<Chunk>,
     scanned: usize,
-    keep_events: bool,
+    keep: Keep,
     diagnostic_rules: BTreeMap<String, RuleLevel>,
 }
 
 impl<U: Unit> Document<U> {
     /// Retain the parser's event stream as well as diagnostics.
     pub fn new(text: Vec<U>) -> Self {
-        Self::parse(text, true)
+        Self::parse(text, Keep::ALL)
     }
 
     /// Keep only the output needed by lint and syntax checks.
     pub fn for_lint(text: Vec<U>) -> Self {
-        Self::parse(text, false)
+        Self::parse(text, Keep::PROBLEMS)
     }
 
-    fn parse(text: Vec<U>, keep_events: bool) -> Self {
+    /// Keep only the parser's event stream, for the syntax tree, prose and
+    /// symbols. The lint rules don't run, so of its diagnostics only
+    /// `syntax_diagnostics` is complete.
+    pub fn for_syntax(text: Vec<U>) -> Self {
+        Self::parse(text, Keep::EVENTS)
+    }
+
+    fn parse(text: Vec<U>, keep: Keep) -> Self {
         let lines = LineIndex::new(&text);
-        let (chunks, scanned, _) = scan(&text, 0, State::default(), &[], None, keep_events);
+        let (chunks, scanned, _) = scan(&text, 0, State::default(), &[], None, keep);
         Self {
             text,
             lines,
             chunks,
             scanned,
-            keep_events,
+            keep,
             diagnostic_rules: BTreeMap::new(),
         }
     }
 
     pub fn text(&self) -> &[U] {
         &self.text
+    }
+
+    /// The offset of a zero-based line and column, as editors count them. A
+    /// column past the end of its line is the line's end, and a line past the
+    /// last one is the end of the text.
+    pub fn offset_at(&self, line: usize, column: usize) -> usize {
+        if line >= self.lines.lines() {
+            return self.text.len();
+        }
+        let start = self.lines.start(line + 1);
+        let end = self.lines.end(&self.text, line + 1);
+        start + column.min(end - start)
     }
 
     pub fn scanned_units(&self) -> usize {
@@ -201,7 +225,7 @@ impl<U: Unit> Document<U> {
             old[0].state.clone(),
             old,
             Some(change),
-            self.keep_events,
+            self.keep,
         );
         self.scanned = scanned;
         if let Some(index) = reused {
@@ -214,7 +238,7 @@ impl<U: Unit> Document<U> {
             self.chunks.truncate(restart);
             self.chunks.extend(updated);
         }
-        if self.keep_events {
+        if self.keep.events {
             // Re-extract symbols for any preceding chunk whose symbol scan read
             // into or up to the edited region (e.g. a multi-line \section{...}).
             for chunk in &mut self.chunks[..restart] {
@@ -442,11 +466,11 @@ fn scan<U: Unit>(
     state: State,
     old: &[Chunk],
     change: Option<Change>,
-    keep_events: bool,
+    keep: Keep,
 ) -> (Vec<Chunk>, usize, Option<usize>) {
     let mut chunks = Vec::new();
     let mut current = Chunk::new(start, state.clone());
-    let mut scanner = Scanner::new(text, state, start, keep_events);
+    let mut scanner = Scanner::new(text, state, start, keep);
     let mut candidate = change.map_or(0, |change| {
         old.partition_point(|chunk| chunk.start <= start || chunk.start < change.old.to)
     });
@@ -475,7 +499,7 @@ fn scan<U: Unit>(
         }
         let stride = CHECKPOINT_INTERVAL.max(scanner.state.checkpoint_cost());
         if offset - current.start >= stride || (old_checkpoint && stride == CHECKPOINT_INTERVAL) {
-            current.capture(text, scanner, keep_events);
+            current.capture(text, scanner);
             chunks.push(mem::replace(
                 &mut current,
                 Chunk::new(offset, scanner.state.clone()),
@@ -487,7 +511,7 @@ fn scan<U: Unit>(
     if reused.is_none() {
         scanner.finish();
     }
-    current.capture(text, &mut scanner, keep_events);
+    current.capture(text, &mut scanner);
     chunks.push(current);
     (chunks, end - start, reused)
 }
@@ -516,17 +540,20 @@ pub struct FixRun {
 pub fn fix(text: &str, options: LintOptions<'_>, unsafe_fixes: bool) -> FixRun {
     let mut output = text.to_string();
     let mut fixed = 0;
-    let mut diagnostics = lint(&output, options);
-    sort_diagnostics(&mut diagnostics);
+    let mut document = Document::for_lint(output.as_bytes().to_vec());
+    let mut diagnostics = document.diagnostics(options);
     for _ in 0..10 {
-        let (next, applied) = apply_fixes(&output, &diagnostics, unsafe_fixes);
+        if !fixable(&diagnostics, unsafe_fixes) {
+            break;
+        }
+        let (next, applied) = apply_fixes_at(&output, &document.lines, &diagnostics, unsafe_fixes);
         if applied == 0 || next == output {
             break;
         }
         output = next;
         fixed += applied;
-        diagnostics = lint(&output, options);
-        sort_diagnostics(&mut diagnostics);
+        document = Document::for_lint(output.as_bytes().to_vec());
+        diagnostics = document.diagnostics(options);
     }
     FixRun {
         output,

@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use texfolia_core::diagnostics::{Diagnostic, Fix, Location, RuleLevel, TextEdit};
 
 pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -190,35 +190,46 @@ fn intern_code(code: &str) -> Option<&'static str> {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct CacheData {
-    version: String,
-    fmt: BTreeMap<String, FmtCacheEntry>,
-    lint: BTreeMap<String, LintCacheEntry>,
+/// What a command caches for each file. Each command has a cache file of its
+/// own, so `fmt` doesn't read every diagnostic `lint` found.
+pub trait CacheEntry: Serialize + DeserializeOwned {
+    const COMMAND: &str;
 }
 
-impl Default for CacheData {
-    fn default() -> Self {
-        Self {
-            version: TOOL_VERSION.to_string(),
-            fmt: BTreeMap::new(),
-            lint: BTreeMap::new(),
-        }
-    }
+impl CacheEntry for FmtCacheEntry {
+    const COMMAND: &str = "fmt";
 }
 
-pub struct FileCache {
+impl CacheEntry for LintCacheEntry {
+    const COMMAND: &str = "lint";
+}
+
+pub struct FileCache<E> {
     path: Option<PathBuf>,
-    data: CacheData,
+    entries: BTreeMap<String, E>,
     dirty: bool,
 }
 
-impl FileCache {
+impl<E: CacheEntry> FileCache<E> {
     pub fn disabled() -> Self {
         Self {
             path: None,
-            data: CacheData::default(),
+            entries: BTreeMap::new(),
             dirty: false,
+        }
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.path.is_some()
+    }
+
+    /// The hash of a file's text, to notice that a touched file didn't change.
+    /// Zero without a cache, as only entries use it.
+    pub fn content_hash(&self, text: &str) -> [u8; 32] {
+        if self.enabled() {
+            *blake3::hash(text.as_bytes()).as_bytes()
+        } else {
+            [0; 32]
         }
     }
 
@@ -230,37 +241,30 @@ impl FileCache {
             return Self::disabled();
         };
         let key = blake3::hash(cwd.to_string_lossy().as_bytes()).to_hex();
-        let path = dir.join(format!("v1-{}.json", &key[..16]));
-        let data = fs::read(&path)
+        let path = dir.join(format!("v2-{}-{}.bin", E::COMMAND, &key[..16]));
+        let entries = fs::read(&path)
             .ok()
-            .and_then(|bytes| serde_json::from_slice::<CacheData>(&bytes).ok())
-            .filter(|d| d.version == TOOL_VERSION)
+            .and_then(|bytes| {
+                // The version comes first: another one's entries may not even
+                // have the same fields.
+                let (version, rest) = postcard::take_from_bytes::<&str>(&bytes).ok()?;
+                (version == TOOL_VERSION).then(|| postcard::from_bytes(rest).ok())?
+            })
             .unwrap_or_default();
         Self {
             path: Some(path),
-            data,
+            entries,
             dirty: false,
         }
     }
 
-    pub fn get_fmt(&self, key: &str) -> Option<&FmtCacheEntry> {
-        self.data.fmt.get(key)
+    pub fn get(&self, key: &str) -> Option<&E> {
+        self.entries.get(key)
     }
 
-    pub fn put_fmt(&mut self, key: String, entry: FmtCacheEntry) {
-        if self.path.is_some() {
-            self.data.fmt.insert(key, entry);
-            self.dirty = true;
-        }
-    }
-
-    pub fn get_lint(&self, key: &str) -> Option<&LintCacheEntry> {
-        self.data.lint.get(key)
-    }
-
-    pub fn put_lint(&mut self, key: String, entry: LintCacheEntry) {
-        if self.path.is_some() {
-            self.data.lint.insert(key, entry);
+    pub fn put(&mut self, key: String, entry: E) {
+        if self.enabled() {
+            self.entries.insert(key, entry);
             self.dirty = true;
         }
     }
@@ -278,7 +282,7 @@ impl FileCache {
         if fs::create_dir_all(parent).is_err() {
             return;
         }
-        let Ok(bytes) = serde_json::to_vec(&self.data) else {
+        let Ok(bytes) = postcard::to_stdvec(&(TOOL_VERSION, &self.entries)) else {
             return;
         };
         let tmp = path.with_extension(format!("tmp.{}", std::process::id()));

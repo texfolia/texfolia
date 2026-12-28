@@ -516,6 +516,22 @@ fn find_newline(text: &[u8], from: usize) -> usize {
     i
 }
 
+/// The last space to wrap at in `text`, which starts at `column`, before the
+/// column `boundary`. `None` if there is none or `wrap` must look at each
+/// character: the text isn't ASCII, has a tab or doesn't start with a word.
+fn last_space(text: &[u8], boundary: usize, column: usize) -> Option<usize> {
+    // The last character of the line is never a place to wrap.
+    let end = boundary.checked_sub(column)?.min(text.len() - 1);
+    let head = &text[..end];
+    if matches!(text[0], b' ' | b'%') || !head.is_ascii() || head.contains(&b'\t') {
+        return None;
+    }
+    // A control space, `\ `, isn't one either.
+    (1..end)
+        .rev()
+        .find(|&at| head[at] == b' ' && head[at - 1] != b'\\')
+}
+
 fn ends_with(text: &[u8], suffix: &[u8]) -> bool {
     text.len() >= suffix.len() && &text[text.len() - suffix.len()..] == suffix
 }
@@ -1420,6 +1436,14 @@ impl<'a> Formatter<'a> {
             usize::from(self.options.tabsize)
         };
         let mut width = indent + prefix;
+        // Most lines are ASCII: one more character than fits is too long.
+        let over = (limit + 1).saturating_sub(width).max(1);
+        if self.text[piece.from..piece.to]
+            .get(..over)
+            .is_some_and(|head| head.is_ascii() && !head.contains(&b'\t'))
+        {
+            return true;
+        }
         for &byte in &self.text[piece.from..piece.to] {
             if byte & 0xc0 != 0x80 {
                 width += if byte == b'\t' { tab_width } else { 1 };
@@ -1471,6 +1495,18 @@ impl<'a> Formatter<'a> {
         let mut previous = if piece.comment { b' ' } else { 0 };
         let mut point: Option<(usize, usize, usize)> = None;
         let mut i = piece.from;
+        if only_space
+            && !lexed.tab
+            && verbatims
+                .clone()
+                .all(|index| self.tokens[index].kind != Kind::Verbatim)
+            && let Some(at) = last_space(&text[piece.from..piece.to], boundary, column)
+        {
+            // The line wraps at the last space before the boundary, so there
+            // is nothing else to look at.
+            point = Some((piece.from + at, piece.from + at + 1, column + at));
+            i = piece.to;
+        }
         while i < piece.to {
             if column >= boundary && point.is_some() {
                 break;
