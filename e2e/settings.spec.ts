@@ -59,6 +59,27 @@ test("a chosen theme previews, persists and stays out of the marketing pages", a
   );
 });
 
+test("pages load the theme catalog only where a theme is chosen", async ({
+  page,
+}) => {
+  const catalogScripts = () =>
+    page.evaluate(async () => {
+      const urls = performance
+        .getEntriesByType("resource")
+        .map(({ name }) => name)
+        .filter((name) => name.endsWith(".js"));
+      const loaded = await Promise.all(
+        urls.map(async (url) => (await fetch(url)).text()),
+      );
+      return loaded.filter((code) => code.includes("Dracula")).length;
+    });
+
+  await page.goto("/projects", { waitUntil: "networkidle" });
+  expect(await catalogScripts()).toBe(0);
+  await page.goto("/settings/appearance", { waitUntil: "networkidle" });
+  expect(await catalogScripts()).toBeGreaterThan(0);
+});
+
 test("preferences, profile and usage limits persist", async ({ page }) => {
   await page.goto("/settings/preferences", { waitUntil: "networkidle" });
   await page.getByRole("link", { name: "Compile", exact: true }).click();
@@ -67,7 +88,7 @@ test("preferences, profile and usage limits persist", async ({ page }) => {
   await saved(page, () =>
     page.getByText("Compile on save", { exact: true }).click(),
   );
-  await page.reload();
+  await page.reload({ waitUntil: "networkidle" });
   await expect(compileOnSave).toBeChecked({ checked: !enabled });
 
   await page.getByRole("link", { name: "Account", exact: true }).click();
@@ -75,7 +96,7 @@ test("preferences, profile and usage limits persist", async ({ page }) => {
   await displayName.fill("Browser test");
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByText("Profile saved.")).toBeVisible();
-  await page.reload();
+  await page.reload({ waitUntil: "networkidle" });
   await expect(displayName).toHaveValue("Browser test");
 
   await page.getByRole("link", { name: "Connections", exact: true }).click();

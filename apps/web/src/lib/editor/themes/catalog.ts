@@ -1,4 +1,5 @@
 import { generatedFamilies } from "./catalog.generated";
+import { defaultFamily } from "./default-theme";
 import type { Mode, Palette, RoleKey } from "./roles";
 
 export type VariantId = string & { readonly brand: "VariantId" };
@@ -32,8 +33,11 @@ export type GeneratedFamily = {
   })[];
 };
 
-/** Texfolia first, then alphabetical. The generator's tests check every color. */
-export const themeFamilies = generatedFamilies as readonly ThemeFamily[];
+/** Texfolia first, then alphabetical. */
+export const themeFamilies = [
+  defaultFamily,
+  ...(generatedFamilies as readonly ThemeFamily[]),
+];
 
 const variants = new Map(
   themeFamilies.flatMap((family) =>
@@ -66,8 +70,3 @@ export function variantName(id: VariantId) {
     ? `${family.name} ${variant.label}`
     : family.name;
 }
-
-export const defaultVariants: Record<Mode, VariantId> = {
-  light: "texfolia/light" as VariantId,
-  dark: "texfolia/dark" as VariantId,
-};

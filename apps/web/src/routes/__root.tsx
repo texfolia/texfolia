@@ -10,12 +10,16 @@ import type { ReactNode } from "react";
 
 import favicon from "#lib/assets/favicon.svg";
 import { ErrorPage, NotFoundPage } from "#lib/components/error-page.tsx";
+import { defaultAppearance } from "#lib/editor/themes/default-theme.ts";
 import {
   pageThemeStyle,
   usesWorkspaceTheme,
 } from "#lib/editor/themes/page-theme.ts";
-import { ThemeProvider, useTheme } from "#lib/editor/themes/theme-context.tsx";
-import { defaultSettings } from "#lib/settings/settings.schema.ts";
+import {
+  chosenThemesQuery,
+  ThemeProvider,
+  useTheme,
+} from "#lib/editor/themes/theme-context.tsx";
 import { viewerQuery } from "#lib/settings/viewer.functions.ts";
 
 import styles from "../styles.css?url";
@@ -23,7 +27,11 @@ import styles from "../styles.css?url";
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   {
     beforeLoad: async ({ context }) => {
-      const { user } = await context.queryClient.ensureQueryData(viewerQuery);
+      const { user, settings } =
+        await context.queryClient.ensureQueryData(viewerQuery);
+      await context.queryClient.ensureQueryData(
+        chosenThemesQuery(settings.appearance),
+      );
       return { user };
     },
     head: () => ({
@@ -46,11 +54,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function Shell({ children }: { children: ReactNode }) {
   // The error page has to show even when this could not load.
-  const { settings } = useQuery(viewerQuery).data ?? {
-    settings: defaultSettings,
-  };
+  const viewer = useQuery(viewerQuery).data;
   return (
-    <ThemeProvider appearance={settings.appearance}>
+    <ThemeProvider
+      appearance={viewer?.settings.appearance ?? defaultAppearance}
+    >
       <Document>{children}</Document>
     </ThemeProvider>
   );

@@ -2,10 +2,8 @@ import * as v from "valibot";
 
 import { editorKeymaps } from "#lib/editor/keymaps/keymaps.ts";
 import { spellingLanguages } from "#lib/editor/spelling/languages.ts";
-import {
-  appearanceSchema,
-  defaultAppearance,
-} from "#lib/editor/themes/appearance.ts";
+import { appearanceSchema } from "#lib/editor/themes/appearance.ts";
+import { defaultAppearance } from "#lib/editor/themes/default-theme.ts";
 import {
   agentAccessSchema,
   agentPermissionsSchema,

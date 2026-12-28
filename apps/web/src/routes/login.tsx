@@ -9,7 +9,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import * as v from "valibot";
 
 import { authClient } from "#lib/auth-client.ts";
-import { LogoMark } from "#lib/components/icons/logo-mark.tsx";
+import { PlainHeader } from "#lib/components/plain-header.tsx";
 import * as Alert from "#lib/components/ui/alert.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
 import * as Card from "#lib/components/ui/card.tsx";
@@ -17,6 +17,7 @@ import * as Field from "#lib/components/ui/field.tsx";
 import { Input } from "#lib/components/ui/input.tsx";
 import * as OtpInput from "#lib/components/ui/otp-input.tsx";
 import { Separator } from "#lib/components/ui/separator.tsx";
+import { socialProviders } from "#lib/server/auth.ts";
 
 const providers = [
   { id: "github", label: "GitHub", Icon: GitHubIcon },
@@ -25,10 +26,8 @@ const providers = [
   { id: "microsoft", label: "Microsoft", Icon: MicrosoftIcon },
 ] as const;
 
-type ProviderId = (typeof providers)[number]["id"];
-
-const listProviders = createServerFn().handler(({ context }) => {
-  const configured = context.auth.options.socialProviders;
+const listProviders = createServerFn().handler(() => {
+  const configured = socialProviders();
   return providers.flatMap(({ id }) => (configured[id] ? [id] : []));
 });
 
@@ -95,15 +94,7 @@ function LoginPage() {
 
   return (
     <main className="bg-background text-foreground flex min-h-dvh flex-col">
-      <div className="mx-auto flex h-15 w-full max-w-6xl items-center px-5">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-2 text-[0.9375rem] font-semibold tracking-tight"
-        >
-          <LogoMark className="size-5" />
-          <span>Texfolia</span>
-        </Link>
-      </div>
+      <PlainHeader />
       <div className="flex flex-1 items-center justify-center p-6">
         <div className="w-full max-w-sm">
           <Card.Root>
@@ -122,6 +113,8 @@ function LoginPage() {
 }
 
 function EmailStep({ onSent }: { onSent: (email: string) => void }) {
+  // Outside the component, this type would keep the icons in the entry chunk.
+  type ProviderId = (typeof providers)[number]["id"];
   const configured = Route.useLoaderData();
   const { destination } = Route.useRouteContext();
   const [pending, setPending] = useState<ProviderId | "email" | null>(null);

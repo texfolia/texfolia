@@ -5,6 +5,7 @@ import {
   createStart,
 } from "@tanstack/react-start";
 import { setResponseHeader } from "@tanstack/react-start/server";
+import { getSessionCookie } from "better-auth/cookies";
 
 import { RequestError, requestErrorAdapter } from "#lib/request-error.ts";
 import { requestServices } from "#lib/server/services.ts";
@@ -31,9 +32,10 @@ const services = createMiddleware().server(
     setResponseHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     setResponseHeader("X-Frame-Options", "SAMEORIGIN");
     const context = await requestServices();
-    const session = isAuthRequest(pathname)
-      ? null
-      : await context.auth.api.getSession({ headers: request.headers });
+    const session =
+      isAuthRequest(pathname) || !getSessionCookie(request)
+        ? null
+        : await context.auth.api.getSession({ headers: request.headers });
     try {
       return await next({ context: { ...context, user: session?.user } });
     } catch (cause) {

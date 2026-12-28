@@ -35,10 +35,9 @@ async function sendAuthEmail(to: string, subject: string, text: string) {
   });
 }
 
-/** `plugins` are those that only the web request handler can provide. */
-export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
+/** The providers whose credentials this environment has. */
+export function socialProviders() {
   const {
-    BETTER_AUTH_SECRET,
     GITHUB_CLIENT_ID,
     GITHUB_CLIENT_SECRET,
     GITLAB_CLIENT_ID,
@@ -47,6 +46,34 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
     GOOGLE_CLIENT_SECRET,
     MICROSOFT_CLIENT_ID,
     MICROSOFT_CLIENT_SECRET,
+  } = env;
+  return {
+    github:
+      GITHUB_CLIENT_ID && GITHUB_CLIENT_SECRET
+        ? { clientId: GITHUB_CLIENT_ID, clientSecret: GITHUB_CLIENT_SECRET }
+        : undefined,
+    google:
+      GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET
+        ? { clientId: GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET }
+        : undefined,
+    gitlab:
+      GITLAB_CLIENT_ID && GITLAB_CLIENT_SECRET
+        ? { clientId: GITLAB_CLIENT_ID, clientSecret: GITLAB_CLIENT_SECRET }
+        : undefined,
+    microsoft:
+      MICROSOFT_CLIENT_ID && MICROSOFT_CLIENT_SECRET
+        ? {
+            clientId: MICROSOFT_CLIENT_ID,
+            clientSecret: MICROSOFT_CLIENT_SECRET,
+          }
+        : undefined,
+  };
+}
+
+/** `plugins` are those that only the web request handler can provide. */
+export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
+  const {
+    BETTER_AUTH_SECRET,
     ORIGIN,
     STRIPE_PRO_PRICE_ID,
     STRIPE_TEAM_PRICE_ID,
@@ -134,27 +161,7 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
         },
       },
     },
-    socialProviders: {
-      github:
-        GITHUB_CLIENT_ID && GITHUB_CLIENT_SECRET
-          ? { clientId: GITHUB_CLIENT_ID, clientSecret: GITHUB_CLIENT_SECRET }
-          : undefined,
-      google:
-        GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET
-          ? { clientId: GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET }
-          : undefined,
-      gitlab:
-        GITLAB_CLIENT_ID && GITLAB_CLIENT_SECRET
-          ? { clientId: GITLAB_CLIENT_ID, clientSecret: GITLAB_CLIENT_SECRET }
-          : undefined,
-      microsoft:
-        MICROSOFT_CLIENT_ID && MICROSOFT_CLIENT_SECRET
-          ? {
-              clientId: MICROSOFT_CLIENT_ID,
-              clientSecret: MICROSOFT_CLIENT_SECRET,
-            }
-          : undefined,
-    },
+    socialProviders: socialProviders(),
     plugins: [
       organization({
         teams: { enabled: true },

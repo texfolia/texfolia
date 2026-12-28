@@ -1,10 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import * as v from "valibot";
 
-import {
-  preferenceSections,
-  PreferencesSettings,
-} from "#lib/components/settings/preferences-settings.tsx";
+import { preferenceSections } from "#lib/components/settings/preference-sections.ts";
+import { PreferencesSettings } from "#lib/components/settings/preferences-settings.tsx";
 
 export const Route = createFileRoute("/_app/settings/preferences")({
   validateSearch: v.object({

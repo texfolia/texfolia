@@ -10,6 +10,8 @@ import { RequestError } from "#lib/request-error.ts";
 import { requireSignIn } from "#lib/require-sign-in.ts";
 
 export const Route = createFileRoute("/_app/project/$projectId")({
+  // Pointing at a link loads the workspace's code, but does not open the project.
+  preload: false,
   loader: async ({ context, location, params: { projectId } }) => {
     const { workspace, mainSource } = await openProject({
       data: projectId,

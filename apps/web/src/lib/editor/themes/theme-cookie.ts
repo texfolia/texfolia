@@ -1,4 +1,5 @@
-import { defaultAppearance, parseSavedAppearance } from "./appearance";
+import { parseSavedAppearance } from "./appearance";
+import { defaultAppearance } from "./default-theme";
 
 export const themeCookie = "texfolia-theme";
 

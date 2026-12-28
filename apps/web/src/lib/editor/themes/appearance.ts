@@ -2,7 +2,6 @@ import * as v from "valibot";
 
 import {
   type CustomId,
-  defaultVariants,
   isCustomId,
   isVariantId,
   presetVariant,
@@ -10,6 +9,7 @@ import {
   type VariantId,
 } from "./catalog";
 import { type Hex, isHex } from "./color";
+import { defaultAppearance, defaultVariants } from "./default-theme";
 import { type Mode, type Palette, roleKeys } from "./roles";
 import type { ThemeSource } from "./themes";
 
@@ -50,12 +50,6 @@ export const appearanceSchema = v.pipe(
 export type Appearance = v.InferOutput<typeof appearanceSchema>;
 export type CustomVariant = NonNullable<Appearance["custom"]>[Mode];
 
-export const defaultAppearance: Appearance = {
-  scheme: "system",
-  light: defaultVariants.light,
-  dark: defaultVariants.dark,
-};
-
 export function parseSavedAppearance(value: unknown): Appearance {
   const saved = v.safeParse(appearanceSchema, value);
   return saved.success ? saved.output : defaultAppearance;
@@ -64,11 +58,6 @@ export function parseSavedAppearance(value: unknown): Appearance {
 export function slotMode(id: SlotId): Mode {
   if (isCustomId(id)) return id === "custom/light" ? "light" : "dark";
   return presetVariant(id).mode;
-}
-
-export function activeMode(scheme: Scheme, systemDark: boolean): Mode {
-  if (scheme !== "system") return scheme;
-  return systemDark ? "dark" : "light";
 }
 
 /** The custom variants, or, before there are any, ones that start from the current picks. */

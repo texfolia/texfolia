@@ -20,9 +20,16 @@ export interface RequestContext extends Services {
 /** The services of one request. Workers close the connection when it ends. */
 export async function requestServices(): Promise<Services> {
   const db = await connectDb();
+  let auth: Auth | undefined;
   return {
     db,
-    auth: createAuth(db, [tanstackStartCookies()]),
+    // Better Auth queries the database as soon as it exists.
+    auth: new Proxy({} as Auth, {
+      get(_, key) {
+        auth ??= createAuth(db, [tanstackStartCookies()]);
+        return Reflect.get(auth, key);
+      },
+    }),
     s3: createS3Client(),
   };
 }

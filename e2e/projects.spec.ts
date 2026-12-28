@@ -154,6 +154,28 @@ test("only people who manage a project can rename or trash it", async ({
   ]);
 });
 
+test("pointing at a project loads its code but does not open it", async ({
+  page,
+}) => {
+  await createProject(page, "Pointed at", "% Pointed at");
+  await page.goto("/projects", { waitUntil: "networkidle" });
+  const requests: string[] = [];
+  page.on("request", (request) => requests.push(request.url()));
+  const link = projectRow(page, "Pointed at").getByRole("link", {
+    name: "Pointed at",
+  });
+  await link.hover();
+  await page.waitForLoadState("networkidle");
+  await expect(() =>
+    expect(requests.filter((url) => url.endsWith(".js"))).not.toHaveLength(0),
+  ).toPass();
+  expect(requests.filter((url) => url.includes("/_serverFn/"))).toEqual([]);
+
+  await link.click();
+  await expect(page.getByLabel("Source for main.tex")).toBeVisible();
+  await expect(page).toHaveTitle("Pointed at | Texfolia");
+});
+
 test("an uploaded project keeps its files, and private tags filter the list", async ({
   page,
 }) => {
