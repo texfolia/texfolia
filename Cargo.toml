@@ -24,8 +24,9 @@ lto = true
 codegen-units = 1
 panic = "abort"
 
-# The WebAssembly build: small, but still fast enough to lint on every keystroke.
+# The WebAssembly build. It lints on every keystroke, where 2 is about 1.6 times
+# as fast as "s" for 13% more to download. 3 is larger and no faster.
 [profile.wasm]
 inherits = "release"
-opt-level = "s"
+opt-level = 2
 strip = true

@@ -110,6 +110,7 @@ export interface InitOutput {
     readonly latexdocument_packedNumbers: (a: number, b: number) => void;
     readonly latexdocument_packedStrings: (a: number, b: number) => void;
     readonly latexdocument_replace: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly latexdocument_scannedUnits: (a: number) => number;
     readonly latexdocument_setText: (a: number, b: number, c: number, d: number) => void;
     readonly latexdocument_symbols: (a: number, b: number) => void;
     readonly latexdocument_syntaxDiagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
@@ -117,7 +118,6 @@ export interface InitOutput {
     readonly parseConfig: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly parseSyntax: (a: number, b: number, c: number) => void;
     readonly rules: (a: number) => void;
-    readonly latexdocument_scannedUnits: (a: number) => number;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_add_to_stack_pointer: (a: number) => number;

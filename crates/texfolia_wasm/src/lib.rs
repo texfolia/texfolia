@@ -35,7 +35,7 @@ impl LatexDocument {
     #[wasm_bindgen(js_name = forAnalysis)]
     pub fn for_analysis(text: Vec<u16>) -> Self {
         Self {
-            doc: Document::new(text),
+            doc: Document::for_syntax(text),
             packed_numbers: Vec::new(),
             packed_strings: String::new(),
             rules: None,
@@ -330,7 +330,7 @@ impl LatexDocument {
 /// span of its name, and the index of the first node after its descendants.
 #[wasm_bindgen(js_name = parseSyntax)]
 pub fn parse_syntax(text: Vec<u16>) -> Vec<u32> {
-    let nodes = Document::new(text).syntax();
+    let nodes = Document::for_syntax(text).syntax();
     let mut out = Vec::with_capacity(nodes.len() * 8);
     for node in nodes {
         out.push(node.kind as u32);
@@ -765,25 +765,31 @@ fn write_usize(out: &mut String, mut value: usize) {
 
 fn write_json_str(out: &mut String, value: &str) {
     out.push('"');
-    for ch in value.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\x08' => out.push_str("\\b"),
-            '\x0c' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                let code = c as u32;
+    // Only ASCII is escaped, so what's between two escapes is copied at once.
+    let mut copied = 0;
+    for (i, byte) in value.bytes().enumerate() {
+        if byte >= 0x20 && byte != b'"' && byte != b'\\' {
+            continue;
+        }
+        out.push_str(&value[copied..i]);
+        copied = i + 1;
+        match byte {
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            0x08 => out.push_str("\\b"),
+            0x0c => out.push_str("\\f"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            b'\t' => out.push_str("\\t"),
+            _ => {
                 const HEX: &[u8; 16] = b"0123456789abcdef";
                 out.push_str("\\u00");
-                out.push(HEX[((code >> 4) & 0xf) as usize] as char);
-                out.push(HEX[(code & 0xf) as usize] as char);
+                out.push(HEX[usize::from(byte >> 4)] as char);
+                out.push(HEX[usize::from(byte & 0xf)] as char);
             }
-            c => out.push(c),
         }
     }
+    out.push_str(&value[copied..]);
     out.push('"');
 }
 

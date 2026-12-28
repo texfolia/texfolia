@@ -16,6 +16,7 @@ export const latexdocument_packSyntaxDiagnostics: (a: number, b: number, c: numb
 export const latexdocument_packedNumbers: (a: number, b: number) => void;
 export const latexdocument_packedStrings: (a: number, b: number) => void;
 export const latexdocument_replace: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+export const latexdocument_scannedUnits: (a: number) => number;
 export const latexdocument_setText: (a: number, b: number, c: number, d: number) => void;
 export const latexdocument_symbols: (a: number, b: number) => void;
 export const latexdocument_syntaxDiagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
@@ -23,7 +24,6 @@ export const lintSpliced: (a: number, b: number, c: number, d: number, e: number
 export const parseConfig: (a: number, b: number, c: number, d: number, e: number) => void;
 export const parseSyntax: (a: number, b: number, c: number) => void;
 export const rules: (a: number) => void;
-export const latexdocument_scannedUnits: (a: number) => number;
 export const __wbindgen_export: (a: number, b: number) => number;
 export const __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
 export const __wbindgen_add_to_stack_pointer: (a: number) => number;
