@@ -99,6 +99,14 @@ impl<U: Unit> Document<U> {
         Walker::new(self, options, None).walk().0
     }
 
+    /// [`Document::prose`] for counting: words have no text.
+    fn prose_without_text(&self) -> Vec<Item> {
+        let options = ProseOptions::default();
+        let mut walker = Walker::new(self, &options, None);
+        walker.word_text = false;
+        walker.walk().0
+    }
+
     /// The document's prose as plain text: paragraphs, headings, captions,
     /// footnotes, list items and table cells. Read in [`Mode::Check`].
     pub fn prose_runs(&self, macros: &BTreeMap<String, Vec<Argument>>) -> Vec<Run> {
@@ -168,6 +176,8 @@ struct Walker<'a, U> {
     word: Option<(Span, Context)>,
     skip_to: usize,
     items: Vec<Item>,
+    /// Whether words need their text.
+    word_text: bool,
     runs: Option<Runs>,
 }
 
@@ -205,6 +215,7 @@ impl<'a, U: Unit> Walker<'a, U> {
             word: None,
             skip_to: 0,
             items: Vec::new(),
+            word_text: true,
             runs,
         }
     }
@@ -662,6 +673,11 @@ impl<'a, U: Unit> Walker<'a, U> {
             let is_letter =
                 |index: usize| index < text.len() && U::bmp_at(text, index).is_some_and(is_word);
             if is_letter(from) {
+                if let Some(end) = self.plain(Span::new(from, span.to)) {
+                    index = end;
+                    continue;
+                }
+                index = U::letters_end(&text[..span.to], index).max(index);
                 self.letters(Span::new(from, index));
                 continue;
             }
@@ -707,6 +723,40 @@ impl<'a, U: Unit> Walker<'a, U> {
         }
     }
 
+    /// Adds the words up to the last space of the plain text that `span`
+    /// starts with, if it has more than one, and returns where they end. Read
+    /// one at a time, these words and what's between them would be segments
+    /// that join into the same one.
+    fn plain(&mut self, span: Span) -> Option<usize> {
+        if self.word.is_some()
+            || !(self.context.preamble || (self.body.from <= span.from && span.to <= self.body.to))
+        {
+            return None;
+        }
+        let runs = self.runs.as_mut()?;
+        let text = self.text;
+        let mut end = span.from;
+        let mut index = span.from;
+        while index < span.to {
+            let character = at(text, index);
+            let next = at(text, index + 1);
+            match character {
+                // More than one space becomes one, and dashes are replaced.
+                32 if next != 32 => end = index,
+                45 if next != 45 => {}
+                0..=127 if PLAIN[character as usize] => {}
+                _ => break,
+            }
+            index += 1;
+        }
+        if end == span.from {
+            return None;
+        }
+        let plain = Span::new(span.from, end);
+        runs.plain(&text[plain.from..plain.to], plain, self.context);
+        Some(end)
+    }
+
     /// A brace is part of the word around it, but splits it in check mode.
     fn brace(&mut self) {
         if self.check {
@@ -727,6 +777,15 @@ impl<'a, U: Unit> Walker<'a, U> {
         };
         if self.check && !context.preamble && (span.from < self.body.from || span.to > self.body.to)
         {
+            return;
+        }
+        if !self.word_text {
+            self.items.push(Item::Word {
+                span,
+                text: String::new(),
+                role: context.role,
+                preamble: context.preamble,
+            });
             return;
         }
         let source = &self.text[span.from..span.to];
@@ -787,6 +846,24 @@ impl<'a, U: Unit> Walker<'a, U> {
         }
     }
 }
+
+/// ASCII that is its own text wherever it is: letters, digits and the
+/// punctuation that `prose` has no case for.
+const PLAIN: [bool; 128] = {
+    let mut table = [false; 128];
+    let marks = b"!\"'()*+,./:;<=>?@`|";
+    let mut index = 0;
+    while index < table.len() {
+        table[index] = (index as u8).is_ascii_alphanumeric();
+        index += 1;
+    }
+    index = 0;
+    while index < marks.len() {
+        table[marks[index] as usize] = true;
+        index += 1;
+    }
+    table
+};
 
 /// A command's first option and group, which spaces can come before.
 fn arguments(nodes: &[SyntaxNode], command: usize) -> (Option<SyntaxNode>, Option<SyntaxNode>) {

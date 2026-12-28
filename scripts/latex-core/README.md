@@ -32,8 +32,9 @@ tex-fmt thesis sources. The check reads every `.tex` file under that directory.
 ## Bindings
 
 In Rust, pass UTF-8 bytes to `Document::new` to retain parser events. Use
-`Document::for_lint` to retain only diagnostic data. Both also accept UTF-16
-units. Diagnostic columns always count UTF-16 units.
+`Document::for_lint` to retain only diagnostic data, or `Document::for_syntax`
+to retain the events without running the lint rules. All of them also accept
+UTF-16 units. Diagnostic columns always count UTF-16 units.
 
 The Node-API addon and the generated browser module export `LatexDocument`. Pass
 a `Uint16Array` to the constructor, then call `replace(from, to, units)` for edits

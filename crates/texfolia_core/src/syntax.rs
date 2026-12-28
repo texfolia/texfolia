@@ -62,9 +62,11 @@ pub struct SyntaxNode {
 impl<U: Unit> Document<U> {
     /// The document's syntax tree. Empty unless the document keeps its events.
     pub fn syntax(&self) -> Vec<SyntaxNode> {
+        // About half of the events are words that join the text before them.
+        let events: usize = self.chunks.iter().map(|chunk| chunk.events.len()).sum();
         let mut builder = Builder {
             text: self.text(),
-            nodes: Vec::new(),
+            nodes: Vec::with_capacity(events / 2),
             open: Vec::new(),
             end: 0,
             target: None,
@@ -119,6 +121,17 @@ impl<U: Unit> Builder<'_, U> {
             return;
         }
         let target = self.target.take().filter(|_| span.from == self.end);
+        if event.kind == EventKind::Text
+            && target.is_none()
+            && let Some(last) = self.nodes.last()
+            && last.kind == SyntaxKind::Text
+            && last.span.to == self.end
+            && (span.from == self.end
+                || (span.from == self.end + 1 && at(self.text, self.end) == 32))
+        {
+            // The next word of the same text.
+            return self.extend(self.nodes.len() - 1, span.to);
+        }
         self.white_space(span.from);
         match event.kind {
             EventKind::Command => {

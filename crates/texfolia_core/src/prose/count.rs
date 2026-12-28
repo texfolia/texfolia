@@ -1,6 +1,6 @@
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
 
-use super::{Item, ProseOptions, Role};
+use super::{Item, Role};
 use crate::{Document, Unit};
 
 /// Words, counted as texcount does: the document body, without macros, math,
@@ -63,7 +63,7 @@ impl<U: Unit> Counter<'_, U> {
         if self.visiting.iter().any(|visiting| visiting == path) {
             return;
         }
-        let items = Document::new(source.clone()).prose(&ProseOptions::default());
+        let items = Document::for_syntax(source.clone()).prose_without_text();
         if root {
             // Like texcount, only the body counts when the main file has one.
             self.active = !items

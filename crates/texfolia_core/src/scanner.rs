@@ -359,6 +359,30 @@ impl Problem {
     }
 }
 
+/// What a scan is for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Keep {
+    /// Keep the event stream.
+    pub events: bool,
+    /// Run the lint rules.
+    pub lint: bool,
+}
+
+impl Keep {
+    pub const ALL: Self = Self {
+        events: true,
+        lint: true,
+    };
+    pub const EVENTS: Self = Self {
+        events: true,
+        lint: false,
+    };
+    pub const PROBLEMS: Self = Self {
+        events: false,
+        lint: true,
+    };
+}
+
 pub(crate) struct Scanner<'a, U> {
     text: &'a [U],
     pub state: State,
@@ -366,14 +390,14 @@ pub(crate) struct Scanner<'a, U> {
     pub comments: Vec<Span>,
     pub events: Vec<Event>,
     pub base: usize,
-    keep_events: bool,
+    pub keep: Keep,
     /// Whether the event being emitted pushed a frame, so the frame below the
     /// top is the one that contains it.
     pushed: bool,
 }
 
 impl<'a, U: Unit> Scanner<'a, U> {
-    pub fn new(text: &'a [U], state: State, base: usize, keep_events: bool) -> Self {
+    pub fn new(text: &'a [U], state: State, base: usize, keep: Keep) -> Self {
         Self {
             text,
             state,
@@ -381,13 +405,17 @@ impl<'a, U: Unit> Scanner<'a, U> {
             comments: Vec::new(),
             events: Vec::new(),
             base,
-            keep_events,
+            keep,
             pushed: false,
         }
     }
 
     fn top(&self) -> Frame {
         *self.state.frames.last().unwrap()
+    }
+
+    fn top_kind(&self) -> FrameKind {
+        self.state.frames.last().unwrap().kind
     }
 
     fn top_mut(&mut self) -> &mut Frame {
@@ -418,15 +446,21 @@ impl<'a, U: Unit> Scanner<'a, U> {
     }
 
     fn emit(&mut self, span: Span, kind: EventKind, mode: Mode) {
-        self.lint(Event { span, kind, mode });
-        self.pushed = false;
-        if self.keep_events {
-            self.events.push(Event {
-                span: Span::new(span.from - self.base, span.to - self.base),
-                kind,
-                mode,
-            });
+        if self.keep.lint {
+            self.lint(Event { span, kind, mode });
         }
+        self.pushed = false;
+        if self.keep.events {
+            self.keep_event(span, kind, mode);
+        }
+    }
+
+    fn keep_event(&mut self, span: Span, kind: EventKind, mode: Mode) {
+        self.events.push(Event {
+            span: Span::new(span.from - self.base, span.to - self.base),
+            kind,
+            mode,
+        });
     }
 
     fn pop(&mut self) {
@@ -755,9 +789,8 @@ impl<'a, U: Unit> Scanner<'a, U> {
     ) -> usize {
         let text = self.text;
         while offset < text.len() {
-            let character = at(text, offset);
-            let top = self.top();
-            let verbatim = match top.kind {
+            let mut character = at(text, offset);
+            let verbatim = match self.top_kind() {
                 FrameKind::Environment {
                     kind: EnvironmentKind::Verbatim,
                     name,
@@ -800,7 +833,10 @@ impl<'a, U: Unit> Scanner<'a, U> {
             }
             if matches!(character, 32 | 9) {
                 offset += 1;
-                continue;
+                character = at(text, offset);
+                if matches!(character, 32 | 9 | 10 | 13 | u32::MAX) {
+                    continue;
+                }
             }
             self.state.blank = false;
             let previous_prose = self.state.prose_end.take();
@@ -811,7 +847,7 @@ impl<'a, U: Unit> Scanner<'a, U> {
                 37 => {
                     let to = U::find(text, b'\n', from + 1).unwrap_or(text.len());
                     let span = Span::new(from, to);
-                    self.emit(span, EventKind::Comment, top.mode());
+                    self.emit(span, EventKind::Comment, self.top().mode());
                     // Only directives are needed by diagnostics. All comments are in the event stream.
                     let mut head = from + 1;
                     while head < to && at(text, head) == 37 {
@@ -835,7 +871,7 @@ impl<'a, U: Unit> Scanner<'a, U> {
                     unit.to
                 }
                 91 if matches!(
-                    top.kind,
+                    self.top_kind(),
                     FrameKind::Root
                         | FrameKind::Group
                         | FrameKind::Environment {
@@ -897,7 +933,7 @@ impl<'a, U: Unit> Scanner<'a, U> {
             self.sibling(None);
             return to;
         }
-        let mut end = from + 2;
+        let mut end = U::letters_end(text, from + 2);
         while letter_or_at(at(text, end)) {
             end += 1;
         }
@@ -1011,15 +1047,15 @@ impl<'a, U: Unit> Scanner<'a, U> {
                 }
                 EventKind::Number
             }
-            Token::Text | Token::Punctuation => {
+            Token::Text => {
+                to = text_end(text, U::letters_end(text, to));
+                EventKind::Text
+            }
+            Token::Punctuation => {
                 while token_class(at(text, to)) == class {
                     to += 1;
                 }
-                if class == Token::Text {
-                    EventKind::Text
-                } else {
-                    EventKind::Punctuation
-                }
+                EventKind::Punctuation
             }
             Token::Operator => EventKind::Operator,
             Token::Boundary => EventKind::Punctuation,
@@ -1057,11 +1093,65 @@ impl<'a, U: Unit> Scanner<'a, U> {
         }
         self.emit(span, kind, mode);
         self.sibling((class == Token::Operator).then_some(to));
+        if class == Token::Text && mode == Mode::Text {
+            return self.words(span);
+        }
         to
     }
 
+    /// Reads on past the plain words after `word`, which was just emitted:
+    /// `word word, well-known word`. Most of a document is this, and one word
+    /// after another only moves the end of the prose and the lint pass's run,
+    /// so the state is written once, after the last of them. It must end up
+    /// as `token` and `lint_word` would leave it for each token on its own.
+    fn words(&mut self, mut word: Span) -> usize {
+        if !self.calm() {
+            return word.to;
+        }
+        let text = self.text;
+        let first = word.from;
+        let mut run_start = self.state.lint.run_start;
+        let mut last_run = self.state.lint.last_run;
+        loop {
+            let (separator, from) = match at(text, word.to) {
+                32 => (None, word.to + 1),
+                44 if at(text, word.to + 1) == 32 => (Some(EventKind::Punctuation), word.to + 2),
+                45 => (Some(EventKind::Operator), word.to + 1),
+                _ => break,
+            };
+            let letters = U::letters_end(text, from);
+            let to = text_end(text, letters);
+            // The full path looks for 640x480 and acute accents (U+00B4).
+            if to == from
+                || (to == from + 1 && matches!(at(text, from), 120 | 88))
+                || (to > letters && U::contains(&text[letters..to], 0xb4))
+            {
+                break;
+            }
+            if separator != Some(EventKind::Operator) {
+                let end = word.to + usize::from(separator.is_some());
+                last_run = Some(Span::new(run_start, end));
+                run_start = from;
+            }
+            if self.keep.events {
+                if let Some(kind) = separator {
+                    self.keep_event(Span::new(word.to, word.to + 1), kind, Mode::Text);
+                }
+                self.keep_event(Span::new(from, to), EventKind::Text, Mode::Text);
+            }
+            word = Span::new(from, to);
+        }
+        if word.from != first {
+            self.state.prose_end = Some(word.to);
+            self.state.lint.read_words(word, run_start, last_run);
+        }
+        word.to
+    }
+
     pub fn finish(&mut self) {
-        self.lint_finish();
+        if self.keep.lint {
+            self.lint_finish();
+        }
         while self.state.frames.len() > 1 {
             self.pop();
         }
@@ -1134,6 +1224,15 @@ fn token_class(character: u32) -> Token {
     } else {
         Token::Text
     }
+}
+
+/// The end of the text token that has reached `to`.
+#[inline(always)]
+fn text_end<U: Unit>(text: &[U], mut to: usize) -> usize {
+    while token_class(at(text, to)) == Token::Text {
+        to += 1;
+    }
+    to
 }
 
 fn letter_or_at(character: u32) -> bool {

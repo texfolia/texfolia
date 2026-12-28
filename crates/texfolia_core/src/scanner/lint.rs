@@ -142,9 +142,9 @@ pub(crate) struct LintState {
     /// Whether a check waits for the next event.
     pending: bool,
     /// Where the run of adjacent prose tokens ending at `prev` starts.
-    run_start: usize,
+    pub(super) run_start: usize,
     /// The run before it, when only spaces on the same line separate them.
-    last_run: Option<Span>,
+    pub(super) last_run: Option<Span>,
     flags: u8,
     command_space: Option<Span>,
     /// An abbreviation, and the kind: 0 any word, 1 a lowercase word, 2 a title.
@@ -176,6 +176,17 @@ impl Default for MathClassState {
 }
 
 impl LintState {
+    /// The state after plain words, the last of which is `word`.
+    pub(super) fn read_words(&mut self, word: Span, run_start: usize, last_run: Option<Span>) {
+        self.prev = Some(Event {
+            span: word,
+            kind: EventKind::Text,
+            mode: Mode::Text,
+        });
+        self.run_start = run_start;
+        self.last_run = last_run;
+    }
+
     pub fn remap(&mut self, change: Change) -> Option<()> {
         if let Some(prev) = &mut self.prev {
             prev.span = change.span(prev.span)?;
@@ -670,7 +681,7 @@ impl<U: Unit> Scanner<'_, U> {
     /// Whether nothing waits on the next events, and the frame that holds
     /// the event needs no arguments.
     #[inline]
-    fn calm(&self) -> bool {
+    pub(super) fn calm(&self) -> bool {
         let frames = self.state.lints.len();
         let container = if self.pushed { frames - 2 } else { frames - 1 };
         let lint = &self.state.lint;
