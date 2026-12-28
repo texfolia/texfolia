@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import * as Alert from "#lib/components/ui/alert.tsx";
 import { Badge } from "#lib/components/ui/badge.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
+import { ConfirmDialog } from "#lib/components/ui/confirm-dialog.tsx";
 import * as Dialog from "#lib/components/ui/dialog.tsx";
 import { Input } from "#lib/components/ui/input.tsx";
 import { OptionSelect, optionsOf } from "#lib/components/ui/option-select.tsx";
@@ -93,33 +94,44 @@ function Sharing() {
       <div className={styles.stack}>
         <h3 className={styles.panelTitle}>People with access</h3>
         <div className="divide-border divide-y overflow-hidden rounded-lg border">
-          {sharing?.owners.map(({ id, name }) => (
-            <Person key={id} name={name}>
+          {sharing?.owners.map(({ id, name, email }) => (
+            <Person key={id} name={name} email={email}>
               <Badge variant="secondary" size="sm">
                 Owner
               </Badge>
             </Person>
           ))}
-          {sharing?.collaborators.map(({ id, name, email, role }) => (
-            <Person key={id} name={name} email={email}>
-              <Badge variant="outline" size="sm">
-                {role}
-              </Badge>
-              {canManage && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Remove ${name}`}
-                  onClick={() =>
-                    change.mutate({ action: "remove", userId: id })
-                  }
-                >
-                  <Trash2 aria-hidden="true" />
-                </Button>
-              )}
-            </Person>
-          ))}
+          {sharing?.collaborators.map(
+            ({ id, name, email, role, shareLinkId }) => (
+              <Person key={`${id} ${shareLinkId}`} name={name} email={email}>
+                {canManage && !shareLinkId ? (
+                  <OptionSelect
+                    size="sm"
+                    aria-label={`Role for ${name || email}`}
+                    options={roleOptions}
+                    value={role as Role}
+                    onValueChange={(role) =>
+                      change.mutate({ action: "add", email, role })
+                    }
+                    disabled={change.isPending}
+                  />
+                ) : (
+                  // Someone who joined with a link has the role of that link.
+                  <Badge variant="outline" size="sm">
+                    {shareLinkId ? `${role} by link` : role}
+                  </Badge>
+                )}
+                {canManage && (
+                  <RemovePerson
+                    name={name || email}
+                    onRemove={() =>
+                      change.mutate({ action: "remove", userId: id })
+                    }
+                  />
+                )}
+              </Person>
+            ),
+          )}
           {!sharing?.collaborators.length && (
             <div className="text-muted-foreground px-3 py-2 text-xs">
               {sharing ? "Only you can open this project." : "Loading…"}
@@ -139,24 +151,14 @@ function Sharing() {
                 {sharing?.links.map(({ id, role }, index) => {
                   const label = `${linkLabels[role]} link ${index + 1}`;
                   return (
-                    <div
+                    <ShareLink
                       key={id}
-                      className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-[0.8125rem]"
-                    >
-                      <span className={styles.truncate}>{label}</span>
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="ghost"
-                        aria-label={`Revoke ${label}`}
-                        onClick={() => {
-                          link.reset();
-                          change.mutate({ action: "revoke-link", linkId: id });
-                        }}
-                      >
-                        Revoke
-                      </Button>
-                    </div>
+                      label={label}
+                      onRevoke={() => {
+                        link.reset();
+                        change.mutate({ action: "revoke-link", linkId: id });
+                      }}
+                    />
                   );
                 })}
               </div>
@@ -184,16 +186,79 @@ function Person({
   children,
 }: {
   name: string;
-  email?: string;
+  email: string;
   children: ReactNode;
 }) {
   return (
     <div className="flex items-center justify-between gap-2 px-3 py-2 text-[0.8125rem]">
       <div className={styles.truncate}>
         <div className="font-medium">{name}</div>
-        {email && <div className={styles.tabular}>{email}</div>}
+        <div className={styles.tabular}>{email}</div>
       </div>
       <div className="flex items-center gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+function RemovePerson({
+  name,
+  onRemove,
+}: {
+  name: string;
+  onRemove: () => void;
+}) {
+  const [isRemoving, setIsRemoving] = useState(false);
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label={`Remove ${name}`}
+        onClick={() => setIsRemoving(true)}
+      >
+        <Trash2 aria-hidden="true" />
+      </Button>
+      <ConfirmDialog
+        open={isRemoving}
+        onOpenChange={setIsRemoving}
+        title={`Remove ${name} from this project?`}
+        description="They lose the access given here right away, even while they edit. Their edits and comments stay."
+        action="Remove person"
+        onConfirm={onRemove}
+      />
+    </>
+  );
+}
+
+function ShareLink({
+  label,
+  onRevoke,
+}: {
+  label: string;
+  onRevoke: () => void;
+}) {
+  const [isRevoking, setIsRevoking] = useState(false);
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-[0.8125rem]">
+      <span className={styles.truncate}>{label}</span>
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        aria-label={`Revoke ${label}`}
+        onClick={() => setIsRevoking(true)}
+      >
+        Revoke
+      </Button>
+      <ConfirmDialog
+        open={isRevoking}
+        onOpenChange={setIsRevoking}
+        title={`Revoke ${label}?`}
+        description="It stops working for good, and everyone who joined with it loses access."
+        action="Revoke link"
+        onConfirm={onRevoke}
+      />
     </div>
   );
 }

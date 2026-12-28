@@ -100,7 +100,7 @@ test("preferences, profile and usage limits persist", async ({ page }) => {
     await expect(page.getByLabel(label, { exact: true })).toHaveValue(value);
 });
 
-test("a new organization opens its billing and can add teams", async ({
+test("a new organization opens its billing and can add and delete teams", async ({
   page,
 }) => {
   await page.goto("/settings/preferences", { waitUntil: "networkidle" });
@@ -121,9 +121,11 @@ test("a new organization opens its billing and can add teams", async ({
   await expect(
     page.getByRole("heading", { name: "Billing — Browser organization" }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Choose Team", exact: true }),
-  ).toBeVisible();
+  // This server has no Stripe keys.
+  await expect(page.getByText("Billing is not available here.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose Team" })).toHaveCount(
+    0,
+  );
 
   await page.getByRole("link", { name: "Organizations", exact: true }).click();
   const organization = page.locator("section").filter({
@@ -139,7 +141,26 @@ test("a new organization opens its billing and can add teams", async ({
   await organization
     .getByRole("button", { name: "Create team", exact: true })
     .click();
-  await expect(
-    organization.getByRole("heading", { name: "Proofreading", exact: true }),
-  ).toBeVisible();
+  const team = organization.getByRole("heading", {
+    name: "Proofreading",
+    exact: true,
+  });
+  await expect(team).toBeVisible();
+
+  const remove = team
+    .locator("..")
+    .getByRole("button", { name: "Delete team" });
+  await remove.click();
+  const question = page.getByRole("alertdialog");
+  await expect(question).toContainText("Delete the team Proofreading?");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(team).toBeVisible();
+  await remove.click();
+  await question.getByRole("button", { name: "Delete team" }).click();
+  await expect(team).toBeHidden();
+
+  await organization.getByRole("button", { name: "Leave" }).click();
+  await expect(question).toContainText("Leave Browser organization?");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(organization).toBeVisible();
 });

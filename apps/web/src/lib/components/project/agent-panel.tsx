@@ -4,6 +4,7 @@ import {
   useChat,
 } from "@tanstack/ai-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createScrollAreaController } from "@ui-sdk/react/scroll-area";
 import { Textarea } from "@ui-sdk/react/textarea";
 import {
   ArrowUp,
@@ -73,6 +74,7 @@ import {
 } from "#lib/settings/viewer.functions.ts";
 
 import { AgentApproval } from "./agent-approval.tsx";
+import { AgentMarkdown } from "./agent-markdown.tsx";
 
 import styles from "./agent-panel.module.css";
 
@@ -117,6 +119,7 @@ export function AgentPanel({ threadId }: { threadId: string }) {
     visibility: settings.visibility,
   };
 
+  const [scroller] = useState(createScrollAreaController);
   const [refusal, setRefusal] = useState("");
   const [connection] = useState(() =>
     fetchServerSentEvents(`/api/ai/${projectId}`, {
@@ -180,6 +183,7 @@ export function AgentPanel({ threadId }: { threadId: string }) {
 
   function send(message: string) {
     change.reset();
+    scroller.scrollToEnd();
     void chat.sendMessage(message, {
       body: {
         ...runSettings,
@@ -243,7 +247,11 @@ export function AgentPanel({ threadId }: { threadId: string }) {
         }
       />
 
-      <ScrollArea.Root className={styles.messagesScroll}>
+      <ScrollArea.Root
+        className={styles.messagesScroll}
+        controller={scroller}
+        stickToEnd
+      >
         <ScrollArea.Viewport>
           <ScrollArea.Content>
             <ol aria-label="Chat messages" className={styles.messages}>
@@ -484,10 +492,10 @@ const ChatMessage = memo(function ChatMessage({
               </div>
             );
           if (part.type === "text")
-            return (
-              <div key={index} className="whitespace-pre-wrap">
-                <LinkedText text={part.content} />
-              </div>
+            return role === "user" ? (
+              <div key={index}>{part.content}</div>
+            ) : (
+              <AgentMarkdown key={index} text={part.content} />
             );
           if (part.type !== "tool-call") return null;
           const result = resultOf(parts, part.id);
@@ -577,29 +585,6 @@ function resultOf(parts: UIMessage["parts"], toolCallId: string) {
       return typeof part.content === "string"
         ? part.content
         : JSON.stringify(part.content);
-}
-
-const sources =
-  /(https:\/\/(?:doi\.org|arxiv\.org|www\.semanticscholar\.org|openlibrary\.org)\/[^\s<>\])]*[^\s<>\]).,;:])/gi;
-
-/** Links the sources that a reply cites. */
-function LinkedText({ text }: { text: string }) {
-  // A split with a capturing group puts each match at an odd index.
-  return text.split(sources).map((part, index) =>
-    index % 2 ? (
-      <a
-        key={index}
-        className="underline"
-        href={part}
-        target="_blank"
-        rel="noreferrer"
-      >
-        {part}
-      </a>
-    ) : (
-      part
-    ),
-  );
 }
 
 function ModelSelect({

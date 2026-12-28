@@ -43,7 +43,7 @@ export function getLoadedMathRenderer(): Katex | null {
  * Lazily loads KaTeX and its bundled stylesheet (including local woff2 fonts)
  * from the app's own origin. Fails gracefully and retries on a subsequent call.
  */
-function loadMathRenderer(): Promise<Katex> {
+export function loadMathRenderer(): Promise<Katex> {
   if (loadedKatex) return Promise.resolve(loadedKatex);
   if (!pendingKatex) {
     pendingKatex = Promise.all([

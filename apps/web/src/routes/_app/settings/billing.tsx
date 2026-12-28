@@ -42,6 +42,9 @@ type Billing = NonNullable<
   Awaited<ReturnType<NonNullable<ReturnType<typeof billingQuery>["queryFn"]>>>
 >;
 
+/** What Stripe calls a subscription that never started or is over. */
+const endedStatuses = ["canceled", "incomplete", "incomplete_expired"];
+
 const goTo = (url: string) => window.location.assign(url);
 
 function BillingPage() {
@@ -63,6 +66,8 @@ function BillingPage() {
 function BillingDetails({ billing }: { billing: Billing }) {
   const { organization, organizations } = billing;
   const { id: organizationId, isPersonal, memberCount } = organization;
+  const isSubscribed =
+    billing.plan !== "free" && !endedStatuses.includes(billing.status);
   const queryClient = useQueryClient();
   const stripe = useMutation({
     mutationFn: (page: "checkout" | "portal") =>
@@ -104,7 +109,11 @@ function BillingDetails({ billing }: { billing: Billing }) {
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         <Stat
           label="Current plan"
-          value={<span className="capitalize">{billing.plan}</span>}
+          value={
+            <span className="capitalize">
+              {isSubscribed ? billing.plan : "free"}
+            </span>
+          }
           detail={`Status: ${billing.status}${
             billing.cancelAtPeriodEnd ? " (cancels at period end)" : ""
           }`}
@@ -130,60 +139,64 @@ function BillingDetails({ billing }: { billing: Billing }) {
           requestErrorMessage(failure, "Billing is unavailable. Try again.")}
       </Alert.Notice>
 
-      <SettingsSection title="Subscription & Customer Portal">
-        <div className="flex flex-col gap-3.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              loading={stripe.isPending && stripe.variables === "checkout"}
-              onClick={() => stripe.mutate("checkout")}
-            >
-              {isPersonal ? "Choose Pro" : "Choose Team"}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              render={<Link to="/pricing">Compare plans</Link>}
-            />
-            {billing.isCustomer && (
+      {!billing.stripeEnabled ? (
+        <Alert.Notice variant="info">
+          Billing is not available here.
+        </Alert.Notice>
+      ) : (
+        <>
+          <SettingsSection title="Subscription">
+            <div className="flex flex-wrap items-center gap-2">
+              {!isSubscribed && (
+                <Button
+                  size="sm"
+                  loading={stripe.isPending && stripe.variables === "checkout"}
+                  onClick={() => stripe.mutate("checkout")}
+                >
+                  {isPersonal ? "Choose Pro" : "Choose Team"}
+                </Button>
+              )}
+              {billing.isCustomer && (
+                <Button
+                  variant={isSubscribed ? "default" : "outline"}
+                  size="sm"
+                  loading={stripe.isPending && stripe.variables === "portal"}
+                  onClick={() => stripe.mutate("portal")}
+                >
+                  {!isSubscribed
+                    ? "View past invoices"
+                    : billing.cancelAtPeriodEnd
+                      ? "Resume subscription"
+                      : "Manage subscription"}
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
-                loading={stripe.isPending && stripe.variables === "portal"}
-                onClick={() => stripe.mutate("portal")}
-              >
-                Open Stripe Billing Portal
-              </Button>
-            )}
-            {!isPersonal && billing.plan === "team" && (
-              <Button
-                variant="outline"
-                size="sm"
-                loading={sync.isPending}
-                onClick={() => sync.mutate()}
-              >
-                Sync Team seats
-              </Button>
-            )}
-          </div>
-          {!billing.stripeEnabled && (
-            <p className="text-muted-foreground text-[0.8125rem]">
-              Set <code>STRIPE_SECRET_KEY</code>,{" "}
-              <code>STRIPE_PRO_PRICE_ID</code>, and{" "}
-              <code>STRIPE_TEAM_PRICE_ID</code> to open live Stripe Checkout and
-              Billing Portal sessions.
-            </p>
-          )}
-        </div>
-      </SettingsSection>
+                render={<Link to="/pricing">Compare plans</Link>}
+              />
+              {isSubscribed && !isPersonal && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={sync.isPending}
+                  onClick={() => sync.mutate()}
+                >
+                  Sync Team seats
+                </Button>
+              )}
+            </div>
+          </SettingsSection>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <CreditForm organizationId={organizationId} />
-        <AutoRefillForm
-          organizationId={organizationId}
-          saved={billing.autoRefill}
-        />
-      </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <CreditForm organizationId={organizationId} />
+            <AutoRefillForm
+              organizationId={organizationId}
+              saved={billing.autoRefill}
+            />
+          </div>
+        </>
+      )}
     </SettingsPage>
   );
 }

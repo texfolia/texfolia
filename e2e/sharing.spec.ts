@@ -58,6 +58,18 @@ test("a reviewer follows comments live but cannot edit", async ({
   await page.getByText("Closed", { exact: true }).click();
   await page.getByRole("button", { name: "Reopen", exact: true }).click();
   await expect(peerNote).toBeVisible();
+
+  await page.getByText("Open (1)", { exact: true }).click();
+  await page.getByRole("button", { name: "Delete thread" }).click();
+  const question = page.getByRole("alertdialog", {
+    name: /^Delete this comment/,
+  });
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toBeHidden();
+  await expect(peerNote).toBeVisible();
+  await page.getByRole("button", { name: "Delete thread" }).click();
+  await question.getByRole("button", { name: "Delete thread" }).click();
+  await expect(peerNote).toHaveCount(0);
 });
 
 test("following someone opens their file and keeps their cursor in view", async ({
@@ -131,16 +143,10 @@ test("changing a role or removing someone takes effect while they edit", async (
   const editor = await createProject(page, "Revoked", article(sentence));
   await page.getByRole("button", { name: "Share", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Share this project" });
-  const invite = async (role: string) => {
-    await dialog.getByLabel("Collaborator email").fill(email);
-    await dialog.getByLabel("Collaborator role").click();
-    await page.getByRole("option", { name: role, exact: true }).click();
-    await dialog.getByRole("button", { name: "Invite", exact: true }).click();
-    await expect(
-      dialog.getByText(role.toLowerCase(), { exact: true }),
-    ).toBeVisible();
-  };
-  await invite("Editor");
+  await dialog.getByLabel("Collaborator email").fill(email);
+  await dialog.getByRole("button", { name: "Invite", exact: true }).click();
+  const role = dialog.getByLabel(`Role for ${email}`);
+  await expect(role).toHaveText("Editor");
 
   await peer.goto(page.url());
   const peerEditor = peer.getByLabel("Source for main.tex");
@@ -150,13 +156,21 @@ test("changing a role or removing someone takes effect while they edit", async (
   await expect(editor).toContainText("Written as an editor.");
 
   // The colleague's page stays open and its sockets connected throughout.
-  await invite("Reviewer");
+  await role.click();
+  await page.getByRole("option", { name: "Reviewer", exact: true }).click();
   await expect(peer.locator('.cm-content[contenteditable="true"]')).toHaveCount(
     0,
   );
   await expect(peer.getByText("Written as an editor.")).toBeVisible();
+  await expect(role).toHaveText("Reviewer");
 
-  await dialog.getByRole("button", { name: /^Remove\b/ }).click();
+  await dialog.getByRole("button", { name: `Remove ${email}` }).click();
+  const question = page.getByRole("alertdialog");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog.getByText(email, { exact: true })).toBeVisible();
+  await expect(peer.getByText("Written as an editor.")).toBeVisible();
+  await dialog.getByRole("button", { name: `Remove ${email}` }).click();
+  await question.getByRole("button", { name: "Remove person" }).click();
   await expect(peer.getByText("Written as an editor.")).toHaveCount(0);
 });
 
@@ -164,6 +178,7 @@ test("a view link opens for guests until it is revoked", async ({
   page,
   browser,
   baseURL,
+  colleague: { page: member, email },
 }) => {
   // Guests read the live text, which nothing has saved yet.
   await createProject(page, "Shared", article(sentence));
@@ -179,11 +194,23 @@ test("a view link opens for guests until it is revoked", async ({
   await expect(guestPage).toHaveURL(new URL(page.url()).pathname);
   await expect(guestPage.getByLabel("File preview")).toContainText(sentence);
 
+  // A role that came with the link stays the link's, next to an invited one.
+  await member.goto(url);
+  await expect(member).toHaveURL(new URL(page.url()).pathname);
+  await dialog.getByLabel("Collaborator email").fill(email);
+  await dialog.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(dialog.getByLabel(`Role for ${email}`)).toHaveText("Editor");
+  await expect(dialog.getByText("viewer by link")).toBeVisible();
+
   const revoke = dialog.getByRole("button", {
     name: "Revoke View link 1",
     exact: true,
   });
   await revoke.click();
+  await page
+    .getByRole("alertdialog", { name: "Revoke View link 1?" })
+    .getByRole("button", { name: "Revoke link" })
+    .click();
   await expect(revoke).toHaveCount(0);
   await expect(output).toHaveCount(0);
   await guestPage.goto(url);

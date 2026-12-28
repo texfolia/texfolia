@@ -190,11 +190,11 @@ test("search, find and symbols work on the open project", async ({ page }) => {
   await openPanel(page, "Search");
   const search = page.getByRole("region", { name: "Search project files" });
   await search.getByLabel("Search query", { exact: true }).fill(sentence);
-  await search.getByRole("button", { name: "Search", exact: true }).click();
-  await search
+  const result = search
     .getByRole("list", { name: "Search results" })
-    .getByRole("button", { name: `3: ${sentence}` })
-    .click();
+    .getByRole("button", { name: `3: ${sentence}` });
+  await expect(result.locator("mark")).toHaveText(sentence);
+  await result.click();
   await expect(
     page.getByRole("tab", { name: "main.tex", exact: true, selected: true }),
   ).toBeVisible();
@@ -218,6 +218,13 @@ test("search, find and symbols work on the open project", async ({ page }) => {
   await expect(editor).toContainText("\\alpha");
   await editor.press("ControlOrMeta+z");
   await expect(editor).not.toContainText("\\alpha");
+
+  await editor.fill("repeated line\n".repeat(120));
+  await openPanel(page, "Search");
+  await search.getByLabel("Search query", { exact: true }).fill("repeated");
+  await expect(
+    search.getByText("Showing the first 100 of 120 lines."),
+  ).toBeVisible();
 });
 
 test("LaTeX problems are reported and the document can be formatted", async ({
@@ -427,6 +434,8 @@ test("the workspace is usable on a phone", async ({ page }) => {
 
 test("Git commits and branches persist across requests", async ({ page }) => {
   await createProject(page, "Versioned", article(sentence));
+  await newFile(page, "one.tex");
+  await newFile(page, "two.tex");
   const navigation = page.getByRole("navigation", {
     name: "Project navigation",
   });
@@ -454,6 +463,24 @@ test("Git commits and branches persist across requests", async ({ page }) => {
   await expect(git.getByText(message, { exact: true })).toBeVisible();
 
   await changes.click();
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/_serverFn/**", async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  const stageAll = git.getByRole("button", { name: "Stage all" });
+  await stageAll.click();
+  await expect(stageAll).toHaveAttribute("aria-busy", "true");
+  await expect(
+    git.getByRole("button", { name: "Commit changes" }),
+  ).not.toHaveAttribute("aria-busy");
+  gate.resolve();
+  await expect(git.getByRole("button", { name: "Unstage" })).toHaveCount(2);
+  await expect(stageAll).toHaveCount(0);
+  await git.getByPlaceholder("Describe your changes…").fill("Add the rest");
+  await git.getByRole("button", { name: "Commit changes" }).click();
+  await expect(git.getByText("Working tree clean.")).toBeVisible();
+
   await git
     .getByRole("textbox", { name: "New branch name" })
     .fill("review-edits");
