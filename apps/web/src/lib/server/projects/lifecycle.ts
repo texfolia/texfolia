@@ -1,11 +1,10 @@
-import type { S3Client } from "@aws-sdk/client-s3";
-import { type CompileEngineName, CONFIG_FILENAME } from "@texfolia/latex";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { CopyObjectCommand, type S3Client } from "@aws-sdk/client-s3";
+import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 
 import { RequestError } from "#lib/request-error.ts";
 import { lockOrganizationWallet } from "#lib/server/billing/ledger.ts";
 import { accountForStorage } from "#lib/server/billing/storage.ts";
-import { checkpointDrafts } from "#lib/server/collaboration.ts";
+import { announce, checkpointDrafts } from "#lib/server/collaboration.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import {
   project,
@@ -15,33 +14,29 @@ import {
 } from "#lib/server/db/schema.ts";
 import {
   canManage,
-  resolveProjectAccess,
+  requireProjectAccess,
 } from "#lib/server/projects/access.ts";
 import {
   discardProject,
+  expectUploads,
+  keepUploads,
+  projectPrefix,
   withProjectObjects,
 } from "#lib/server/projects/garbage.ts";
 import { accessChanged } from "#lib/server/projects/membership.ts";
+import { refuseTakenName } from "#lib/server/projects/names.ts";
 import {
-  ensureFolderPath,
+  eachStored,
+  insertNodes,
   listProjectNodes,
-  readNodeBytes,
-  readNodeText,
-  writeProjectFileByPath,
+  prepareFiles,
+  type ProjectFile,
+  uploadObjects,
 } from "#lib/server/projects/tree.ts";
-
-export type StarterFile =
-  | {
-      path: string;
-      content: string | Uint8Array;
-      kind?: "text" | "binary";
-      contentType?: string;
-    }
-  | { path: string; kind: "folder" };
 
 export const STARTER_TEMPLATES: Record<
   string,
-  { label: string; description: string; files: StarterFile[] }
+  { label: string; description: string; files: ProjectFile[] }
 > = {
   blank: {
     label: "Blank article",
@@ -151,85 +146,72 @@ See~\\cite{knuth1984} for the foundations of \\TeX.
   },
 };
 
+/** Inserts a project whose files are uploaded already. */
+function insertProject(
+  db: Db,
+  opts: {
+    id: string;
+    organizationId: string;
+    name: (tx: Transaction) => string | Promise<string>;
+    nodes: Parameters<typeof insertNodes>[2];
+  },
+) {
+  const { id, organizationId, nodes } = opts;
+  return db.transaction(async (tx) => {
+    await lockOrganizationWallet(tx, organizationId);
+    await keepUploads(tx, id, [projectPrefix(id)]);
+    const [created] = await tx
+      .insert(project)
+      .values({ id, organizationId, name: await opts.name(tx) })
+      .returning()
+      .catch(refuseTakenName);
+    await insertNodes(tx, created!, nodes);
+    return created!;
+  });
+}
+
 export async function createProjectWithFiles(
   db: Db,
   sources: S3Client,
-  opts: {
-    organizationId: string;
-    name: string;
-    files: StarterFile[];
-    engine?: CompileEngineName;
-    mainFile?: string;
-    gitUrl?: string;
-    gitObjectKey?: string;
-    gitBranch?: string;
-  },
+  opts: { organizationId: string; name: string; files: ProjectFile[] },
 ) {
   const id = crypto.randomUUID();
-  const creation = db.transaction(async (tx) => {
-    await lockOrganizationWallet(tx, opts.organizationId);
-    const [created] = await tx
-      .insert(project)
-      .values({
-        id,
-        organizationId: opts.organizationId,
-        name: opts.name.trim() || "Untitled Project",
-        gitUrl: opts.gitUrl ?? null,
-        gitObjectKey: opts.gitObjectKey ?? null,
-        gitBranch: opts.gitBranch ?? null,
-      })
-      .returning();
-
-    const hasToml = opts.files.some(
-      (f) => f.path.replace(/^\/+/, "") === CONFIG_FILENAME,
-    );
-
-    for (const file of opts.files) {
-      if (file.kind === "folder") {
-        await ensureFolderPath(tx, created.id, file.path);
-        continue;
-      }
-      const saved = await writeProjectFileByPath(
-        tx,
-        sources,
-        created.id,
-        file.path,
-        file.content,
-        {
-          kind: file.kind,
-          contentType: file.contentType,
-        },
-      );
-      if (!saved.ok)
-        throw new RequestError(saved.status, `${file.path}: ${saved.error}`);
-    }
-
-    if (!hasToml && (opts.engine || opts.mainFile)) {
-      const lines = ["[compile]"];
-      if (opts.mainFile) lines.push(`main = ${JSON.stringify(opts.mainFile)}`);
-      if (opts.engine) lines.push(`engine = ${JSON.stringify(opts.engine)}`);
-      const saved = await writeProjectFileByPath(
-        tx,
-        sources,
-        created.id,
-        CONFIG_FILENAME,
-        `${lines.join("\n")}\n`,
-      );
-      if (!saved.ok) throw new Error(saved.error);
-    }
-
-    return created;
+  const { organizationId, name } = opts;
+  const { nodes, objects } = await prepareFiles(id, opts.files);
+  await expectUploads(db, {
+    organizationId,
+    projectId: id,
+    keys: [projectPrefix(id)],
   });
-  try {
-    return await creation;
-  } catch (error) {
-    // Files that were uploaded before the failure belong to no project.
-    await discardProject(db, {
-      organizationId: opts.organizationId,
-      projectId: id,
-    });
-    throw error;
-  }
+  await uploadObjects(sources, objects);
+  return insertProject(db, {
+    id,
+    organizationId,
+    name: () => name.trim(),
+    nodes,
+  });
+}
+
+async function freeCopyName(
+  tx: Transaction,
+  organizationId: string,
+  original: string,
+) {
+  const rows = await tx
+    .select({ name: project.name })
+    .from(project)
+    .where(
+      and(
+        eq(project.organizationId, organizationId),
+        isNull(project.deletedAt),
+        sql`starts_with(${project.name}, ${`${original} (Copy`})`,
+      ),
+    );
+  const taken = new Set(rows.map(({ name }) => name));
+  let name = `${original} (Copy)`;
+  for (let copy = 2; taken.has(name); copy++)
+    name = `${original} (Copy ${copy})`;
+  return name;
 }
 
 export async function duplicateProject(
@@ -237,35 +219,46 @@ export async function duplicateProject(
   sources: S3Client,
   sourceProjectId: string,
   userId: string,
-  targetOrganizationId: string,
-): Promise<
-  | { ok: true; project: typeof project.$inferSelect }
-  | { ok: false; status: number; error: string }
-> {
-  const access = await resolveProjectAccess(db, sourceProjectId, userId);
-  if (!access) {
-    return { ok: false, status: 404, error: "Project not found" };
-  }
+  organizationId: string,
+) {
+  const access = await requireProjectAccess(db, sourceProjectId, { userId });
+  await checkpointDrafts(db, sourceProjectId);
 
-  const stored = await checkpointDrafts(db, sourceProjectId);
-  if (!stored.ok) return stored;
-  const files = await withProjectObjects(db, sourceProjectId, async (tx) => {
-    const nodes = await listProjectNodes(tx, sourceProjectId);
-    return Promise.all(
-      nodes.map(async ({ kind, path, objectKey }): Promise<StarterFile> => {
-        if (kind === "folder") return { path, kind };
-        const read = kind === "text" ? readNodeText : readNodeBytes;
-        return { path, kind, content: await read(sources, objectKey) };
-      }),
+  const id = crypto.randomUUID();
+  const copied = (key: string) => key.replace(sourceProjectId, id);
+  await expectUploads(db, {
+    organizationId,
+    projectId: id,
+    keys: [projectPrefix(id)],
+  });
+  const nodes = await withProjectObjects(db, sourceProjectId, async (tx) => {
+    const originals = await listProjectNodes(tx, sourceProjectId);
+    const { env } = await import("cloudflare:workers");
+    const Bucket = env.SOURCES_BUCKET;
+    await eachStored(
+      new Set(originals.flatMap(({ objectKey }) => objectKey ?? [])),
+      (key) =>
+        sources.send(
+          new CopyObjectCommand({
+            Bucket,
+            CopySource: `${Bucket}/${key}`,
+            Key: copied(key),
+          }),
+        ),
     );
+    return originals.map(({ path, kind, objectKey, sizeBytes }) => ({
+      path,
+      kind,
+      objectKey: objectKey && copied(objectKey),
+      sizeBytes,
+    }));
   });
-
-  const created = await createProjectWithFiles(db, sources, {
-    organizationId: targetOrganizationId,
-    name: `${access.project.name} (Copy)`,
-    files,
+  return insertProject(db, {
+    id,
+    organizationId,
+    name: (tx) => freeCopyName(tx, organizationId, access.project.name),
+    nodes,
   });
-  return { ok: true, project: created };
 }
 
 export async function renameProject(
@@ -273,20 +266,14 @@ export async function renameProject(
   projectId: string,
   userId: string,
   name: string,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const trimmed = name.trim();
-  if (!trimmed || trimmed.length > 160) {
-    return { ok: false, status: 400, error: "Invalid project name" };
-  }
-  const access = await resolveProjectAccess(db, projectId, userId);
-  if (!access || !canManage(access.role)) {
-    return { ok: false, status: 403, error: "Forbidden" };
-  }
+) {
+  await requireProjectAccess(db, projectId, { userId }, canManage);
   await db
     .update(project)
-    .set({ name: trimmed, updatedAt: new Date() })
-    .where(eq(project.id, projectId));
-  return { ok: true };
+    .set({ name, updatedAt: new Date() })
+    .where(eq(project.id, projectId))
+    .catch(refuseTakenName);
+  await announce(projectId, "project-changed");
 }
 
 async function projectStorageBytes(db: Db | Transaction, projectId: string) {
@@ -301,17 +288,11 @@ async function projectStorageBytes(db: Db | Transaction, projectId: string) {
   return BigInt(row?.bytes ?? 0);
 }
 
-export async function trashProject(
-  db: Db,
-  projectId: string,
-  userId: string,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const access = await resolveProjectAccess(db, projectId, userId);
-  if (!access || !canManage(access.role)) {
-    return { ok: false, status: 403, error: "Forbidden" };
-  }
+export async function trashProject(db: Db, projectId: string, userId: string) {
+  const {
+    project: { organizationId },
+  } = await requireProjectAccess(db, projectId, { userId }, canManage);
   await db.transaction(async (tx) => {
-    const organizationId = access.project.organizationId;
     await lockOrganizationWallet(tx, organizationId);
     const [updated] = await tx
       .update(project)
@@ -321,41 +302,37 @@ export async function trashProject(
     if (updated) await accountForStorage(tx, organizationId);
   });
   await accessChanged(db, [projectId]);
-  return { ok: true };
 }
 
 export async function restoreProject(
   db: Db,
   projectId: string,
   userId: string,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const access = await resolveProjectAccess(db, projectId, userId, null, {
+) {
+  const {
+    project: { organizationId },
+  } = await requireProjectAccess(db, projectId, { userId }, canManage, {
     includeDeleted: true,
   });
-  if (!access || !canManage(access.role)) {
-    return { ok: false, status: 403, error: "Forbidden" };
-  }
-  return db.transaction(async (tx) => {
-    const organizationId = access.project.organizationId;
+  await db.transaction(async (tx) => {
     await lockOrganizationWallet(tx, organizationId);
-    const [deleted] = await tx
+    const [stored] = await tx
       .select({ deletedAt: project.deletedAt })
       .from(project)
       .where(eq(project.id, projectId));
-    if (!deleted) return { ok: false, status: 404, error: "Project not found" };
-    if (!deleted.deletedAt) return { ok: true };
+    if (!stored) throw new RequestError(404, "Project not found");
+    if (!stored.deletedAt) return;
 
-    const storage = await accountForStorage(
+    await accountForStorage(
       tx,
       organizationId,
       await projectStorageBytes(tx, projectId),
     );
-    if (!storage.ok) return storage;
     await tx
       .update(project)
       .set({ deletedAt: null, updatedAt: new Date() })
-      .where(eq(project.id, projectId));
-    return { ok: true };
+      .where(eq(project.id, projectId))
+      .catch(refuseTakenName);
   });
 }
 
@@ -363,21 +340,18 @@ export async function permanentlyDeleteProject(
   db: Db,
   projectId: string,
   userId: string,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const access = await resolveProjectAccess(db, projectId, userId, null, {
+) {
+  const {
+    project: { organizationId },
+  } = await requireProjectAccess(db, projectId, { userId }, canManage, {
     includeDeleted: true,
   });
-  if (!access || !canManage(access.role)) {
-    return { ok: false, status: 403, error: "Forbidden" };
-  }
   await db.transaction(async (tx) => {
-    const organizationId = access.project.organizationId;
     await lockOrganizationWallet(tx, organizationId);
     await discardProject(tx, { organizationId, projectId });
     await tx.delete(project).where(eq(project.id, projectId));
     await accountForStorage(tx, organizationId);
   });
-  return { ok: true };
 }
 
 export async function setProjectTags(
@@ -385,50 +359,41 @@ export async function setProjectTags(
   projectId: string,
   userId: string,
   rawNames: string[],
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const access = await resolveProjectAccess(db, projectId, userId);
-  if (!access) {
-    return { ok: false, status: 403, error: "Forbidden" };
-  }
+) {
+  await requireProjectAccess(db, projectId, { userId });
   const names = Array.from(
     new Set(rawNames.map((n) => n.trim()).filter(Boolean)),
   ).slice(0, 20);
 
-  const userTags = await db.select().from(tag).where(eq(tag.userId, userId));
-  const byName = new Map(userTags.map((t) => [t.name, t.id]));
-
-  const desiredTagIds = new Set<string>();
-  for (const name of names) {
-    let tagId = byName.get(name);
-    if (!tagId) {
-      const [created] = await db
+  await db.transaction(async (tx) => {
+    if (names.length)
+      await tx
         .insert(tag)
-        .values({ userId, name })
-        .returning();
-      tagId = created.id;
-      byName.set(name, tagId);
-    }
-    desiredTagIds.add(tagId);
-  }
-
-  for (const existing of userTags) {
-    if (!desiredTagIds.has(existing.id)) {
-      await db
-        .delete(projectTag)
-        .where(
-          and(
-            eq(projectTag.projectId, projectId),
-            eq(projectTag.tagId, existing.id),
-          ),
-        );
-    }
-  }
-  for (const tagId of desiredTagIds) {
-    await db
+        .values(names.map((name) => ({ userId, name })))
+        .onConflictDoNothing();
+    const dropped = tx
+      .select({ id: tag.id })
+      .from(tag)
+      .where(and(eq(tag.userId, userId), notInArray(tag.name, names)));
+    await tx
+      .delete(projectTag)
+      .where(
+        and(
+          eq(projectTag.projectId, projectId),
+          inArray(projectTag.tagId, dropped),
+        ),
+      );
+    await tx
       .insert(projectTag)
-      .values({ projectId, tagId })
+      .select(
+        tx
+          .select({
+            projectId: sql`${projectId}::uuid`.as("project_id"),
+            tagId: tag.id,
+          })
+          .from(tag)
+          .where(and(eq(tag.userId, userId), inArray(tag.name, names))),
+      )
       .onConflictDoNothing();
-  }
-
-  return { ok: true };
+  });
 }

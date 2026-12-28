@@ -19,7 +19,8 @@ import {
   projectConfigPatchSchema,
   updateProjectConfig,
 } from "#lib/server/projects/config.ts";
-import { requireProject } from "#lib/server/projects/request.ts";
+import { renameProject } from "#lib/server/projects/lifecycle.ts";
+import { requireProject, requireUser } from "#lib/server/projects/request.ts";
 import { listProjectNodes, pickMainFile } from "#lib/server/projects/tree.ts";
 import type { RequestContext } from "#lib/server/services.ts";
 
@@ -28,10 +29,8 @@ const id = v.pipe(v.string(), v.uuid());
 async function loadWorkspace(context: RequestContext, projectId: string) {
   const { db, s3 } = context;
   const access = await requireProject(context, projectId);
-  const [nodes, builds] = await Promise.all([
-    listProjectNodes(db, projectId),
-    listCompileJobs(db, projectId, 10),
-  ]);
+  const nodes = await listProjectNodes(db, projectId);
+  const builds = await listCompileJobs(db, projectId, 10);
   const config = await loadProjectConfig(db, s3, projectId, nodes);
   return {
     projectName: access.project.name,
@@ -111,16 +110,25 @@ export const compileSources = createServerFn({ method: "POST" })
   });
 
 export const changeProjectConfig = createServerFn({ method: "POST" })
-  .validator(v.object({ projectId: id, patch: projectConfigPatchSchema }))
+  .validator(
+    v.object({
+      projectId: id,
+      patch: v.object({
+        ...projectConfigPatchSchema.entries,
+        name: v.optional(
+          v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(160)),
+        ),
+      }),
+    }),
+  )
   .handler(async ({ context, data: { projectId, patch } }) => {
-    const access = await requireProject(context, projectId, canWrite);
-    const result = await updateProjectConfig(
-      context.db,
-      context.s3,
-      projectId,
-      patch,
-      { canRename: canManage(access.role) },
-    );
-    if (!result.ok) throw new RequestError(result.status, result.error);
-    await announce(projectId, "project-changed");
+    const { db, s3 } = context;
+    const { name, ...config } = patch;
+    await requireProject(context, projectId, canWrite);
+    if (name !== undefined)
+      await renameProject(db, projectId, requireUser(context).id, name);
+    if (Object.values(config).some((value) => value !== undefined)) {
+      await updateProjectConfig(db, s3, projectId, config);
+      await announce(projectId, "project-changed");
+    }
   });

@@ -5,6 +5,7 @@ import {
   describe,
   expect,
   mock,
+  spyOn,
   test,
 } from "bun:test";
 import { execFile } from "node:child_process";
@@ -14,6 +15,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import {
+  CopyObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   ListObjectsV2Command,
@@ -24,6 +26,7 @@ import {
 import { eq } from "drizzle-orm";
 import webHttp from "isomorphic-git/http/web";
 
+import { projectRoomName } from "../collaboration/doc";
 import type { ProjectCollaboration } from "../collaboration/room";
 import { createDb, type Db } from "../db/index";
 import {
@@ -49,6 +52,11 @@ const s3 = Object.assign(new S3Client({ region: "none" }), {
     if (command instanceof PutObjectCommand) {
       const { Key, Body } = command.input;
       objects.set(Key!, Buffer.from(Body as string | Uint8Array));
+      return {};
+    }
+    if (command instanceof CopyObjectCommand) {
+      const { CopySource, Key } = command.input;
+      objects.set(Key!, objects.get(CopySource!.replace("sources/", ""))!);
       return {};
     }
     if (command instanceof GetObjectCommand) {
@@ -124,11 +132,26 @@ const { listChanges, recordChange, revertChanges } =
 const { runGitOperation } = await import("../git");
 const { BUILD_LOST_AFTER_MS, collectGarbage, withProjectObjects } =
   await import("./garbage");
+const { listUserProjects } = await import("./access");
 const { exportProject, readArchive } = await import("./archive");
-const { createProjectWithFiles, permanentlyDeleteProject } =
-  await import("./lifecycle");
+const {
+  createProjectWithFiles,
+  duplicateProject,
+  permanentlyDeleteProject,
+  renameProject,
+  restoreProject,
+  setProjectTags,
+  trashProject,
+} = await import("./lifecycle");
 const { projectTools } = await import("./tools");
-const { listProjectNodes, MissingSourceObject } = await import("./tree");
+const {
+  addProjectFiles,
+  createProjectNode,
+  deleteProjectNode,
+  listProjectNodes,
+  MissingSourceObject,
+  renameOrMoveProjectNode,
+} = await import("./tree");
 
 async function startRoom(name: string) {
   const stored = new Map<string, unknown>();
@@ -294,6 +317,290 @@ describe.skipIf(!runDbTests)("project storage", () => {
     return (await main(id)).objectKey!;
   };
 
+  test("a project name that is taken is refused, and named", async () => {
+    const name = `Taken, twice (${crypto.randomUUID()})`;
+    const start = () =>
+      createProjectWithFiles(db, s3, { organizationId, name, files: [] });
+    const taken = {
+      status: 409,
+      message: `There is already a project named “${name}”.`,
+    };
+    const { id } = await start();
+    await expect(start()).rejects.toMatchObject(taken);
+    const other = await create("Other");
+    await expect(
+      renameProject(db, other.id, userId, name),
+    ).rejects.toMatchObject(taken);
+
+    await trashProject(db, id, userId);
+    await start();
+    await expect(restoreProject(db, id, userId)).rejects.toMatchObject(taken);
+  });
+
+  test("people who have a project open hear of its new name", async () => {
+    const { id } = await create("Open");
+    const broadcast = spyOn(await openRoom(projectRoomName(id)), "broadcast");
+    await renameProject(db, id, userId, `Renamed ${crypto.randomUUID()}`);
+    expect(broadcast.mock.calls).toEqual([["project-changed"]]);
+  });
+
+  test("a project gets the tags given, and loses the rest", async () => {
+    const { id } = await create("Tagged");
+    const { id: otherId } = await create("Tagged too");
+    const tagsOf = async (projectId: string) =>
+      (await listUserProjects(db, userId))
+        .find((listed) => listed.id === projectId)
+        ?.tags.map(({ name }) => name);
+    await setProjectTags(db, otherId, userId, ["Draft", "Thesis"]);
+
+    const countQueries = async (names: string[]) => {
+      const query = spyOn(db.$client, "query");
+      await setProjectTags(db, id, userId, names);
+      const { length } = query.mock.calls;
+      query.mockRestore();
+      return length;
+    };
+    const one = await countQueries(["Draft"]);
+    const many = Array.from({ length: 20 }, (_, i) => `Tag ${10 + i}`);
+    expect(await countQueries(many)).toBe(one);
+    expect(await tagsOf(id)).toEqual(many);
+
+    await setProjectTags(db, id, userId, [" Thesis ", "Thesis", ""]);
+    expect(await tagsOf(id)).toEqual(["Thesis"]);
+    await setProjectTags(db, id, userId, []);
+    expect(await tagsOf(id)).toEqual([]);
+    expect(await tagsOf(otherId)).toEqual(["Draft", "Thesis"]);
+  });
+
+  test("an import takes as many queries for many files as for few", async () => {
+    const queries = async (count: number) => {
+      const query = spyOn(db.$client, "query");
+      const { id } = await createProjectWithFiles(db, s3, {
+        organizationId,
+        name: `Import ${crypto.randomUUID()}`,
+        files: Array.from({ length: count }, (_, i) => ({
+          path: `chapters/${i % 7}/${i}.tex`,
+          content: `File ${i}`,
+        })),
+      });
+      const { length } = query.mock.calls;
+      query.mockRestore();
+      const nodes = await listProjectNodes(db, id);
+      expect(nodes.filter(({ kind }) => kind === "text")).toHaveLength(count);
+      return length;
+    };
+    const few = await queries(2);
+    expect(await queries(600)).toBe(few);
+    expect(few).toBeLessThan(20);
+  });
+
+  /** Runs `act` before the import's first file is uploaded. */
+  const whileUploading = (act: (projectId: string) => Promise<unknown>) => {
+    beforeRequest = async (command) => {
+      if (!(command instanceof PutObjectCommand)) return;
+      beforeRequest = null;
+      await act(command.input.Key!.split("/")[1]!);
+    };
+    return createProjectWithFiles(db, s3, {
+      organizationId,
+      name: crypto.randomUUID(),
+      files: [
+        { path: "main.tex", content: "Main" },
+        { path: "other.tex", content: "Other" },
+      ],
+    });
+  };
+  const stored = (projectId: string) =>
+    [...objects.keys()].filter((key) => key.includes(projectId));
+  const expire = (projectId: string) =>
+    db
+      .update(objectGarbage)
+      .set({ deleteAfter: new Date(0) })
+      .where(eq(objectGarbage.projectId, projectId));
+
+  test("files are not collected while they are imported", async () => {
+    const collect = async (projectId: string) => {
+      await collectGarbage(db, s3, projectId);
+      expect(await queued(projectId)).toHaveLength(1);
+    };
+    const { id } = await whileUploading(collect);
+    expect(await queued(id)).toEqual([]);
+    await collectGarbage(db, s3, id);
+    expect(stored(id)).toHaveLength(2);
+  });
+
+  test("files of an import that failed are collected", async () => {
+    let id = "";
+    const failing = whileUploading(async (projectId) => {
+      id = projectId;
+      throw new Error("Storage is down");
+    });
+    await expect(failing).rejects.toThrow("Storage is down");
+    objects.set(`projects/${id}/sources/late`, new Uint8Array());
+    await expire(id);
+    await collectGarbage(db, s3, id);
+    expect(stored(id)).toEqual([]);
+    expect(await queued(id)).toEqual([]);
+  });
+
+  test("an import is refused when its files were collected", async () => {
+    let id = "";
+    const slow = whileUploading(async (projectId) => {
+      id = projectId;
+      await expire(id);
+      await collectGarbage(db, s3, id);
+    });
+    await expect(slow).rejects.toMatchObject({ status: 409 });
+    expect(await listProjectNodes(db, id)).toEqual([]);
+  });
+
+  test("files are uploaded all together, or not at all", async () => {
+    const { id } = await create("Text");
+    const folderId = await createProjectNode(db, s3, id, {
+      name: "sections",
+      kind: "folder",
+    });
+    const paths = async () =>
+      (await listProjectNodes(db, id)).map(({ path }) => path);
+    const upload = (...names: string[]) =>
+      addProjectFiles(
+        db,
+        s3,
+        id,
+        names.map((path) => ({ path, content: path })),
+        { parentId: folderId },
+      );
+    await upload("one.tex", "nested/two.tex");
+    const before = await paths();
+    expect(before).toEqual([
+      "sections",
+      "sections/nested",
+      "main.tex",
+      "sections/nested/two.tex",
+      "sections/one.tex",
+    ]);
+    await expect(upload("three.tex", "one.tex")).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(await paths()).toEqual(before);
+  });
+
+  test("a file that no build could hold is refused, unless Git has it", async () => {
+    const content = new Uint8Array(10 * 1024 * 1024);
+    const { id } = await create("Text");
+    const files = [{ path: "figures/scan.png", content }];
+    const refusal = {
+      status: 413,
+      message:
+        "“figures/scan.png” is too large. A project must be smaller than 10 MiB to compile.",
+    };
+    await expect(addProjectFiles(db, s3, id, files)).rejects.toMatchObject(
+      refusal,
+    );
+    await expect(
+      createProjectWithFiles(db, s3, { organizationId, name: "Big", files }),
+    ).rejects.toMatchObject(refusal);
+    await addProjectFiles(db, s3, id, [
+      { path: "fits.png", content: content.subarray(1) },
+    ]);
+
+    await addProjectFiles(db, s3, id, files, { fromGit: true });
+    const copy = await duplicateProject(db, s3, id, userId, organizationId);
+    expect(
+      (await listProjectNodes(db, copy.id)).map(({ sizeBytes }) => sizeBytes),
+    ).toContain(content.length);
+  });
+
+  test("a file uploaded again is not collected with the deleted one", async () => {
+    const { id, node } = await create("Same");
+    // A reader keeps the deleted file's object in the queue.
+    await withProjectObjects(db, id, () => deleteProjectNode(db, id, node.id));
+    beforeRequest = async (command) => {
+      if (!(command instanceof PutObjectCommand)) return;
+      beforeRequest = null;
+      objects.set(command.input.Key!, Buffer.from("Same"));
+      await collectGarbage(db, s3, id);
+      expect(objects.has(node.objectKey!)).toBe(true);
+    };
+    await addProjectFiles(db, s3, id, [{ path: "again.tex", content: "Same" }]);
+    await collectGarbage(db, s3, id);
+    expect(stored(id)).toEqual([node.objectKey!]);
+  });
+
+  test("a project can be duplicated again and again", async () => {
+    const { id, name } = await createProjectWithFiles(db, s3, {
+      organizationId,
+      name: `Copied 100%_${crypto.randomUUID()}`,
+      files: [
+        { path: "main.tex", content: "Text" },
+        { path: "figures/plot.png", content: new Uint8Array([0]) },
+        { path: "empty", kind: "folder" },
+      ],
+    });
+    const copy = () => duplicateProject(db, s3, id, userId, organizationId);
+    const outline = async (projectId: string) =>
+      (await listProjectNodes(db, projectId)).map(
+        ({ path, kind, sizeBytes, objectKey }) => [
+          path,
+          kind,
+          sizeBytes,
+          objectKey && Buffer.from(objects.get(objectKey)!).toString(),
+        ],
+      );
+    const first = await copy();
+    expect([first.name, (await copy()).name]).toEqual([
+      `${name} (Copy)`,
+      `${name} (Copy 2)`,
+    ]);
+    expect(await outline(first.id)).toEqual(await outline(id));
+    await trashProject(db, first.id, userId);
+    expect((await copy()).name).toBe(`${name} (Copy)`);
+    expect((await copy()).name).toBe(`${name} (Copy 3)`);
+  });
+
+  test("a file name that is taken is refused, and named", async () => {
+    const taken = {
+      status: 409,
+      message: "There is already a file or folder named “Main.TEX” here.",
+    };
+    const { id } = await create("Text");
+    await expect(
+      createProjectNode(db, s3, id, { name: "Main.TEX" }),
+    ).rejects.toMatchObject(taken);
+    const nodeId = await createProjectNode(db, s3, id, { name: "other.tex" });
+    await expect(
+      renameOrMoveProjectNode(db, id, { nodeId, name: "Main.TEX" }),
+    ).rejects.toMatchObject(taken);
+    await expect(
+      createProjectWithFiles(db, s3, {
+        organizationId,
+        name: crypto.randomUUID(),
+        files: [
+          { path: "main.tex", content: "One" },
+          { path: "Main.TEX", content: "Two" },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringMatching(/“main.tex”/i),
+    });
+    const tools = projectTools({
+      services,
+      actor: { id: userId, name: "Agent", email: "", agent: true },
+      projectId: id,
+      decide: () => "allow",
+    });
+    for (const [name, input] of [
+      ["create_file", { path: "Main.TEX", content: "" }],
+      ["move_file", { path: "other.tex", newPath: "Main.TEX" }],
+    ] as const) {
+      const { execute } = tools.find((tool) => tool.name === name)!;
+      await expect(
+        (execute as (input: object) => Promise<unknown>)(input),
+      ).rejects.toThrow(taken.message);
+    }
+  });
+
   test("a missing object is an error, not an empty file", async () => {
     const { id, node } = await create("Text");
     objects.delete(node.objectKey!);
@@ -350,9 +657,7 @@ describe.skipIf(!runDbTests)("project storage", () => {
   test("a deleted project loses everything, including late uploads", async () => {
     const [deleted, other] = [await create("Gone"), await create("Kept")];
     await save(deleted, "Gone", "Edited");
-    expect(await permanentlyDeleteProject(db, deleted.id, userId)).toEqual({
-      ok: true,
-    });
+    await permanentlyDeleteProject(db, deleted.id, userId);
     await collectGarbage(db, s3, deleted.id);
     const own = () =>
       [...objects.keys()].filter((key) => key.includes(deleted.id));
@@ -488,14 +793,14 @@ describe.skipIf(!runDbTests)("project storage", () => {
         agent.edited("Second line of the paper we write\n\n", ""),
       );
       await agent.type("Third", "Someone's third");
-      expect(await agent.revert(first)).toEqual({ ok: true });
+      await agent.revert(first);
       expect(await agent.files()).toEqual({
         "main.tex":
           "First line of the paper we write\n\nSomeone's third line of the paper we write\n",
       });
-      expect(await agent.revert(first)).toEqual({ ok: true });
+      await agent.revert(first);
       // The typing is next to what the agent deleted.
-      expect(await agent.revert(second)).toMatchObject({ status: 409 });
+      await expect(agent.revert(second)).rejects.toMatchObject({ status: 409 });
       expect((await agent.reverted()).sort()).toEqual([false, true]);
     });
 
@@ -507,10 +812,9 @@ describe.skipIf(!runDbTests)("project storage", () => {
       );
       await agent.type("the agent wrote", "we wrote together");
       const before = await agent.files();
-      expect(await agent.revert(change)).toMatchObject({
-        ok: false,
+      await expect(agent.revert(change)).rejects.toMatchObject({
         status: 409,
-        error: expect.stringContaining("main.tex was changed there since"),
+        message: expect.stringContaining("main.tex was changed there since"),
       });
       expect(await agent.files()).toEqual(before);
     });
@@ -555,11 +859,13 @@ describe.skipIf(!runDbTests)("project storage", () => {
         ({ path }) => path === "sections/new.tex",
       )!;
       await type(agent.id, node.id, "Newer", "Newer and ours");
-      expect(await agent.revert(...changes)).toMatchObject({ status: 409 });
+      await expect(agent.revert(...changes)).rejects.toMatchObject({
+        status: 409,
+      });
       expect(await read("thesis.tex")).toContain("One line");
 
       await type(agent.id, node.id, "Newer and ours", "Newer");
-      expect(await agent.revert(...changes)).toEqual({ ok: true });
+      await agent.revert(...changes);
       expect(await agent.files()).toEqual({ "main.tex": text });
       expect(new Set(await agent.reverted())).toEqual(new Set([true]));
     });
@@ -768,7 +1074,9 @@ describe.skipIf(!runDbTests)("project storage", () => {
       expect(await read()).toBe(
         "Remote line\nSecond line\nThird line\nTyped line\n",
       );
-      expect(await checkpointDrafts(db, id)).toEqual({ ok: true, stored: 1 });
+      expect((await main(id)).draft).toBe(true);
+      await checkpointDrafts(db, id);
+      expect((await main(id)).draft).toBe(false);
     });
 
     test.each([
@@ -781,11 +1089,13 @@ describe.skipIf(!runDbTests)("project storage", () => {
         expect(note).toContain("conflict in main.tex");
         // Nothing is lost or stored until someone chooses.
         expect(await read()).toStartWith("Typed line\n");
-        expect(await checkpointDrafts(db, id)).toMatchObject({ status: 409 });
+        await expect(checkpointDrafts(db, id)).rejects.toMatchObject({
+          status: 409,
+        });
 
         await resolveDraftConflict(id, nodeId, keep);
         expect(await read()).toBe(source.replace("First line\n", line));
-        expect(await checkpointDrafts(db, id)).toMatchObject({ ok: true });
+        await checkpointDrafts(db, id);
         expect((await main(id)).draft).toBe(false);
       },
     );

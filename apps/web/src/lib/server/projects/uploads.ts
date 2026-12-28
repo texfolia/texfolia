@@ -31,5 +31,6 @@ export function sourceContent(
 
 /** Reads a file from a form as the text or binary file it becomes. */
 export async function readUpload(file: File) {
-  return sourceContent(file.name, new Uint8Array(await file.arrayBuffer()));
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return { path: file.name, ...sourceContent(file.name, bytes) };
 }

@@ -1,5 +1,7 @@
-import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { unionAll } from "drizzle-orm/pg-core";
 
+import { RequestError } from "#lib/request-error.ts";
 import type { Db } from "#lib/server/db/index.ts";
 import {
   member,
@@ -11,7 +13,6 @@ import {
   projectTeam,
   tag,
   teamMember,
-  user,
 } from "#lib/server/db/schema.ts";
 
 /** Holds the token of the share link a guest opened. */
@@ -38,15 +39,6 @@ export function canManage(role: ProjectRole): boolean {
   return role === "owner";
 }
 
-export function strongerRole(
-  a: ProjectRole | null,
-  b: ProjectRole | null,
-): ProjectRole | null {
-  if (!a) return b;
-  if (!b) return a;
-  return roleRank[a] >= roleRank[b] ? a : b;
-}
-
 export async function sha256Hex(input: string | Uint8Array): Promise<string> {
   const bytes =
     typeof input === "string" ? new TextEncoder().encode(input) : input;
@@ -59,34 +51,51 @@ export async function sha256Hex(input: string | Uint8Array): Promise<string> {
 }
 
 /**
- * Single authoritative role computation shared by `resolveProjectAccess` and
- * `listUserProjects` so dashboard listings and project entry points always agree.
+ * The projects that a person can open, each with the strongest role they have
+ * in it. Everything that asks who can open a project asks this.
  */
-export function computeProjectRole(opts: {
-  orgMemberRole?: string | null;
-  projectMemberRole: ProjectRole | null;
-  teamRoles: readonly ProjectRole[];
-  collaboratorRoles: readonly ProjectRole[];
-}): ProjectRole | null {
-  let role: ProjectRole | null = null;
-
-  if (opts.orgMemberRole) {
-    if (opts.orgMemberRole === "owner" || opts.orgMemberRole === "admin") {
-      role = strongerRole(role, "owner");
-    } else if (opts.projectMemberRole) {
-      role = strongerRole(role, opts.projectMemberRole);
-    }
-  }
-
-  for (const teamRole of opts.teamRoles) {
-    role = strongerRole(role, teamRole);
-  }
-
-  for (const collabRole of opts.collaboratorRoles) {
-    role = strongerRole(role, collabRole);
-  }
-
-  return role;
+function rolesOf(db: Db, userId: string) {
+  const granted = unionAll(
+    db
+      .select({
+        projectId: sql<string>`${project.id}`.as("project_id"),
+        role: sql<string>`case when ${member.role} in ('owner', 'admin') then 'owner' else ${project.memberRole}::text end`.as(
+          "role",
+        ),
+      })
+      .from(member)
+      .innerJoin(project, eq(project.organizationId, member.organizationId))
+      .where(eq(member.userId, userId)),
+    db
+      .select({
+        projectId: sql<string>`${projectTeam.projectId}`.as("project_id"),
+        role: sql<string>`${projectTeam.role}::text`.as("role"),
+      })
+      .from(teamMember)
+      .innerJoin(projectTeam, eq(projectTeam.teamId, teamMember.teamId))
+      .where(eq(teamMember.userId, userId)),
+    db
+      .select({
+        projectId: sql<string>`${projectCollaborator.projectId}`.as(
+          "project_id",
+        ),
+        role: sql<string>`${projectCollaborator.role}::text`.as("role"),
+      })
+      .from(projectCollaborator)
+      .where(eq(projectCollaborator.userId, userId)),
+  ).as("granted");
+  const strongest = sql`array['owner', 'editor', 'reviewer', 'viewer']`;
+  return db
+    .select({
+      projectId: granted.projectId,
+      role: sql<ProjectRole>`(${strongest})[min(array_position(${strongest}, ${granted.role}))]`.as(
+        "strongest_role",
+      ),
+    })
+    .from(granted)
+    .where(isNotNull(granted.role))
+    .groupBy(granted.projectId)
+    .as("access");
 }
 
 export interface ProjectAccess {
@@ -102,294 +111,114 @@ export async function resolveProjectAccess(
   shareToken?: string | null,
   opts: { includeDeleted?: boolean } = {},
 ): Promise<ProjectAccess | null> {
-  const whereClause = opts.includeDeleted
-    ? eq(project.id, projectId)
-    : and(eq(project.id, projectId), isNull(project.deletedAt));
-
-  const [proj] = await db.select().from(project).where(whereClause).limit(1);
-  if (!proj) return null;
-
-  let role: ProjectRole | null = null;
-  let guest = false;
-
   if (userId) {
-    const [[orgMember], teams, collabs] = await Promise.all([
-      db
-        .select({ role: member.role })
-        .from(member)
-        .where(
-          and(
-            eq(member.organizationId, proj.organizationId),
-            eq(member.userId, userId),
-          ),
-        )
-        .limit(1),
-      db
-        .select({ role: projectTeam.role })
-        .from(projectTeam)
-        .innerJoin(teamMember, eq(teamMember.teamId, projectTeam.teamId))
-        .where(
-          and(
-            eq(projectTeam.projectId, projectId),
-            eq(teamMember.userId, userId),
-          ),
-        ),
-      db
-        .select({ role: projectCollaborator.role })
-        .from(projectCollaborator)
-        .where(
-          and(
-            eq(projectCollaborator.projectId, projectId),
-            eq(projectCollaborator.userId, userId),
-          ),
-        ),
-    ]);
-
-    role = computeProjectRole({
-      orgMemberRole: orgMember?.role ?? null,
-      projectMemberRole: proj.memberRole,
-      teamRoles: teams.map((t) => t.role),
-      collaboratorRoles: collabs.map((c) => c.role),
-    });
-  }
-
-  if (!role && shareToken && !proj.deletedAt) {
-    const tokenHash = await sha256Hex(shareToken);
-    const [link] = await db
-      .select()
-      .from(projectShareLink)
+    const access = rolesOf(db, userId);
+    const [found] = await db
+      .select({ project, role: access.role })
+      .from(project)
+      .innerJoin(access, eq(access.projectId, project.id))
       .where(
         and(
-          eq(projectShareLink.projectId, projectId),
-          eq(projectShareLink.tokenHash, tokenHash),
+          eq(project.id, projectId),
+          opts.includeDeleted ? undefined : isNull(project.deletedAt),
         ),
-      )
-      .limit(1);
-    if (link) {
-      role = link.role;
-      guest = true;
-    }
+      );
+    if (found) return { ...found, guest: false };
   }
-
-  if (!role) return null;
-  return { project: proj, role, guest };
+  if (!shareToken) return null;
+  const [shared] = await db
+    .select({ project, role: projectShareLink.role })
+    .from(projectShareLink)
+    .innerJoin(project, eq(project.id, projectShareLink.projectId))
+    .where(
+      and(
+        eq(project.id, projectId),
+        eq(projectShareLink.tokenHash, await sha256Hex(shareToken)),
+        isNull(project.deletedAt),
+      ),
+    );
+  return shared ? { ...shared, guest: true } : null;
 }
 
-export interface ListedProject {
-  id: string;
-  name: string;
-  organizationId: string;
-  role: ProjectRole;
-  canManage: boolean;
-  updatedAt: string;
-  latestBuildId: string | null;
-  tags: { name: string; color: string }[];
-  collaborators: { id: string; name: string; role: string }[];
+/** Resolves someone's access to a project, or refuses it. */
+export async function requireProjectAccess(
+  db: Db,
+  projectId: string,
+  person: { userId: string | null; shareToken?: string },
+  permits?: (role: ProjectRole) => boolean,
+  opts?: Parameters<typeof resolveProjectAccess>[4],
+) {
+  const { userId, shareToken } = person;
+  const access = await resolveProjectAccess(
+    db,
+    projectId,
+    userId,
+    shareToken,
+    opts,
+  );
+  if (!access) throw new RequestError(404, "Project not found");
+  if (permits && !permits(access.role))
+    throw new RequestError(403, "You do not have permission to do that");
+  return access;
 }
 
+/** The projects someone can open, or those in the trash they can restore. */
 export async function listUserProjects(
   db: Db,
   userId: string,
   view: "all" | "trash" = "all",
-  opts: { organizationId?: string; limit?: number } = {},
-): Promise<ListedProject[]> {
-  const [orgMemberships, teamRows, collabRows] = await Promise.all([
-    db
-      .select({ organizationId: member.organizationId, role: member.role })
-      .from(member)
-      .where(eq(member.userId, userId)),
-    db
-      .select({
-        projectId: projectTeam.projectId,
-        role: projectTeam.role,
-      })
-      .from(projectTeam)
-      .innerJoin(teamMember, eq(teamMember.teamId, projectTeam.teamId))
-      .where(eq(teamMember.userId, userId)),
-    db
-      .select({
-        projectId: projectCollaborator.projectId,
-        role: projectCollaborator.role,
-      })
-      .from(projectCollaborator)
-      .where(eq(projectCollaborator.userId, userId)),
-  ]);
-
-  const orgRoleByOrg = new Map(
-    orgMemberships.map((m) => [m.organizationId, m.role]),
-  );
-
-  const teamRolesByProject = new Map<string, ProjectRole[]>();
-  for (const row of teamRows) {
-    const list = teamRolesByProject.get(row.projectId) ?? [];
-    list.push(row.role);
-    teamRolesByProject.set(row.projectId, list);
-  }
-
-  const collabRolesByProject = new Map<string, ProjectRole[]>();
-  for (const row of collabRows) {
-    const list = collabRolesByProject.get(row.projectId) ?? [];
-    list.push(row.role);
-    collabRolesByProject.set(row.projectId, list);
-  }
-
-  if (view === "trash") {
-    const adminOrgIds = orgMemberships
-      .filter((m) => m.role === "owner" || m.role === "admin")
-      .map((m) => m.organizationId)
-      .filter((id) => !opts.organizationId || id === opts.organizationId);
-
-    if (adminOrgIds.length === 0) return [];
-
-    const trashed = await db
-      .select()
-      .from(project)
-      .where(
-        and(
-          isNotNull(project.deletedAt),
-          inArray(project.organizationId, adminOrgIds),
-        ),
-      )
-      .orderBy(desc(project.deletedAt))
-      .limit(opts.limit ?? 100);
-
-    return trashed.map((p) => ({
-      id: p.id,
-      name: p.name,
-      organizationId: p.organizationId,
-      role: "owner" as ProjectRole,
-      canManage: true,
-      updatedAt: (p.deletedAt ?? p.updatedAt).toISOString(),
-      latestBuildId: null,
-      tags: [],
-      collaborators: [],
-    }));
-  }
-
-  const orgIds = orgMemberships.map((m) => m.organizationId);
-  const directProjectIds = Array.from(
-    new Set([...teamRolesByProject.keys(), ...collabRolesByProject.keys()]),
-  );
-
-  const scopeConditions = [];
-  if (orgIds.length > 0) {
-    scopeConditions.push(inArray(project.organizationId, orgIds));
-  }
-  if (directProjectIds.length > 0) {
-    scopeConditions.push(inArray(project.id, directProjectIds));
-  }
-  if (scopeConditions.length === 0) return [];
-
-  const filters = [isNull(project.deletedAt), or(...scopeConditions)];
-  if (opts.organizationId) {
-    filters.push(eq(project.organizationId, opts.organizationId));
-  }
-
-  const candidateRows = await db
-    .select()
+) {
+  const access = rolesOf(db, userId);
+  const changedAt = view === "trash" ? project.deletedAt : project.updatedAt;
+  const rows = await db
+    .select({
+      id: project.id,
+      name: project.name,
+      role: access.role,
+      updatedAt: sql<Date>`${changedAt}`.mapWith(project.updatedAt),
+      latestBuildId: sql<string | null>`(${db
+        .select({ id: projectJob.id })
+        .from(projectJob)
+        .where(
+          and(
+            eq(projectJob.projectId, project.id),
+            eq(projectJob.status, "succeeded"),
+          ),
+        )
+        .orderBy(desc(projectJob.createdAt))
+        .limit(1)})`,
+      tags: sql<string[]>`array(${db
+        .select({ name: tag.name })
+        .from(projectTag)
+        .innerJoin(tag, eq(tag.id, projectTag.tagId))
+        .where(
+          and(eq(projectTag.projectId, project.id), eq(tag.userId, userId)),
+        )
+        .orderBy(tag.name)})`,
+    })
     .from(project)
-    .where(and(...filters))
-    .orderBy(desc(project.updatedAt))
-    .limit(opts.limit ?? 100);
-
-  // Filter using the exact same access calculation as resolveProjectAccess.
-  const accessible: { row: typeof project.$inferSelect; role: ProjectRole }[] =
-    [];
-  for (const row of candidateRows) {
-    const role = computeProjectRole({
-      orgMemberRole: orgRoleByOrg.get(row.organizationId) ?? null,
-      projectMemberRole: row.memberRole,
-      teamRoles: teamRolesByProject.get(row.id) ?? [],
-      collaboratorRoles: collabRolesByProject.get(row.id) ?? [],
-    });
-    if (role) accessible.push({ row, role });
-  }
-
-  if (accessible.length === 0) return [];
-
-  const projectIds = accessible.map((a) => a.row.id);
-  const [tags, allCollabs, succeededJobs] = await Promise.all([
-    db
-      .select({
-        projectId: projectTag.projectId,
-        name: tag.name,
-        color: tag.color,
-      })
-      .from(projectTag)
-      .innerJoin(tag, eq(tag.id, projectTag.tagId))
-      .where(
-        and(eq(tag.userId, userId), inArray(projectTag.projectId, projectIds)),
-      ),
-    db
-      .select({
-        projectId: projectCollaborator.projectId,
-        userId: user.id,
-        name: user.name,
-        role: projectCollaborator.role,
-      })
-      .from(projectCollaborator)
-      .innerJoin(user, eq(user.id, projectCollaborator.userId))
-      .where(inArray(projectCollaborator.projectId, projectIds)),
-    db
-      .select({
-        id: projectJob.id,
-        projectId: projectJob.projectId,
-      })
-      .from(projectJob)
-      .where(
-        and(
-          inArray(projectJob.projectId, projectIds),
-          eq(projectJob.status, "succeeded"),
-        ),
-      )
-      .orderBy(desc(projectJob.createdAt)),
-  ]);
-
-  const latestBuildByProject = new Map<string, string>();
-  for (const j of succeededJobs) {
-    if (!latestBuildByProject.has(j.projectId)) {
-      latestBuildByProject.set(j.projectId, j.id);
-    }
-  }
-
-  const tagsByProject = new Map<string, { name: string; color: string }[]>();
-  for (const t of tags) {
-    const list = tagsByProject.get(t.projectId) ?? [];
-    list.push({ name: t.name, color: t.color });
-    tagsByProject.set(t.projectId, list);
-  }
-  for (const list of tagsByProject.values()) {
-    list.sort((a, b) => a.name.localeCompare(b.name));
-  }
-
-  const collabsByProject = new Map<
-    string,
-    { id: string; name: string; role: string }[]
-  >();
-  for (const c of allCollabs) {
-    const list = collabsByProject.get(c.projectId) ?? [];
-    list.push({ id: c.userId, name: c.name, role: c.role });
-    collabsByProject.set(c.projectId, list);
-  }
-
-  return accessible.map(({ row, role }) => ({
-    id: row.id,
-    name: row.name,
-    organizationId: row.organizationId,
-    role,
-    canManage: canManage(role),
-    updatedAt: row.updatedAt.toISOString(),
-    latestBuildId: latestBuildByProject.get(row.id) ?? null,
-    tags: tagsByProject.get(row.id) ?? [],
-    collaborators: collabsByProject.get(row.id) ?? [],
+    .innerJoin(access, eq(access.projectId, project.id))
+    .where(
+      view === "trash"
+        ? and(isNotNull(project.deletedAt), eq(access.role, "owner"))
+        : isNull(project.deletedAt),
+    )
+    .orderBy(desc(changedAt));
+  return rows.map(({ updatedAt, tags, ...row }) => ({
+    ...row,
+    canManage: canManage(row.role),
+    updatedAt: updatedAt.toISOString(),
+    tags: tags.map((name) => ({ name })),
   }));
 }
 
-export async function listRecentProjects(
-  db: Db,
-  userId: string,
-  limit = 8,
-): Promise<{ id: string; name: string }[]> {
-  const projects = await listUserProjects(db, userId, "all", { limit });
-  return projects.map((p) => ({ id: p.id, name: p.name }));
+export function listRecentProjects(db: Db, userId: string, limit: number) {
+  const access = rolesOf(db, userId);
+  return db
+    .select({ id: project.id, name: project.name })
+    .from(project)
+    .innerJoin(access, eq(access.projectId, project.id))
+    .where(isNull(project.deletedAt))
+    .orderBy(desc(project.updatedAt))
+    .limit(limit);
 }

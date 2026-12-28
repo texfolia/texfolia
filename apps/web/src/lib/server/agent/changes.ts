@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 
+import { RequestError } from "#lib/request-error.ts";
 import {
   announce,
   readDocument,
@@ -24,7 +25,6 @@ import type { Services } from "#lib/server/services.ts";
 const NAMESPACE = "project-change";
 
 type StoredChange = ProjectChange & { at: number; reverted?: true };
-type Failure = { ok: false; status: number; error: string };
 
 const changesOf = (threadId: string) =>
   and(eq(aiMetadata.threadId, threadId), eq(aiMetadata.namespace, NAMESPACE));
@@ -72,13 +72,13 @@ export async function revertChanges(
   projectId: string,
   threadId: string,
   ids: string[],
-): Promise<{ ok: true } | Failure> {
+) {
   const rows = await db
     .select()
     .from(aiMetadata)
     .where(and(changesOf(threadId), inArray(aiMetadata.key, ids)));
   if (rows.length !== new Set(ids).size)
-    return { ok: false, status: 404, error: "Change not found" };
+    throw new RequestError(404, "Change not found");
   // Later changes were made to the result of earlier ones.
   const changes = rows
     .map(({ key, value }) => ({ id: key, ...(value as StoredChange) }))
@@ -87,15 +87,28 @@ export async function revertChanges(
 
   const plan = await planRevert(db, s3, projectId, changes);
   if (plan.problems.length)
-    return {
-      ok: false,
-      status: 409,
-      error: `Nothing was reverted. ${plan.problems.join(" ")}`,
-    };
+    throw new RequestError(
+      409,
+      `Nothing was reverted. ${plan.problems.join(" ")}`,
+    );
 
-  /** Records each step as it is done, in case a later one fails. */
-  const done = (kind: ProjectChange["kind"], nodeId: string) =>
-    db
+  /** Takes one step, and records it in case a later one fails. */
+  const step = async (
+    { id: nodeId, path }: ProjectNodeWithPath,
+    kinds: ProjectChange["kind"][],
+    take: () => Promise<unknown>,
+  ) => {
+    try {
+      await take();
+    } catch (error) {
+      await announce(projectId, "project-changed");
+      if (!(error instanceof RequestError)) throw error;
+      throw new RequestError(
+        error.status,
+        `${path} could not be reverted: ${error.message}`,
+      );
+    }
+    await db
       .update(aiMetadata)
       .set({ value: sql`${aiMetadata.value} || '{"reverted": true}'::jsonb` })
       .where(
@@ -104,55 +117,37 @@ export async function revertChanges(
           inArray(
             aiMetadata.key,
             changes
-              .filter((change) => change.kind === kind)
+              .filter((change) => kinds.includes(change.kind))
               .filter((change) => change.nodeId === nodeId)
               .map(({ id }) => id),
           ),
         ),
       );
-  const failed = async (path: string, { status, error }: Failure) => {
-    await announce(projectId, "project-changed");
-    return {
-      ok: false as const,
-      status,
-      error: `${path} could not be reverted: ${error}`,
-    };
   };
 
-  for (const { node, undo } of plan.edits) {
-    const edited = await reviseDocument(db, s3, projectId, node, (text) => {
-      const undone = undoAll(text, undo);
-      return undone === null
-        ? { ok: false as const, status: 409, error: changedSince(node.path) }
-        : { ok: true as const, text: undone };
+  for (const { node, undo } of plan.edits)
+    await step(node, ["edit"], () =>
+      reviseDocument(db, s3, projectId, node, (text) => {
+        const undone = undoAll(text, undo);
+        if (undone === null)
+          throw new RequestError(409, changedSince(node.path));
+        return undone;
+      }),
+    );
+  for (const { node, to } of plan.moves)
+    await step(node, ["move"], () =>
+      renameOrMoveProjectNode(db, projectId, { nodeId: node.id, ...to }),
+    );
+  for (const { node, revision } of plan.deletions)
+    await step(node, ["create", "edit", "move"], async () => {
+      // Someone may have typed since the plan was made.
+      const current = await currentText(db, s3, projectId, node.id);
+      if (current?.revision !== revision)
+        throw new RequestError(409, changedSince(node.path));
+      await deleteProjectNode(db, projectId, node.id);
     });
-    if (!edited.ok) return failed(node.path, edited);
-    await done("edit", node.id);
-  }
-  for (const { node, to } of plan.moves) {
-    const moved = await renameOrMoveProjectNode(db, projectId, {
-      nodeId: node.id,
-      ...to,
-    });
-    if (!moved.ok) return failed(node.path, moved);
-    await done("move", node.id);
-  }
-  for (const { node, revision } of plan.deletions) {
-    // Someone may have typed since the plan was made.
-    if ((await currentText(db, s3, projectId, node.id))?.revision !== revision)
-      return failed(node.path, {
-        ok: false,
-        status: 409,
-        error: changedSince(node.path),
-      });
-    const deleted = await deleteProjectNode(db, projectId, node.id);
-    if (!deleted.ok) return failed(node.path, deleted);
-    for (const kind of ["create", "edit", "move"] as const)
-      await done(kind, node.id);
-  }
   if (plan.deletions.length) await collectGarbage(db, s3, projectId);
   await announce(projectId, "project-changed");
-  return { ok: true };
 }
 
 type Undo = Extract<ProjectChange, { kind: "edit" }>["undo"];

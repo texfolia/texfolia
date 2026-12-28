@@ -78,19 +78,6 @@ type Call = {
   signal?: AbortSignal;
 };
 
-/** Turns a refusal into the error a model or MCP client is told about. */
-function expectOk<Result extends { ok: boolean }>(
-  result: Result,
-): Extract<Result, { ok: true }> {
-  if (!result.ok)
-    throw new Error(
-      "error" in result && typeof result.error === "string"
-        ? result.error
-        : "The change was refused.",
-    );
-  return result as Extract<Result, { ok: true }>;
-}
-
 function decodeBase64(content: string) {
   const bytes = Buffer.from(content, "base64");
   if (bytes.toString("base64") !== content)
@@ -174,10 +161,10 @@ export function projectTools(opts: {
     return node;
   };
 
-  const review = async (
+  const review = (
     operation: Parameters<typeof applyReviewOperation>[3],
     { access }: Call,
-  ) => expectOk(await applyReviewOperation(services, access, actor, operation));
+  ) => applyReviewOperation(services, access, actor, operation);
 
   const recorded = async <Result extends object>(
     result: Result,
@@ -311,9 +298,9 @@ export function projectTools(opts: {
       },
       run: async (input, { projectId }) => {
         const node = await findFile(projectId, input.path, "text");
-        const { revision, undo } = expectOk(
-          await editDocument(projectId, node.id, { edits: input.edits }),
-        );
+        const { revision, undo } = await editDocument(projectId, node.id, {
+          edits: input.edits,
+        });
         return recorded(
           { path: node.path, revision },
           { kind: "edit", nodeId: node.id, path: node.path, undo },
@@ -333,16 +320,14 @@ export function projectTools(opts: {
         revision: v.pipe(v.string(), v.minLength(1)),
       },
       run: async (input, { projectId }) => {
-        const written = expectOk(
-          await writeFile(db, s3, projectId, {
-            path: input.path,
-            content:
-              input.encoding === "base64"
-                ? decodeBase64(input.content)
-                : input.content,
-            revision: input.revision,
-          }),
-        );
+        const written = await writeFile(db, s3, projectId, {
+          path: input.path,
+          content:
+            input.encoding === "base64"
+              ? decodeBase64(input.content)
+              : input.content,
+          revision: input.revision,
+        });
         await collectGarbage(db, s3, projectId);
         await announce(projectId, "project-changed");
         const { nodeId, path, revision, undo } = written;
@@ -359,16 +344,14 @@ export function projectTools(opts: {
       permits: canWrite,
       fields: { path, content: v.string(), encoding },
       run: async (input, { projectId }) => {
-        const written = expectOk(
-          await writeFile(db, s3, projectId, {
-            path: input.path,
-            content:
-              input.encoding === "base64"
-                ? decodeBase64(input.content)
-                : input.content,
-            revision: null,
-          }),
-        );
+        const written = await writeFile(db, s3, projectId, {
+          path: input.path,
+          content:
+            input.encoding === "base64"
+              ? decodeBase64(input.content)
+              : input.content,
+          revision: null,
+        });
         await announce(projectId, "project-changed");
         const { nodeId, path, revision } = written;
         return recorded(
@@ -397,16 +380,20 @@ export function projectTools(opts: {
         if (nodes.some((item) => item.id !== node.id && item.path === target))
           throw new Error(`${target} already exists.`);
         const folders = target.split("/");
-        const to = {
-          name: folders.pop()!,
-          parentId: await ensureFolderPath(db, projectId, folders.join("/")),
-        };
-        expectOk(
-          await renameOrMoveProjectNode(db, projectId, {
+        const name = folders.pop()!;
+        const to = await db.transaction(async (tx) => {
+          const parentId = await ensureFolderPath(
+            tx,
+            projectId,
+            folders.join("/"),
+          );
+          const place = { name, parentId };
+          await renameOrMoveProjectNode(tx, projectId, {
             nodeId: node.id,
-            ...to,
-          }),
-        );
+            ...place,
+          });
+          return place;
+        });
         await announce(projectId, "project-changed");
         return recorded(
           { path: target },
@@ -434,7 +421,7 @@ export function projectTools(opts: {
           "binary",
           "folder",
         );
-        expectOk(await deleteProjectNode(db, projectId, node.id));
+        await deleteProjectNode(db, projectId, node.id);
         await collectGarbage(db, s3, projectId);
         await announce(projectId, "project-changed");
         return { deleted: node.path };

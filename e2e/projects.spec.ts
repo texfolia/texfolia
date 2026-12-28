@@ -22,17 +22,24 @@ function projectRow(page: Page, name: string) {
 }
 
 async function projectAction(page: Page, name: string, action: string) {
-  await page.getByRole("button", { name: `Actions for ${name}` }).click();
+  await page
+    .getByRole("button", { name: `Actions for ${name}`, exact: true })
+    .click();
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
 test("projects can be renamed, trashed and restored", async ({ page }) => {
   await createProject(page, "First name");
+  const open = await page.context().newPage();
+  await open.goto(page.url());
+  await expect(open.getByTitle("First name")).toBeVisible();
   await page.getByRole("link", { name: "All projects", exact: true }).click();
   await projectAction(page, "First name", "Rename…");
   const rename = page.getByRole("dialog", { name: "Rename project" });
   await rename.getByLabel("Name").fill("Second name");
   await rename.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(open.getByTitle("Second name")).toBeVisible();
+  await open.close();
   await projectAction(page, "Second name", "Move to trash");
   await expect(projectRow(page, "Second name")).toBeHidden();
 
@@ -42,6 +49,29 @@ test("projects can be renamed, trashed and restored", async ({ page }) => {
   await expect(restore).toBeHidden();
   await page.getByRole("link", { name: "All projects" }).click();
   await expect(projectRow(page, "Second name")).toBeVisible();
+});
+
+test("a project is copied with its files, as often as wanted", async ({
+  page,
+}) => {
+  const source = article("Copied text");
+  await createProject(page, "Original", source);
+  for (const name of ["Original (Copy)", "Original (Copy 2)"]) {
+    await page.goto("/projects", { waitUntil: "networkidle" });
+    await projectAction(page, "Original", "Duplicate");
+    await expect(page).toHaveTitle(new RegExp(name.replace(/[()]/g, "\\$&")));
+    await expect(page.getByLabel("Source for main.tex")).toContainText(
+      "Copied text",
+    );
+  }
+  await page.goto("/projects", { waitUntil: "networkidle" });
+  await projectAction(page, "Original (Copy)", "Rename…");
+  const rename = page.getByRole("dialog", { name: "Rename project" });
+  await rename.getByLabel("Name").fill("Original");
+  await rename.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    rename.getByText("There is already a project named “Original”."),
+  ).toBeVisible();
 });
 
 test("an uploaded project keeps its files, and private tags filter the list", async ({

@@ -350,6 +350,13 @@ describe.skipIf(!runDbTests)(
         stripeCustomerId,
         paymentMethod: "pm_card_visa",
       });
+      await saveAutoRefillConfig(db, personalOrgId, { thresholdCents: 5000 });
+      expect(
+        await runAutoRefillIfDue(db, mockStripePi, {
+          organizationId: personalOrgId,
+          stripeCustomerId,
+        }),
+      ).toEqual({ triggered: false });
       await handleStripeCreditEvent(db, {
         id: `evt_pi_fail_${personalOrgId}`,
         type: "payment_intent.payment_failed",
@@ -484,7 +491,7 @@ describe.skipIf(!runDbTests)(
               delta,
               at,
             );
-            if (result.ok && delta) {
+            if (delta) {
               const [current] = await tx
                 .select()
                 .from(projectNode)
@@ -498,24 +505,25 @@ describe.skipIf(!runDbTests)(
           });
         }
 
-        expect((await changeStorage(bytesPerGb, increase)).ok).toBe(false);
+        await expect(changeStorage(bytesPerGb, increase)).rejects.toMatchObject(
+          { status: 402 },
+        );
         await db.insert(creditEntry).values({
           id: `top-up:${organizationId}`,
           accountId: organizationId,
           kind: "top_up",
           amountNanos: storageNanosPerGbMonth,
         });
-        expect((await changeStorage(bytesPerGb, increase)).ok).toBe(true);
+        await changeStorage(bytesPerGb, increase);
         expect(await getAvailablePrepaidBalanceNanos(db, organizationId)).toBe(
           0n,
         );
-        expect((await changeStorage(-bytesPerGb, shrink)).ok).toBe(true);
+        await changeStorage(-bytesPerGb, shrink);
         expect(await getAvailablePrepaidBalanceNanos(db, organizationId)).toBe(
           storageNanosPerGbMonth / 2n,
         );
         const settled = await changeStorage(0n, renewal);
         expect(settled).toEqual({
-          ok: true,
           settledNanos: storageNanosPerGbMonth / 2n,
           fullyFunded: true,
         });

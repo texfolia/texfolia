@@ -2,7 +2,6 @@ import { queryOptions } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
 import * as v from "valibot";
 
-import { RequestError } from "#lib/request-error.ts";
 import { requireProject } from "#lib/server/projects/request.ts";
 import {
   applyReviewOperation,
@@ -31,12 +30,10 @@ export const updateReview = createServerFn({ method: "POST" })
   .validator(reviewOperationSchema)
   .handler(async ({ context, data: operation }) => {
     const access = await requireProject(context, operation.projectId);
-    const result = await applyReviewOperation(
+    await applyReviewOperation(
       context,
       access,
       { id: context.user?.id ?? null, name: context.user?.name ?? "Guest" },
       operation,
     );
-    if (!result.ok) throw new RequestError(result.status, result.error);
-    return result;
   });

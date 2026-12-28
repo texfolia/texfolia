@@ -4,10 +4,10 @@ import { unzipSync, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import { RequestError } from "#lib/request-error.ts";
 import { readDocument } from "#lib/server/collaboration.ts";
 import type { Db } from "#lib/server/db/index.ts";
-import type { StarterFile } from "#lib/server/projects/lifecycle.ts";
 import {
   listProjectNodes,
   normalizeRelativePath,
+  type ProjectFile,
   type ProjectNodeWithPath,
   readNodeBytes,
 } from "#lib/server/projects/tree.ts";
@@ -40,7 +40,7 @@ function decodeName(bytes: Uint8Array) {
  * named like the archive, as desktops and GitHub make them, are unpacked from
  * inside that folder.
  */
-export function readArchive(name: string, bytes: Uint8Array): StarterFile[] {
+export function readArchive(name: string, bytes: Uint8Array): ProjectFile[] {
   let unpacked = 0;
   let entries: [string, Uint8Array][];
   try {
@@ -76,7 +76,7 @@ export function readArchive(name: string, bytes: Uint8Array): StarterFile[] {
   }
 
   const seen = new Set<string>();
-  const files = entries.map(([entry, content]): StarterFile => {
+  const files = entries.map(([entry, content]): ProjectFile => {
     const folder = /[/\\]$/.test(entry);
     const path = normalizeRelativePath(entry.replace(/[/\\]+$/, ""));
     if (!path)

@@ -27,6 +27,7 @@ import {
   STARTER_TEMPLATES,
   trashProject,
 } from "#lib/server/projects/lifecycle.ts";
+import { refuseTakenName } from "#lib/server/projects/names.ts";
 import { requireUser } from "#lib/server/projects/request.ts";
 import { readUpload } from "#lib/server/projects/uploads.ts";
 import type { RequestContext } from "#lib/server/services.ts";
@@ -53,10 +54,8 @@ export const projectsQuery = (view: v.InferOutput<typeof viewSchema>) =>
 
 const loadNavigation = createServerFn().handler(async ({ context }) => {
   const { id } = requireUser(context);
-  const [recentProjects, usageMeters] = await Promise.all([
-    listRecentProjects(context.db, id, 8),
-    loadUserUsageMeters(context.db, id),
-  ]);
+  const recentProjects = await listRecentProjects(context.db, id, 8);
+  const usageMeters = await loadUserUsageMeters(context.db, id);
   return { recentProjects, usageMeters };
 });
 
@@ -127,12 +126,7 @@ export const importFiles = createServerFn({ method: "POST" })
               archive!.name,
               new Uint8Array(await archive!.arrayBuffer()),
             )
-          : await Promise.all(
-              files.map(async (file) => ({
-                path: file.name,
-                ...(await readUpload(file)),
-              })),
-            ),
+          : await Promise.all(files.map(readUpload)),
     });
     return created.id;
   });
@@ -154,14 +148,17 @@ export const importGit = createServerFn({ method: "POST" })
     const { id: organizationId } = await requireOrganization(context);
 
     const projectId = crypto.randomUUID();
-    await db.insert(project).values({
-      id: projectId,
-      organizationId,
-      name: data.name,
-      gitUrl: remoteUrl,
-      gitObjectKey: gitBundleObjectKey(projectId),
-      gitBranch: "main",
-    });
+    await db
+      .insert(project)
+      .values({
+        id: projectId,
+        organizationId,
+        name: data.name,
+        gitUrl: remoteUrl,
+        gitObjectKey: gitBundleObjectKey(projectId),
+        gitBranch: "main",
+      })
+      .catch(refuseTakenName);
     try {
       await cloneRemoteIntoProject(context, { projectId, remoteUrl, userId });
     } catch (cause) {
@@ -181,15 +178,14 @@ export const copyProject = createServerFn({ method: "POST" })
   .validator(id)
   .handler(async ({ context, data: projectId }) => {
     const organization = await requireOrganization(context);
-    const result = await duplicateProject(
+    const copy = await duplicateProject(
       context.db,
       context.s3,
       projectId,
       requireUser(context).id,
       organization.id,
     );
-    if (!result.ok) throw new RequestError(result.status, result.error);
-    return result.project.id;
+    return copy.id;
   });
 
 export const changeProject = createServerFn({ method: "POST" })
@@ -207,25 +203,22 @@ export const changeProject = createServerFn({ method: "POST" })
       }),
     ]),
   )
-  .handler(async ({ context, data: change }) => {
+  .handler(({ context, data: change }) => {
     const { db } = context;
     const { projectId } = change;
     const { id: userId } = requireUser(context);
-    const result = await (() => {
-      switch (change.action) {
-        case "rename":
-          return renameProject(db, projectId, userId, change.name);
-        case "tag":
-          return setProjectTags(db, projectId, userId, change.tags);
-        case "trash":
-          return trashProject(db, projectId, userId);
-        case "restore":
-          return restoreProject(db, projectId, userId);
-        case "delete":
-          return permanentlyDeleteProject(db, projectId, userId);
-      }
-    })();
-    if (!result.ok) throw new RequestError(result.status, result.error);
+    switch (change.action) {
+      case "rename":
+        return renameProject(db, projectId, userId, change.name);
+      case "tag":
+        return setProjectTags(db, projectId, userId, change.tags);
+      case "trash":
+        return trashProject(db, projectId, userId);
+      case "restore":
+        return restoreProject(db, projectId, userId);
+      case "delete":
+        return permanentlyDeleteProject(db, projectId, userId);
+    }
   });
 
 export type ProjectChange = Parameters<typeof changeProject>[0]["data"];

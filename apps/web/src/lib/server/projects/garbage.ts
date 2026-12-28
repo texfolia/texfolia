@@ -5,6 +5,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { and, eq, inArray, isNull, lte, notExists, sql } from "drizzle-orm";
 
+import { RequestError } from "#lib/request-error.ts";
 import { lockOrganizationWallet } from "#lib/server/billing/ledger.ts";
 import { discardDocuments } from "#lib/server/collaboration.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
@@ -51,7 +52,58 @@ export async function discardObjects(
     .onConflictDoNothing();
 }
 
-const projectPrefix = (projectId: string) => `projects/${projectId}/`;
+export const projectPrefix = (projectId: string) => `projects/${projectId}/`;
+
+const UPLOAD_LOST_AFTER_MS = 10 * 60_000;
+
+/**
+ * Queues source objects before they are uploaded, so that an upload which stops
+ * halfway leaves nothing behind. `keepUploads` takes them off the queue.
+ */
+export async function expectUploads(
+  db: Db,
+  opts: { organizationId: string; projectId: string; keys: string[] },
+) {
+  const deleteAfter = new Date(Date.now() + UPLOAD_LOST_AFTER_MS).toISOString();
+  await db.execute(sql`
+    insert into ${objectGarbage} (bucket, key, organization_id, project_id, delete_after)
+    select 'sources', key, ${opts.organizationId}, ${opts.projectId}::uuid, ${deleteAfter}::timestamptz
+    from unnest(${sql.param(opts.keys)}::text[]) as key
+    on conflict (bucket, key) do update
+    set delete_after = greatest(object_garbage.delete_after, excluded.delete_after)
+  `);
+}
+
+/**
+ * Keeps uploaded objects, in the transaction that refers to them. It holds the
+ * wallet lock, so an object that is still queued or in use was not deleted.
+ */
+export async function keepUploads(
+  tx: Transaction,
+  projectId: string,
+  keys: string[],
+) {
+  const queued = await tx
+    .delete(objectGarbage)
+    .where(
+      and(
+        eq(objectGarbage.bucket, "sources"),
+        sql`${objectGarbage.key} = any(${sql.param(keys)}::text[])`,
+      ),
+    )
+    .returning({ key: objectGarbage.key });
+  if (queued.length === keys.length) return;
+  const found = new Set<string | null>(queued.map(({ key }) => key));
+  const nodes = await tx
+    .select({ key: projectNode.objectKey })
+    .from(projectNode)
+    .where(
+      and(eq(projectNode.projectId, projectId), isNull(projectNode.deletedAt)),
+    );
+  for (const { key } of nodes) found.add(key);
+  if (!keys.every((key) => found.has(key)))
+    throw new RequestError(409, "The upload took too long. Try again.");
+}
 
 /** Queues everything a project stored, before its rows are deleted. */
 export async function discardProject(
@@ -180,26 +232,21 @@ async function collectProject(
         lte(objectGarbage.deleteAfter, new Date()),
       ),
     );
-  const [nodes, builds] = await Promise.all([
-    tx
-      .select({ key: projectNode.objectKey })
-      .from(projectNode)
-      .where(
-        and(
-          eq(projectNode.projectId, projectId),
-          isNull(projectNode.deletedAt),
-        ),
+  const nodes = await tx
+    .select({ key: projectNode.objectKey })
+    .from(projectNode)
+    .where(
+      and(eq(projectNode.projectId, projectId), isNull(projectNode.deletedAt)),
+    );
+  const builds = await tx
+    .select({ keys: projectJob.sourceKeys })
+    .from(projectJob)
+    .where(
+      and(
+        eq(projectJob.projectId, projectId),
+        eq(projectJob.status, "running"),
       ),
-    tx
-      .select({ keys: projectJob.sourceKeys })
-      .from(projectJob)
-      .where(
-        and(
-          eq(projectJob.projectId, projectId),
-          eq(projectJob.status, "running"),
-        ),
-      ),
-  ]);
+    );
   const live = new Set(nodes.map(({ key }) => key));
   const [remaining] = await tx
     .select({ id: project.id })

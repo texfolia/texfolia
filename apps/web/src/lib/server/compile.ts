@@ -191,9 +191,7 @@ export async function compileProject(opts: {
   signal?: AbortSignal;
 }): Promise<CompileResult> {
   const { db, projectId } = opts;
-  const stored = await checkpointDrafts(db, projectId);
-  if (!stored.ok) throw new CompileRefused(stored.error);
-
+  await checkpointDrafts(db, projectId);
   const { organizationId, job, nodes } = await pinSources(db, projectId);
   await announce(projectId, "project-changed");
   let build;
@@ -312,7 +310,6 @@ const buildPrefix = ({ projectId, id }: Pick<Job, "projectId" | "id">) =>
 function pinSources(db: Db, projectId: string) {
   return db.transaction(async (tx) => {
     const organizationId = await lockProjectStorage(tx, projectId);
-    if (!organizationId) throw new CompileRefused("Project not found");
     const nodes = await listProjectNodes(tx, projectId);
     const [job] = await tx
       .insert(projectJob)

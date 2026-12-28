@@ -27,25 +27,23 @@ export async function loadUserUsageMeters(
     });
   }
 
-  const [plan, caps, storageBytes, [usage]] = await Promise.all([
-    getOrganizationPlanTier(db, org.id),
-    getMeterSettings(db, org.id),
-    getOrganizationStorageBytes(db, org.id),
-    db
-      .select({
-        aiNanos: sql<string>`coalesce(sum(${creditEntry.quotedNanos}) filter (where ${creditEntry.meter} = 'ai'), 0)`,
-        compileSeconds: sql<string>`coalesce(sum(${creditEntry.units}) filter (where ${creditEntry.meter} = 'compile'), 0)`,
-      })
-      .from(creditEntry)
-      .where(
-        and(
-          eq(creditEntry.accountId, org.id),
-          eq(creditEntry.kind, "usage"),
-          eq(creditEntry.state, "settled"),
-          eq(creditEntry.periodStart, startOfCurrentBillingMonth()),
-        ),
+  const plan = await getOrganizationPlanTier(db, org.id);
+  const caps = await getMeterSettings(db, org.id);
+  const storageBytes = await getOrganizationStorageBytes(db, org.id);
+  const [usage] = await db
+    .select({
+      aiNanos: sql<string>`coalesce(sum(${creditEntry.quotedNanos}) filter (where ${creditEntry.meter} = 'ai'), 0)`,
+      compileSeconds: sql<string>`coalesce(sum(${creditEntry.units}) filter (where ${creditEntry.meter} = 'compile'), 0)`,
+    })
+    .from(creditEntry)
+    .where(
+      and(
+        eq(creditEntry.accountId, org.id),
+        eq(creditEntry.kind, "usage"),
+        eq(creditEntry.state, "settled"),
+        eq(creditEntry.periodStart, startOfCurrentBillingMonth()),
       ),
-  ]);
+    );
 
   const included = includedLimits(plan);
   return buildUsageMeters({

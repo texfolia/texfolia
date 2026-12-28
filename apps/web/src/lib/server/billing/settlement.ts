@@ -25,7 +25,7 @@ export async function settleBilling(db: Db) {
           await lockOrganizationWallet(tx, id);
           return accountForStorage(tx, id);
         });
-        if (result.ok && (result.settledNanos > 0n || !result.fullyFunded))
+        if (result.settledNanos > 0n || !result.fullyFunded)
           await refillWallet(db, id, getStripeClient());
       } catch (error) {
         failures++;

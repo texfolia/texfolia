@@ -169,41 +169,38 @@ export async function getAvailablePrepaidBalanceNanos(
   return BigInt(row?.balance ?? 0);
 }
 
+async function readMetadata(db: Db | Transaction, organizationId: string) {
+  const [org] = await db
+    .select({ metadata: organization.metadata })
+    .from(organization)
+    .where(eq(organization.id, organizationId));
+  return parseOrganizationMetadata(org?.metadata);
+}
+
+const parseAutoRefill = ({ autoRefill }: Record<string, unknown>) =>
+  v.parse(
+    v.fallback(autoRefillSchema, v.parse(autoRefillSchema, {})),
+    autoRefill,
+  );
+
 export async function readAutoRefillConfig(
   db: Db | Transaction,
   organizationId: string,
 ): Promise<AutoRefillConfig> {
-  const [org] = await db
-    .select({ metadata: organization.metadata })
-    .from(organization)
-    .where(eq(organization.id, organizationId))
-    .limit(1);
-  const meta = parseOrganizationMetadata(org?.metadata);
-  return v.parse(
-    v.fallback(autoRefillSchema, v.parse(autoRefillSchema, {})),
-    meta.autoRefill,
-  );
+  return parseAutoRefill(await readMetadata(db, organizationId));
 }
 
 export async function saveAutoRefillConfig(
   db: Db | Transaction,
   organizationId: string,
   patch: Partial<AutoRefillConfig>,
-): Promise<AutoRefillConfig> {
-  const current = await readAutoRefillConfig(db, organizationId);
-  const next: AutoRefillConfig = { ...current, ...patch };
-  const [org] = await db
-    .select({ metadata: organization.metadata })
-    .from(organization)
-    .where(eq(organization.id, organizationId))
-    .limit(1);
-  const meta = parseOrganizationMetadata(org?.metadata);
-  meta.autoRefill = next;
+) {
+  const metadata = await readMetadata(db, organizationId);
+  const autoRefill = { ...parseAutoRefill(metadata), ...patch };
   await db
     .update(organization)
-    .set({ metadata: JSON.stringify(meta) })
+    .set({ metadata: JSON.stringify({ ...metadata, autoRefill }) })
     .where(eq(organization.id, organizationId));
-  return next;
 }
 
 export async function reservePrepaidTopUp(
@@ -536,17 +533,19 @@ export async function hasInFlightAutoRefill(
   db: Db | Transaction,
   organizationId: string,
 ): Promise<boolean> {
-  const rows = await db
-    .select({ id: creditEntry.id, details: creditEntry.details })
+  const [refill] = await db
+    .select({ id: creditEntry.id })
     .from(creditEntry)
     .where(
       and(
         eq(creditEntry.accountId, organizationId),
         eq(creditEntry.kind, "top_up"),
         inArray(creditEntry.state, ["pending", "review"]),
+        sql`${creditEntry.details} ->> 'auto' = 'true'`,
       ),
-    );
-  return rows.some((r) => r.details?.auto === true);
+    )
+    .limit(1);
+  return !!refill;
 }
 
 /** Long enough for any model call. A run that is lost settles its own hold. */
