@@ -4,6 +4,7 @@ use lsp_types::{
     CodeAction, CodeActionKind, Diagnostic as LspDiagnostic, DiagnosticSeverity, NumberOrString,
     Position, Range, TextEdit as LspTextEdit, Uri, WorkspaceEdit,
 };
+use texfolia_core::Document;
 use texfolia_core::diagnostics::{
     Diagnostic as CoreDiagnostic, Fix, Location, RuleLevel, TextEdit as CoreTextEdit,
 };
@@ -11,43 +12,10 @@ use texfolia_core::diagnostics::{
 pub const SOURCE_NAME: &str = "texfolia";
 pub const CODE_ACTION_FIX_ALL_TEXFOLIA: &str = "source.fixAll.texfolia";
 
-/// Convert a 0-based UTF-16 LSP `Position` into a UTF-16 code unit offset in `units`.
-/// Clamps out-of-range lines to EOF and out-of-range columns to the end of that line.
-pub fn lsp_position_to_utf16_offset(units: &[u16], pos: Position) -> usize {
-    let target_line = pos.line as usize;
-    let target_char = pos.character as usize;
-
-    let mut line = 0usize;
-    let mut i = 0usize;
-    let mut line_start = 0usize;
-
-    while i < units.len() && line < target_line {
-        match units[i] {
-            13 if units.get(i + 1) == Some(&10) => {
-                i += 2;
-                line += 1;
-                line_start = i;
-            }
-            10 | 13 => {
-                i += 1;
-                line += 1;
-                line_start = i;
-            }
-            _ => i += 1,
-        }
-    }
-
-    if line < target_line {
-        return units.len();
-    }
-
-    // Find end of this line (before line terminator).
-    let mut line_end = line_start;
-    while line_end < units.len() && units[line_end] != 10 && units[line_end] != 13 {
-        line_end += 1;
-    }
-
-    line_start + target_char.min(line_end - line_start)
+/// The UTF-16 offset of an LSP `Position`. Clamps out-of-range lines to the end
+/// of the document and out-of-range columns to the end of their line.
+pub fn position_to_offset(doc: &Document<u16>, pos: Position) -> usize {
+    doc.offset_at(pos.line as usize, pos.character as usize)
 }
 
 /// Compute the LSP `Range` covering the entire UTF-16 document.
@@ -234,6 +202,8 @@ pub fn ranges_overlap(a: Range, b: Range) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use texfolia_core::Span;
+
     use super::*;
 
     #[test]
@@ -242,16 +212,22 @@ mod tests {
         // line 0: 'a' (0), '😀' (1..3 in UTF-16), 'b' (3), '\r' (4), '\n' (5)
         // line 1: 'c' (6), 'd' (7)
         let units: Vec<u16> = "a😀b\r\ncd".encode_utf16().collect();
-        assert_eq!(lsp_position_to_utf16_offset(&units, Position::new(0, 0)), 0);
-        assert_eq!(lsp_position_to_utf16_offset(&units, Position::new(0, 3)), 3);
+        let mut doc = Document::for_lint(units.clone());
+        let offset = |doc: &Document<u16>, line, character| {
+            position_to_offset(doc, Position::new(line, character))
+        };
+        assert_eq!(offset(&doc, 0, 0), 0);
+        assert_eq!(offset(&doc, 0, 3), 3);
         // Past EOL clamps to before \r\n (offset 4)
-        assert_eq!(
-            lsp_position_to_utf16_offset(&units, Position::new(0, 99)),
-            4
-        );
-        assert_eq!(lsp_position_to_utf16_offset(&units, Position::new(1, 0)), 6);
-        assert_eq!(lsp_position_to_utf16_offset(&units, Position::new(1, 2)), 8);
-        assert_eq!(lsp_position_to_utf16_offset(&units, Position::new(5, 0)), 8);
+        assert_eq!(offset(&doc, 0, 99), 4);
+        assert_eq!(offset(&doc, 1, 0), 6);
+        assert_eq!(offset(&doc, 1, 2), 8);
+        assert_eq!(offset(&doc, 5, 0), 8);
+
+        // Splitting the CRLF makes it two line breaks.
+        doc.replace(Span::new(5, 5), &[120]).unwrap();
+        assert_eq!(offset(&doc, 1, 9), 6);
+        assert_eq!(offset(&doc, 2, 1), 8);
 
         let full = full_document_range(&units);
         assert_eq!(full.start, Position::new(0, 0));
