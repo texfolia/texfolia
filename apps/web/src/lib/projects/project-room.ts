@@ -11,6 +11,7 @@ import {
 import { RequestError } from "#lib/request-error.ts";
 import { projectReviewsQuery } from "#lib/review/reviews.functions.ts";
 
+import { gitStatusQuery } from "./git.functions.ts";
 import type { ProjectWorkspaceState } from "./workspace-state.ts";
 
 /** Tells the project's room who has this tab open, and in which file they are. */
@@ -79,8 +80,10 @@ export function useProjectRoom(
     });
     socket.addEventListener("message", ({ data }: MessageEvent<string>) => {
       if (data === "reviews-changed") refreshReviews();
-      else if (data === "project-changed") refreshProject();
-      else workspace?.setPeople(JSON.parse(data) as Person[]);
+      else if (data === "project-changed") {
+        refreshProject();
+        void queryClient.invalidateQueries(gitStatusQuery(projectId));
+      } else workspace?.setPeople(JSON.parse(data) as Person[]);
     });
     return () => {
       document.removeEventListener("visibilitychange", onVisible);

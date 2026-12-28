@@ -433,7 +433,7 @@ test("the workspace is usable on a phone", async ({ page }) => {
 });
 
 test("Git commits and branches persist across requests", async ({ page }) => {
-  await createProject(page, "Versioned", article(sentence));
+  const editor = await createProject(page, "Versioned", article(sentence));
   await newFile(page, "one.tex");
   await newFile(page, "two.tex");
   const navigation = page.getByRole("navigation", {
@@ -497,4 +497,11 @@ test("Git commits and branches persist across requests", async ({ page }) => {
   await page.getByRole("option", { name: "main", exact: true }).click();
   await git.getByRole("button", { name: "Checkout", exact: true }).click();
   await expect(branch("main")).toBeVisible();
+
+  // The panel hears of an edit, without a click or a change of focus.
+  await expect(source).toBeHidden();
+  await page.getByRole("tab", { name: "main.tex", exact: true }).click();
+  await editor.click();
+  await page.keyboard.type("Edited. ");
+  await expect(source).toContainText("modified");
 });

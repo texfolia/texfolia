@@ -18,8 +18,10 @@ import {
   CopyObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   NoSuchKey,
+  NotFound,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -34,6 +36,7 @@ import {
   member,
   objectGarbage,
   organization,
+  project,
   projectJob,
   projectNode,
   user,
@@ -63,11 +66,17 @@ const s3 = Object.assign(new S3Client({ region: "none" }), {
       const stored = objects.get(command.input.Key!);
       if (!stored) throw new NoSuchKey({ message: "gone", $metadata: {} });
       return {
+        ETag: String(Bun.hash(stored)),
         Body: {
           transformToString: async () => new TextDecoder().decode(stored),
           transformToByteArray: async () => stored,
         },
       };
+    }
+    if (command instanceof HeadObjectCommand) {
+      const stored = objects.get(command.input.Key!);
+      if (!stored) throw new NotFound({ message: "gone", $metadata: {} });
+      return { ETag: String(Bun.hash(stored)) };
     }
     if (command instanceof ListObjectsV2Command) {
       const { Prefix, Bucket } = command.input;
@@ -116,15 +125,19 @@ void mock.module("partyserver", () => ({
 }));
 
 let remote = "";
+/** Runs before a request reaches the Git remote. */
+let beforeRemote: (() => Promise<unknown>) | null = null;
 // Mocking the module also replaces what this file imported from it.
 const { request } = webHttp;
 void mock.module("isomorphic-git/http/web", () => ({
   default: {
-    request: (options: Parameters<typeof request>[0]) =>
-      request({
+    request: async (options: Parameters<typeof request>[0]) => {
+      await beforeRemote?.();
+      return request({
         ...options,
         url: options.url.replace("https://github.com", remote),
-      }),
+      });
+    },
   },
 }));
 
@@ -135,7 +148,8 @@ const { listChanges, recordChange, revertChanges } =
   await import("../agent/changes");
 const { deleteOldBuilds, KEPT_BUILDS, latestBuilds } =
   await import("../compile");
-const { runGitOperation } = await import("../git");
+const { cloneRemoteIntoProject, runGitOperation } = await import("../git");
+const { gitBundleObjectKey } = await import("../git/bundle");
 const { BUILD_LOST_AFTER_MS, collectGarbage, withProjectObjects } =
   await import("./garbage");
 const { listUserProjects } = await import("./access");
@@ -284,6 +298,7 @@ describe.skipIf(!runDbTests)("project storage", () => {
 
   afterEach(() => {
     beforeRequest = null;
+    beforeRemote = null;
   });
 
   afterAll(async () => {
@@ -616,7 +631,7 @@ describe.skipIf(!runDbTests)("project storage", () => {
       MissingSourceObject,
     );
     await expect(
-      runGitOperation(services, { projectId: id, action: "status" }),
+      runGitOperation(services, { projectId: id, action: "diff" }),
     ).rejects.toThrow(node.objectKey!);
   });
 
@@ -793,6 +808,114 @@ describe.skipIf(!runDbTests)("project storage", () => {
     const typed = await get(etag);
     expect(await typed.text()).toBe("Typed");
     expect((await get(typed.headers.get("ETag")!)).status).toBe(304);
+  });
+
+  test("a branch can be created before the first commit", async () => {
+    const { id } = await create("One");
+    const run = (
+      action: Parameters<typeof runGitOperation>[1]["action"],
+      more = {},
+    ) => runGitOperation(services, { projectId: id, action, ...more });
+    await run("createBranch", { branch: "draft" });
+    expect(await run("status")).toMatchObject({ branch: "draft" });
+    await run("stage", { path: "main.tex" });
+    expect(await run("commit", { message: "One" })).toMatchObject({
+      branch: "draft",
+    });
+  });
+
+  test("a staged diff shows what the next commit would hold", async () => {
+    const created = await create("One\n");
+    const { id } = created;
+    const run = (
+      action: Parameters<typeof runGitOperation>[1]["action"],
+      more = {},
+    ) => runGitOperation(services, { projectId: id, action, ...more });
+    await run("stage", { path: "main.tex" });
+    await run("commit", { message: "One" });
+    await save(created, "One", "Two");
+    await run("stage", { path: "main.tex" });
+    await save(created, "Two", "Three");
+    const { diff } = (await run("diff", { staged: true })) as { diff: string };
+    expect(diff).toContain("-One\n+Two\n");
+    expect(await run("diff")).toMatchObject({
+      diff: expect.stringContaining("-One\n+Three\n"),
+    });
+  });
+
+  test("Git reads only the files that differ from what it has", async () => {
+    const paths = Array.from({ length: 20 }, (_, i) => `chapters/${i}.tex`);
+    const { id } = await createProjectWithFiles(db, s3, {
+      organizationId,
+      name: `Tracked ${crypto.randomUUID()}`,
+      files: paths.map((path) => ({ path, content: `${path}\n` })),
+    });
+    /** Runs Git, and lists what it asked of storage. */
+    const run = async (
+      action: Parameters<typeof runGitOperation>[1]["action"],
+      more = {},
+    ) => {
+      const sources: string[] = [];
+      const uploads: string[] = [];
+      beforeRequest = (command) => {
+        if (command instanceof PutObjectCommand)
+          uploads.push(command.input.Key!);
+        if (command instanceof GetObjectCommand)
+          sources.push(command.input.Key!);
+      };
+      const result = await runGitOperation(services, {
+        projectId: id,
+        action,
+        ...more,
+      });
+      beforeRequest = null;
+      return {
+        result,
+        sources: sources.filter((key) => key.includes("/sources/")),
+        uploads,
+      };
+    };
+    const staged = await run("stage", { paths });
+    expect(staged.sources).toHaveLength(paths.length);
+    expect(staged.uploads).toEqual([gitBundleObjectKey(id)]);
+    expect((await run("status")).result).toMatchObject({
+      changes: paths
+        .toSorted()
+        .map((path) => ({ path, staged: true, unstaged: false })),
+    });
+    await run("commit", { message: "All" });
+    expect(await run("status")).toMatchObject({
+      result: { changes: [] },
+      sources: [],
+      uploads: [],
+    });
+    expect(await run("stage", { path: paths[0] })).toMatchObject({
+      sources: [],
+      uploads: [],
+    });
+
+    const node = (await listProjectNodes(db, id)).find(
+      ({ path }) => path === paths[3],
+    )!;
+    await (await openRoom(`${id}:${node.id}`)).read();
+    await type(id, node.id, "chapters", "edited");
+    while (
+      !(await listProjectNodes(db, id)).some(({ draft }) => draft === true)
+    )
+      await Bun.sleep(5);
+    // Looking at the live text does not store it.
+    expect(await run("status")).toMatchObject({
+      result: { changes: [{ path: paths[3], status: "modified" }] },
+      sources: [],
+      uploads: [],
+    });
+    const { sources } = await run("stage", { path: paths[3] });
+    const edited = (await listProjectNodes(db, id)).find(
+      ({ path }) => path === paths[3],
+    )!;
+    expect(sources).toEqual([edited.objectKey!]);
+    expect((await run("commit", { message: "One" })).sources).toEqual([]);
+    expect((await run("status")).result).toMatchObject({ changes: [] });
   });
 
   test("an exported project is imported with what was just typed", async () => {
@@ -1165,6 +1288,186 @@ describe.skipIf(!runDbTests)("project storage", () => {
         branch: "main",
         branches: ["main"],
       });
+    });
+
+    describe("others work while Git waits for the remote", () => {
+      let other: Db;
+      beforeAll(async () => {
+        other = await createDb(DATABASE_URL);
+      });
+      afterAll(() => other.$client.end());
+
+      /** A project that pulled `main`, before its remote got `feature`. */
+      const pulled = async () => {
+        const name = crypto.randomUUID();
+        const work = join(root, `${name}-work`);
+        const bare = join(root, "owner", name);
+        await git(root, "init", "--bare", "-b", "main", bare);
+        await git(bare, "config", "http.receivepack", "true");
+        await git(root, "init", "-b", "main", work);
+        await writeFile(join(work, "main.tex"), "Text\n");
+        await git(work, "add", ".");
+        await git(work, "commit", "-m", "First");
+        await git(work, "push", bare, "main");
+        const { id } = await create("Text\n");
+        await deleteProjectNode(db, id, (await main(id)).id);
+        const run = (
+          action: Parameters<typeof runGitOperation>[1]["action"],
+          more = {},
+          from = db,
+        ) =>
+          runGitOperation(
+            { ...services, db: from },
+            { projectId: id, action, ...more },
+          );
+        await run("link", { remoteUrl: `https://github.com/owner/${name}` });
+        await run("pull");
+        await git(work, "push", bare, "main:feature");
+        const status = async () =>
+          (await run("status")) as {
+            branch: string;
+            branches: string[];
+            remoteBranches: string[];
+          };
+        return { id, run, status, bare };
+      };
+
+      test("a fetch keeps what they did", async () => {
+        const { run, status } = await pulled();
+        beforeRemote = async () => {
+          beforeRemote = null;
+          await run("createBranch", { branch: "theirs" }, other);
+        };
+        await run("fetch");
+        expect(await status()).toMatchObject({
+          branch: "theirs",
+          remoteBranches: ["feature"],
+        });
+      });
+
+      test("a push sends the commits that there were", async () => {
+        const { id, run, status, bare } = await pulled();
+        await addProjectFiles(db, s3, id, [{ path: "new.tex", content: "" }]);
+        await run("stage", { path: "new.tex" });
+        await run("commit", { message: "Second" });
+        beforeRemote = async () => {
+          beforeRemote = null;
+          await run("createBranch", { branch: "theirs" }, other);
+        };
+        expect(await run("push")).toMatchObject({ ok: true, branch: "main" });
+        expect((await status()).branch).toBe("theirs");
+        expect(await git(bare, "log", "--format=%s", "main")).toBe(
+          "Second\nFirst\n",
+        );
+
+        // The panel shows the message of what failed.
+        await git(bare, "config", "http.receivepack", "false");
+        expect(await run("push")).toMatchObject({
+          ok: false,
+          message: expect.stringContaining("403"),
+        });
+      });
+
+      test("a repository that never rests is left as it is", async () => {
+        const { run, status } = await pulled();
+        const branches = ["main"];
+        beforeRemote = async () => {
+          const branch = `theirs-${branches.length}`;
+          branches.push(branch);
+          await run("createBranch", { branch }, other);
+        };
+        await expect(run("fetch")).rejects.toMatchObject({ status: 409 });
+        expect((await status()).branches).toEqual(branches);
+      });
+    });
+
+    test("a clone gets one branch, and the others when they are used", async () => {
+      const work = join(root, "clone-work");
+      const bare = join(root, "owner/clone");
+      await git(root, "init", "--bare", "-b", "main", bare);
+      await git(bare, "config", "http.receivepack", "true");
+      await git(root, "init", "-b", "main", work);
+      const push = async (branch: string, path: string, text: string) => {
+        await writeFile(join(work, path), text);
+        await git(work, "add", ".");
+        await git(work, "commit", "-m", `Change ${path}`);
+        await git(work, "push", bare, branch);
+      };
+      await push("main", "main.tex", source);
+      await push("main", "notes.tex", "Notes\n");
+      await git(work, "checkout", "-b", "feature");
+      const large = Buffer.from(
+        crypto.getRandomValues(new Uint8Array(60_000)),
+      ).toString("base64");
+      await push("feature", "large.tex", large);
+      await git(work, "checkout", "main");
+
+      const { id } = await createProjectWithFiles(db, s3, {
+        organizationId,
+        name: `Clone ${crypto.randomUUID()}`,
+        files: [],
+      });
+      const remoteUrl = "https://github.com/owner/clone";
+      await db
+        .update(project)
+        .set({ gitUrl: remoteUrl, gitObjectKey: gitBundleObjectKey(id) })
+        .where(eq(project.id, id));
+      const inserted = spyOn(db.$client, "query");
+      await cloneRemoteIntoProject(services, { projectId: id, remoteUrl });
+      const inserts = inserted.mock.calls.filter(([query]) =>
+        JSON.stringify(query).includes('insert into \\"project_node\\"'),
+      );
+      inserted.mockRestore();
+      // Both files arrive in one statement.
+      expect(inserts).toHaveLength(1);
+      expect(objects.get(gitBundleObjectKey(id))!.length).toBeLessThan(50_000);
+      const run = (
+        action: Parameters<typeof runGitOperation>[1]["action"],
+        more = {},
+      ) => runGitOperation(services, { projectId: id, action, ...more });
+      const paths = async () =>
+        (await listProjectNodes(db, id)).map(({ path }) => path);
+      expect(await run("status")).toMatchObject({
+        branch: "main",
+        branches: ["main"],
+        remoteBranches: ["feature"],
+        changes: [],
+        commits: [
+          { message: "Change notes.tex" },
+          { message: "Change main.tex" },
+        ],
+      });
+
+      const created = { id, node: await main(id) };
+      await save(created, "Fourth", "Our");
+      await run("stage", { path: "main.tex" });
+      await run("commit", { message: "Ours" });
+      await run("createBranch", { branch: "ours" });
+      expect(await run("deleteBranch", { branch: "main" })).toMatchObject({
+        ok: true,
+      });
+      await run("createBranch", { branch: "alone" });
+      await save(created, "Our", "My");
+      await run("stage", { path: "main.tex" });
+      await run("commit", { message: "Mine" });
+      await run("switchBranch", { branch: "ours" });
+      expect(await run("deleteBranch", { branch: "alone" })).toMatchObject({
+        unmerged: true,
+      });
+
+      await run("switchBranch", { branch: "feature" });
+      expect(await paths()).toEqual(["large.tex", "main.tex", "notes.tex"]);
+      await run("switchBranch", { branch: "main" });
+      await save(created, "Fourth", "Our");
+      await run("stage", { path: "main.tex" });
+      await run("commit", { message: "Ours again" });
+      await push("main", "main.tex", source.replace("First", "Their"));
+      expect(await run("pull")).toMatchObject({ conflict: false });
+      expect((await readDocument(db, s3, id, await main(id))).text).toBe(
+        "Their line\nSecond line\nThird line\nOur line\n",
+      );
+      expect(await run("push")).toMatchObject({ ok: true });
+      expect(await git(bare, "show", "main:main.tex")).toContain("Our line");
     });
 
     test("keeps both changes when they are apart", async () => {
