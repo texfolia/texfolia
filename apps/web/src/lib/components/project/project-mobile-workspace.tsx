@@ -21,13 +21,13 @@ import {
   mainNodeOf,
   type MobilePage,
   pdfPathOf,
-  previewBuildOf,
   problemsOf,
 } from "#lib/projects/workspace-state.ts";
 
 import { ProjectBottomPanel } from "./project-bottom-panel.tsx";
 import { ProjectDockCreateEntry } from "./project-dock-create-entry.tsx";
 import { ProjectEditor } from "./project-editor.tsx";
+import { LiveStatus } from "./project-footer.tsx";
 import { ProjectPdfPanel } from "./project-pdf-panel.tsx";
 import { ProjectToolPanel } from "./project-tool-panel.tsx";
 import { toolIcons } from "./tool-icons.ts";
@@ -103,6 +103,9 @@ export function ProjectMobileWorkspace() {
             )}
           </div>
           <Page page={page} />
+          <div className={styles.status}>
+            <LiveStatus />
+          </div>
         </div>
 
         <div className={styles.floatingBarWrap}>
@@ -181,7 +184,8 @@ function Page({ page }: { page: MobilePage }) {
 function PdfPage() {
   const workspace = useWorkspace();
   const path = useProject(pdfPathOf);
-  const hasPdf = useProject((project) => Boolean(previewBuildOf(project)));
+  const hasPdf = useProject((project) => Boolean(project.builds.preview));
+  const canWrite = useProject((project) => project.canWrite);
   const compiling = useWorkspaceState((state) => state.compiling);
   if (hasPdf) return <ProjectPdfPanel path={path} />;
   return (
@@ -190,6 +194,7 @@ function PdfPage() {
       <Button
         size="sm"
         loading={compiling}
+        disabled={!canWrite}
         onClick={() => void compileProject(workspace)}
       >
         <Play aria-hidden="true" fill="currentColor" />

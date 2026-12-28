@@ -17,6 +17,7 @@ import {
 } from "#lib/projects/workspace-context.ts";
 import { problemsOf } from "#lib/projects/workspace-state.ts";
 
+import { preloadToolPanel } from "./project-tool-panel.tsx";
 import type { SidebarDrop } from "./sidebar-drag.ts";
 import { toolIcons } from "./tool-icons.ts";
 
@@ -135,6 +136,8 @@ function SidebarControls({
           data-moving={drop?.id === id ? "" : undefined}
           aria-controls={`sidebar-${side}`}
           className={styles.sidebarToggle}
+          onPointerEnter={() => preloadToolPanel(id)}
+          onFocus={() => preloadToolPanel(id)}
           onPointerDown={(event) =>
             workspace.dragToolPanel(id, event.nativeEvent, event.currentTarget)
           }
@@ -224,7 +227,7 @@ function ProblemCounts({ commands }: CommandProps) {
   );
 }
 
-function LiveStatus() {
+export function LiveStatus() {
   const status = useWorkspaceState(({ compiling, saving, statusText }) =>
     compiling ? "Compiling…" : saving ? "Saving…" : statusText,
   );

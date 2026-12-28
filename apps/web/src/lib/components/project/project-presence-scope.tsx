@@ -1,22 +1,43 @@
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useEffect } from "react";
 
+import { personColor } from "#lib/editor/person-color.ts";
 import {
+  useProject,
   useWorkspace,
   useWorkspaceState,
 } from "#lib/projects/workspace-context.ts";
+import { activeFileId } from "#lib/projects/workspace-state.ts";
 
-/** Frames the workspace in the color of the person being followed. */
+/**
+ * Opens the files that the person being followed goes to, and frames the
+ * workspace in their color. The editor of each file follows their cursor.
+ */
 export function ProjectPresenceScope({ children }: { children: ReactNode }) {
   const workspace = useWorkspace();
-  const following = useWorkspaceState(({ collaborators, followingName }) =>
-    collaborators.find(({ name }) => name === followingName),
+  const following = useWorkspaceState(({ collaborators, followingId }) =>
+    collaborators.find(({ clientId }) => clientId === followingId),
   );
+  // A file that was just created can be missing here for a moment.
+  const fileId = useProject(
+    ({ nodes }) => nodes.find(({ id }) => id === following?.nodeId)?.id,
+  );
+
+  useEffect(() => {
+    if (!fileId) return;
+    workspace.openFile(fileId);
+    const opened = workspace.store.subscribe(() => {
+      const active = activeFileId(workspace.state);
+      if (active && active !== fileId) workspace.stopFollowing();
+    });
+    return () => opened.unsubscribe();
+  }, [workspace, fileId]);
 
   return (
     <div
       className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden"
       style={
-        following && ({ "--follow-color": following.color } as CSSProperties)
+        following &&
+        ({ "--follow-color": personColor(following.userId) } as CSSProperties)
       }
     >
       {children}

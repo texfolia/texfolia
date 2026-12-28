@@ -88,6 +88,8 @@ export type EditorDiagnostic = {
 /** Where the selection is in the source, to keep it when the editor changes. */
 export interface SourceSelectionHandle {
   sourceSelection(): { anchor: number; head: number } | undefined;
+  /** Brings a place in the source into view, and leaves the selection alone. */
+  scrollTo(offset: number): void;
 }
 
 export interface CodeEditorProps {
@@ -211,7 +213,16 @@ export function CodeEditor(props: CodeEditorProps) {
 
   useImperativeHandle(
     ref,
-    () => ({ sourceSelection: () => view.current?.state.selection.main }),
+    () => ({
+      sourceSelection: () => view.current?.state.selection.main,
+      scrollTo: (offset) =>
+        view.current?.dispatch({
+          effects: EditorView.scrollIntoView(
+            Math.min(offset, view.current.state.doc.length),
+            { y: "nearest", yMargin: 80 },
+          ),
+        }),
+    }),
     [],
   );
 

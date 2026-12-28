@@ -2,7 +2,7 @@ import handler from "@tanstack/react-start/server-entry";
 
 import { settleBilling } from "#lib/server/billing/settlement.ts";
 import { collaborate } from "#lib/server/collaboration/connect.ts";
-import { failLostBuilds } from "#lib/server/compile.ts";
+import { deleteOldBuilds, failLostBuilds } from "#lib/server/compile.ts";
 import { withDb } from "#lib/server/db/index.ts";
 import { collectGarbage } from "#lib/server/projects/garbage.ts";
 import { createS3Client } from "#lib/server/storage.ts";
@@ -24,6 +24,7 @@ export default {
       withDb(settleBilling),
       withDb(async (db) => {
         await failLostBuilds(db, s3);
+        await deleteOldBuilds(db);
         await collectGarbage(db, s3);
       }),
     ]);

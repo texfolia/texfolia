@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
 
+import { readFile } from "node:fs/promises";
+
 import type { WebSocketRoute } from "@playwright/test";
 
 import {
@@ -93,6 +95,10 @@ test("a compiled PDF reaches other tabs and links to its source both ways", asyn
   page,
   context,
 }) => {
+  const maps: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/synctex/")) maps.push(request.url());
+  });
   const editor = await createProject(page, "Compiled", article(sentence));
   const peer = await openTab(context, page);
   await compile(page);
@@ -126,6 +132,7 @@ test("a compiled PDF reaches other tabs and links to its source both ways", asyn
   await expect
     .poll(() => page.evaluate(() => getSelection()?.toString()))
     .toContain(sentence);
+  expect(maps).toHaveLength(1);
 });
 
 test("a failed build keeps the last PDF, and the next good one replaces it", async ({
@@ -151,10 +158,13 @@ test("a failed build keeps the last PDF, and the next good one replaces it", asy
     timeout: 45_000,
   });
   expect(await stored(pdfs[0]!)).toBe(200);
+  const log = page.getByRole("region", { name: "Bottom panel" });
+  await expect(log).toContainText("! LaTeX Error: File `missing.tex'");
 
   await source.click();
   await editor.fill(article("A second version."));
   await compile(page);
+  await expect(log).toContainText("Output written on");
   await expect.poll(() => pdfs.length).toBe(2);
   expect(await stored(pdfs[1]!)).toBe(200);
   expect(await stored(pdfs[0]!)).toBe(404);
@@ -263,6 +273,12 @@ test("files and folders can be created, moved, uploaded and deleted", async ({
     exact: true,
   });
   await expect(peerChapter).toBeVisible();
+  const download = page.waitForEvent("download");
+  await treeMenu(page, "chapter.tex", "Download");
+  expect((await download).suggestedFilename()).toBe("chapter.tex");
+  expect(await readFile(await (await download).path(), "utf8")).toBe(
+    "This text follows the move.",
+  );
 
   const upload = await page.evaluateHandle(() => {
     const transfer = new DataTransfer();
@@ -292,8 +308,37 @@ test("files and folders can be created, moved, uploaded and deleted", async ({
   await expect(target).toHaveCount(0);
   await expect(page.getByLabel("Source for sources.bib")).toBeVisible();
   await file.dragTo(folder);
+  for (const tab of [page, peer])
+    await expect(
+      fileTree(tab)
+        .getByRole("treeitem", { name: "notes", exact: true })
+        .getByRole("treeitem", { name: "sources.bib", exact: true }),
+    ).toBeVisible();
+
+  const files = page.getByRole("region", {
+    name: "Project files",
+    exact: true,
+  });
+  const { height } = (await files.boundingBox())!;
+  await file.dragTo(files, { targetPosition: { x: 40, y: height - 20 } });
   await expect(
     peerFolder.getByRole("treeitem", { name: "sources.bib", exact: true }),
+  ).toBeHidden();
+  await expect(
+    fileTree(peer).getByRole("treeitem", { name: "sources.bib", exact: true }),
+  ).toBeVisible();
+
+  await folder.click();
+  await expect(
+    fileTree(page).getByRole("treeitem", { name: "chapter.tex", exact: true }),
+  ).toBeHidden();
+  await treeMenu(page, "notes", "New file…");
+  const nested = page.getByLabel("New file name", { exact: true });
+  await nested.fill("nested.tex");
+  await nested.press("Enter");
+  await expect(page.getByLabel("Source for notes/nested.tex")).toBeVisible();
+  await expect(
+    fileTree(page).getByRole("treeitem", { name: "nested.tex", exact: true }),
   ).toBeVisible();
 
   await treeMenu(page, "chapter.tex", "Delete");
@@ -324,6 +369,30 @@ test("panes split and close", async ({ page }) => {
   await expect(page.getByLabel("Source for main.tex")).toBeVisible();
 });
 
+test("a panel or dialog that did not load can be tried again", async ({
+  page,
+}) => {
+  const editor = await createProject(page, "Offline", article(sentence));
+  const code = /\/assets\/(?:review-panel|share-dialog)-.*\.js$/;
+  await page.route(code, (route) => route.abort());
+  await openPanel(page, "Review");
+  const failure = page.getByRole("alert").filter({ hasText: "did not load" });
+  await expect(failure).toBeVisible();
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const failed = page.getByRole("dialog", { name: "This did not load" });
+  await expect(failed).toBeVisible();
+  await expect(editor).toContainText(sentence);
+
+  await page.unroute(code);
+  await failed.getByRole("button", { name: "Try again" }).click();
+  const share = page.getByRole("dialog", { name: "Share this project" });
+  await share.getByRole("button", { name: "Close", exact: true }).click();
+  await failure.getByRole("button", { name: "Try again" }).click();
+  await expect(
+    page.getByText("No review items", { exact: true }),
+  ).toBeVisible();
+});
+
 test("the workspace is usable on a phone", async ({ page }) => {
   const editor = await createProject(
     page,
@@ -343,6 +412,17 @@ test("the workspace is usable on a phone", async ({ page }) => {
   ).toBeVisible();
   await panels.getByRole("button", { name: "Editor", exact: true }).click();
   await expect(editor).toBeVisible();
+
+  const status = page.getByRole("status").filter({ visible: true });
+  await editor.fill(article(String.raw`\input{missing}`));
+  await page.getByRole("button", { name: "Compile", exact: true }).click();
+  await expect(status.getByText("Compiling…", { exact: true })).toBeVisible();
+  await expect(status.getByText("LaTeX compilation failed")).toBeInViewport({
+    timeout: 45_000,
+  });
+  await panels.getByRole("button", { name: "Editor", exact: true }).click();
+  await editor.fill(article(sentence));
+  await compile(page);
 });
 
 test("Git commits and branches persist across requests", async ({ page }) => {

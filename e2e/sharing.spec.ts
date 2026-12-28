@@ -2,6 +2,8 @@ import {
   article,
   createProject,
   expect,
+  fileTree,
+  newFile,
   openPanel,
   runCommand,
   test,
@@ -33,6 +35,9 @@ test("a reviewer follows comments live but cannot edit", async ({
   await expect(peer.locator('.cm-content[contenteditable="true"]')).toHaveCount(
     0,
   );
+  await expect(
+    peer.getByRole("button", { name: "Compile", exact: true }),
+  ).toBeDisabled();
   await openPanel(peer, "Review");
   await expect(
     peer.getByText("No review items", { exact: true }),
@@ -53,6 +58,70 @@ test("a reviewer follows comments live but cannot edit", async ({
   await page.getByText("Closed", { exact: true }).click();
   await page.getByRole("button", { name: "Reopen", exact: true }).click();
   await expect(peerNote).toBeVisible();
+});
+
+test("following someone opens their file and keeps their cursor in view", async ({
+  page,
+  colleague: { page: peer, email },
+}) => {
+  const lines = Array.from({ length: 200 }, (_, i) => `Line ${i + 1}.`);
+  const editor = await createProject(
+    page,
+    "Followed",
+    article(lines.join("\n\n")),
+  );
+  const chapter = await newFile(page, "chapter.tex");
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Share this project" });
+  await dialog.getByLabel("Collaborator email").fill(email);
+  await dialog.getByLabel("Collaborator role").click();
+  await page.getByRole("option", { name: "Editor", exact: true }).click();
+  await dialog.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(dialog.getByText(email, { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+
+  await peer.goto(page.url());
+  const peerEditor = peer.getByLabel("Source for main.tex");
+  await peerEditor.click();
+  const follow = page.getByRole("button", { name: `Follow ${email}` });
+  const following = page.getByRole("button", { name: /^Following / });
+
+  // They are in different files, so only the project says where each one is.
+  await expect(chapter).toBeVisible();
+  await follow.click();
+  await expect(editor).toBeVisible();
+  await peerEditor.press("ControlOrMeta+End");
+  await expect(editor.getByText("Line 200.")).toBeInViewport();
+  await peerEditor.press("ControlOrMeta+Home");
+  await expect(editor.getByText("Line 1.", { exact: true })).toBeInViewport();
+  const open = (tab: typeof page, name: string) =>
+    fileTree(tab).getByRole("treeitem", { name, exact: true }).click();
+  await open(peer, "chapter.tex");
+  await expect(chapter).toBeVisible();
+  await expect(following).toBeVisible();
+
+  await chapter.hover();
+  await page.mouse.wheel(0, 100);
+  await expect(following).toHaveCount(0);
+  await open(peer, "main.tex");
+  await peerEditor.click();
+  await expect(chapter).toBeVisible();
+
+  await follow.click();
+  await expect(editor).toBeVisible();
+  await editor.press("End");
+  await expect(following).toHaveCount(0);
+  await follow.click();
+  await page.keyboard.press("Escape");
+  await expect(following).toHaveCount(0);
+  await follow.click();
+  await open(page, "chapter.tex");
+  await expect(following).toHaveCount(0);
+  await follow.click();
+  await expect(following).toBeVisible();
+  await peer.close();
+  await expect(follow).toHaveCount(0);
+  await expect(following).toHaveCount(0);
 });
 
 test("changing a role or removing someone takes effect while they edit", async ({

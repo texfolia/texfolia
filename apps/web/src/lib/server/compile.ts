@@ -1,7 +1,18 @@
 import { GetObjectCommand, NoSuchKey, type S3Client } from "@aws-sdk/client-s3";
 import { type CompileEngineName, CONFIG_FILENAME } from "@texfolia/latex";
 import { env } from "cloudflare:workers";
-import { and, desc, eq, isNotNull, lt } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 
 import {
   lockOrganizationWallet,
@@ -193,7 +204,6 @@ export async function compileProject(opts: {
   const { db, projectId } = opts;
   await checkpointDrafts(db, projectId);
   const { organizationId, job, nodes } = await pinSources(db, projectId);
-  await announce(projectId, "project-changed");
   let build;
   try {
     build = await describeBuild(opts, nodes);
@@ -442,6 +452,43 @@ export async function failLostBuilds(db: Db, sources: S3Client) {
     });
 }
 
+/** Finished builds whose log a project keeps, besides the one that has the PDF. */
+export const KEPT_BUILDS = 20;
+
+/**
+ * Deletes the records of older builds. Their files are gone or queued already:
+ * only the build that has the PDF still stores any.
+ */
+export async function deleteOldBuilds(db: Db) {
+  const ranked = db
+    .select({
+      id: projectJob.id,
+      position: sql<number>`row_number() over (
+        partition by ${projectJob.projectId}
+        order by ${projectJob.createdAt} desc
+      )`.as("position"),
+    })
+    .from(projectJob)
+    .where(
+      and(
+        inArray(projectJob.status, ["succeeded", "failed"]),
+        isNull(projectJob.objectKey),
+      ),
+    )
+    .as("ranked");
+  await db
+    .delete(projectJob)
+    .where(
+      inArray(
+        projectJob.id,
+        db
+          .select({ id: ranked.id })
+          .from(ranked)
+          .where(gt(ranked.position, KEPT_BUILDS)),
+      ),
+    );
+}
+
 export async function getCompileJob(db: Db, projectId: string, jobId: string) {
   const [job] = await db
     .select()
@@ -492,9 +539,49 @@ export async function listCompileJobs(db: Db, projectId: string, limit = 15) {
   return rows.map(serializeCompileJob);
 }
 
-function serializeCompileJob(row: typeof projectJob.$inferSelect) {
-  const projectId = row.projectId;
-  const timeline = row.timeline;
+/** What an open project shows of its builds. Logs are large, so they load apart. */
+export async function latestBuilds(db: Db, projectId: string) {
+  const newest = async (condition: SQL) => {
+    const jobs = await db
+      .select({
+        id: projectJob.id,
+        projectId: projectJob.projectId,
+        objectKey: projectJob.objectKey,
+        timeline: projectJob.timeline,
+      })
+      .from(projectJob)
+      .where(and(eq(projectJob.projectId, projectId), condition))
+      .orderBy(desc(projectJob.createdAt))
+      .limit(1);
+    return jobs.at(0);
+  };
+  const preview = await newest(isNotNull(projectJob.objectKey));
+  const finished = await newest(
+    inArray(projectJob.status, ["succeeded", "failed"]),
+  );
+  return {
+    /** The last good PDF, which stays when a later build fails. */
+    preview: preview ? artifactUrls(preview) : null,
+    finishedId: finished?.id ?? null,
+  };
+}
+
+function artifactUrls({
+  id,
+  projectId,
+  objectKey,
+  timeline,
+}: Pick<Job, "id" | "projectId" | "objectKey" | "timeline">) {
+  return {
+    pdfUrl: objectKey ? `/api/pdf/${projectId}/${id}` : undefined,
+    synctexUrl:
+      objectKey && timeline?.synctexKey
+        ? `/api/synctex/${projectId}/${id}`
+        : undefined,
+  };
+}
+
+function serializeCompileJob(row: Job) {
   return {
     id: row.id,
     status: row.status,
@@ -503,13 +590,9 @@ function serializeCompileJob(row: typeof projectJob.$inferSelect) {
     log: row.log ?? "",
     diagnostics: row.diagnostics ?? [],
     error: row.error,
-    pdfUrl: row.objectKey ? `/api/pdf/${projectId}/${row.id}` : undefined,
+    ...artifactUrls(row),
     sourceRevision: row.requestDigest ?? undefined,
-    stale: timeline?.stale ?? false,
-    synctexUrl:
-      row.objectKey && timeline?.synctexKey
-        ? `/api/synctex/${projectId}/${row.id}`
-        : undefined,
+    stale: row.timeline?.stale ?? false,
     createdAt: row.createdAt.toISOString(),
   };
 }

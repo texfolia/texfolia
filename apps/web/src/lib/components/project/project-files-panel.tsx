@@ -30,7 +30,6 @@ import {
 } from "#lib/projects/workspace-context.ts";
 import {
   pdfPathOf,
-  previewBuildOf,
   type ProjectWorkspaceState,
   type WorkspaceNode,
 } from "#lib/projects/workspace-state.ts";
@@ -120,12 +119,12 @@ function treeOf(nodes: readonly WorkspaceNode[]) {
   return roots;
 }
 
+/** The folder at a point. The project's root is null, and outside is undefined. */
 function folderIdAt(x: number, y: number) {
   for (const element of document.elementsFromPoint(x, y)) {
     const folder = element.closest<HTMLElement>("[data-folder-id]");
-    if (folder?.dataset.folderId) return folder.dataset.folderId;
+    if (folder) return folder.dataset.folderId || null;
   }
-  return null;
 }
 
 const hasFiles = ({ dataTransfer }: DragEvent) =>
@@ -135,12 +134,13 @@ const hasFiles = ({ dataTransfer }: DragEvent) =>
 interface FileTree {
   canWrite: boolean;
   collapsed: ReadonlySet<string>;
-  dropFolderId: string | null;
+  dropFolderId: string | null | undefined;
   renamingId: string | null;
   cutId: string | null;
   rename: (nodeId: string | null) => void;
   cut: (nodeId: string) => void;
   move: (nodeId: string, parentId: string | null) => Promise<void>;
+  create: (kind: "text" | "folder", parentId: string | null) => void;
   upload: (parentId: string | null) => void;
   confirmDelete: (node: WorkspaceNode) => void;
 }
@@ -151,13 +151,13 @@ export function ProjectFilesPanel() {
   const nodes = useProject((project) => project.nodes);
   const canWrite = useProject((project) => project.canWrite);
   const outputPath = useProject((project) =>
-    previewBuildOf(project) ? pdfPathOf(project) : null,
+    project.builds.preview ? pdfPathOf(project) : null,
   );
   const roots = useMemo(() => treeOf(nodes), [nodes]);
 
   const [renamingId, rename] = useState<string | null>(null);
   const [cutId, cut] = useState<string | null>(null);
-  const [dropFolderId, setDropFolderId] = useState<string | null>(null);
+  const [dropFolderId, setDropFolderId] = useState<string | null>();
   const [pendingDelete, confirmDelete] = useState<WorkspaceNode | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const uploadInput = useRef<HTMLInputElement>(null);
@@ -198,6 +198,10 @@ export function ProjectFilesPanel() {
       await moveNode(workspace, nodeId, { parentId });
       expand(parentId);
     },
+    create(kind, parentId) {
+      expand(parentId);
+      workspace.update({ createEntryRequest: { kind, parentId } });
+    },
     upload(parentId) {
       uploadParentId.current = parentId;
       uploadInput.current?.click();
@@ -217,11 +221,13 @@ export function ProjectFilesPanel() {
     const options = { capture: true, signal: drag.signal };
     const finish = () => {
       drag.abort();
-      setDropFolderId(null);
+      setDropFolderId(undefined);
     };
     const targetAt = (x: number, y: number) => {
       const folderId = folderIdAt(x, y);
-      return folderId === nodeId ? null : folderId;
+      const stays =
+        folderId === nodeId || folderId === workspace.node(nodeId)?.parentId;
+      return stays ? undefined : folderId;
     };
     window.addEventListener(
       "pointermove",
@@ -233,8 +239,9 @@ export function ProjectFilesPanel() {
       ({ clientX, clientY }) => {
         finish();
         const hasMoved = Math.hypot(clientX - startX, clientY - startY) >= 4;
-        const folderId = hasMoved && targetAt(clientX, clientY);
-        if (folderId) void tree.move(nodeId, folderId);
+        const folderId = targetAt(clientX, clientY);
+        if (hasMoved && folderId !== undefined)
+          void tree.move(nodeId, folderId);
       },
       options,
     );
@@ -271,6 +278,7 @@ export function ProjectFilesPanel() {
         className={styles.root}
         role="region"
         aria-label="Project files"
+        data-folder-id=""
         onKeyDown={onKeyDown}
         onPointerDown={startMove}
         onDragOver={(event) => {
@@ -285,15 +293,18 @@ export function ProjectFilesPanel() {
             !(relatedTarget instanceof Node) ||
             !currentTarget.contains(relatedTarget)
           )
-            setDropFolderId(null);
+            setDropFolderId(undefined);
         }}
         onDrop={(event) => {
           if (!hasFiles(event)) return;
           event.preventDefault();
-          setDropFolderId(null);
+          setDropFolderId(undefined);
           const { files } = event.dataTransfer;
           if (canWrite && files.length)
-            void uploadFiles(files, folderIdAt(event.clientX, event.clientY));
+            void uploadFiles(
+              files,
+              folderIdAt(event.clientX, event.clientY) ?? null,
+            );
         }}
       >
         <input
@@ -308,7 +319,10 @@ export function ProjectFilesPanel() {
           }}
         />
 
-        <div className={styles.scroll}>
+        <div
+          className={styles.scroll}
+          data-drop-target={dropFolderId === null ? "" : undefined}
+        >
           <Tree.Root
             aria-label="Project files"
             expanded={nodes.flatMap(({ id, kind }) =>
@@ -382,10 +396,13 @@ function FileItem({ node, tree }: { node: TreeNode; tree: FileTree }) {
   return (
     <Menu.Root>
       <Menu.ContextTrigger className={styles.contextTrigger}>
-        <Tree.Item value={node.id} branch={isFolder}>
+        <Tree.Item
+          value={node.id}
+          branch={isFolder}
+          data-folder-id={isFolder ? node.id : undefined}
+        >
           <Tree.Label
             data-node-id={node.id}
-            data-folder-id={isFolder ? node.id : undefined}
             data-selected={selected ? "" : undefined}
             data-drop-target={tree.dropFolderId === node.id ? "" : undefined}
             className={styles.row}
@@ -492,8 +509,6 @@ function FileMenu({ node, tree }: { node: WorkspaceNode; tree: FileTree }) {
   const isFolder = node.kind === "folder";
   const { canWrite, cutId } = tree;
   const parentId = isFolder ? node.id : node.parentId;
-  const create = (kind: "text" | "folder") =>
-    workspace.update({ createEntryRequest: { kind } });
 
   return (
     <Menu.Content finalFocus={tree.renamingId === node.id ? "none" : "trigger"}>
@@ -519,10 +534,16 @@ function FileMenu({ node, tree }: { node: WorkspaceNode; tree: FileTree }) {
       )}
       {canWrite && (
         <>
-          <Menu.Item value="new-file" onSelect={() => create("text")}>
+          <Menu.Item
+            value="new-file"
+            onSelect={() => tree.create("text", parentId)}
+          >
             New file…
           </Menu.Item>
-          <Menu.Item value="new-folder" onSelect={() => create("folder")}>
+          <Menu.Item
+            value="new-folder"
+            onSelect={() => tree.create("folder", parentId)}
+          >
             New folder…
           </Menu.Item>
           <Menu.Item value="upload" onSelect={() => tree.upload(parentId)}>
@@ -548,12 +569,12 @@ function FileMenu({ node, tree }: { node: WorkspaceNode; tree: FileTree }) {
       {!isFolder && (
         <Menu.Item
           value="download"
-          onSelect={() => {
-            window.open(
-              `/api/sources/${workspace.projectId}/${node.id}`,
-              "_blank",
-            );
-          }}
+          render={
+            <a
+              href={`/api/sources/${workspace.projectId}/${node.id}`}
+              download={node.name}
+            />
+          }
         >
           Download
         </Menu.Item>
