@@ -212,20 +212,22 @@ function LimitsForm({
               defaultValue={limits.storageBytes?.toString()}
             />
           </Field.Root>
+        </div>
+        <div className="flex items-start gap-3">
           <Button type="submit" size="sm" loading={save.isPending}>
             Save limits
           </Button>
+          <Alert.Message variant="error">
+            {save.error &&
+              requestErrorMessage(
+                save.error,
+                "Enter nonnegative whole numbers for compile seconds and storage bytes.",
+              )}
+          </Alert.Message>
+          <Alert.Message variant="success">
+            {save.isSuccess && "Usage settings saved."}
+          </Alert.Message>
         </div>
-        <Alert.Notice variant="error">
-          {save.error &&
-            requestErrorMessage(
-              save.error,
-              "Enter nonnegative whole numbers for compile seconds and storage bytes.",
-            )}
-        </Alert.Notice>
-        <Alert.Notice variant="success">
-          {save.isSuccess && "Usage settings saved."}
-        </Alert.Notice>
       </form>
     </SettingsSection>
   );

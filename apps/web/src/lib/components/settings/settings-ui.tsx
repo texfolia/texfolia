@@ -1,20 +1,50 @@
 import { FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import type { ReactNode } from "react";
 
+import { cn } from "../ui/cn.ts";
 import * as Field from "../ui/field.tsx";
 import * as Frame from "../ui/frame.tsx";
+
+/**
+ * What a page is for, or what went wrong on it. They share one place, as large
+ * as the longer of them, so an error does not push the page down.
+ */
+function PageDescription({
+  error,
+  className,
+  children,
+}: {
+  error?: ReactNode;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn("grid *:col-start-1 *:row-start-1", className)}>
+      <p className={error ? "invisible" : "text-muted-foreground"}>
+        {children}
+      </p>
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** A page of forms and lists, under its title. */
 export function SettingsPage({
   title,
   description,
   breadcrumb,
+  error,
   actions,
   children,
 }: {
   title: string;
   description: ReactNode;
   breadcrumb?: ReactNode;
+  error?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -24,9 +54,9 @@ export function SettingsPage({
         <div className="flex flex-col gap-1">
           {breadcrumb}
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-          <p className="text-muted-foreground text-[0.8125rem]">
+          <PageDescription error={error} className="text-[0.8125rem]">
             {description}
-          </p>
+          </PageDescription>
         </div>
         {actions && (
           <div className="flex flex-wrap items-center gap-2">{actions}</div>
@@ -98,15 +128,9 @@ export function PreferencesPage({
   return (
     <div className="@container mx-auto w-full max-w-[52rem] text-sm">
       <h1 className="text-2xl font-medium tracking-tight">{title}</h1>
-      <p className="text-muted-foreground mt-1.5 mb-9 text-sm">{description}</p>
-      {error && (
-        <p
-          role="alert"
-          className="border-border text-destructive mb-4 border-b pb-2 text-sm"
-        >
-          {error}
-        </p>
-      )}
+      <PageDescription error={error} className="mt-1.5 mb-9 text-sm">
+        {description}
+      </PageDescription>
       {children}
     </div>
   );

@@ -76,7 +76,7 @@ export function cachedLatexMacros(
 
 type CursorPreviewState = {
   range: MathRange;
-  result: MathRenderResult | null;
+  result: MathRenderResult;
 } | null;
 
 const setCursorPreview = StateEffect.define<CursorPreviewState>();
@@ -88,17 +88,9 @@ const HOVER_DELAY_MS = 280;
 
 function renderPreviewContent(
   container: HTMLElement,
-  result: MathRenderResult | null,
+  result: MathRenderResult,
 ) {
   container.replaceChildren();
-  if (!result) {
-    const loading = document.createElement("span");
-    loading.className = "cm-mathPreviewStatus";
-    loading.textContent = "Rendering equation…";
-    container.appendChild(loading);
-    return;
-  }
-
   if (result.ok) {
     const formula = document.createElement("div");
     formula.className = "cm-mathPreviewFormula";
@@ -115,7 +107,7 @@ function renderPreviewContent(
   container.appendChild(error);
 }
 
-function createPreviewDom(result: MathRenderResult | null): HTMLElement {
+function createPreviewDom(result: MathRenderResult): HTMLElement {
   const dom = document.createElement("div");
   dom.className = "cm-mathPreview";
   dom.setAttribute("aria-label", "Equation preview");
@@ -290,10 +282,8 @@ export function mathPreview(options: MathPreviewOptions = {}): Extension {
             return;
           }
 
-          // Show loading state while KaTeX chunk is fetched on first use.
-          this.view.dispatch({
-            effects: setCursorPreview.of({ range, result: null }),
-          });
+          // KaTeX loads on first use. The preview waits for it, because one
+          // that said so would then grow over the lines above the equation.
           void renderLatexMath(range, macros).then((result) => {
             if (requestId !== this.requestId || !this.view.dom.isConnected) {
               return;
@@ -393,10 +383,6 @@ export function mathPreview(options: MathPreviewOptions = {}): Extension {
     },
     ".cm-mathPreviewFormula .katex-display": {
       margin: "0.25em 0",
-    },
-    ".cm-mathPreviewStatus": {
-      color: "var(--muted-foreground)",
-      fontSize: "12px",
     },
     ".cm-mathPreviewError": {
       color: "var(--destructive)",

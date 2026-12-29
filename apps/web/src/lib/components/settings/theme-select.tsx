@@ -15,7 +15,6 @@ import {
   SelectItemText,
   SelectList,
   SelectValue,
-  SelectValueIcon,
 } from "@ui-sdk/react/select";
 import { Check } from "lucide-react";
 import type { CSSProperties } from "react";
@@ -28,7 +27,10 @@ import {
   variantName,
 } from "#lib/editor/themes/catalog.ts";
 import type { Mode } from "#lib/editor/themes/roles.ts";
-import { resolveVariant } from "#lib/editor/themes/themes.ts";
+import {
+  type ResolvedTheme,
+  resolveVariant,
+} from "#lib/editor/themes/themes.ts";
 
 import { Trigger } from "../ui/select.tsx";
 
@@ -52,6 +54,25 @@ const optionsByMode = {
 
 const chips = ["primary", "keyword", "string", "type"] as const;
 
+function Swatch({ colors }: Pick<ResolvedTheme, "colors">) {
+  return (
+    <span
+      className={styles.swatch}
+      aria-hidden="true"
+      style={
+        {
+          "--swatch-background": colors.background,
+          "--swatch-foreground": colors.foreground,
+        } as CSSProperties
+      }
+    >
+      {chips.map((role) => (
+        <span key={role} style={{ background: colors[role] }} />
+      ))}
+    </span>
+  );
+}
+
 export function ThemeSelect({
   mode,
   label,
@@ -68,6 +89,7 @@ export function ThemeSelect({
   onClose: () => void;
 }) {
   const options = optionsByMode[mode];
+  const chosen = options.find((option) => option.value === value);
   return (
     <Select
       items={options}
@@ -81,7 +103,8 @@ export function ThemeSelect({
       }}
     >
       <Trigger aria-label={label} className={styles.trigger}>
-        <SelectValueIcon />
+        {/* `SelectValueIcon` is empty until the list is in the browser. */}
+        {chosen && <Swatch colors={chosen.colors} />}
         <SelectValue />
       </Trigger>
       <SelectContent className={styles.content}>
@@ -101,19 +124,7 @@ export function ThemeSelect({
                   className={styles.item}
                 >
                   <SelectItemIcon>
-                    <span
-                      className={styles.swatch}
-                      style={
-                        {
-                          "--swatch-background": colors.background,
-                          "--swatch-foreground": colors.foreground,
-                        } as CSSProperties
-                      }
-                    >
-                      {chips.map((role) => (
-                        <span key={role} style={{ background: colors[role] }} />
-                      ))}
-                    </span>
+                    <Swatch colors={colors} />
                   </SelectItemIcon>
                   <SelectItemText className="min-w-0 flex-1 truncate">
                     {label}

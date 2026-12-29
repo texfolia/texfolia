@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  type UseMutationResult,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowDownToLine,
@@ -12,7 +17,7 @@ import {
 import { type FormEvent, useState } from "react";
 
 import * as Alert from "#lib/components/ui/alert.tsx";
-import { Badge } from "#lib/components/ui/badge.tsx";
+import { Badge, CountBadge } from "#lib/components/ui/badge.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
 import { ConfirmDialog } from "#lib/components/ui/confirm-dialog.tsx";
 import * as Empty from "#lib/components/ui/empty.tsx";
@@ -27,6 +32,7 @@ import { saveProject } from "#lib/projects/build.ts";
 import { changeGit, gitStatusQuery } from "#lib/projects/git.functions.ts";
 import { useProject, useWorkspace } from "#lib/projects/workspace-context.ts";
 import { RequestError, requestErrorMessage } from "#lib/request-error.ts";
+import { useLastShown } from "#lib/use-last-shown.ts";
 
 import styles from "./git-panel.module.css";
 
@@ -68,7 +74,14 @@ export function GitPanel() {
     if (!running) operation.mutate(data, { onSuccess });
   };
 
-  const { changes = [], commits = [], branch = "main" } = status.data ?? {};
+  const { projectId } = useWorkspace();
+  const suggestion = useMutation({
+    mutationFn: () => suggestCommitMessage(projectId),
+  });
+
+  const knownBranch = useProject((project) => project.gitBranch);
+  const { changes = [], commits = [] } = status.data ?? {};
+  const branch = status.data?.branch ?? knownBranch ?? "main";
   const { data: result, error } = operation;
   const diff = result && "diff" in result ? result.diff : undefined;
   const notice =
@@ -78,6 +91,11 @@ export function GitPanel() {
       : ["message" in result && result.message, "note" in result && result.note]
           .filter(Boolean)
           .join(" "));
+  const problem = error
+    ? requestErrorMessage(error, "Network error.")
+    : status.error
+      ? requestErrorMessage(status.error, "Could not load Git status.")
+      : suggestion.error?.message;
 
   return (
     <section aria-label="Git repository" className={styles.root}>
@@ -89,20 +107,18 @@ export function GitPanel() {
           </Badge>
         </div>
         <div className={styles.headerActions}>
-          {status.data && (
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              disabled={Boolean(running)}
-              loading={running?.action === "diff"}
-              onClick={() => run({ action: "diff" })}
-              title="Show diff"
-            >
-              <FileDiff aria-hidden="true" />
-              <span>Diff</span>
-            </Button>
-          )}
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            disabled={!status.data || Boolean(running)}
+            loading={running?.action === "diff"}
+            onClick={() => run({ action: "diff" })}
+            title="Show diff"
+          >
+            <FileDiff aria-hidden="true" />
+            <span>Diff</span>
+          </Button>
           <Button
             type="button"
             size="icon-xs"
@@ -120,28 +136,19 @@ export function GitPanel() {
         <ScrollArea.Viewport>
           <ScrollArea.Content>
             <div className={styles.body}>
-              <Alert.Notice variant="error">
-                {error
-                  ? requestErrorMessage(error, "Network error.")
-                  : status.error &&
-                    requestErrorMessage(
-                      status.error,
-                      "Could not load Git status.",
-                    )}
-              </Alert.Notice>
-              <Alert.Notice variant="info">{notice}</Alert.Notice>
-
               <Tabs.Root defaultValue="changes">
                 <Tabs.List variant="underline">
-                  <Tabs.Tab value="changes">
+                  <Tabs.Tab value="changes" className="px-2">
                     Changes
-                    <Count of={changes} />
+                    <CountBadge count={changes.length} />
                   </Tabs.Tab>
-                  <Tabs.Tab value="history">
+                  <Tabs.Tab value="history" className="px-2">
                     History
-                    <Count of={commits} />
+                    <CountBadge count={commits.length} />
                   </Tabs.Tab>
-                  <Tabs.Tab value="remote">Remote</Tabs.Tab>
+                  <Tabs.Tab value="remote" className="px-2">
+                    Remote
+                  </Tabs.Tab>
                 </Tabs.List>
 
                 <Tabs.Panel value="changes" className="pt-3">
@@ -154,17 +161,35 @@ export function GitPanel() {
                         run={run}
                       />
                     )}
-                    {canWrite && <CommitForm running={running} run={run} />}
-                    <div className={styles.section}>
-                      <Changes
-                        changes={changes}
-                        canWrite={canWrite}
+                    {canWrite && (
+                      <CommitForm
                         running={running}
                         run={run}
+                        suggestion={suggestion}
                       />
-                      {diff && <pre className={styles.diff}>{diff}</pre>}
-                    </div>
-                    {canWrite && (
+                    )}
+                    {/* The list can be any length, so nothing goes below it yet. */}
+                    {status.isPending ? (
+                      <div className={styles.section}>
+                        <div className={`${styles.sectionTitle} leading-6`}>
+                          Working tree
+                        </div>
+                        <p className={styles.muted} role="status">
+                          Loading…
+                        </p>
+                      </div>
+                    ) : (
+                      <div className={styles.section}>
+                        <Changes
+                          changes={changes}
+                          canWrite={canWrite}
+                          running={running}
+                          run={run}
+                        />
+                        {diff && <pre className={styles.diff}>{diff}</pre>}
+                      </div>
+                    )}
+                    {canWrite && !status.isPending && (
                       <Branches
                         status={status.data}
                         running={running}
@@ -195,16 +220,16 @@ export function GitPanel() {
         </ScrollArea.Viewport>
         <ScrollArea.Scrollbar orientation="vertical" />
       </ScrollArea.Root>
-    </section>
-  );
-}
 
-function Count({ of: items }: { of: readonly unknown[] }) {
-  if (items.length === 0) return null;
-  return (
-    <Badge variant="secondary" size="sm">
-      {items.length}
-    </Badge>
+      {/* At the end, so that an answer does not move the button it is for. */}
+      {(problem || notice) && (
+        <div className="shrink-0 border-t p-3">
+          <Alert.Notice variant={problem ? "error" : "info"}>
+            {problem || notice}
+          </Alert.Notice>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -264,15 +289,20 @@ function Merge({
   );
 }
 
-function CommitForm({ running, run }: GitFormProps) {
-  const { projectId } = useWorkspace();
+function CommitForm({
+  running,
+  run,
+  suggestion,
+}: GitFormProps & { suggestion: UseMutationResult<string, Error, void> }) {
   const [message, setMessage] = useState("");
-  const suggestion = useMutation({
-    mutationFn: () => suggestCommitMessage(projectId),
-    onSuccess: (suggested) =>
-      // What was typed while waiting is not replaced.
-      setMessage((current) => (current === message ? suggested : current)),
-  });
+
+  function suggest() {
+    suggestion.mutate(undefined, {
+      onSuccess: (suggested) =>
+        // What was typed while waiting is not replaced.
+        setMessage((current) => (current === message ? suggested : current)),
+    });
+  }
 
   function commit(event: FormEvent) {
     event.preventDefault();
@@ -293,7 +323,6 @@ function CommitForm({ running, run }: GitFormProps) {
           placeholder="Describe your changes…"
         />
       </Field.Root>
-      <Alert.Notice variant="error">{suggestion.error?.message}</Alert.Notice>
       <Button
         type="submit"
         size="sm"
@@ -308,7 +337,7 @@ function CommitForm({ running, run }: GitFormProps) {
         variant="outline"
         loading={suggestion.isPending}
         disabled={Boolean(running)}
-        onClick={() => suggestion.mutate()}
+        onClick={suggest}
       >
         Suggest message
       </Button>
@@ -397,6 +426,7 @@ function Branches({
     name: string;
     unmerged: boolean;
   } | null>(null);
+  const shownDeleting = useLastShown(deleting);
   const selected = chosen ?? branch;
 
   function remove({ name, unmerged }: NonNullable<typeof deleting>) {
@@ -490,16 +520,16 @@ function Branches({
           if (!open) setDeleting(null);
         }}
         title={
-          deleting?.unmerged
-            ? `${deleting.name} is not merged`
-            : `Delete ${deleting?.name ?? "branch"}?`
+          shownDeleting?.unmerged
+            ? `${shownDeleting.name} is not merged`
+            : `Delete ${shownDeleting?.name ?? "branch"}?`
         }
         description={
-          deleting?.unmerged
+          shownDeleting?.unmerged
             ? "It has commits that are on no other branch. Deleting it loses them."
             : "This deletes the branch from this project. The remote keeps its copy."
         }
-        action={deleting?.unmerged ? "Delete anyway" : "Delete branch"}
+        action={shownDeleting?.unmerged ? "Delete anyway" : "Delete branch"}
         onConfirm={() => deleting && remove(deleting)}
       />
     </div>

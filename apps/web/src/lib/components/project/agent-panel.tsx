@@ -218,12 +218,6 @@ export function AgentPanel({ threadId }: { threadId: string }) {
         </div>
       </header>
 
-      {problem && (
-        <div className={styles.alertWrap}>
-          <Alert.Notice variant="error">{problem}</Alert.Notice>
-        </div>
-      )}
-
       <ChatSettingsForm
         settings={settings}
         canSave={Boolean(thread) && owned && !chat.isLoading}
@@ -308,6 +302,13 @@ export function AgentPanel({ threadId }: { threadId: string }) {
               Try again
             </Button>
           )}
+        </div>
+      )}
+
+      {/* The messages give way to it, and keep their end in view. */}
+      {problem && (
+        <div className={styles.alertWrap}>
+          <Alert.Notice variant="error">{problem}</Alert.Notice>
         </div>
       )}
 
@@ -609,7 +610,7 @@ function ModelSelect({
       <Select.Trigger
         size="sm"
         aria-label="Agent model"
-        className={styles.modelSelect}
+        className={`${styles.modelSelect} w-42`}
       >
         <Select.Value
           placeholder={
@@ -764,13 +765,13 @@ function Composer({
           {onStop ? (
             <Button
               type="button"
-              size="xs"
+              size="icon-sm"
               variant="outline"
+              aria-label="Stop"
               disabled={disabled}
               onClick={onStop}
             >
               <Square aria-hidden="true" fill="currentColor" />
-              <span>Stop</span>
             </Button>
           ) : (
             <Button

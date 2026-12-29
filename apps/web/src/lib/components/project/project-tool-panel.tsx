@@ -54,9 +54,11 @@ export function ProjectToolPanel({ id }: { id: ToolPanelId }) {
   return (
     <Suspense
       fallback={
-        <p className={styles.muted} role="status">
-          Loading…
-        </p>
+        <div className={styles.panel}>
+          <p className={styles.muted} role="status">
+            Loading…
+          </p>
+        </div>
       }
     >
       <Panel />

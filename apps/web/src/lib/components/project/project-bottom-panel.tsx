@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 
-import { Badge } from "#lib/components/ui/badge.tsx";
+import { Badge, CountBadge } from "#lib/components/ui/badge.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
 import * as Tabs from "#lib/components/ui/tabs.tsx";
 import * as Tooltip from "#lib/components/ui/tooltip.tsx";
@@ -65,11 +65,7 @@ export function ProjectBottomPanel() {
           >
             <Tabs.Tab value="problems">
               Problems
-              {problems.length > 0 && (
-                <Badge variant="secondary" size="sm">
-                  {problems.length}
-                </Badge>
-              )}
+              <CountBadge count={problems.length} />
             </Tabs.Tab>
             <Tabs.Tab value="output">Output</Tabs.Tab>
           </Tabs.List>

@@ -154,15 +154,14 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
             />
           </LabeledField>
         )}
-        {create.isError && (
-          <Alert.Notice variant="error">
-            {requestErrorMessage(
-              create.error,
-              "The project could not be created. Try again.",
-            )}
-          </Alert.Notice>
-        )}
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex items-start justify-end gap-2 pt-1">
+          <Alert.Message variant="error">
+            {create.isError &&
+              requestErrorMessage(
+                create.error,
+                "The project could not be created. Try again.",
+              )}
+          </Alert.Message>
           <Button variant="outline" onClick={onCancel}>
             Cancel
           </Button>

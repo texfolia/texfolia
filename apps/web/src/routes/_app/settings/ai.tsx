@@ -54,11 +54,20 @@ function AiPage() {
         <SettingsSection title="Assistant" flush>
           <SettingsItem
             title="Default AI model"
-            detail="Preferred model for new project agent chats."
+            detail={
+              catalog.isError || catalog.data?.length === 0 ? (
+                <span role="alert" className="text-destructive">
+                  No compatible Workers AI models are available.
+                </span>
+              ) : (
+                "Preferred model for new project agent chats."
+              )
+            }
           >
             <OptionSelect
               aria-label="Default AI model"
               placeholder="Choose model"
+              className="w-60 max-w-full"
               disabled={!catalog.isSuccess}
               options={[
                 { value: "", label: "Use the agent default" },
@@ -109,21 +118,17 @@ function AiPage() {
           ))}
         </SettingsSection>
 
-        <Alert.Notice variant="error">
-          {(catalog.isError || catalog.data?.length === 0) &&
-            "No compatible Workers AI models are available."}
-        </Alert.Notice>
-        <Alert.Notice variant="error">
-          {save.isError &&
-            requestErrorMessage(save.error, "Could not save AI preferences.")}
-        </Alert.Notice>
-        <Alert.Notice variant="success">
-          {save.isSuccess && "AI preferences saved."}
-        </Alert.Notice>
-        <div>
+        <div className="flex items-start gap-3">
           <Button type="submit" size="sm" loading={save.isPending}>
             Save
           </Button>
+          <Alert.Message variant="error">
+            {save.isError &&
+              requestErrorMessage(save.error, "Could not save AI preferences.")}
+          </Alert.Message>
+          <Alert.Message variant="success">
+            {save.isSuccess && "AI preferences saved."}
+          </Alert.Message>
         </div>
       </form>
     </SettingsPage>

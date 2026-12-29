@@ -41,6 +41,18 @@ export function Value({
   return <SelectValue className={cn(styles.value, className)} {...props} />;
 }
 
+/** A value that takes the width of the longest of `labels`. */
+export function SizedValue({
+  labels,
+  ...props
+}: StyledProps<typeof SelectValue> & { labels: readonly string[] }) {
+  return (
+    <span className={styles.sized} data-labels={labels.join("\n")}>
+      <Value {...props} />
+    </span>
+  );
+}
+
 export function Content({
   className,
   ...props

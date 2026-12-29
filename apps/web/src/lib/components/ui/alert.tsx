@@ -59,6 +59,46 @@ export function Description({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
+/**
+ * Feedback in the same row as the button it answers, after it. The row is as
+ * tall as the button already, so this moves nothing when it shows.
+ */
+export function Message({
+  variant,
+  className,
+  children,
+}: {
+  variant: "info" | "success" | "error";
+  className?: string;
+  children: ReactNode;
+}) {
+  if (!children) return null;
+  const Icon = icons[variant];
+  return (
+    <p
+      data-slot="alert-message"
+      data-variant={variant}
+      role={variant === "error" ? "alert" : "status"}
+      className={cn(styles.message, className)}
+    >
+      <Icon aria-hidden="true" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/**
+ * Room for an error above full-width buttons, which have nothing beside them.
+ * It holds two lines whether or not there is something to say.
+ */
+export function ErrorSlot({ children }: { children: ReactNode }) {
+  return (
+    <div className={styles.errorSlot}>
+      <Message variant="error">{children}</Message>
+    </div>
+  );
+}
+
 /** One line of feedback, or nothing when there is nothing to say. */
 export function Notice({
   variant,

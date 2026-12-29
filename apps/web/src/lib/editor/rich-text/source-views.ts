@@ -91,6 +91,24 @@ function getMathObserver(): IntersectionObserver | null {
   return mathObserver;
 }
 
+/** Long enough for about a hundred equations, too short to notice. */
+const eagerMathBudget = 50;
+let eagerMathTime = 0;
+
+/**
+ * Renders math while its document is being laid out, so that it has its size
+ * from the first frame. It says no once that takes too long, and what is left
+ * then renders as it comes near the screen.
+ */
+function renderEagerly(render: () => void) {
+  if (!getLoadedMathRenderer() || eagerMathTime > eagerMathBudget) return false;
+  if (eagerMathTime === 0) setTimeout(() => (eagerMathTime = 0));
+  const start = performance.now();
+  render();
+  eagerMathTime += performance.now() - start;
+  return true;
+}
+
 /** Opens the source of the selected raw or math node for editing. */
 export function openSelectedSource(view: EditorView) {
   const { selection } = view.state;
@@ -208,14 +226,17 @@ class SourceView implements NodeView {
   }
 
   private scheduleMathRender(target: HTMLElement, raw: string, render: number) {
-    const observer = this.mathVisible ? null : getMathObserver();
-    if (!observer) {
+    const renderNow = () =>
       renderMath(
         target,
         raw,
         this.editing.macros?.(),
         () => render === this.renders,
       );
+    const observer = this.mathVisible ? null : getMathObserver();
+    if (!observer) return renderNow();
+    if (renderEagerly(renderNow)) {
+      this.mathVisible = true;
       return;
     }
     target.textContent = raw;
@@ -223,12 +244,7 @@ class SourceView implements NodeView {
       this.observedMath = false;
       if (render !== this.renders) return;
       this.mathVisible = true;
-      renderMath(
-        target,
-        raw,
-        this.editing.macros?.(),
-        () => render === this.renders,
-      );
+      renderNow();
     });
     this.observedMath = true;
     observer.observe(this.dom);

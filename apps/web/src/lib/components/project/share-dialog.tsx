@@ -93,7 +93,8 @@ function Sharing() {
 
       <div className={styles.stack}>
         <h3 className={styles.panelTitle}>People with access</h3>
-        <div className="divide-border divide-y overflow-hidden rounded-lg border">
+        {/* Three rows tall, however many people there are and before they load. */}
+        <div className="divide-border h-40 divide-y overflow-y-auto rounded-lg border">
           {sharing?.owners.map(({ id, name, email }) => (
             <Person key={id} name={name} email={email}>
               <Badge variant="secondary" size="sm">
@@ -132,9 +133,17 @@ function Sharing() {
               </Person>
             ),
           )}
-          {!sharing?.collaborators.length && (
+          {sharing && !sharing.collaborators.length && (
             <div className="text-muted-foreground px-3 py-2 text-xs">
-              {sharing ? "Only you can open this project." : "Loading…"}
+              Only you can open this project.
+            </div>
+          )}
+          {!sharing && !loadError && (
+            <div
+              className="text-muted-foreground px-3 py-2 text-xs"
+              role="status"
+            >
+              Loading…
             </div>
           )}
         </div>
@@ -144,8 +153,12 @@ function Sharing() {
         <h3 className={styles.panelTitle}>Anyone with the link</h3>
         {canManage ? (
           <>
-            <LinkForm onCreate={link.mutate} />
-            {link.data && <NewLink key={link.data} url={link.data} />}
+            <LinkForm
+              onCreate={(role) => {
+                change.reset();
+                link.mutate(role);
+              }}
+            />
             {Boolean(sharing?.links.length) && (
               <div className={styles.stackTight}>
                 {sharing?.links.map(({ id, role }, index) => {
@@ -163,6 +176,7 @@ function Sharing() {
                 })}
               </div>
             )}
+            {link.data && <NewLink key={link.data} url={link.data} />}
           </>
         ) : (
           <p className={styles.muted}>

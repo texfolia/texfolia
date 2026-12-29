@@ -50,6 +50,16 @@
     }
   }
 
+  /*
+   * A dialog in the middle of the screen moves up by half of whatever loads or
+   * appears in it. One that hangs from a fixed line only gets longer.
+   */
+  .fromTop {
+    --dialog-top: max(1rem, 12dvh);
+    max-height: calc(100dvh - var(--dialog-top) - 1rem);
+    margin-block: var(--dialog-top) auto;
+  }
+
   .header {
     display: flex;
     flex-direction: column;
