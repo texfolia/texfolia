@@ -6,9 +6,11 @@ import { env } from "cloudflare:workers";
 import { desc, eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { formatPrice, topUpUsd } from "#lib/billing/pricing.ts";
 import { RequestError } from "#lib/request-error.ts";
 import {
   getPrepaidBalanceNanos,
+  isEntitled,
   readAutoRefillConfig,
   saveAutoRefillConfig,
 } from "#lib/server/billing/ledger.ts";
@@ -55,9 +57,8 @@ const loadBilling = createServerFn()
       .from(organization)
       .where(eq(organization.id, active.id));
     const current =
-      subscriptions.find(
-        ({ status }) => status === "active" || status === "trialing",
-      ) ?? subscriptions[0];
+      subscriptions.find(({ status }) => isEntitled(status)) ??
+      subscriptions[0];
 
     return {
       organization: active,
@@ -167,12 +168,13 @@ export const buyCredit = createServerFn({ method: "POST" })
       context,
       data.organizationId,
     );
-    const amountCents = Math.round(data.amountUsd * 100);
-    if (!(amountCents >= 500 && amountCents <= 500_000))
+    const { min, max } = topUpUsd;
+    if (!(data.amountUsd >= min && data.amountUsd <= max))
       throw new RequestError(
         400,
-        "Enter a top-up amount between $5 and $5,000.",
+        `Enter a top-up amount between ${formatPrice(min)} and ${formatPrice(max)}.`,
       );
+    const amountCents = Math.round(data.amountUsd * 100);
     const { url } = await startPrepaidTopUpCheckout(
       context.db,
       requireStripe(),
@@ -209,7 +211,7 @@ export const saveAutoRefill = createServerFn({ method: "POST" })
       organizationId,
       enabled: v.boolean(),
       thresholdUsd: v.pipe(v.number(), v.minValue(1)),
-      amountUsd: v.pipe(v.number(), v.minValue(5)),
+      amountUsd: v.pipe(v.number(), v.minValue(topUpUsd.min)),
     }),
   )
   .handler(async ({ context, data }) => {

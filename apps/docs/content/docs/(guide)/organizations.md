@@ -22,8 +22,7 @@ See [Sharing](/sharing/#organization-projects).
 | Trash, transfer, and link projects to Git | Yes   | Yes   | No                     |
 | Rename the organization                   | Yes   | Yes   | No                     |
 | Invite and remove members and admins      | Yes   | Yes   | No                     |
-| Manage billing and the shared AI cap      | Yes   | Yes   | No                     |
-| Manage members' AI caps, access, models   | Yes   | Yes   | No                     |
+| Manage billing and usage limits           | Yes   | Yes   | No                     |
 | View the audit log                        | Yes   | Yes   | No                     |
 | Change roles between member and admin     | Yes   | Yes   | No                     |
 | Invite, promote, demote, or remove owners | Yes   | No    | No                     |
@@ -43,7 +42,7 @@ Organizations**. Nobody can edit or delete its entries. It records:
 - Members: added, removed, left, and role changes
 - Teams: created, updated, and deleted, and their members
 - Billing: plan started and changed, seat changes, cancellations, failed
-  payments, and changes to the shared AI cap
+  payments
 - Sharing on organization projects: share links, the organization-wide project
   role, and collaborator and team access
 

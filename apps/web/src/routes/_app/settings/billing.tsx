@@ -14,6 +14,7 @@ import {
   saveAutoRefill,
   syncSeats,
 } from "#lib/billing/billing.functions.ts";
+import { topUpUsd } from "#lib/billing/pricing.ts";
 import {
   scopeLinkClass,
   ScopeLinks,
@@ -130,7 +131,7 @@ function BillingDetails({ billing }: { billing: Billing }) {
         <Stat
           label="Prepaid balance"
           value={`$${billing.balanceUsd}`}
-          detail="Overage compiles & AI"
+          detail="For use beyond the plan"
         />
       </div>
 
@@ -268,8 +269,8 @@ function CreditForm({ organizationId }: { organizationId: string }) {
           <Input
             name="amountUsd"
             type="number"
-            min="5"
-            max="5000"
+            min={topUpUsd.min}
+            max={topUpUsd.max}
             step="1"
             defaultValue="20"
             required
@@ -345,7 +346,7 @@ function AutoRefillForm({
             <Input
               name="amountUsd"
               type="number"
-              min="5"
+              min={topUpUsd.min}
               required
               defaultValue={String(saved.amountUsd)}
             />

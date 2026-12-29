@@ -28,6 +28,7 @@ import {
   organization,
   project,
   projectNode,
+  subscription,
   user,
 } from "../db/schema";
 import { DATABASE_URL, runDbTests } from "../db/testing";
@@ -72,7 +73,9 @@ void mock.module("cloudflare:workers", () => ({
     },
   },
 }));
-const { admitRun } = await import("./admission");
+const { admitRun, modelCallNanos } = await import("./admission");
+const { settleAgentBudget } = await import("../billing/ledger");
+const { loadUserUsageMeters } = await import("../usage");
 const { listChanges, revertChanges } = await import("./changes");
 const { abandonRun, openJournal, recoverRun, streamRun } =
   await import("./run");
@@ -123,6 +126,12 @@ describe.skipIf(!runDbTests)("agent runs", () => {
       slug: organizationId,
       createdAt: now,
     });
+    await db.insert(subscription).values({
+      id: crypto.randomUUID(),
+      plan: "pro",
+      referenceId: organizationId,
+      status: "active",
+    });
     await db.insert(member).values({
       id: crypto.randomUUID(),
       organizationId,
@@ -133,6 +142,9 @@ describe.skipIf(!runDbTests)("agent runs", () => {
   });
 
   afterAll(async () => {
+    await db
+      .delete(subscription)
+      .where(eq(subscription.referenceId, organizationId));
     await db.delete(organization).where(eq(organization.id, organizationId));
     await db.delete(user).where(eq(user.id, userId));
     await db.$client.end();
@@ -540,6 +552,73 @@ describe.skipIf(!runDbTests)("agent runs", () => {
       ),
     ).rejects.toMatchObject({ status: 402 });
     expect(await chat.pending()).toEqual([]);
+  });
+
+  test("the Free plan runs the agent on prepaid credit alone", async () => {
+    const free = `agent-free-${crypto.randomUUID()}`;
+    const now = new Date();
+    await db
+      .insert(organization)
+      .values({ id: free, name: "Free", slug: free, createdAt: now });
+    try {
+      await db.insert(member).values({
+        id: crypto.randomUUID(),
+        organizationId: free,
+        userId,
+        role: "owner",
+        createdAt: now,
+      });
+      const [created] = await db
+        .insert(project)
+        .values({ organizationId: free, name: "Free" })
+        .returning();
+      const start = (runId: string) =>
+        admitRun(
+          db,
+          {
+            projectId: created!.id,
+            userId,
+            params: {
+              runId,
+              threadId: crypto.randomUUID(),
+              messages: [{ role: "user", content: "Hi" }],
+              forwardedProps: { permissions: riskBasedPermissions },
+            } as unknown as Parameters<typeof admitRun>[1]["params"],
+          },
+          [model],
+        );
+      await expect(start(`run-${crypto.randomUUID()}`)).rejects.toMatchObject({
+        status: 402,
+        message: expect.stringContaining("Add prepaid credit"),
+      });
+      const credit = 100_000_000_000n;
+      await db.insert(creditEntry).values({
+        id: `top-up:${free}`,
+        accountId: free,
+        kind: "top_up",
+        amountNanos: credit,
+      });
+      const runId = `run-${crypto.randomUUID()}`;
+      await start(runId);
+      const [hold] = await db
+        .select()
+        .from(creditEntry)
+        .where(eq(creditEntry.id, `ai:${runId}`));
+      expect(hold!.amountNanos).toBe(-modelCallNanos(model));
+      const aiMeter = async () =>
+        (await loadUserUsageMeters(db, userId, free)).find(
+          ({ id }) => id === "ai",
+        )!;
+      await settleAgentBudget(db, free, runId, {
+        inputTokens: 1,
+        outputTokens: 1,
+        costNanos: 10_000_000_000n,
+        reported: true,
+      });
+      expect((await aiMeter()).detail).toBe("$10.00 of $100.00");
+    } finally {
+      await db.delete(organization).where(eq(organization.id, free));
+    }
   });
 
   test("another person cannot use the chat", async () => {

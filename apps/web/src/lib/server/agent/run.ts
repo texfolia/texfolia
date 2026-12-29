@@ -219,7 +219,7 @@ export function streamRun<Offset extends string>(opts: {
         async onBeforeModelCall() {
           partial = null;
           const { inputTokens, outputTokens } = journal.usage;
-          const reserved = await reserveAgentBudget(db, {
+          const budget = await reserveAgentBudget(db, {
             organizationId: journal.organizationId,
             userId: run.user.id,
             projectId: access.project.id,
@@ -229,10 +229,7 @@ export function streamRun<Offset extends string>(opts: {
               agentCostNanos(model.rates, inputTokens, outputTokens) +
               modelCallNanos(model),
           });
-          if (!reserved)
-            throw new Error(
-              "The run stopped because the organization's remaining AI allowance does not cover another step.",
-            );
+          if (!budget.ok) throw new Error(`The run stopped. ${budget.error}`);
         },
         onChunk(_ctx, chunk) {
           if (chunk.type === "TEXT_MESSAGE_START")

@@ -132,7 +132,7 @@ export async function admitRun(
   // either finds the run or is seen here.
   const access = await resolveProjectAccess(db, projectId, userId);
   if (!access) return refuse(404, "Project not found");
-  const reserved = await reserveAgentBudget(db, {
+  const budget = await reserveAgentBudget(db, {
     organizationId: access.project.organizationId,
     userId,
     projectId,
@@ -140,11 +140,7 @@ export async function admitRun(
     maximumNanos: modelCallNanos(turn.model),
     rates: turn.model.rates,
   });
-  if (!reserved)
-    return refuse(
-      402,
-      "This organization has insufficient remaining AI allowance",
-    );
+  if (!budget.ok) return refuse(402, budget.error);
   if (turn.resume)
     await db
       .update(aiRun)

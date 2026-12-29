@@ -4,8 +4,8 @@ import * as v from "valibot";
 import {
   type AgentTokenRates,
   compileNanosPerHour,
-  includedLimits,
-  type PlanTier,
+  type PlanId,
+  plans,
 } from "#lib/billing/pricing.ts";
 import type { RefillClient } from "#lib/server/billing/stripe.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
@@ -69,6 +69,8 @@ export async function getOrganizationStorageBytes(
 export const NANOS_PER_CENT = 10_000_000n;
 export const TOP_UP_METADATA_KEY = "texfolia_prepaid_top_up";
 export const ENTITLED_STATUSES = ["active", "trialing"] as const;
+export const isEntitled = (status: string | null | undefined) =>
+  ENTITLED_STATUSES.some((entitled) => entitled === status);
 
 const cents = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const autoRefillSchema = v.object({
@@ -99,10 +101,10 @@ export function compileOverageNanos(overageSeconds: number): bigint {
   return (BigInt(overageSeconds) * compileNanosPerHour + 3599n) / 3600n;
 }
 
-export async function getOrganizationPlanTier(
+export async function getOrganizationPlan(
   db: Db | Transaction,
   organizationId: string,
-): Promise<PlanTier> {
+): Promise<PlanId> {
   const subs = await db
     .select({ plan: subscription.plan, status: subscription.status })
     .from(subscription)
@@ -116,9 +118,9 @@ export async function getOrganizationPlanTier(
     .limit(1);
 
   const [active] = subs;
-  if (active?.plan === "team") return "team";
-  if (active?.plan === "pro") return "pro";
-  return "free";
+  return active?.plan === "team" || active?.plan === "pro"
+    ? active.plan
+    : "free";
 }
 
 /**
@@ -276,7 +278,7 @@ export async function reserveCompileBudget(
     holdMs?: number;
   },
 ): Promise<
-  | { ok: true; reservationId: string; plan: PlanTier; reservedNanos: bigint }
+  | { ok: true; reservationId: string; plan: PlanId; reservedNanos: bigint }
   | { ok: false; status: number; error: string }
 > {
   return db.transaction(async (tx) => {
@@ -299,8 +301,8 @@ export async function reserveCompileBudget(
     }
     const now = new Date();
     const periodStart = startOfCurrentBillingMonth(now);
-    const plan = await getOrganizationPlanTier(tx, opts.organizationId);
-    const includedLimitSeconds = includedLimits(plan).compileSeconds;
+    const plan = await getOrganizationPlan(tx, opts.organizationId);
+    const includedLimitSeconds = plans[plan].included.compileSeconds;
     const { used, included } = await getMonthCompileSecondsUsed(
       tx,
       opts.organizationId,
@@ -552,8 +554,9 @@ export async function hasInFlightAutoRefill(
 const AGENT_HOLD_MS = 60 * 60_000;
 
 /**
- * Holds `maximumNanos` for everything a run has used and its next model call.
- * Call it before each one: it raises the run's hold rather than adding another.
+ * Holds `maximumNanos` for everything a run has used and its next model call,
+ * from the plan's monthly credit first and then from prepaid credit. Call it
+ * before each one: it raises the run's hold rather than adding another.
  */
 export async function reserveAgentBudget(
   db: Db,
@@ -565,7 +568,7 @@ export async function reserveAgentBudget(
     maximumNanos: bigint;
     rates: AgentTokenRates;
   },
-) {
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const id = `ai:${opts.runId}`;
   return db.transaction(async (tx) => {
     await lockOrganizationWallet(tx, opts.organizationId);
@@ -578,9 +581,9 @@ export async function reserveAgentBudget(
       held &&
       (held.accountId !== opts.organizationId || held.state !== "pending")
     )
-      return false;
+      return { ok: false, error: "This run was already billed." };
     const periodStart = held?.periodStart ?? startOfCurrentBillingMonth(now);
-    const plan = await getOrganizationPlanTier(tx, opts.organizationId);
+    const plan = await getOrganizationPlan(tx, opts.organizationId);
     const [accountUsage] = await tx
       .select({
         total: sql<string>`coalesce(sum(${creditEntry.quotedNanos}), 0)`,
@@ -601,9 +604,9 @@ export async function reserveAgentBudget(
       cap != null &&
       BigInt(accountUsage?.total ?? 0) + opts.maximumNanos > BigInt(cap)
     )
-      return false;
+      return { ok: false, error: "Organization AI limit reached." };
     const included =
-      BigInt(includedLimits(plan).aiNanos) -
+      BigInt(plans[plan].included.aiNanos) -
       BigInt(accountUsage?.included ?? 0);
     const overage = opts.maximumNanos - (included > 0n ? included : 0n);
     const reserved = overage > 0n ? overage : 0n;
@@ -615,7 +618,12 @@ export async function reserveAgentBudget(
       );
       const ownHold =
         held?.holdUntil && held.holdUntil > now ? -held.amountNanos : 0n;
-      if (available + ownHold < reserved) return false;
+      if (available + ownHold < reserved)
+        return {
+          ok: false,
+          error:
+            "There is not enough AI credit for this. Add prepaid credit in Settings → Billing.",
+        };
     }
     const hold = {
       amountNanos: -reserved,
@@ -640,7 +648,7 @@ export async function reserveAgentBudget(
         details: opts.rates,
       })
       .onConflictDoUpdate({ target: creditEntry.id, set: hold });
-    return true;
+    return { ok: true };
   });
 }
 

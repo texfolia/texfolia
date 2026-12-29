@@ -1,9 +1,10 @@
 import { and, eq, sql } from "drizzle-orm";
 
-import { freeLimits, includedLimits } from "#lib/billing/pricing.ts";
+import { plans } from "#lib/billing/pricing.ts";
 import {
+  getAvailablePrepaidBalanceNanos,
   getMeterSettings,
-  getOrganizationPlanTier,
+  getOrganizationPlan,
   getOrganizationStorageBytes,
   startOfCurrentBillingMonth,
 } from "#lib/server/billing/ledger.ts";
@@ -20,19 +21,20 @@ export async function loadUserUsageMeters(
   const org = await resolveUserOrganization(db, userId, organizationId);
   if (!org) {
     return buildUsageMeters({
-      limits: freeLimits,
+      limits: plans.free.included,
       storageBytes: 0,
       aiSpentNanos: 0,
       compileSeconds: 0,
     });
   }
 
-  const plan = await getOrganizationPlanTier(db, org.id);
+  const plan = await getOrganizationPlan(db, org.id);
   const caps = await getMeterSettings(db, org.id);
   const storageBytes = await getOrganizationStorageBytes(db, org.id);
   const [usage] = await db
     .select({
       aiNanos: sql<string>`coalesce(sum(${creditEntry.quotedNanos}) filter (where ${creditEntry.meter} = 'ai'), 0)`,
+      aiPrepaidNanos: sql<string>`coalesce(-sum(${creditEntry.amountNanos}) filter (where ${creditEntry.meter} = 'ai'), 0)`,
       compileSeconds: sql<string>`coalesce(sum(${creditEntry.units}) filter (where ${creditEntry.meter} = 'compile'), 0)`,
     })
     .from(creditEntry)
@@ -45,15 +47,25 @@ export async function loadUserUsageMeters(
       ),
     );
 
-  const included = includedLimits(plan);
+  const { included } = plans[plan];
+  // The agent can use the plan's credit, then whatever was prepaid.
+  const aiSpentNanos = Number(usage?.aiNanos ?? 0);
+  const aiPrepaidNanos = Number(usage?.aiPrepaidNanos ?? 0);
+  const prepaidNanos = Number(
+    await getAvailablePrepaidBalanceNanos(db, org.id),
+  );
+  const aiNanos =
+    Math.max(included.aiNanos, aiSpentNanos - aiPrepaidNanos) +
+    aiPrepaidNanos +
+    Math.max(0, prepaidNanos);
   return buildUsageMeters({
     limits: {
       storageBytes: caps.storageBytes ?? included.storageBytes,
-      aiNanos: caps.aiNanos ?? included.aiNanos,
+      aiNanos: Math.min(caps.aiNanos ?? aiNanos, aiNanos),
       compileSeconds: caps.compileSeconds ?? included.compileSeconds,
     },
     storageBytes: Number(storageBytes),
-    aiSpentNanos: Number(usage?.aiNanos ?? 0),
+    aiSpentNanos,
     compileSeconds: Number(usage?.compileSeconds ?? 0),
   });
 }

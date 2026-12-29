@@ -3,6 +3,12 @@ import { createServerFn } from "@tanstack/react-start";
 import { and, desc, eq, sql } from "drizzle-orm";
 import * as v from "valibot";
 
+import {
+  formatPrice,
+  formatUsdFromNanos,
+  nanosPerUsd,
+  storageNanosPerGbMonth,
+} from "#lib/billing/pricing.ts";
 import { RequestError } from "#lib/request-error.ts";
 import {
   getMeterSettings,
@@ -21,9 +27,6 @@ import {
   listUserOrganizations,
 } from "#lib/server/organizations.ts";
 import { requireUser } from "#lib/server/projects/request.ts";
-import { formatUsdFromNanos } from "#lib/usage-summary.ts";
-
-import { storageNanosPerGbMonth } from "./pricing.ts";
 
 const loadUsage = createServerFn()
   .validator(v.optional(v.string()))
@@ -94,8 +97,11 @@ export const saveUsageLimits = createServerFn({ method: "POST" })
         403,
         "Organization owner or admin access required.",
       );
-    if ((limits.aiNanos ?? 0) > MAX_AI_USD * 1e9)
-      throw new RequestError(400, "Enter an AI limit from $0 to $10,000.");
+    if ((limits.aiNanos ?? 0) > MAX_AI_USD * nanosPerUsd)
+      throw new RequestError(
+        400,
+        `Enter an AI limit from $0 to ${formatPrice(MAX_AI_USD)}.`,
+      );
     await db.transaction(async (tx) => {
       await lockOrganizationWallet(tx, organizationId);
       await tx

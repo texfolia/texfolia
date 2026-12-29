@@ -44,7 +44,7 @@ moment ago. Stage the files you want in the next commit.
 
 - **Commit** records the staged changes in the project. It doesn't push. **Generate message** uses AI to draft a
   message from your Git diff. You can edit the draft before committing.
-  Message generation is available on Pro and Team and uses AI credit.
+  Message generation uses [AI credit](/billing/#ai-usage).
 - **Push** sends commits to the host. It never force-pushes.
 - **Pull** needs a clean working tree. It merges commits that don't conflict. If
   they do, see [Resolve a conflict](#resolve-a-conflict).

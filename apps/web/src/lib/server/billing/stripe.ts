@@ -2,10 +2,12 @@ import { APIError } from "better-auth/api";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import Stripe from "stripe";
 
+import { formatPrice, type PaidPlanId, plans } from "#lib/billing/pricing.ts";
 import {
   ENTITLED_STATUSES,
   getPrepaidBalanceNanos,
   hasInFlightAutoRefill,
+  isEntitled,
   lockOrganizationWallet,
   NANOS_PER_CENT,
   readAutoRefillConfig,
@@ -36,7 +38,8 @@ function stripeId(
 
 /**
  * Enforces Texfolia plan rules on Better Auth's `/subscription/upgrade` route.
- * Every workspace (personal 1-member or team) is an organization.
+ * Every workspace (personal 1-member or team) is an organization. Returns the
+ * plan that is being bought.
  */
 export function assertBillingScope(ctx: {
   path?: string;
@@ -46,7 +49,7 @@ export function assertBillingScope(ctx: {
     annual?: unknown;
     seats?: unknown;
   };
-}) {
+}): PaidPlanId | undefined {
   if (ctx.path !== "/subscription/upgrade") return;
   const { plan, customerType, annual, seats } = ctx.body ?? {};
   if (
@@ -60,6 +63,43 @@ export function assertBillingScope(ctx: {
         "Choose Pro for a personal workspace or Team for a shared organization. Plans are billed monthly; Team seats follow organization membership.",
     });
   }
+  return plan;
+}
+
+/**
+ * Refuses to sell a plan for anything but its price in `pricing.ts`.
+ * Stripe charges what its own price says, which is set in Stripe.
+ */
+export async function assertPlanPrice(
+  stripe: {
+    prices: {
+      retrieve(
+        id: string,
+      ): Promise<
+        Pick<Stripe.Price, "active" | "currency" | "recurring" | "unit_amount">
+      >;
+    };
+  },
+  planId: PaidPlanId,
+  priceId?: string,
+) {
+  const setting = `STRIPE_${planId.toUpperCase()}_PRICE_ID`;
+  if (!priceId)
+    throw new APIError("INTERNAL_SERVER_ERROR", {
+      message: `${setting} is not set.`,
+    });
+  const price = await stripe.prices.retrieve(priceId);
+  const { name, monthlyUsd } = plans[planId];
+  if (
+    !price.active ||
+    price.currency !== "usd" ||
+    price.unit_amount !== monthlyUsd * 100 ||
+    price.recurring?.interval !== "month" ||
+    price.recurring.interval_count !== 1
+  )
+    throw new APIError("INTERNAL_SERVER_ERROR", {
+      message: `${setting} is not a price of ${formatPrice(monthlyUsd)} a month, which ${name} costs.`,
+    });
 }
 
 export async function ensureOrganizationStripeCustomer(
@@ -213,7 +253,7 @@ export async function syncOrganizationSeats(
   const members = Math.max(1, Number(memberCountRow?.total ?? 1));
 
   const remote = await stripe.subscriptions.retrieve(sub.stripeSubscriptionId);
-  if (!(ENTITLED_STATUSES as readonly string[]).includes(remote.status)) {
+  if (!isEntitled(remote.status)) {
     return { members, outcome: "skipped" };
   }
 

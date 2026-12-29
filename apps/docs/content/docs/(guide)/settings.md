@@ -164,8 +164,8 @@ whether they can reach your repositories.
 
 ## AI
 
-Choose your default model for new chats, and your monthly AI spending cap. See
-[AI usage](/billing/#ai-usage).
+Choose your default model for new chats, and what the agent
+[may do](/ai-assistant/#what-it-may-do).
 
 ## Usage
 
@@ -188,7 +188,7 @@ made.
 **Export CSV** downloads what's shown, on the usage page and on a list of runs.
 Organization owners and admins can switch to the organization's usage, which
 adds a breakdown by member, seat history, and the organization's
-[AI controls](/billing/#ai-usage). They see the titles of shared chats.
+[limits](/billing/#limits). They see the titles of shared chats.
 Private chats show as "Private chat" unless the organization lets owners and
 admins see their titles. Runs are kept for 90 days. All AI amounts are before tax. Tax appears
 on invoices.

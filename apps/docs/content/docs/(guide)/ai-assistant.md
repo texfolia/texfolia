@@ -9,11 +9,13 @@ from **View → Agents sidebar**, or from the status bar.
 
 ## Who can use it
 
-- **Pro** subscribers can use it in any project they can open.
-- **Team** members can use it in their organization's projects.
+Everyone can, on every plan. It uses the AI credit of the workspace that the
+project belongs to:
 
-AI usage is billed separately from your plan. See
-[AI usage](/billing/#ai-usage).
+- **Pro** includes $5 of AI credit a month, and **Team** $5.
+- **Free** includes none, so it needs prepaid credit.
+
+See [AI usage](/billing/#ai-usage).
 
 ## Chats
 
