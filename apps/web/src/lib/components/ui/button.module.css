@@ -1,5 +1,53 @@
 @layer components {
+  .button:is([data-variant="outline"], [data-variant="destructive-outline"]),
+  .outlineHighlight:is(
+    :hover,
+    :focus-visible,
+    [data-visible],
+    [data-highlighted]
+  ) {
+    --edge: 0 1px rgb(0 0 0 / 0.04);
+    --hover-fill: color-mix(in srgb, var(--foreground) 3%, var(--control));
+    border-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+    background-color: var(--control);
+    background-clip: padding-box;
+    color: var(--foreground);
+
+    :global(.dark) & {
+      --edge: 0 -1px rgb(255 255 255 / 0.06);
+      --hover-fill: color-mix(in srgb, var(--foreground) 6%, transparent);
+      border-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+      background-color: color-mix(in srgb, var(--foreground) 3%, transparent);
+      background-clip: border-box;
+    }
+
+    &:not(:disabled, [data-disabled], :active, [aria-expanded="true"]) {
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+
+      /* Paint the highlight over the border, inside its one-pixel width. */
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: calc(var(--button-radius, var(--radius-md)) - 1px);
+        pointer-events: none;
+        box-shadow: var(--edge);
+      }
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--hover-fill);
+      }
+    }
+
+    &:is(:active, [aria-expanded="true"], .outlineHighlight) {
+      background-color: var(--hover-fill);
+    }
+  }
+
   .button {
+    --button-radius: var(--radius-md);
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -9,7 +57,7 @@
     height: calc(2.25rem - var(--density));
     padding-inline: 0.75rem;
     border: 1px solid transparent;
-    border-radius: var(--radius-md);
+    border-radius: var(--button-radius);
     font-family: inherit;
     font-size: calc(0.875rem - var(--density) / 4);
     line-height: 1.25rem;
@@ -23,18 +71,13 @@
       background-color 120ms ease,
       border-color 120ms ease,
       box-shadow 120ms ease,
-      opacity 120ms ease,
-      transform 120ms var(--ease-out);
+      opacity 120ms ease;
 
     & :global(svg:not([class*="size-"])) {
       width: 1rem;
       height: 1rem;
       flex-shrink: 0;
       pointer-events: none;
-    }
-
-    &:active:not([aria-haspopup], :disabled, [data-disabled]) {
-      transform: scale(0.97);
     }
 
     &:focus-visible {
@@ -51,59 +94,52 @@
       box-shadow: none;
     }
 
-    &[data-variant="default"] {
-      background-color: var(--primary);
+    &:is([data-variant="default"], [data-variant="destructive"]) {
+      --fill: var(--primary);
+      border-color: var(--fill);
+      background-color: var(--fill);
       color: var(--primary-foreground);
       box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.18),
-        var(--shadow-xs);
+        inset 0 1px rgb(255 255 255 / 0.16),
+        0 1px 2px color-mix(in srgb, var(--fill) 24%, transparent);
 
       @media (hover: hover) {
         &:hover {
-          background-color: color-mix(
-            in oklab,
-            var(--primary) 88%,
-            var(--background)
-          );
-        }
-      }
-
-      &:active {
-        box-shadow: none;
-      }
-    }
-
-    &[data-variant="outline"] {
-      border-color: var(--input);
-      background-color: var(--control);
-      color: var(--foreground);
-      box-shadow: var(--shadow-xs);
-
-      @media (hover: hover) {
-        &:hover {
-          background-color: color-mix(
-            in oklab,
-            var(--foreground) 5%,
-            var(--control)
-          );
+          background-color: color-mix(in srgb, var(--fill) 90%, transparent);
         }
       }
 
       &:is(:active, [aria-expanded="true"]) {
+        box-shadow: inset 0 1px rgb(0 0 0 / 0.08);
+      }
+    }
+
+    &[data-variant="destructive"] {
+      --fill: var(--destructive);
+      color: var(--destructive-foreground);
+
+      /* The dark red is light enough to read as text, too light under white. */
+      :global(.dark) & {
+        --fill: color-mix(in oklab, var(--destructive) 74%, black);
+      }
+    }
+
+    &[data-variant="destructive-outline"] {
+      color: color-mix(in oklab, var(--destructive) 88%, var(--foreground));
+
+      &:is(:hover, :active, [aria-expanded="true"]) {
+        border-color: color-mix(in srgb, var(--destructive) 32%, transparent);
         background-color: color-mix(
-          in oklab,
-          var(--foreground) 5%,
-          var(--control)
+          in srgb,
+          var(--destructive) 4%,
+          transparent
         );
-        box-shadow: none;
       }
     }
 
     &[data-variant="secondary"] {
-      border-color: color-mix(in oklab, var(--foreground) 6%, transparent);
       background-color: var(--secondary);
       color: var(--secondary-foreground);
-      box-shadow: var(--shadow-xs);
 
       @media (hover: hover) {
         &:hover {
@@ -121,7 +157,6 @@
           var(--foreground) 5%,
           var(--secondary)
         );
-        box-shadow: none;
       }
     }
 
@@ -144,56 +179,6 @@
       }
     }
 
-    &[data-variant="destructive"] {
-      --fill: var(--destructive);
-      background-color: var(--fill);
-      color: var(--destructive-foreground);
-      box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.18),
-        var(--shadow-xs);
-
-      /* The dark red is light enough to read as text, too light under white. */
-      :global(.dark) & {
-        --fill: color-mix(in oklab, var(--destructive) 74%, black);
-      }
-
-      @media (hover: hover) {
-        &:hover {
-          background-color: color-mix(in oklab, var(--fill) 88%, black);
-        }
-      }
-
-      &:active {
-        box-shadow: none;
-      }
-    }
-
-    &[data-variant="destructive-outline"] {
-      border-color: color-mix(in oklab, var(--destructive) 32%, var(--input));
-      background-color: var(--control);
-      color: color-mix(in oklab, var(--destructive) 88%, var(--foreground));
-      box-shadow: var(--shadow-xs);
-
-      @media (hover: hover) {
-        &:hover {
-          border-color: color-mix(
-            in oklab,
-            var(--destructive) 50%,
-            var(--input)
-          );
-          background-color: color-mix(
-            in oklab,
-            var(--destructive) 5%,
-            var(--control)
-          );
-        }
-      }
-
-      &:active {
-        box-shadow: none;
-      }
-    }
-
     &[data-variant="link"] {
       padding-inline: 0.25rem;
       background-color: transparent;
@@ -213,7 +198,7 @@
       gap: 0.25rem;
       height: calc(1.75rem - var(--density));
       padding-inline: 0.5rem;
-      border-radius: var(--radius-sm);
+      --button-radius: var(--radius-sm);
       font-size: 0.75rem;
       line-height: 1rem;
 
@@ -238,14 +223,14 @@
     &:is([data-size="lg"], [data-size="icon-lg"]) {
       height: calc(2.5rem - var(--density));
       padding-inline: 0.875rem;
-      border-radius: var(--radius-lg);
+      --button-radius: var(--radius-lg);
     }
 
     &:is([data-size="xl"], [data-size="icon-xl"]) {
       gap: 0.5rem;
       height: calc(2.75rem - var(--density));
       padding-inline: 1.125rem;
-      border-radius: var(--radius-lg);
+      --button-radius: var(--radius-lg);
       font-size: 0.9375rem;
     }
 

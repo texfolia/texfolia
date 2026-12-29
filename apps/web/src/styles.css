@@ -1,24 +1,24 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/inter/opsz.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @font-face {
-  font-family: "Geist Fallback";
+  font-family: "Inter Fallback";
   font-style: normal;
   font-weight: 100 900;
   src: local("Arial");
-  ascent-override: 95.94%;
-  descent-override: 28.16%;
+  ascent-override: 91.5%;
+  descent-override: 22.8%;
   line-gap-override: 0%;
-  size-adjust: 104.76%;
+  size-adjust: 105.8%;
 }
 
 /* Static, because CSS modules use these too and Tailwind doesn't scan them. */
 @theme inline static {
   --font-sans:
-    "Geist Variable", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
+    "Inter Variable", "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
