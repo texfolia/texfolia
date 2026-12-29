@@ -28,6 +28,110 @@ test("desktop navigation works from the keyboard", async ({ page }) => {
   await expect(page).toHaveURL("/login");
 });
 
+test("the tab highlight and hovered menu item match an outline button", async ({
+  page,
+}) => {
+  await page.goto("/pricing", { waitUntil: "networkidle" });
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const outline = page
+    .getByRole("main")
+    .getByRole("link", { name: "Get started" });
+  const product = nav.getByRole("button", { name: "Product" });
+  const appearance = (element: Element) => {
+    const { border, backgroundColor, borderRadius, boxShadow } =
+      getComputedStyle(element);
+    return { border, backgroundColor, borderRadius, boxShadow };
+  };
+  await outline.hover();
+  await outline.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished)),
+  );
+  const expected = await outline.evaluate(appearance);
+  await product.hover();
+  const editor = nav.getByRole("link", { name: /^Editor/ });
+  await expect(editor).toBeVisible();
+  const indicator = nav.locator('[data-slot="navigation-menu-indicator"]');
+  await expect(indicator).toHaveCSS("opacity", "1");
+  const bounds = (element: Element) => {
+    const { left, top, right, bottom } = element.getBoundingClientRect();
+    return [left, top, right, bottom].map(Math.round);
+  };
+  await expect
+    .poll(() => indicator.evaluate(bounds))
+    .toEqual(await product.evaluate(bounds));
+  expect(await indicator.evaluate(appearance)).toEqual(expected);
+
+  const clear = "rgba(0, 0, 0, 0)";
+  await expect(editor).toHaveCSS("border-top-color", clear);
+  const layout = (element: HTMLElement) => [
+    element.offsetLeft,
+    element.offsetTop,
+    element.offsetWidth,
+    element.offsetHeight,
+  ];
+  const position = await editor.evaluate(layout);
+  await editor.hover();
+  await expect.poll(() => editor.evaluate(appearance)).toEqual(expected);
+  expect(await editor.evaluate(layout)).toEqual(position);
+  const git = nav.getByRole("link", { name: /^Git / });
+  await git.hover();
+  await expect(editor).toHaveCSS("border-top-color", clear);
+  await expect.poll(() => git.evaluate(appearance)).toEqual(expected);
+  await git.click();
+  await expect(page).toHaveURL("/#git");
+  await expect(page.locator("#git")).toBeInViewport();
+});
+
+test("the home page has a section for every link to it", async ({ page }) => {
+  await page.goto("/", { waitUntil: "networkidle" });
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "Where researchers and agents write together.",
+    }),
+  ).toBeVisible();
+  for (const id of [
+    "workspace",
+    "collaboration",
+    "agent",
+    "compiler",
+    "git",
+    "developers",
+  ]) {
+    await expect(page.locator(`section#${id}`)).toHaveCount(1);
+  }
+});
+
+test("the home page fits a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto("/", { waitUntil: "networkidle" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    360,
+  );
+});
+
+test("the footer has one set of legal links", async ({ page }) => {
+  await page.goto("/");
+  const footer = page.getByRole("contentinfo");
+  for (const [name, link] of [
+    ["Product", "Editor"],
+    ["Developers", "Documentation"],
+    ["Open source", "@texfolia/latex"],
+    ["Account & legal", "Sign in"],
+  ] as const) {
+    const column = footer.getByRole("navigation", { name });
+    await expect(
+      column.getByRole("link", { name: link, exact: true }),
+    ).toBeVisible();
+  }
+  for (const name of ["Privacy", "Terms"]) {
+    await expect(footer.getByRole("link", { name, exact: true })).toHaveCount(
+      1,
+    );
+  }
+  await expect(footer.locator('a[href*="github.com"]')).toHaveCount(0);
+});
+
 test("the mobile menu closes after following a link", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto("/pricing", { waitUntil: "networkidle" });
@@ -42,6 +146,58 @@ test("the mobile menu closes after following a link", async ({ page }) => {
     await expect(page).toHaveURL(url);
     await expect(nav).toBeHidden();
   }
+});
+
+test("login shows all sign-in options before JavaScript loads", async ({
+  page,
+}) => {
+  await page.route("**/*.js", (route) => route.abort());
+  await page.goto("/login");
+  for (const name of [
+    "GitHub",
+    "GitLab",
+    "Google",
+    "Microsoft",
+    "Continue with email",
+  ]) {
+    const button = page.getByRole("button", { name, exact: true });
+    await expect(button).toBeVisible();
+    await expect(button).toBeEnabled();
+  }
+});
+
+test("a missing provider is reported only when selected", async ({ page }) => {
+  await page.route("**/sign-in/social", (route) =>
+    route.fulfill({
+      status: 404,
+      json: { code: "PROVIDER_NOT_FOUND", message: "Provider not found" },
+    }),
+  );
+  await page.goto("/login", { waitUntil: "networkidle" });
+  const github = page.getByRole("button", { name: "GitHub", exact: true });
+  const error = page.getByText(/GitHub sign-in isn’t configured/);
+  await expect(error).toBeHidden();
+  await github.click();
+  await expect(error).toBeVisible();
+  await expect(github).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Continue with email" }),
+  ).toBeEnabled();
+});
+
+test("consent and invitation pages render before JavaScript loads", async ({
+  page,
+  account: _account,
+}) => {
+  await page.route("**/*.js", (route) => route.abort());
+  await page.goto("/consent?client_name=Example");
+  await expect(
+    page.getByRole("heading", { name: "Authorize Example" }),
+  ).toBeVisible();
+  await page.goto(`/accept-invitation/${crypto.randomUUID()}`);
+  await expect(
+    page.getByRole("button", { name: "Accept invitation" }),
+  ).toBeVisible();
 });
 
 test("email sign-in returns to the protected page, and sign-out ends the session", async ({
