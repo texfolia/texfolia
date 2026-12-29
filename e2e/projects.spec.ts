@@ -28,6 +28,24 @@ async function projectAction(page: Page, name: string, action: string) {
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
+test("projects and settings render before JavaScript loads", async ({
+  page,
+}) => {
+  await createProject(page, "First paint");
+  const project = page.url();
+  await page.route("**/*.js", (route) => route.abort());
+  await page.goto("/projects");
+  await expect(projectRow(page, "First paint")).toBeVisible();
+  await page.goto("/settings/account");
+  await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
+  await page.goto(project);
+  await expect(
+    page.getByRole("link", { name: "Back to projects" }),
+  ).toBeVisible();
+  await expect(page.getByTitle("First paint")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Compile" })).toBeVisible();
+});
+
 test("projects can be renamed, trashed and restored", async ({ page }) => {
   await createProject(page, "First name");
   const open = await page.context().newPage();

@@ -3,14 +3,14 @@ import * as v from "valibot";
 
 import {
   bytesPerGb,
-  includedLimits,
+  plans,
   storageNanosPerGbMonth,
 } from "#lib/billing/pricing.ts";
 import { RequestError } from "#lib/request-error.ts";
 import {
   getAvailablePrepaidBalanceNanos,
   getMeterSettings,
-  getOrganizationPlanTier,
+  getOrganizationPlan,
   getOrganizationStorageBytes,
   startOfCurrentBillingMonth,
 } from "#lib/server/billing/ledger.ts";
@@ -49,7 +49,7 @@ export async function accountForStorage(
 ): Promise<{ settledNanos: bigint; fullyFunded: boolean }> {
   const caps = await getMeterSettings(db, organizationId);
   const bytes = await getOrganizationStorageBytes(db, organizationId);
-  const plan = await getOrganizationPlanTier(db, organizationId);
+  const plan = await getOrganizationPlan(db, organizationId);
   const [pending] = await db
     .select()
     .from(creditEntry)
@@ -70,7 +70,7 @@ export async function accountForStorage(
   )
     throw new RequestError(402, "Organization storage limit reached.");
 
-  const included = BigInt(includedLimits(plan).storageBytes);
+  const included = BigInt(plans[plan].included.storageBytes);
   const projected = excess(bytes + changeBytes, included);
   const checkpoint = pending
     ? v.parse(checkpointSchema, pending.details)
@@ -169,7 +169,7 @@ export async function listStorageAccounts(
   after: string,
   limit: number,
 ) {
-  const included = includedLimits("free").storageBytes;
+  const included = plans.free.included.storageBytes;
   const rows = await db.execute<{ id: string }>(sql`
     select o.id
     from organization o

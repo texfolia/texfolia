@@ -11,6 +11,7 @@ import {
 
 import { cn, type StyledProps } from "./cn.ts";
 
+import button from "./button.module.css";
 import styles from "./navigation-menu.module.css";
 
 export function Root({
@@ -58,7 +59,7 @@ export function Indicator({
 }: StyledProps<typeof NavigationMenuIndicator>) {
   return (
     <NavigationMenuIndicator
-      className={cn(styles.indicator, className)}
+      className={cn(styles.indicator, button.outlineHighlight, className)}
       {...props}
     />
   );
@@ -78,8 +79,8 @@ export function Content({
 
 const linkClasses = {
   top: styles.link,
-  panel: styles.panelLink,
-  footer: styles.footerLink,
+  panel: cn(styles.panelLink, button.outlineHighlight),
+  footer: cn(styles.footerLink, button.outlineHighlight),
 };
 
 export function Link({

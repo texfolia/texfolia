@@ -3,13 +3,11 @@ import GoogleIcon from "@iconify-react/thesvg-color/google";
 import MicrosoftIcon from "@iconify-react/thesvg-color/microsoft";
 import GitHubIcon from "@iconify-react/thesvg/github";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
 import { ArrowLeft } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import * as v from "valibot";
 
 import { authClient } from "#lib/auth-client.ts";
-import { LoadingScreen } from "#lib/components/loading-screen.tsx";
 import { PlainHeader } from "#lib/components/plain-header.tsx";
 import * as Alert from "#lib/components/ui/alert.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
@@ -18,7 +16,6 @@ import * as Field from "#lib/components/ui/field.tsx";
 import { Input } from "#lib/components/ui/input.tsx";
 import * as OtpInput from "#lib/components/ui/otp-input.tsx";
 import { Separator } from "#lib/components/ui/separator.tsx";
-import { socialProviders } from "#lib/server/auth.ts";
 
 const providers = [
   { id: "github", label: "GitHub", Icon: GitHubIcon },
@@ -26,11 +23,6 @@ const providers = [
   { id: "google", label: "Google", Icon: GoogleIcon },
   { id: "microsoft", label: "Microsoft", Icon: MicrosoftIcon },
 ] as const;
-
-const listProviders = createServerFn().handler(() => {
-  const configured = socialProviders();
-  return providers.flatMap(({ id }) => (configured[id] ? [id] : []));
-});
 
 /** Where to go after signing in, as long as it is a page of this site. */
 function safeDestination(destination = "/projects") {
@@ -42,7 +34,6 @@ function safeDestination(destination = "/projects") {
 }
 
 export const Route = createFileRoute("/login")({
-  ssr: "data-only",
   validateSearch: v.object({
     redirectTo: v.optional(v.fallback(v.string(), "/projects")),
     // An app that asks for access can require signing in again.
@@ -53,9 +44,7 @@ export const Route = createFileRoute("/login")({
     if (context.user && !search.sig) throw redirect({ href: destination });
     return { destination };
   },
-  loader: () => listProviders(),
   head: () => ({ meta: [{ title: "Sign in | Texfolia" }] }),
-  pendingComponent: LoadingScreen,
   component: LoginPage,
 });
 
@@ -101,8 +90,8 @@ function LoginPage() {
       {/* From a fixed line, so a taller card does not move what is above. */}
       <div className="flex flex-1 items-start justify-center p-6 pt-[max(1.5rem,14dvh)]">
         <div className="w-full max-w-sm">
-          <Card.Root>
-            <Card.Content>
+          <Card.Root className="py-6 sm:py-7">
+            <Card.Content className="sm:px-7">
               {sentTo ? (
                 <CodeStep email={sentTo} onBack={() => setSentTo("")} />
               ) : (
@@ -119,12 +108,11 @@ function LoginPage() {
 function EmailStep({ onSent }: { onSent: (email: string) => void }) {
   // Outside the component, this type would keep the icons in the entry chunk.
   type ProviderId = (typeof providers)[number]["id"];
-  const configured = Route.useLoaderData();
   const { destination } = Route.useRouteContext();
   const [pending, setPending] = useState<ProviderId | "email" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function signInWith(provider: ProviderId) {
+  async function signInWith(provider: ProviderId, label: string) {
     setPending(provider);
     setError(null);
     try {
@@ -134,11 +122,12 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
       });
       // Without an error, the browser is on its way to the provider.
       if (!error) return;
-      setError(
-        error.status === 429
-          ? TOO_MANY
-          : "This sign-in provider is unavailable. Try email sign-in.",
-      );
+      if (error.status === 429) setError(TOO_MANY);
+      else if (error.code === "PROVIDER_NOT_FOUND")
+        setError(
+          `${label} sign-in isn’t configured. Try another sign-in method.`,
+        );
+      else setError(`${label} sign-in failed. Try again or use email.`);
     } catch {
       setError(OFFLINE);
     }
@@ -157,82 +146,77 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-col gap-1.5 text-center">
-        <h1 className="text-[1.375rem] font-semibold tracking-tight">
+      <header className="flex flex-col gap-2 text-center">
+        <h1 className="text-[1.375rem]/7 font-semibold tracking-[-0.035em]">
           Sign in to Texfolia
         </h1>
-        <p className="text-muted-foreground text-xs">
-          {configured.length
-            ? "Continue with a connected account or email verification code."
-            : "Continue with an email verification code."}
+        <p className="text-muted-foreground text-sm/5 text-balance">
+          Use a connected account or an email code.
         </p>
       </header>
 
-      {configured.length > 0 && (
-        <>
-          <div className="grid grid-cols-2 gap-2">
-            {providers
-              .filter(({ id }) => configured.includes(id))
-              .map(({ id, label, Icon }) => (
-                <Button
-                  key={id}
-                  variant="outline"
-                  size="lg"
-                  disabled={pending !== null}
-                  loading={pending === id}
-                  onClick={() => signInWith(id)}
-                >
-                  <Icon className="size-4 shrink-0" aria-hidden="true" />
-                  <span>{label}</span>
-                </Button>
-              ))}
-          </div>
-          <div className="text-muted-foreground flex items-center gap-3 text-xs">
-            <Separator className="flex-1" />
-            <span>or</span>
-            <Separator className="flex-1" />
-          </div>
-        </>
-      )}
+      <div className="grid grid-cols-2 gap-2.5">
+        {providers.map(({ id, label, Icon }) => (
+          <Button
+            key={id}
+            variant="outline"
+            size="lg"
+            className="gap-2 px-2 tracking-[-0.01em]"
+            disabled={pending !== null}
+            loading={pending === id}
+            onClick={() => signInWith(id, label)}
+          >
+            <Icon className="size-4 shrink-0" aria-hidden="true" />
+            <span>{label}</span>
+          </Button>
+        ))}
+      </div>
 
-      <form onSubmit={submit} className="flex flex-col gap-1">
+      <div className="text-muted-foreground flex items-center gap-3 text-[0.8125rem]/4">
+        <Separator className="flex-1" />
+        <span>or</span>
+        <Separator className="flex-1" />
+      </div>
+
+      <form onSubmit={submit} className="flex flex-col gap-3">
         <Field.Root>
           <Field.Label>Email</Field.Label>
           <Input
             name="email"
             type="email"
             size="lg"
+            className="text-base sm:text-sm"
             placeholder="you@example.com"
             required
             autoComplete="email"
           />
         </Field.Root>
-        <Alert.ErrorSlot>{error}</Alert.ErrorSlot>
+        <Alert.Message variant="error">{error}</Alert.Message>
         <Button
           type="submit"
           size="lg"
           loading={pending === "email"}
           disabled={pending !== null}
-          className="w-full"
+          className="w-full font-semibold tracking-[-0.01em]"
         >
           Continue with email
         </Button>
       </form>
 
-      <p className="text-muted-foreground text-center text-xs leading-5">
-        By continuing, I agree to Texfolia's{" "}
+      <p className="text-muted-foreground text-center text-[0.8125rem]/5 text-balance">
+        By continuing, you agree to our{" "}
         <Link
           to="/terms"
-          className="text-foreground underline underline-offset-4"
+          className="text-foreground decoration-muted-foreground/50 underline underline-offset-3 hover:decoration-current"
         >
-          terms of service
+          Terms of Service
         </Link>{" "}
         and{" "}
         <Link
           to="/privacy"
-          className="text-foreground underline underline-offset-4"
+          className="text-foreground decoration-muted-foreground/50 underline underline-offset-3 hover:decoration-current"
         >
-          privacy policy
+          Privacy Policy
         </Link>
         .
       </p>
@@ -297,17 +281,18 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
         </Button>
       </div>
 
-      <header className="flex flex-col gap-1.5 text-center">
-        <h1 className="text-[1.375rem] font-semibold tracking-tight">
+      <header className="flex flex-col gap-2 text-center">
+        <h1 className="text-[1.375rem]/7 font-semibold tracking-[-0.035em]">
           Check your email
         </h1>
-        <p className="text-muted-foreground text-xs wrap-anywhere">
-          We sent a code to {email}
+        <p className="text-muted-foreground text-sm/5 text-balance wrap-anywhere">
+          We sent a 6-digit code to
+          <span className="text-foreground block font-medium">{email}</span>
         </p>
       </header>
 
       <form
-        className="flex flex-col gap-1"
+        className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           void verify(code);
@@ -336,13 +321,13 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
             </OtpInput.Root>
           </div>
         </Field.Root>
-        <Alert.ErrorSlot>{error}</Alert.ErrorSlot>
+        <Alert.Message variant="error">{error}</Alert.Message>
         <div className="flex flex-col gap-2">
           <Button
             type="submit"
             size="lg"
             loading={pending === "verify"}
-            className="w-full"
+            className="w-full font-semibold tracking-[-0.01em]"
           >
             Verify code
           </Button>

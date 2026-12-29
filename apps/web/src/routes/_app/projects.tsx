@@ -4,6 +4,8 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createIsomorphicFn } from "@tanstack/react-start";
+import { getCookie } from "@tanstack/react-start/server";
 import {
   FolderOpen,
   LayoutGrid,
@@ -19,7 +21,6 @@ import * as v from "valibot";
 
 import { authClient } from "#lib/auth-client.ts";
 import { MobileNavTrigger } from "#lib/components/app-shell.tsx";
-import { LoadingScreen } from "#lib/components/loading-screen.tsx";
 import { LocalDate } from "#lib/components/local-date.tsx";
 import { NewProjectDialog } from "#lib/components/projects/new-project-dialog.tsx";
 import { ProjectPdfThumbnail } from "#lib/components/projects/project-pdf-thumbnail.tsx";
@@ -67,7 +68,6 @@ export const Route = createFileRoute("/_app/projects")({
       ]),
   },
   head: () => ({ meta: [{ title: "Projects | Texfolia" }] }),
-  pendingComponent: LoadingScreen,
   component: ProjectsPage,
 });
 
@@ -77,11 +77,15 @@ type Project = Awaited<
 
 type Layout = "list" | "grid";
 
+/** A cookie, so that the server renders the layout that was chosen. */
 const layoutCookie = "texfolia-projects-layout";
-const savedLayout = (): Layout =>
-  document.cookie.split("; ").includes(`${layoutCookie}=list`)
-    ? "list"
-    : "grid";
+const savedLayout = createIsomorphicFn()
+  .server((): Layout => (getCookie(layoutCookie) === "list" ? "list" : "grid"))
+  .client((): Layout =>
+    document.cookie.split("; ").includes(`${layoutCookie}=list`)
+      ? "list"
+      : "grid",
+  );
 
 const sorts = [
   { value: "modified", label: "Last modified" },

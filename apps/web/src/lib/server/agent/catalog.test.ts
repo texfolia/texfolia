@@ -48,10 +48,9 @@ const page = (result: unknown[]) => ({
   result,
   result_info: { count: 1, page: 1, per_page: 100, total_count: 1 },
 });
-const read = (change: object = {}, markup = 20) =>
+const read = (change: object = {}) =>
   agentModel(
     v.parse(catalogPageSchema, page([{ ...entry, ...change }])).result[0]!,
-    markup,
   );
 
 describe("model catalog", () => {
@@ -123,6 +122,6 @@ describe("model catalog", () => {
         { ...entry, model_id: "d", tags: [] },
       ]),
     );
-    expect(agentModels(result, 0).map(({ id }) => id)).toEqual(["c", "a", "b"]);
+    expect(agentModels(result).map(({ id }) => id)).toEqual(["c", "a", "b"]);
   });
 });

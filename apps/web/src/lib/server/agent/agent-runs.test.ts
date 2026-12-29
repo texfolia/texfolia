@@ -20,6 +20,7 @@ import {
   member,
   organization,
   project,
+  subscription,
   user,
 } from "../db/schema";
 import { DATABASE_URL, runDbTests } from "../db/testing";
@@ -119,6 +120,12 @@ describe.skipIf(!runDbTests)("the object that runs agents", () => {
       slug: organizationId,
       createdAt: now,
     });
+    await db.insert(subscription).values({
+      id: crypto.randomUUID(),
+      plan: "pro",
+      referenceId: organizationId,
+      status: "active",
+    });
     const [created] = await db
       .insert(project)
       .values({ organizationId, name: "Agent test", memberRole: "editor" })
@@ -146,6 +153,9 @@ describe.skipIf(!runDbTests)("the object that runs agents", () => {
   afterEach(leave);
 
   afterAll(async () => {
+    await db
+      .delete(subscription)
+      .where(eq(subscription.referenceId, organizationId));
     await db.delete(organization).where(eq(organization.id, organizationId));
     await db.delete(user).where(eq(user.id, userId));
     await db.$client.end();

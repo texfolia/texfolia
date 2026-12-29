@@ -1,27 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  buildUsageMeters,
-  formatCompileDuration,
-  formatStorageBytes,
-  formatUsdFromNanos,
-} from "./usage-summary.ts";
+import { buildUsageMeters } from "./usage-summary.ts";
 
 describe("usage summary helpers", () => {
-  test("formats storage bytes across units", () => {
-    expect(formatStorageBytes(0)).toBe("0 B");
-    expect(formatStorageBytes(12_800)).toBe("13 KB");
-    expect(formatStorageBytes(12.4 * 1024 * 1024)).toBe("12.4 MB");
-    expect(formatStorageBytes(2.5 * 1024 * 1024 * 1024)).toBe("2.5 GB");
-  });
-
-  test("formats USD from nanos and compile durations", () => {
-    expect(formatUsdFromNanos(400_000_000)).toBe("$0.40");
-    expect(formatCompileDuration(0)).toBe("0 min");
-    expect(formatCompileDuration(480)).toBe("8 min");
-    expect(formatCompileDuration(3600)).toBe("1 hr");
-  });
-
   test("builds storage, AI, and compile meters with clamped percentages and settings links", () => {
     const meters = buildUsageMeters({
       limits: {

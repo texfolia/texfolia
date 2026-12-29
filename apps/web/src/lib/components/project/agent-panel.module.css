@@ -199,6 +199,8 @@
   }
 
   .approvalTitle code {
+    margin-inline-start: 0.375rem;
+    color: var(--muted-foreground);
     font-family: var(--font-mono);
   }
 
@@ -225,6 +227,13 @@
     line-height: 1.5;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  .approvalDiff
+    > [data-change="removed"]:first-child:has(
+      + [data-change="added"]:last-child
+    ) {
+    display: block;
   }
 
   .approvalDiff [data-change="added"] {

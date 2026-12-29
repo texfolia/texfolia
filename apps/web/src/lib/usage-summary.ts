@@ -1,3 +1,9 @@
+import {
+  formatCompileDuration,
+  formatStorageBytes,
+  formatUsdFromNanos,
+} from "#lib/billing/pricing.ts";
+
 export type UsageMeterId = "storage" | "ai" | "compile";
 
 export interface UsageMeterSummary {
@@ -8,35 +14,6 @@ export interface UsageMeterSummary {
   detail: string;
   percent: number;
   href: string;
-}
-
-export function formatStorageBytes(bytes: number): string {
-  const safe = Math.max(0, bytes);
-  if (safe >= 1024 * 1024 * 1024) {
-    const gb = safe / (1024 * 1024 * 1024);
-    return `${gb >= 10 ? Math.round(gb) : gb.toFixed(1)} GB`;
-  }
-  if (safe >= 1024 * 1024) {
-    const mb = safe / (1024 * 1024);
-    return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`;
-  }
-  if (safe >= 1024) {
-    return `${Math.round(safe / 1024)} KB`;
-  }
-  return `${Math.round(safe)} B`;
-}
-
-export function formatUsdFromNanos(nanos: number): string {
-  const dollars = Math.max(0, nanos) / 1e9;
-  return `$${dollars.toFixed(2)}`;
-}
-
-export function formatCompileDuration(seconds: number): string {
-  const mins = Math.max(0, Math.round(seconds / 60));
-  if (mins >= 60 && mins % 60 === 0) {
-    return `${mins / 60} hr`;
-  }
-  return `${mins} min`;
 }
 
 function clampPercent(used: number, limit: number): number {

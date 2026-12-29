@@ -1,10 +1,7 @@
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import {
-  type AgentTokenRates,
-  markupPercentSchema,
-} from "#lib/billing/pricing.ts";
+import { type AgentTokenRates, aiMarkupPercent } from "#lib/billing/pricing.ts";
 
 /*
  * The documented response of `GET /accounts/{account_id}/ai/models`:
@@ -79,10 +76,7 @@ const tokenPrices = v.strictObject({
 const perMillion = /\b(?:(?:one |1 ?)?million|1 ?M|1,?000,?000)\b/i;
 
 /** The model as the agent can run and bill it, or why it cannot. */
-export function agentModel(
-  entry: CatalogEntry,
-  markupPercent: number,
-): AgentModel | string {
+export function agentModel(entry: CatalogEntry): AgentModel | string {
   if (entry.modality !== "text-generation") return "is not a text model";
   if (
     !entry.tags.some(
@@ -114,7 +108,7 @@ export function agentModel(
       return "does not state its prices per million tokens";
 
   const nanos = (usd: number) =>
-    Math.round(usd * 1_000_000_000 * (1 + markupPercent / 100));
+    Math.round(usd * 1_000_000_000 * (1 + aiMarkupPercent / 100));
   const rates = {
     inputNanosPerMillion: nanos(parsed.output.input_tokens),
     outputNanosPerMillion: nanos(parsed.output.output_tokens),
@@ -135,10 +129,10 @@ export function agentModel(
 }
 
 /** Orders models as Cloudflare asks clients to: pinned ones first. */
-export function agentModels(entries: CatalogEntry[], markupPercent: number) {
+export function agentModels(entries: CatalogEntry[]) {
   const models: AgentModel[] = [];
   for (const entry of entries) {
-    const model = agentModel(entry, markupPercent);
+    const model = agentModel(entry);
     if (typeof model === "string")
       console.debug(`Agent catalog: ${entry.model_id} ${model}`);
     else models.push(model);
@@ -198,8 +192,5 @@ export async function agentCatalog(): Promise<AgentModel[]> {
       Response.json(entries, { headers: { "Cache-Control": "max-age=900" } }),
     );
   }
-  return agentModels(
-    entries,
-    v.parse(markupPercentSchema, env.AGENT_MARKUP_PERCENT),
-  );
+  return agentModels(entries);
 }

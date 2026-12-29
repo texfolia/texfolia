@@ -34,7 +34,7 @@ type NavGroup = {
   label: string;
   width: "wide" | "triple";
   sections: readonly NavSection[];
-  footer: { note: string; label: string; href: string };
+  footer: { note?: string; label: string; href: string };
 };
 
 const groups: readonly NavGroup[] = [
@@ -61,7 +61,7 @@ const groups: readonly NavGroup[] = [
             detail: "Co-edit live and review suggestions.",
           },
           {
-            href: "/#collaboration",
+            href: "/#git",
             title: "Git",
             detail: "Sync with GitHub or GitLab.",
           },
@@ -75,16 +75,10 @@ const groups: readonly NavGroup[] = [
             title: "MCP server",
             detail: "Connect Claude, Cursor, or Codex to your manuscripts.",
           },
-          {
-            href: "/#compiler",
-            title: "Cloud compiler",
-            detail: "Build saved projects and inspect PDFs or TeX logs.",
-          },
         ],
       },
     ],
     footer: {
-      note: "Free plan with cloud TeX Live builds",
       label: "Start writing",
       href: "/projects",
     },
@@ -256,7 +250,7 @@ export function Header() {
         className="data-scrolled:border-border data-scrolled:bg-background/80 sticky top-0 z-40 border-b border-transparent bg-transparent transition-[background-color,border-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] data-scrolled:backdrop-blur-xl motion-reduce:transition-none"
       >
         <div className="mx-auto grid h-14 w-[min(74rem,100%-clamp(2rem,7vw,6rem))] grid-cols-[1fr_auto] items-center gap-4 sm:grid-cols-[1fr_auto_1fr]">
-          <div className="justify-self-start">
+          <div className="flex justify-self-start">
             <Link
               to="/"
               className="text-foreground inline-flex items-center gap-2 text-[0.9375rem] font-medium tracking-[-0.02em] no-underline transition-opacity duration-150 hover:opacity-85"
@@ -322,10 +316,12 @@ export function Header() {
                             </Fragment>
                           ))}
                         </div>
-                        <div className="flex items-center justify-between gap-4 px-2.5 py-1.5">
-                          <span className="text-muted-foreground text-xs leading-4">
-                            {group.footer.note}
-                          </span>
+                        <div className="flex items-center justify-end gap-4 px-2.5 py-1.5">
+                          {group.footer.note && (
+                            <span className="text-muted-foreground mr-auto text-xs leading-4">
+                              {group.footer.note}
+                            </span>
+                          )}
                           <NavigationMenu.Link
                             render={<PathLink href={group.footer.href} />}
                             variant="footer"

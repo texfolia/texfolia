@@ -22,7 +22,7 @@ No paid services or hosted credentials are required locally:
 - **Email OTP:** Set `ORIGIN` to the exact URL you open in the browser. The local email binding writes sign-in messages to `.cloudflare/tmp/email` inside this app.
 - **Storage and builds:** MinIO and the local Go TeX Live compiler run in Docker via `compose.yaml`.
 - **Production build:** `bun run build --filter=web` runs `cf build`. For local preview, `bun turbo run preview --filter=web` builds the app in preview mode and runs it in the Workers runtime on port 3000. The browser tests use it.
-- **Agent:** configure `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` for the Workers AI account catalog and REST inference. A Worker with an AI binding still needs catalog access. `AGENT_MARKUP_PERCENT` defaults to 20.
+- **Agent:** configure `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` for the Workers AI account catalog and REST inference. A Worker with an AI binding still needs catalog access. Its prices, like every other, are in [`pricing.ts`](src/lib/billing/pricing.ts).
 - **Source lookup:** Crossref, arXiv and Open Library need no account. `SEMANTIC_SCHOLAR_API_KEY` is optional and raises the limit of Semantic Scholar, which is shared by everyone without a key.
 - **Git and Stripe:** Git supports HTTPS GitHub and GitLab remotes. Stripe billing tests use local Postgres and test doubles for Stripe API calls.
 

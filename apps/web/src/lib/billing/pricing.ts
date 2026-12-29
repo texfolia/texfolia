@@ -1,52 +1,57 @@
-import * as v from "valibot";
+/*
+ * What Texfolia costs. The docs state these amounts too: when one changes,
+ * update `apps/docs/content/docs/(guide)/billing.md` and `ai-assistant.md`.
+ */
 
+const mebibyte = 1024 * 1024;
+const gibibyte = 1024 * mebibyte;
+const hour = 60 * 60;
+/** Money is counted in billionths of a US dollar. */
+export const nanosPerUsd = 1_000_000_000;
+
+/** A month's price, and what it includes for the whole workspace. */
+export const plans = {
+  free: {
+    name: "Free",
+    monthlyUsd: 0,
+    perMember: false,
+    included: {
+      storageBytes: 500 * mebibyte,
+      compileSeconds: hour,
+      aiNanos: 0,
+    },
+  },
+  pro: {
+    name: "Pro",
+    monthlyUsd: 15,
+    perMember: false,
+    included: {
+      storageBytes: 10 * gibibyte,
+      compileSeconds: 10 * hour,
+      aiNanos: 5 * nanosPerUsd,
+    },
+  },
+  team: {
+    name: "Team",
+    monthlyUsd: 20,
+    perMember: true,
+    included: {
+      storageBytes: 50 * gibibyte,
+      compileSeconds: 30 * hour,
+      aiNanos: 5 * nanosPerUsd,
+    },
+  },
+} as const;
+
+export type PlanId = keyof typeof plans;
+export type PaidPlanId = Exclude<PlanId, "free">;
+
+/** What use beyond a plan costs, paid from prepaid credit. */
 export const storageNanosPerGbMonth = 100_000_000n;
 export const bytesPerGb = 1_000_000_000n;
 export const compileNanosPerHour = 100_000_000n;
-
-export const freeLimits = {
-  storageBytes: 500 * 1024 * 1024,
-  aiNanos: 2_000_000_000,
-  compileSeconds: 60 * 60,
-};
-
-export const proPlan = {
-  name: "pro",
-  limits: {
-    storageBytes: 10 * 1024 * 1024 * 1024,
-    aiNanos: 20_000_000_000,
-    compileSeconds: 10 * 60 * 60,
-  },
-} as const;
-
-export const teamPlan = {
-  name: "team",
-  limits: {
-    storageBytes: 50 * 1024 * 1024 * 1024,
-    aiNanos: 50_000_000_000,
-    compileSeconds: 30 * 60 * 60,
-  },
-} as const;
-
-export type PlanTier = "free" | typeof proPlan.name | typeof teamPlan.name;
-
-export function includedLimits(plan: PlanTier) {
-  if (plan === proPlan.name) return proPlan.limits;
-  if (plan === teamPlan.name) return teamPlan.limits;
-  return freeLimits;
-}
-
-/** The agreed percentage added to Workers AI provider token rates. */
-export const markupPercentSchema = v.optional(
-  v.pipe(
-    v.string(),
-    v.decimal(),
-    v.transform(Number),
-    v.minValue(0),
-    v.maxValue(100),
-  ),
-  "20",
-);
+/** Added to what the model's provider charges. */
+export const aiMarkupPercent = 20;
 
 export type AgentTokenRates = {
   inputNanosPerMillion: number;
@@ -62,4 +67,40 @@ export function agentCostNanos(
     BigInt(inputTokens) * BigInt(rates.inputNanosPerMillion) +
     BigInt(outputTokens) * BigInt(rates.outputNanosPerMillion);
   return (scaled + 999_999n) / 1_000_000n;
+}
+
+/** How much prepaid credit can be bought at once. */
+export const topUpUsd = { min: 5, max: 5000 } as const;
+
+/** Whole dollars have no cents: $5, but $0.10. */
+export function formatPrice(usd: number) {
+  return Number.isInteger(usd)
+    ? `$${usd.toLocaleString("en-US")}`
+    : `$${usd.toFixed(2)}`;
+}
+
+/** An amount in a running total, always with cents. */
+export function formatUsdFromNanos(nanos: number) {
+  return `$${(Math.max(0, nanos) / nanosPerUsd).toFixed(2)}`;
+}
+
+export function formatStorageBytes(bytes: number) {
+  const safe = Math.max(0, bytes);
+  if (safe >= gibibyte) {
+    const gb = safe / gibibyte;
+    return `${gb >= 10 ? Math.round(gb) : gb.toFixed(1)} GB`;
+  }
+  if (safe >= mebibyte) {
+    const mb = safe / mebibyte;
+    return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`;
+  }
+  if (safe >= 1024) return `${Math.round(safe / 1024)} KB`;
+  return `${Math.round(safe)} B`;
+}
+
+export function formatCompileDuration(seconds: number) {
+  const minutes = Math.max(0, Math.round(seconds / 60));
+  return minutes >= 60 && minutes % 60 === 0
+    ? `${minutes / 60} hr`
+    : `${minutes} min`;
 }

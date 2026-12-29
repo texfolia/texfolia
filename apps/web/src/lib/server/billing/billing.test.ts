@@ -6,7 +6,7 @@ import type Stripe from "stripe";
 import {
   agentCostNanos,
   bytesPerGb,
-  freeLimits,
+  plans,
   storageNanosPerGbMonth,
 } from "#lib/billing/pricing.ts";
 
@@ -476,7 +476,7 @@ describe.skipIf(!runDbTests)(
             name: "main.tex",
             kind: "text",
             objectKey: "billing-test-source",
-            sizeBytes: BigInt(freeLimits.storageBytes),
+            sizeBytes: BigInt(plans.free.included.storageBytes),
           })
           .returning();
         const increase = new Date("2026-04-01T00:00:00Z");
@@ -558,6 +558,13 @@ describe.skipIf(!runDbTests)(
         inputNanosPerMillion: 420_000_000,
         outputNanosPerMillion: 900_000_000,
       };
+      const subscriptionId = crypto.randomUUID();
+      await db.insert(subscription).values({
+        id: subscriptionId,
+        plan: "pro",
+        referenceId: personalOrgId,
+        status: "active",
+      });
       try {
         expect(
           await reserveAgentBudget(db, {
@@ -568,7 +575,7 @@ describe.skipIf(!runDbTests)(
             maximumNanos: agentCostNanos(rates, 5000, 1000),
             rates,
           }),
-        ).toBe(true);
+        ).toEqual({ ok: true });
         const usage = {
           inputTokens: 1111,
           outputTokens: 20,
@@ -590,6 +597,9 @@ describe.skipIf(!runDbTests)(
           outputTokens: 20,
         });
       } finally {
+        await db
+          .delete(subscription)
+          .where(eq(subscription.id, subscriptionId));
         await db.delete(creditEntry).where(eq(creditEntry.id, `ai:${runId}`));
         await db.delete(project).where(eq(project.id, workspace.id));
       }
@@ -604,6 +614,12 @@ describe.skipIf(!runDbTests)(
         createdAt: new Date(),
       });
       try {
+        await db.insert(subscription).values({
+          id: crypto.randomUUID(),
+          plan: "pro",
+          referenceId: organizationId,
+          status: "active",
+        });
         const periodStart = startOfCurrentBillingMonth();
         await db.insert(creditEntry).values([
           {
@@ -620,7 +636,7 @@ describe.skipIf(!runDbTests)(
             periodStart,
             units: 0n,
             includedUnits: 0n,
-            quotedNanos: BigInt(freeLimits.aiNanos),
+            quotedNanos: BigInt(plans.pro.included.aiNanos),
           },
           {
             id: `seed-compile:${organizationId}`,
@@ -628,8 +644,8 @@ describe.skipIf(!runDbTests)(
             kind: "usage",
             meter: "compile",
             periodStart,
-            units: BigInt(freeLimits.compileSeconds),
-            includedUnits: BigInt(freeLimits.compileSeconds),
+            units: BigInt(plans.pro.included.compileSeconds),
+            includedUnits: BigInt(plans.pro.included.compileSeconds),
             quotedNanos: 0n,
           },
         ]);
@@ -653,11 +669,11 @@ describe.skipIf(!runDbTests)(
             maxDurationMs: 360_000,
           }),
         ]);
-        expect(Number(ai) + Number(compile.ok)).toBe(1);
+        expect(Number(ai.ok) + Number(compile.ok)).toBe(1);
         expect(await getAvailablePrepaidBalanceNanos(db, organizationId)).toBe(
           0n,
         );
-        if (ai) {
+        if (ai.ok) {
           await settleAgentBudget(db, organizationId, runId, {
             inputTokens: 0,
             outputTokens: 0,
@@ -675,6 +691,9 @@ describe.skipIf(!runDbTests)(
         }
         expect(await getPrepaidBalanceNanos(db, organizationId)).toBe(0n);
       } finally {
+        await db
+          .delete(subscription)
+          .where(eq(subscription.referenceId, organizationId));
         await db
           .delete(organization)
           .where(eq(organization.id, organizationId));

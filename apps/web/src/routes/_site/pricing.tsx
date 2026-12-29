@@ -1,14 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 
-import { compileNanosPerHour } from "#lib/billing/pricing.ts";
+import { planList } from "#lib/billing/plan-list.ts";
+import {
+  aiMarkupPercent,
+  compileNanosPerHour,
+  formatUsdFromNanos,
+} from "#lib/billing/pricing.ts";
 import { PathLink } from "#lib/components/path-link.tsx";
 import * as Accordion from "#lib/components/ui/accordion.tsx";
-import { Badge } from "#lib/components/ui/badge.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
 import * as Card from "#lib/components/ui/card.tsx";
 import * as Frame from "#lib/components/ui/frame.tsx";
-import { formatUsdFromNanos } from "#lib/usage-summary.ts";
 
 const compileOverageRate = formatUsdFromNanos(Number(compileNanosPerHour));
 
@@ -17,53 +20,12 @@ export const Route = createFileRoute("/_site/pricing")({
   component: PricingPage,
 });
 
-const plans = [
-  {
-    name: "Free",
-    price: "$0",
-    unit: "",
-    badge: null,
-    featured: false,
-    cta: "Get started",
-    href: "/projects",
-    features: [
-      "Unlimited LaTeX projects",
-      "Real-time collaboration",
-      "pdfLaTeX, XeLaTeX, LuaLaTeX",
-    ],
-  },
-  {
-    name: "Pro",
-    price: "$15",
-    unit: "/mo",
-    badge: "Popular",
-    featured: true,
-    cta: "Upgrade to Pro",
-    href: "/settings/billing",
-    features: ["Git sync", "Managed AI assistant credits"],
-  },
-  {
-    name: "Team",
-    price: "$20",
-    unit: "/user/mo",
-    badge: null,
-    featured: false,
-    cta: "Create team",
-    href: "/settings/billing",
-    features: [
-      "Shared organizations & teams",
-      "Centralized billing & seat management",
-      "Role-based project permissions",
-    ],
-  },
-] as const;
-
 const faqs = [
   {
     value: "engines",
     title: "Which LaTeX engines are included?",
     content:
-      "Every plan includes pdfLaTeX, XeLaTeX, and LuaLaTeX with a full managed TeX Live installation.",
+      "Every plan includes pdfLaTeX, XeLaTeX, and LuaLaTeX. You can choose a different engine for each project.",
   },
   {
     value: "overage",
@@ -71,45 +33,46 @@ const faqs = [
     content: `Extra compile time is billed at ${compileOverageRate}/hr from your prepaid credit balance, and you can set a monthly usage limit in settings.`,
   },
   {
+    value: "agent",
+    title: "How is the AI agent billed?",
+    content: `Each request costs what the model’s provider charges, plus ${aiMarkupPercent}%. It uses your plan’s monthly credit first, then your prepaid credit. Free has no monthly credit, so it runs on prepaid credit alone.`,
+  },
+  {
     value: "mcp",
     title: "Can I connect my own AI agent?",
     content:
-      "Yes. Connect Claude, Cursor, or Codex via our MCP server and control exactly which projects they can access.",
+      "Yes. Connect your client through the MCP server. You can grant read-only access to your projects or allow the client to make changes too.",
   },
 ];
 
 function PricingPage() {
   return (
     <>
-      <div className="py-18 lg:py-24">
+      <div className="py-14 sm:py-20">
         <div className="mx-auto w-full max-w-6xl px-5">
-          <header className="mb-10 flex max-w-2xl flex-col gap-2">
-            <h1 className="text-3xl font-semibold tracking-tight">
-              Simple, predictable pricing
+          <header className="mb-10 flex max-w-xl flex-col gap-4">
+            <h1 className="text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">
+              Plans and pricing
             </h1>
-            <p className="text-muted-foreground text-[0.9375rem]">
-              Start free and upgrade when your research group grows.
+            <p className="text-muted-foreground leading-relaxed text-pretty">
+              All plans include real-time editing, GitHub and GitLab sync, and
+              PDF compilation.
             </p>
           </header>
           <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-            {plans.map((plan) => (
+            {planList.map((plan) => (
               <Card.Root
                 key={plan.name}
                 className={plan.featured ? "border-primary" : undefined}
               >
                 <Card.Header>
                   <Card.Title>{plan.name}</Card.Title>
-                  {plan.badge && (
-                    <Card.Action>
-                      <Badge variant="default">{plan.badge}</Badge>
-                    </Card.Action>
-                  )}
                 </Card.Header>
                 <Card.Content>
                   <div className="text-3xl font-semibold tracking-tight tabular-nums">
                     {plan.price}
                     {plan.unit && (
-                      <span className="text-muted-foreground text-[0.8125rem] font-normal">
+                      <span className="text-muted-foreground ml-1 text-sm font-normal tracking-normal">
                         {plan.unit}
                       </span>
                     )}
@@ -126,11 +89,10 @@ function PricingPage() {
                     ))}
                   </ul>
                 </Card.Content>
-                <Card.Footer>
+                <Card.Footer className="mt-auto">
                   <Button
                     render={<PathLink href={plan.href} />}
                     variant={plan.featured ? "default" : "outline"}
-                    size="sm"
                     className="w-full"
                   >
                     {plan.cta}
@@ -139,7 +101,7 @@ function PricingPage() {
               </Card.Root>
             ))}
           </div>
-          <div className="mt-14 max-w-2xl">
+          <div className="mt-14">
             <Frame.Root>
               <Frame.Header>
                 <Frame.Title>Frequently asked questions</Frame.Title>

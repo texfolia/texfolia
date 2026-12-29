@@ -8,10 +8,10 @@ import { jwt } from "better-auth/plugins/jwt";
 import { organization } from "better-auth/plugins/organization";
 import { env } from "cloudflare:workers";
 
-import { proPlan, teamPlan } from "#lib/billing/pricing.ts";
 import { getStripeClient } from "#lib/server/billing/stripe-client.ts";
 import {
   assertBillingScope,
+  assertPlanPrice,
   handleStripeCreditEvent,
   syncOrganizationSeats,
 } from "#lib/server/billing/stripe.ts";
@@ -36,7 +36,7 @@ async function sendAuthEmail(to: string, subject: string, text: string) {
 }
 
 /** The providers whose credentials this environment has. */
-export function socialProviders() {
+function socialProviders() {
   const {
     GITHUB_CLIENT_ID,
     GITHUB_CLIENT_SECRET,
@@ -112,7 +112,13 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        assertBillingScope(ctx);
+        const plan = assertBillingScope(ctx);
+        if (plan && stripeClient)
+          await assertPlanPrice(
+            stripeClient,
+            plan,
+            plan === "pro" ? STRIPE_PRO_PRICE_ID : STRIPE_TEAM_PRICE_ID,
+          );
       }),
       after: createAuthMiddleware(async (ctx) => {
         // Leaving is the one membership change without an organization hook.
@@ -231,9 +237,9 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
                   return isOrganizationAdmin(db, referenceId, u.id);
                 },
                 plans: [
-                  { ...proPlan, priceId: STRIPE_PRO_PRICE_ID },
+                  { name: "pro", priceId: STRIPE_PRO_PRICE_ID },
                   {
-                    ...teamPlan,
+                    name: "team",
                     priceId: STRIPE_TEAM_PRICE_ID,
                     seatPriceId: STRIPE_TEAM_PRICE_ID,
                   },

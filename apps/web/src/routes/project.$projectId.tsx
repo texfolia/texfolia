@@ -1,6 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 
-import { LoadingScreen } from "#lib/components/loading-screen.tsx";
 import { GuestProjectView } from "#lib/components/project/guest-project-view.tsx";
 import { ProjectWorkspace } from "#lib/components/project/project-workspace.tsx";
 import { navigationQuery } from "#lib/projects/projects.functions.ts";
@@ -12,8 +11,6 @@ import { RequestError } from "#lib/request-error.ts";
 import { requireSignIn } from "#lib/require-sign-in.ts";
 
 export const Route = createFileRoute("/project/$projectId")({
-  // Only the browser knows the screen, and how the workspace was left.
-  ssr: "data-only",
   // Pointing at a link loads the workspace's code, but does not open the project.
   preload: false,
   loader: async ({ context, location, params: { projectId } }) => {
@@ -35,7 +32,6 @@ export const Route = createFileRoute("/project/$projectId")({
   head: ({ loaderData }) => ({
     meta: loaderData && [{ title: `${loaderData.projectName} | Texfolia` }],
   }),
-  pendingComponent: LoadingScreen,
   component: ProjectPage,
 });
 

@@ -1,4 +1,4 @@
-import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import inter from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
@@ -44,7 +44,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       ],
       links: [
         { rel: "icon", href: favicon },
-        { rel: "preload", href: geist, as: "font", crossOrigin: "" },
+        { rel: "preload", href: inter, as: "font", crossOrigin: "" },
         { rel: "stylesheet", href: styles },
       ],
     }),

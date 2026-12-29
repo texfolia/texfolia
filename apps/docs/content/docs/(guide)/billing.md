@@ -1,103 +1,81 @@
 ---
 title: Plans and billing
-description: Free, Pro, and Team plans, AI usage, and spending caps.
+description: Free, Pro, and Team plans, prepaid credit, AI usage, and limits.
 ---
 
-Prices are in US dollars, per month, before tax.
+Prices are in US dollars, per month, before tax. What a plan includes is shared
+by everyone in the workspace.
 
-| Feature  | Free              | Pro               | Team                                    |
-| -------- | ----------------- | ----------------- | --------------------------------------- |
-| Price    | Free              | $15               | $20 per member                          |
-| Git      | GitHub and GitLab | GitHub and GitLab | GitHub and GitLab                       |
-| AI agent | Not included      | Model cost + 20%  | Organization projects; model cost + 20% |
+| Each month   | Free   | Pro   | Team           |
+| ------------ | ------ | ----- | -------------- |
+| Price        | $0     | $15   | $20 per member |
+| Storage      | 500 MB | 10 GB | 50 GB          |
+| Compile time | 1 hr   | 10 hr | 30 hr          |
+| AI credit    | None   | $5    | $5             |
 
-Compiling on every plan is subject to fair use.
+Every plan has live editing, GitHub and GitLab, and the
+[agent](/ai-assistant/). On Free, the agent runs on
+[prepaid credit](#prepaid-credit).
 
 ## Pro
 
-Upgrade in **Settings → Billing**, or from the pricing page. Manage invoices,
-payment methods, your billing address, and tax IDs, or cancel, from the Stripe
-customer portal linked there.
+Pro is for your personal workspace. Choose it in **Settings → Billing**. Manage
+invoices, payment methods, your billing address, and tax IDs, or cancel, from
+the Stripe customer portal linked there.
 
 ## Team
 
-Team is for an [organization](/organizations/). It costs $20 per member per
-month, with no base fee. Every member is a seat, including owners and admins.
-Pending invitations don't count.
+Team is for an [organization](/organizations/). It costs $20 per
+member per month, with no base fee. Every member is a seat, including owners and
+admins. Pending invitations don't count.
 
-Choose **Upgrade to Team** on the pricing page, or open **Settings → Billing**.
-Pick an organization or create one, then check out. Only owners and admins can
-change billing.
-
-Adding or removing members, or members leaving, changes the number of seats,
-with prorated charges.
-
-Each member gets:
-
-- Pro compile limits in every project, not only the organization's
-- The AI agent in the organization's projects, paid by the organization
+Open **Settings → Billing**, pick the organization, then choose Team. Only
+owners and admins can change billing. Adding or removing members changes the
+number of seats, with prorated charges.
 
 A personal Pro subscription and an organization's Team subscription are billed
 separately.
 
-## Failed payments
+## Prepaid credit
 
-If a payment fails, Texfolia shows a banner in your workspace and in
-**Settings → Billing** to whoever pays: you for Pro, and the owners and admins
-for Team. Choose **Update payment method** to open the Stripe customer portal.
+Prepaid credit pays for what a workspace uses beyond its plan:
 
-- While Stripe retries the payment, the plan keeps working. Pro compile limits
-  and the AI agent stay on, for you or for every organization member.
-- If the retries run out, the subscription becomes unpaid. Compiles drop to
-  Free limits and the agent stops until the open invoice is paid.
-- A canceled subscription has no paid access.
+| Use          | Price                                       |
+| ------------ | ------------------------------------------- |
+| AI agent     | What the model's provider charges, plus 20% |
+| Compile time | $0.10 an hour                               |
+| Storage      | $0.10 per GB for a month, prorated          |
+
+Buy $5 to $5,000 at a time in **Settings → Billing**. Turn on
+**Auto-refill** there to buy more when the balance gets low.
+
+Without credit, what goes beyond the plan is refused. Nothing is charged
+afterwards.
 
 ## AI usage
 
-AI usage isn't included in the plan price. Each request costs what the model
-provider charges plus 20%, and is billed monthly with your subscription.
+Each request costs what the model provider charges plus 20%. It uses
+the plan's monthly AI credit first, then prepaid credit. AI credit that you
+don't use in a month doesn't carry over.
 
-**Who pays**
+The workspace that a project belongs to pays, whoever asks. In your personal
+projects that's you, and in an organization's projects it's the organization.
 
-- In an organization's projects, the organization pays for its members. If it
-  has no Team subscription, a member's personal Pro subscription pays.
-- Everywhere else, including your personal projects and other organizations'
-  projects, you need Pro, and you pay.
-- Collaborators who aren't members never bill the organization.
-
-**Spending caps**
-
-Caps reset each calendar month (UTC) and count usage before tax.
-
-- Your own cap covers all your usage. It's $20 by default. Change it in
-  **Settings → AI** or **Settings → Usage**. Set it to $0 to pause AI.
-- Each organization has a shared cap on everything billed to it, $100 by
-  default. Only owners and admins can change it, under **AI usage** in
-  **Settings → Billing** or on the organization's **Settings → Usage**.
-- An organization can also give a member a cap of their own on what it pays
-  for them.
-
-**Organization AI controls**
-
-On the organization's **Settings → Usage**, owners and admins can, for usage
-the organization pays for:
-
-- set a monthly cap for each member;
-- turn the agent off for a member. Their next request stops, even in the
-  middle of a reply;
-- limit which models members can use. A chat using a model that isn't
-  allowed says so, and the member chooses another;
-- let owners and admins see the titles of members' private chats on the usage
-  page. While that's on, members see a notice in their private chats.
-
-Owners and admins can change a member's controls, as with roles. Only owners
-can change an owner's. The controls don't apply where members pay for themselves, such
-as their personal projects.
-
-A request can be refused shortly before you reach a cap, because Texfolia
+A request can be refused shortly before the credit runs out, because Texfolia
 reserves its highest possible cost before running it. You're charged only for
 what the request actually costs.
 
-Usage details, each agent run and its requests, are kept for 90 days.
+## Limits
 
-See [Settings → Usage](/settings/#usage) for charts of your spending.
+Owners and admins can set a monthly limit for AI and compile time, and a limit
+for storage, in **Settings → Usage**. A limit counts what the plan includes as
+well as prepaid credit. Set the AI limit to 0 to pause the agent. Leave a limit
+blank to remove it.
+
+Months are calendar months in UTC.
+
+## Failed payments
+
+While a subscription's payment is overdue, the workspace has what Free includes.
+Choose **Manage subscription** in **Settings → Billing** to update the payment
+method.
