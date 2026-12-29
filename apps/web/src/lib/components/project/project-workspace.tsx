@@ -1,5 +1,6 @@
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useQueryClient } from "@tanstack/react-query";
+import { ClientOnly } from "@tanstack/react-router";
 import {
   Resizable,
   ResizableHandle,
@@ -24,6 +25,7 @@ import {
   type WorkspaceOptions,
 } from "#lib/projects/workspace-state.ts";
 
+import { LogoMark } from "../icons/logo-mark.tsx";
 import { ProjectDialogs } from "./project-dialogs.tsx";
 import { ProjectDock } from "./project-dock.tsx";
 import { ProjectFooter } from "./project-footer.tsx";
@@ -57,11 +59,22 @@ export function ProjectWorkspace(
       <div data-density="compact">
         <main className="flex h-dvh flex-col overflow-hidden">
           <ProjectHeader commands={commands} />
-          <WorkspaceBody commands={commands} />
+          <ClientOnly fallback={<OpeningWorkspace />}>
+            <WorkspaceBody commands={commands} />
+          </ClientOnly>
         </main>
         <ProjectDialogs />
       </div>
     </WorkspaceContext>
+  );
+}
+
+function OpeningWorkspace() {
+  return (
+    <div role="status" className="grid flex-1 place-items-center">
+      <LogoMark className="size-10 animate-pulse motion-reduce:animate-none" />
+      <span className="sr-only">Loading workspace…</span>
+    </div>
   );
 }
 

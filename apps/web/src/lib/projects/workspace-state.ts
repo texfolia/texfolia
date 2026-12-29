@@ -220,7 +220,7 @@ export class ProjectWorkspaceState {
 
   readonly #queryClient: QueryClient;
   readonly #persistence: ReturnType<typeof createDockLayoutPersistence>;
-  readonly #compactQuery = window.matchMedia("(width < 48rem)");
+  readonly #compactQuery = globalThis.window?.matchMedia("(width < 48rem)");
   readonly #requested = new Set<string>();
   #revealSeq = 0;
 
@@ -249,7 +249,7 @@ export class ProjectWorkspaceState {
         },
         () => defaultLayout(this.project),
       ),
-      compact: this.#compactQuery.matches,
+      compact: this.#compactQuery?.matches ?? false,
       mobilePage: "editor",
       commandPaletteOpen: false,
       shareDialogOpen: false,
@@ -316,6 +316,7 @@ export class ProjectWorkspaceState {
     this.selectAgentThread(this.state.agentThreadId);
 
     const query = this.#compactQuery;
+    if (!query) return;
     const syncCompact = () => this.update({ compact: query.matches });
     query.addEventListener("change", syncCompact);
 
