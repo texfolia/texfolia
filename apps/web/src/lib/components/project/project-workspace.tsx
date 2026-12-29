@@ -49,16 +49,18 @@ export function ProjectWorkspace(
 
   useProjectAnalysis(workspace);
   useProjectRoom(workspace, workspace);
-  useEffect(() => workspace.hydrateBrowser(), [workspace]);
+  useEffect(() => workspace.connectWindow(), [workspace]);
 
   return (
     <WorkspaceContext value={workspace}>
       <WorkspaceHotkeys commands={commands} />
-      <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <ProjectHeader commands={commands} />
-        <WorkspaceBody commands={commands} />
-      </main>
-      <ProjectDialogs />
+      <div data-density="compact">
+        <main className="flex h-dvh flex-col overflow-hidden">
+          <ProjectHeader commands={commands} />
+          <WorkspaceBody commands={commands} />
+        </main>
+        <ProjectDialogs />
+      </div>
     </WorkspaceContext>
   );
 }

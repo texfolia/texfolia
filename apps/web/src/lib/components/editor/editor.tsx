@@ -1,6 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  queryOptions,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { initLint } from "@texfolia/lint";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 
 import { lazyPart } from "#lib/components/lazy-part.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
@@ -10,21 +15,62 @@ import {
   createCollabSession,
   cursorOf,
 } from "#lib/editor/collab-session.ts";
+import { loadMathRenderer } from "#lib/editor/math/renderer.ts";
 import { visualModeFor } from "#lib/editor/rich-text/visual-mode.ts";
 
 import {
   CodeEditor,
   type CodeEditorProps,
+  OpeningText,
   type SourceSelectionHandle,
 } from "./code-editor.tsx";
 
+// Math that renders later than the text around it would push that text down.
 const VisualEditor = lazyPart(() =>
-  import("./visual-editor.tsx").then((editor) => editor.VisualEditor),
+  Promise.all([
+    import("./visual-editor.tsx"),
+    loadMathRenderer()
+      .then(() =>
+        Promise.all([
+          document.fonts.load("1em KaTeX_Main"),
+          document.fonts.load("italic 1em KaTeX_Math"),
+        ]),
+      )
+      .catch(() => null),
+  ]).then(([editor]) => editor.VisualEditor),
 );
+
+/** The LaTeX parser is WebAssembly, which loads on first use. */
+const parserQuery = queryOptions({
+  queryKey: ["latex-parser"],
+  queryFn: () => initLint().then(() => true),
+  staleTime: Infinity,
+  retry: false,
+});
+
+/** Loads what visual mode needs, so that it opens at once. */
+export function preloadVisualEditor(queryClient: QueryClient) {
+  VisualEditor.preload();
+  void queryClient.prefetchQuery(parserQuery);
+}
+
+/** What an editor is waiting for, over the text instead of above it. */
+export function EditorStatus({ children }: { children: ReactNode }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-14 z-20 flex justify-center px-3">
+      <p
+        role="status"
+        className="bg-popover text-muted-foreground ring-border rounded-md px-2.5 py-1 text-xs shadow-md ring-1 transition-opacity delay-300 duration-200 starting:opacity-0"
+      >
+        {children}
+      </p>
+    </div>
+  );
+}
 
 interface EditorProps extends Omit<
   CodeEditorProps,
-  "ref" | "session" | "initialSelection"
+  "ref" | "session" | "initialSelection" | "openedAt"
 > {
   projectId: string;
   nodeId: string;
@@ -60,16 +106,14 @@ export function Editor(props: EditorProps) {
   const [initialSelection, setInitialSelection] =
     useState<CodeEditorProps["initialSelection"]>();
   const selection = useRef<SourceSelectionHandle>(null);
+  const openedAt: CodeEditorProps["openedAt"] = useRef(null);
 
   const visualMode = visualModeFor(filename);
   const isVisual = visualMode !== null && mode === "visual";
-  // The LaTeX parser is WebAssembly, which loads on first use.
+  const queryClient = useQueryClient();
   const parser = useQuery({
-    queryKey: ["latex-parser"],
-    queryFn: () => initLint().then(() => true),
+    ...parserQuery,
     enabled: isVisual && visualMode === "latex",
-    staleTime: Infinity,
-    retry: false,
   });
 
   const latest = useRef({ onChange, onPendingChange });
@@ -108,14 +152,15 @@ export function Editor(props: EditorProps) {
     return () => awareness.off("change", follow);
   }, [session, followingId]);
 
-  const opening = (
-    <p className="text-muted-foreground p-4 text-sm" role="status">
-      Opening the visual editor…
-    </p>
-  );
+  const opening = <EditorStatus>Opening the visual editor…</EditorStatus>;
 
   return (
-    <div className="group/editor relative flex h-full min-h-0 w-full flex-col overflow-hidden">
+    <div
+      className="group/editor relative flex h-full min-h-0 w-full flex-col overflow-hidden"
+      // The mode switch shows now, so visual mode may be next.
+      onPointerEnter={() => visualMode && preloadVisualEditor(queryClient)}
+      onFocus={() => visualMode && preloadVisualEditor(queryClient)}
+    >
       {draftConflict && (
         <div
           className="text-foreground flex shrink-0 flex-wrap items-center gap-2 px-4 py-2 text-sm"
@@ -149,14 +194,14 @@ export function Editor(props: EditorProps) {
         onWheelCapture={onTakeOver}
       >
         {!session ? (
-          <div
-            className="text-muted-foreground flex h-full min-h-0 flex-col gap-2 p-4"
-            aria-busy="true"
-          >
-            <p className="text-sm" role="status">
-              Connecting to the collaborative editor…
-            </p>
-            <pre className="overflow-auto text-xs">{content}</pre>
+          <div className="h-full min-h-0" aria-busy="true">
+            <OpeningText
+              filename={filename}
+              content={content}
+              settings={source.settings}
+              place={openedAt}
+            />
+            <EditorStatus>Connecting to the collaborative editor…</EditorStatus>
           </div>
         ) : !isVisual ? (
           <CodeEditor
@@ -164,6 +209,7 @@ export function Editor(props: EditorProps) {
             ref={selection}
             session={session}
             initialSelection={initialSelection}
+            openedAt={openedAt}
           />
         ) : visualMode === "latex" && parser.isError ? (
           <p className="text-destructive p-4 text-sm" role="alert">
@@ -202,11 +248,7 @@ export function Editor(props: EditorProps) {
               <SegmentedControl.Item value="source">
                 Source
               </SegmentedControl.Item>
-              <SegmentedControl.Item
-                value="visual"
-                onPointerEnter={VisualEditor.preload}
-                onFocus={VisualEditor.preload}
-              >
+              <SegmentedControl.Item value="visual">
                 Visual
               </SegmentedControl.Item>
             </SegmentedControl.Root>

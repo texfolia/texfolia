@@ -26,27 +26,39 @@ export function lazyPart<Props extends object>(
   load: () => Promise<ComponentType<Props>>,
   Failed: ComponentType<LoadFailedProps> = LoadFailed,
 ) {
-  const start = () => lazy(async () => ({ default: await load() }));
+  let loaded: ComponentType<Props> | undefined;
+  const start = () => lazy(async () => ({ default: (loaded = await load()) }));
   // React remembers a failure, so trying again takes a new component.
-  let Loaded = start();
+  let Loading = start();
   function LazyPart(props: Props) {
     const [attempt, setAttempt] = useState(0);
+    // Code that is here already shows at once, without a fallback before it.
+    const [Part, setPart] = useState<ComponentType<Props>>(
+      () => loaded ?? Loading,
+    );
     return (
       <CatchBoundary
         getResetKey={() => attempt}
         errorComponent={() => (
           <Failed
             retry={() => {
-              Loaded = start();
+              Loading = start();
+              setPart(() => Loading);
               setAttempt(attempt + 1);
             }}
           />
         )}
       >
-        <Loaded {...props} />
+        <Part {...props} />
       </CatchBoundary>
     );
   }
-  const preload = () => void load().catch(() => {});
+  function preload() {
+    if (loaded) return;
+    load().then(
+      (part) => (loaded = part),
+      () => {},
+    );
+  }
   return Object.assign(LazyPart, { preload });
 }

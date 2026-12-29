@@ -2,14 +2,17 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { authClient } from "#lib/auth-client.ts";
+import { LoadingScreen } from "#lib/components/loading-screen.tsx";
 import * as Alert from "#lib/components/ui/alert.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
 import * as Card from "#lib/components/ui/card.tsx";
 import { requireSignIn } from "#lib/require-sign-in.ts";
 
 export const Route = createFileRoute("/accept-invitation/$invitationId")({
+  ssr: "data-only",
   beforeLoad: requireSignIn,
   head: () => ({ meta: [{ title: "Accept invitation | Texfolia" }] }),
+  pendingComponent: LoadingScreen,
   component: InvitationPage,
 });
 
@@ -44,8 +47,8 @@ function InvitationPage() {
             </div>
           </Card.Header>
           <Card.Content>
-            <div className="flex flex-col gap-3.5">
-              <Alert.Notice variant="error">{error}</Alert.Notice>
+            <div className="flex flex-col gap-1">
+              <Alert.ErrorSlot>{error}</Alert.ErrorSlot>
               <Button
                 size="lg"
                 loading={busy}

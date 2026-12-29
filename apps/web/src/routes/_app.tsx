@@ -1,39 +1,27 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
+import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 import { AppShell } from "#lib/components/app-shell.tsx";
+import { LoadingScreen } from "#lib/components/loading-screen.tsx";
 import { navigationQuery } from "#lib/projects/projects.functions.ts";
 import { requireSignIn } from "#lib/require-sign-in.ts";
 
-const isProject = (pathname: string) => pathname.startsWith("/project/");
-
 export const Route = createFileRoute("/_app")({
-  beforeLoad: ({ context, location }) => {
-    // A share link opens its project for people who are not signed in.
-    if (!isProject(location.pathname)) requireSignIn({ context, location });
-  },
-  loader: async ({ context }) => {
-    if (context.user)
-      await context.queryClient.ensureQueryData(navigationQuery);
-  },
+  // The browser draws the app, in one go, once the loading screen is done.
+  ssr: "data-only",
+  beforeLoad: ({ context, location }) => requireSignIn({ context, location }),
+  loader: ({ context }) => context.queryClient.ensureQueryData(navigationQuery),
+  pendingComponent: LoadingScreen,
   component: AppLayout,
 });
 
 function AppLayout() {
   const { user } = Route.useRouteContext();
-  return user ? <SignedIn userName={user.name || user.email} /> : <Outlet />;
-}
-
-function SignedIn({ userName }: { userName: string }) {
   const { recentProjects, usageMeters } =
     useSuspenseQuery(navigationQuery).data;
-  const mode = useLocation({
-    select: ({ pathname }) => (isProject(pathname) ? "rail" : "expanded"),
-  });
   return (
     <AppShell
-      mode={mode}
-      userName={userName}
+      userName={user.name || user.email}
       recentProjects={recentProjects}
       usageMeters={usageMeters}
     >

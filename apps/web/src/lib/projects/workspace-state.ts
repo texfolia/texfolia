@@ -220,6 +220,7 @@ export class ProjectWorkspaceState {
 
   readonly #queryClient: QueryClient;
   readonly #persistence: ReturnType<typeof createDockLayoutPersistence>;
+  readonly #compactQuery = window.matchMedia("(width < 48rem)");
   readonly #requested = new Set<string>();
   #revealSeq = 0;
 
@@ -236,8 +237,19 @@ export class ProjectWorkspaceState {
         : {},
     );
     this.store = new Store<WorkspaceState>({
-      ...defaultLayout(this.project),
-      compact: false,
+      ...this.#persistence.restore(
+        {
+          filesById: new Map(
+            fileRefs(this.project).map((file) => [file.id, file]),
+          ),
+          outputPaths: new Set(
+            this.project.builds.preview ? [pdfPathOf(this.project)] : [],
+          ),
+          isToolPanelAllowed: (id) => id !== "settings",
+        },
+        () => defaultLayout(this.project),
+      ),
+      compact: this.#compactQuery.matches,
       mobilePage: "editor",
       commandPaletteOpen: false,
       shareDialogOpen: false,
@@ -259,7 +271,7 @@ export class ProjectWorkspaceState {
       synctexTarget: null,
       draftReview: null,
       selectedAnnotationId: null,
-      agentThreadId: crypto.randomUUID(),
+      agentThreadId: this.#savedAgentThread() ?? crypto.randomUUID(),
       agentContext: [],
     });
   }
@@ -299,28 +311,12 @@ export class ProjectWorkspaceState {
     this.store.setState((state) => ({ ...state, ...changes }));
   }
 
-  hydrateBrowser() {
-    this.update(
-      this.#persistence.restore(
-        {
-          filesById: new Map(
-            fileRefs(this.project).map((file) => [file.id, file]),
-          ),
-          outputPaths: new Set(
-            this.project.builds.preview ? [pdfPathOf(this.project)] : [],
-          ),
-          isToolPanelAllowed: (id) => id !== "settings",
-        },
-        () => defaultLayout(this.project),
-      ),
-    );
-    this.selectAgentThread(
-      this.#savedAgentThread() ?? this.state.agentThreadId,
-    );
+  /** Follows the window until the function that it returns is called. */
+  connectWindow() {
+    this.selectAgentThread(this.state.agentThreadId);
 
-    const query = window.matchMedia("(width < 48rem)");
+    const query = this.#compactQuery;
     const syncCompact = () => this.update({ compact: query.matches });
-    syncCompact();
     query.addEventListener("change", syncCompact);
 
     const onPageHide = () => this.#persistence.flush();

@@ -3,6 +3,7 @@ import { useState } from "react";
 import * as v from "valibot";
 
 import { authClient } from "#lib/auth-client.ts";
+import { LoadingScreen } from "#lib/components/loading-screen.tsx";
 import * as Alert from "#lib/components/ui/alert.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
 import * as Card from "#lib/components/ui/card.tsx";
@@ -11,9 +12,11 @@ import { requireSignIn } from "#lib/require-sign-in.ts";
 const text = v.optional(v.fallback(v.string(), ""));
 
 export const Route = createFileRoute("/consent")({
+  ssr: "data-only",
   validateSearch: v.object({ client_name: text, client_id: text, scope: text }),
   beforeLoad: requireSignIn,
   head: () => ({ meta: [{ title: "Authorize application | Texfolia" }] }),
+  pendingComponent: LoadingScreen,
   component: ConsentPage,
 });
 
@@ -61,11 +64,9 @@ function ConsentPage() {
                   {scope}
                 </code>
               </p>
-              {error && (
-                <Alert.Notice variant="error">
-                  Could not complete authorization.
-                </Alert.Notice>
-              )}
+              <Alert.ErrorSlot>
+                {error && "Could not complete authorization."}
+              </Alert.ErrorSlot>
             </div>
           </Card.Content>
           <Card.Footer>

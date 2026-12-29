@@ -432,6 +432,29 @@ test("the workspace is usable on a phone", async ({ page }) => {
   await compile(page);
 });
 
+test("the header switches between projects and goes back to them", async ({
+  page,
+}) => {
+  await createProject(page, "First paper");
+  await createProject(page, "Second paper");
+  const switcher = (name: string) =>
+    page.getByRole("button", { name: `Switch project, ${name}` });
+  await switcher("Second paper").click();
+  await expect(page.getByRole("option")).toHaveText([
+    /^Second paper/,
+    "First paper",
+  ]);
+  await page.getByRole("combobox", { name: "Find a project" }).fill("first");
+  await page.keyboard.press("Enter");
+  await expect(switcher("First paper")).toBeVisible();
+  await expect(page).toHaveTitle("First paper | Texfolia");
+
+  await page.getByRole("link", { name: "Back to projects" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Projects", exact: true }),
+  ).toBeVisible();
+});
+
 test("Git commits and branches persist across requests", async ({ page }) => {
   const editor = await createProject(page, "Versioned", article(sentence));
   await newFile(page, "one.tex");

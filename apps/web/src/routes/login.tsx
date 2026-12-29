@@ -9,6 +9,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import * as v from "valibot";
 
 import { authClient } from "#lib/auth-client.ts";
+import { LoadingScreen } from "#lib/components/loading-screen.tsx";
 import { PlainHeader } from "#lib/components/plain-header.tsx";
 import * as Alert from "#lib/components/ui/alert.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
@@ -41,6 +42,7 @@ function safeDestination(destination = "/projects") {
 }
 
 export const Route = createFileRoute("/login")({
+  ssr: "data-only",
   validateSearch: v.object({
     redirectTo: v.optional(v.fallback(v.string(), "/projects")),
     // An app that asks for access can require signing in again.
@@ -53,6 +55,7 @@ export const Route = createFileRoute("/login")({
   },
   loader: () => listProviders(),
   head: () => ({ meta: [{ title: "Sign in | Texfolia" }] }),
+  pendingComponent: LoadingScreen,
   component: LoginPage,
 });
 
@@ -95,7 +98,8 @@ function LoginPage() {
   return (
     <main className="bg-background text-foreground flex min-h-dvh flex-col">
       <PlainHeader />
-      <div className="flex flex-1 items-center justify-center p-6">
+      {/* From a fixed line, so a taller card does not move what is above. */}
+      <div className="flex flex-1 items-start justify-center p-6 pt-[max(1.5rem,14dvh)]">
         <div className="w-full max-w-sm">
           <Card.Root>
             <Card.Content>
@@ -191,7 +195,7 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
         </>
       )}
 
-      <form onSubmit={submit} className="flex flex-col gap-3.5">
+      <form onSubmit={submit} className="flex flex-col gap-1">
         <Field.Root>
           <Field.Label>Email</Field.Label>
           <Input
@@ -203,7 +207,7 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
             autoComplete="email"
           />
         </Field.Root>
-        <Alert.Notice variant="error">{error}</Alert.Notice>
+        <Alert.ErrorSlot>{error}</Alert.ErrorSlot>
         <Button
           type="submit"
           size="lg"
@@ -303,7 +307,7 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
       </header>
 
       <form
-        className="flex flex-col gap-3.5"
+        className="flex flex-col gap-1"
         onSubmit={(event) => {
           event.preventDefault();
           void verify(code);
@@ -332,7 +336,7 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
             </OtpInput.Root>
           </div>
         </Field.Root>
-        <Alert.Notice variant="error">{error}</Alert.Notice>
+        <Alert.ErrorSlot>{error}</Alert.ErrorSlot>
         <div className="flex flex-col gap-2">
           <Button
             type="submit"
@@ -346,10 +350,13 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
             variant="secondary"
             size="lg"
             disabled={resendIn > 0 || pending !== null}
-            className="w-full"
+            className="w-full tabular-nums"
             onClick={resend}
           >
-            {resendIn > 0 ? `Resend in ${resendIn}s` : "Resend code"}
+            {/* A space as wide as a digit stands in for the tens. */}
+            {resendIn > 0
+              ? `Resend in ${String(resendIn).padStart(2, "\u2007")}s`
+              : "Resend code"}
           </Button>
         </div>
       </form>

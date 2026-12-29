@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import { useCallback, useMemo } from "react";
 
-import { Editor } from "#lib/components/editor/editor.tsx";
+import { Editor, EditorStatus } from "#lib/components/editor/editor.tsx";
 import type { CollabSession } from "#lib/editor/collab-session.ts";
 import { contextAt } from "#lib/projects/agent-context.ts";
 import {
@@ -49,9 +49,9 @@ export function ProjectEditor({ nodeId }: { nodeId: string }) {
     );
   if (content === undefined)
     return (
-      <p className="text-muted-foreground p-4 text-sm" role="status">
-        Loading {node.name}…
-      </p>
+      <div className="relative h-full min-h-0">
+        <EditorStatus>Loading {node.name}…</EditorStatus>
+      </div>
     );
   return (
     <section aria-label={`File ${node.path}`} className="h-full min-h-0">
