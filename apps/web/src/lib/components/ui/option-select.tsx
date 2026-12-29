@@ -11,7 +11,10 @@ export const optionsOf = <Value extends string>(
     label,
   }));
 
-/** A select whose options are plain text. */
+/**
+ * A select whose options are plain text. Like a native one it is as wide as its
+ * longest option, so choosing another does not move what is next to it.
+ */
 export function OptionSelect<Value extends string>({
   options,
   value,
@@ -42,7 +45,10 @@ export function OptionSelect<Value extends string>({
       }}
     >
       <Select.Trigger size={size} aria-label={label} className={className}>
-        <Select.Value placeholder={placeholder} />
+        <Select.SizedValue
+          labels={options.map(({ label }) => label)}
+          placeholder={placeholder}
+        />
       </Select.Trigger>
       <Select.Content>
         {options.map((option) => (

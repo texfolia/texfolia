@@ -1,9 +1,7 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Toolbar } from "@ui-sdk/react/toolbar";
 import {
   ArrowLeft,
-  ChevronDown,
   GitBranch,
   Play,
   Save,
@@ -13,12 +11,10 @@ import {
 } from "lucide-react";
 
 import { Button } from "#lib/components/ui/button.tsx";
-import * as Menu from "#lib/components/ui/menu.tsx";
 import {
   useShortcuts,
   type WorkspaceCommands,
 } from "#lib/projects/commands.ts";
-import { navigationQuery } from "#lib/projects/projects.functions.ts";
 import {
   useProject,
   useWorkspace,
@@ -28,6 +24,7 @@ import {
 import { ProjectCommandPalette } from "./project-command-palette.tsx";
 import { ProjectSettingsDialog, ShareDialog } from "./project-dialogs.tsx";
 import { ProjectPresenceFacepile } from "./project-presence-facepile.tsx";
+import { ProjectSwitcher } from "./project-switcher.tsx";
 
 import styles from "./project-panels.module.css";
 
@@ -48,15 +45,15 @@ export function ProjectHeader({ commands }: { commands: WorkspaceCommands }) {
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label="Projects"
-            className="md:hidden"
+            aria-label="Back to projects"
+            title="Back to projects"
             render={<Link to="/projects" />}
           >
             <ArrowLeft aria-hidden="true" />
           </Button>
 
           <nav aria-label="Project navigation" className={styles.breadcrumbNav}>
-            <ProjectMenu projectName={projectName} />
+            <ProjectSwitcher />
             <div className={styles.branchWrap}>
               <Slash size={12} aria-hidden="true" className="opacity-45" />
               <Button
@@ -137,58 +134,5 @@ export function ProjectHeader({ commands }: { commands: WorkspaceCommands }) {
         </div>
       </div>
     </header>
-  );
-}
-
-function ProjectMenu({ projectName }: { projectName: string }) {
-  const { projectId } = useWorkspace();
-  const navigate = useNavigate();
-  const { recentProjects } = useSuspenseQuery(navigationQuery).data;
-  const others = recentProjects.filter(({ id }) => id !== projectId);
-
-  return (
-    <Menu.Root>
-      <Menu.Trigger className={styles.projectNameBtn} title={projectName}>
-        <span className={styles.truncate}>{projectName}</span>
-        <ChevronDown size={12} aria-hidden="true" />
-      </Menu.Trigger>
-      <Menu.Content align="start">
-        <Menu.Group>
-          <Menu.GroupLabel>Recent projects</Menu.GroupLabel>
-          {others.map(({ id, name }) => (
-            <Menu.Item
-              key={id}
-              value={id}
-              onSelect={() =>
-                void navigate({
-                  to: "/project/$projectId",
-                  params: { projectId: id },
-                })
-              }
-            >
-              <span className={styles.truncate}>{name}</span>
-            </Menu.Item>
-          ))}
-          {others.length === 0 && (
-            <Menu.Item value="none" disabled>
-              No other recent projects
-            </Menu.Item>
-          )}
-        </Menu.Group>
-        <Menu.Separator />
-        <Menu.Item
-          value="export"
-          render={<a href={`/api/export/${projectId}`} download />}
-        >
-          Download ZIP
-        </Menu.Item>
-        <Menu.Item
-          value="all-projects"
-          onSelect={() => void navigate({ to: "/projects" })}
-        >
-          All projects
-        </Menu.Item>
-      </Menu.Content>
-    </Menu.Root>
   );
 }

@@ -149,17 +149,8 @@ function ProjectSettings() {
         </Field.Description>
       </Field.Root>
 
-      {save.isSuccess && (
-        <Alert.Notice variant="success">Project settings saved.</Alert.Notice>
-      )}
-      {save.isError && (
-        <Alert.Notice variant="error">
-          {requestErrorMessage(save.error, "Could not save project settings.")}
-        </Alert.Notice>
-      )}
-
       {canWrite && (
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-start gap-x-3">
           <Button type="submit" size="sm" loading={save.isPending}>
             Save project settings
           </Button>
@@ -170,6 +161,16 @@ function ProjectSettings() {
           >
             All account settings →
           </Button>
+          <Alert.Message variant="success" className="basis-40">
+            {save.isSuccess && "Project settings saved."}
+          </Alert.Message>
+          <Alert.Message variant="error" className="basis-40">
+            {save.isError &&
+              requestErrorMessage(
+                save.error,
+                "Could not save project settings.",
+              )}
+          </Alert.Message>
         </div>
       )}
     </form>

@@ -76,14 +76,16 @@ function AccountPage() {
             <Field.Label>Current email</Field.Label>
             <Input value={user.email} readOnly />
           </Field.Root>
-          <Alert.Notice variant="error">{rename.error?.message}</Alert.Notice>
-          <Alert.Notice variant="success">
-            {rename.isSuccess && "Profile saved."}
-          </Alert.Notice>
-          <div>
+          <div className="flex items-start gap-3">
             <Button type="submit" size="sm" loading={rename.isPending}>
               Save profile
             </Button>
+            <Alert.Message variant="error">
+              {rename.error?.message}
+            </Alert.Message>
+            <Alert.Message variant="success">
+              {rename.isSuccess && "Profile saved."}
+            </Alert.Message>
           </div>
         </form>
       </SettingsSection>
@@ -105,14 +107,7 @@ function AccountPage() {
               required
             />
           </Field.Root>
-          <Alert.Notice variant="error">
-            {changeEmail.error?.message}
-          </Alert.Notice>
-          <Alert.Notice variant="info">
-            {changeEmail.isSuccess &&
-              "Confirmation link sent to your current email."}
-          </Alert.Notice>
-          <div>
+          <div className="flex items-start gap-3">
             <Button
               variant="outline"
               size="sm"
@@ -121,6 +116,13 @@ function AccountPage() {
             >
               Send confirmation
             </Button>
+            <Alert.Message variant="error">
+              {changeEmail.error?.message}
+            </Alert.Message>
+            <Alert.Message variant="info">
+              {changeEmail.isSuccess &&
+                "Confirmation link sent to your current email."}
+            </Alert.Message>
           </div>
         </form>
       </SettingsSection>

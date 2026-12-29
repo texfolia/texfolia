@@ -13,7 +13,6 @@ import {
   SettingsPage,
   SettingsSection,
 } from "#lib/components/settings/settings-ui.tsx";
-import * as Alert from "#lib/components/ui/alert.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
 import { requestErrorMessage } from "#lib/request-error.ts";
 import {
@@ -87,13 +86,12 @@ function ConnectionsPage() {
     <SettingsPage
       title="Connected accounts"
       description="OAuth providers, Git hosts, and MCP clients linked to your account."
-    >
-      <Alert.Notice variant="error">
-        {failure
+      error={
+        failure
           ? requestErrorMessage(failure, "The connection could not be changed.")
-          : linkError && `Connection error: ${linkError}`}
-      </Alert.Notice>
-
+          : linkError && `Connection error: ${linkError}`
+      }
+    >
       <SettingsSection title="Sign-in & Git providers" flush>
         <div className="divide-border divide-y">
           {providers.map((provider) => {

@@ -70,6 +70,7 @@ function OrganizationsPage() {
     <SettingsPage
       title="Organizations"
       description="Share LaTeX projects, teams, and seats with your lab or group."
+      error={change.error?.message}
       actions={
         <Button
           variant="outline"
@@ -78,7 +79,6 @@ function OrganizationsPage() {
         />
       }
     >
-      <Alert.Notice variant="error">{change.error?.message}</Alert.Notice>
       <CreateOrganization />
       <div className="flex flex-col gap-5">
         {list.length === 0 ? (
@@ -153,11 +153,11 @@ function CreateOrganization() {
             <Input name="slug" placeholder="applied-math-lab" />
           </Field.Root>
         </div>
-        <Alert.Notice variant="error">{create.error?.message}</Alert.Notice>
-        <div>
+        <div className="flex items-start gap-3">
           <Button type="submit" size="sm" loading={create.isPending}>
             Create organization
           </Button>
+          <Alert.Message variant="error">{create.error?.message}</Alert.Message>
         </div>
       </form>
     </SettingsSection>

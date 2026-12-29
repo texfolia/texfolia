@@ -30,7 +30,7 @@ export function Content({
 }: StyledProps<typeof DialogContent> & { width?: string }) {
   return (
     <DialogContent
-      className={cn(styles.content, className)}
+      className={cn(styles.content, styles.fromTop, className)}
       style={width ? ({ "--dialog-width": width } as CSSProperties) : undefined}
       {...props}
     />

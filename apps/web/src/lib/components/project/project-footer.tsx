@@ -213,12 +213,12 @@ function ProblemCounts({ commands }: CommandProps) {
           aria-hidden="true"
           className={errors ? styles.iconError : undefined}
         />
-        <span>{errors}</span>
+        <span className="min-w-[2ch] text-start">{errors}</span>
         <CircleAlert
           aria-hidden="true"
           className={warnings ? styles.iconWarning : undefined}
         />
-        <span>{warnings}</span>
+        <span className="min-w-[2ch] text-start">{warnings}</span>
       </Tooltip.Trigger>
       <Tooltip.Content side="top">
         Problems ({shortcut("panel.problems")})
@@ -245,11 +245,10 @@ function FileInfo() {
   const extension = file.path.toLowerCase().split(".").at(-1) ?? "";
   return (
     <div className={styles.fileInfoGroup}>
-      {cursor && (
-        <span className={styles.fileMetaItem}>
-          Ln {cursor.line}, Col {cursor.col}
-        </span>
-      )}
+      {/* Has its place before there is a cursor, and room for longer numbers. */}
+      <span className={`${styles.fileMetaItem} min-w-[14ch]`}>
+        {cursor && `Ln ${cursor.line}, Col ${cursor.col}`}
+      </span>
       <span className={styles.fileMetaItem}>UTF-8</span>
       <span className={styles.fileMetaItem}>
         {languages[extension] ?? "Plain Text"}

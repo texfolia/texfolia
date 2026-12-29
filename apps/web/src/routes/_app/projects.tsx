@@ -4,8 +4,6 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { createIsomorphicFn } from "@tanstack/react-start";
-import { getCookie } from "@tanstack/react-start/server";
 import {
   FolderOpen,
   LayoutGrid,
@@ -14,12 +12,14 @@ import {
   Plus,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import * as v from "valibot";
 
 import { authClient } from "#lib/auth-client.ts";
 import { MobileNavTrigger } from "#lib/components/app-shell.tsx";
+import { LoadingScreen } from "#lib/components/loading-screen.tsx";
 import { LocalDate } from "#lib/components/local-date.tsx";
 import { NewProjectDialog } from "#lib/components/projects/new-project-dialog.tsx";
 import { ProjectPdfThumbnail } from "#lib/components/projects/project-pdf-thumbnail.tsx";
@@ -27,6 +27,7 @@ import * as Alert from "#lib/components/ui/alert.tsx";
 import * as Avatar from "#lib/components/ui/avatar.tsx";
 import { Badge } from "#lib/components/ui/badge.tsx";
 import { Button } from "#lib/components/ui/button.tsx";
+import { cn } from "#lib/components/ui/cn.ts";
 import { ConfirmDialog } from "#lib/components/ui/confirm-dialog.tsx";
 import * as Dialog from "#lib/components/ui/dialog.tsx";
 import * as Empty from "#lib/components/ui/empty.tsx";
@@ -49,18 +50,24 @@ import {
 } from "#lib/projects/projects.functions.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 import { viewerQuery } from "#lib/settings/viewer.functions.ts";
+import { useLastShown } from "#lib/use-last-shown.ts";
 
 export const Route = createFileRoute("/_app/projects")({
   validateSearch: v.object({
     view: v.optional(v.fallback(v.literal("trash"), "trash")),
   }),
   loaderDeps: ({ search }) => ({ view: search.view ?? ("all" as const) }),
-  loader: ({ context: { queryClient }, deps }) =>
-    Promise.all([
-      queryClient.ensureQueryData(projectsQuery(deps.view)),
-      queryClient.ensureQueryData(templatesQuery),
-    ]),
+  loader: {
+    // Waits for the list as it now is. A cached one would change once shown.
+    staleReloadMode: "blocking",
+    handler: ({ context: { queryClient }, deps }) =>
+      Promise.all([
+        queryClient.fetchQuery(projectsQuery(deps.view)),
+        queryClient.ensureQueryData(templatesQuery),
+      ]),
+  },
   head: () => ({ meta: [{ title: "Projects | Texfolia" }] }),
+  pendingComponent: LoadingScreen,
   component: ProjectsPage,
 });
 
@@ -70,15 +77,11 @@ type Project = Awaited<
 
 type Layout = "list" | "grid";
 
-/** A cookie, so that the server renders the layout that was chosen. */
 const layoutCookie = "texfolia-projects-layout";
-const savedLayout = createIsomorphicFn()
-  .server((): Layout => (getCookie(layoutCookie) === "list" ? "list" : "grid"))
-  .client((): Layout =>
-    document.cookie.split("; ").includes(`${layoutCookie}=list`)
-      ? "list"
-      : "grid",
-  );
+const savedLayout = (): Layout =>
+  document.cookie.split("; ").includes(`${layoutCookie}=list`)
+    ? "list"
+    : "grid";
 
 const sorts = [
   { value: "modified", label: "Last modified" },
@@ -130,6 +133,7 @@ function ProjectList({ trashed }: { trashed: boolean }) {
     field: "name" | "tags";
   } | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
+  const shownDeleting = useLastShown(deleting);
   const change = useProjectChange();
   const copy = useProjectCopy();
 
@@ -158,6 +162,7 @@ function ProjectList({ trashed }: { trashed: boolean }) {
         : b.updatedAt.localeCompare(a.updatedAt),
     );
 
+  const isFiltered = owner !== "all" || shownTag !== "all" || search !== "";
   const failure = change.error ?? copy.error;
   const actions = {
     trashed,
@@ -205,15 +210,6 @@ function ProjectList({ trashed }: { trashed: boolean }) {
                 Projects in the trash are permanently deleted after 30 days.
               </Alert.Notice>
             )}
-            {failure && (
-              <Alert.Notice variant="error">
-                {requestErrorMessage(
-                  failure,
-                  "The project could not be changed. Try again.",
-                )}
-              </Alert.Notice>
-            )}
-
             {!trashed && (
               <div className="flex flex-wrap items-center gap-2.5">
                 <SegmentedControl.Root
@@ -230,6 +226,22 @@ function ProjectList({ trashed }: { trashed: boolean }) {
                     Shared with me
                   </SegmentedControl.Item>
                 </SegmentedControl.Root>
+                {/* Keeps its place while there is nothing to clear. */}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Clear filters"
+                  className={cn("sm:order-1", !isFiltered && "invisible")}
+                  onClick={() => {
+                    setOwner("all");
+                    setTag("all");
+                    setSearch("");
+                  }}
+                >
+                  <span>
+                    Clear<span className="max-sm:hidden"> filters</span>
+                  </span>
+                </Button>
                 {tags.length > 0 && (
                   <OptionSelect
                     size="sm"
@@ -239,22 +251,9 @@ function ProjectList({ trashed }: { trashed: boolean }) {
                     onValueChange={setTag}
                   />
                 )}
-                {(owner !== "all" || shownTag !== "all" || search) && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setOwner("all");
-                      setTag("all");
-                      setSearch("");
-                    }}
-                  >
-                    Clear filters
-                  </Button>
-                )}
-                <div className="ms-auto flex items-center gap-2">
+                <div className="ms-auto flex items-center gap-2 sm:order-2">
                   <span
-                    className="text-muted-foreground text-xs tabular-nums"
+                    className="text-muted-foreground min-w-19 text-end text-xs tabular-nums"
                     aria-live="polite"
                   >
                     {shown.length} {shown.length === 1 ? "project" : "projects"}
@@ -312,6 +311,35 @@ function ProjectList({ trashed }: { trashed: boolean }) {
         </div>
       </main>
 
+      {/* Over the page, because the project it is about can be anywhere on it. */}
+      {failure && (
+        <div className="pointer-events-none fixed inset-x-4 bottom-4 z-40 flex justify-center">
+          <div className="bg-background pointer-events-auto flex max-w-md items-center gap-2 rounded-lg shadow-lg">
+            <Alert.Root variant="error" className="items-center">
+              <div className="flex items-center gap-2">
+                <Alert.Description>
+                  {requestErrorMessage(
+                    failure,
+                    "The project could not be changed. Try again.",
+                  )}
+                </Alert.Description>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Dismiss"
+                  onClick={() => {
+                    change.reset();
+                    copy.reset();
+                  }}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </div>
+            </Alert.Root>
+          </div>
+        </div>
+      )}
+
       <NewProjectDialog open={creating} onOpenChange={setCreating} />
       <EditDialog editing={editing} onClose={() => setEditing(null)} />
       <ConfirmDialog
@@ -319,7 +347,7 @@ function ProjectList({ trashed }: { trashed: boolean }) {
         onOpenChange={(open) => {
           if (!open) setDeleting(null);
         }}
-        title={`Delete ${deleting?.name ?? "project"} forever?`}
+        title={`Delete ${shownDeleting?.name ?? "project"} forever?`}
         description="Its files, Git history, comments and PDFs are lost for everyone. This cannot be undone."
         action="Delete forever"
         onConfirm={() =>
@@ -665,8 +693,9 @@ function EditDialog({
   onClose: () => void;
 }) {
   const change = useProjectChange(onClose);
-  const project = editing?.project;
-  const renames = editing?.field === "name";
+  const shown = useLastShown(editing);
+  const project = shown?.project;
+  const renames = shown?.field === "name";
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -726,15 +755,14 @@ function EditDialog({
                 </>
               )}
             </Field.Root>
-            {change.isError && (
-              <Alert.Notice variant="error">
-                {requestErrorMessage(
-                  change.error,
-                  "The project could not be changed. Try again.",
-                )}
-              </Alert.Notice>
-            )}
-            <div className="flex justify-end gap-2 pt-1">
+            <div className="flex items-start justify-end gap-2 pt-1">
+              <Alert.Message variant="error">
+                {change.isError &&
+                  requestErrorMessage(
+                    change.error,
+                    "The project could not be changed. Try again.",
+                  )}
+              </Alert.Message>
               <Button variant="outline" onClick={onClose}>
                 Cancel
               </Button>

@@ -16,7 +16,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Button } from "#lib/components/ui/button.tsx";
 import { cn } from "#lib/components/ui/cn.ts";
@@ -31,17 +31,20 @@ export function PdfViewer({
   url,
   downloadName,
   target = null,
+  onOpen,
   onLocate,
 }: {
   url: string | null;
   downloadName: string;
   /** A place in the document to show and mark. */
   target?: PdfTarget | null;
+  onOpen?: () => void;
   onLocate?: (page: number, x: number, y: number) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const pages = useRef<PdfPages | null>(null);
   const latestTarget = useRef(target);
+  const opened = useEffectEvent(() => onOpen?.());
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [finding, setFinding] = useState(false);
@@ -74,7 +77,9 @@ export function PdfViewer({
           pages.current.setTarget(latestTarget.current);
         }
         await pages.current.open(url, replaced.signal);
-        if (!replaced.signal.aborted) setFailed(false);
+        if (replaced.signal.aborted) return;
+        setFailed(false);
+        opened();
       } catch {
         if (!replaced.signal.aborted) fail();
       }
@@ -119,7 +124,7 @@ export function PdfViewer({
           disabled={!pageCount}
           onJump={(next) => pages.current?.goToPage(next)}
         />
-        <output className="text-muted-foreground pe-1 text-xs whitespace-nowrap tabular-nums">
+        <output className="text-muted-foreground min-w-[5ch] pe-1 text-xs whitespace-nowrap tabular-nums">
           / {pageCount || "—"}
         </output>
         <ToolbarButton
@@ -200,6 +205,13 @@ export function PdfViewer({
           }}
         >
           <div className={styles.pages} />
+          {/* The first page of an A4 document, which is LaTeX's default here. */}
+          {url && !failed && !pageCount && (
+            <div
+              className="bg-muted absolute inset-x-5 top-0 aspect-[595/842] animate-pulse"
+              aria-busy="true"
+            />
+          )}
         </div>
         {failed ? (
           <div
@@ -215,16 +227,11 @@ export function PdfViewer({
               Try again
             </Button>
           </div>
-        ) : !url ? (
-          <p className="text-muted-foreground absolute inset-0 p-8 text-center text-xs">
-            Compile the project to preview its PDF.
-          </p>
         ) : (
-          !pageCount && (
-            <div
-              className="bg-muted absolute inset-x-5 top-3 aspect-[612/792] animate-pulse"
-              aria-busy="true"
-            />
+          !url && (
+            <p className="text-muted-foreground absolute inset-0 p-8 text-center text-xs">
+              Compile the project to preview its PDF.
+            </p>
           )
         )}
       </div>

@@ -241,9 +241,12 @@
     }
   }
 
+  /* The spare room is on the right, for people's faces as they come and go. */
   @media (48rem <= width < 72rem) {
     .titlebar {
-      grid-template-columns: minmax(0, 1fr) minmax(11rem, 28%) auto;
+      grid-template-columns:
+        minmax(0, auto) minmax(11rem, 28%)
+        minmax(min-content, 1fr);
     }
   }
 
@@ -287,7 +290,15 @@
     align-items: center;
     justify-content: flex-end;
     gap: 0.375rem;
+    /* People's faces are a little taller, and come and go. */
+    height: 1.75rem;
     min-width: 0;
+  }
+
+  @media (48rem <= width < 72rem) {
+    .headerRight {
+      min-width: 12rem;
+    }
   }
 
   .breadcrumbNav {

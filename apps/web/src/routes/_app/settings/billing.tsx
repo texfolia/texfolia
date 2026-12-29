@@ -134,11 +134,6 @@ function BillingDetails({ billing }: { billing: Billing }) {
         />
       </div>
 
-      <Alert.Notice variant="error">
-        {failure &&
-          requestErrorMessage(failure, "Billing is unavailable. Try again.")}
-      </Alert.Notice>
-
       {!billing.stripeEnabled ? (
         <Alert.Notice variant="info">
           Billing is not available here.
@@ -146,7 +141,7 @@ function BillingDetails({ billing }: { billing: Billing }) {
       ) : (
         <>
           <SettingsSection title="Subscription">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-start gap-2">
               {!isSubscribed && (
                 <Button
                   size="sm"
@@ -185,6 +180,13 @@ function BillingDetails({ billing }: { billing: Billing }) {
                   Sync Team seats
                 </Button>
               )}
+              <Alert.Message variant="error" className="basis-48">
+                {failure &&
+                  requestErrorMessage(
+                    failure,
+                    "Billing is unavailable. Try again.",
+                  )}
+              </Alert.Message>
             </div>
           </SettingsSection>
 
@@ -278,14 +280,17 @@ function CreditForm({ organizationId }: { organizationId: string }) {
           name="saveCard"
           defaultChecked
         />
-        <Alert.Notice variant="error">
-          {buy.error &&
-            requestErrorMessage(buy.error, "Could not start top-up checkout.")}
-        </Alert.Notice>
-        <div>
+        <div className="flex items-start gap-3">
           <Button type="submit" size="sm" loading={buy.isPending}>
             Buy credit
           </Button>
+          <Alert.Message variant="error">
+            {buy.error &&
+              requestErrorMessage(
+                buy.error,
+                "Could not start top-up checkout.",
+              )}
+          </Alert.Message>
         </div>
       </form>
     </SettingsSection>
@@ -346,14 +351,7 @@ function AutoRefillForm({
             />
           </Field.Root>
         </div>
-        <Alert.Notice variant="error">
-          {save.error &&
-            requestErrorMessage(save.error, "Could not save auto-refill.")}
-        </Alert.Notice>
-        <Alert.Notice variant="success">
-          {save.isSuccess && "Auto-refill settings saved."}
-        </Alert.Notice>
-        <div>
+        <div className="flex items-start gap-3">
           <Button
             variant="outline"
             size="sm"
@@ -362,6 +360,13 @@ function AutoRefillForm({
           >
             Save auto-refill
           </Button>
+          <Alert.Message variant="error">
+            {save.error &&
+              requestErrorMessage(save.error, "Could not save auto-refill.")}
+          </Alert.Message>
+          <Alert.Message variant="success">
+            {save.isSuccess && "Auto-refill settings saved."}
+          </Alert.Message>
         </div>
       </form>
     </SettingsSection>

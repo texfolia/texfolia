@@ -76,6 +76,25 @@
     }
   }
 
+  .sized {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+
+    & > * {
+      min-width: 0;
+    }
+
+    /* Every label on a line of its own, without height. */
+    &::after {
+      content: attr(data-labels);
+      height: 0;
+      overflow: hidden;
+      visibility: hidden;
+      white-space: pre;
+    }
+  }
+
   .chevron {
     flex-shrink: 0;
     width: 0.875rem;

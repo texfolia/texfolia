@@ -33,7 +33,7 @@ test("projects can be renamed, trashed and restored", async ({ page }) => {
   const open = await page.context().newPage();
   await open.goto(page.url());
   await expect(open.getByTitle("First name")).toBeVisible();
-  await page.getByRole("link", { name: "All projects", exact: true }).click();
+  await page.getByRole("link", { name: "Back to projects" }).click();
   await projectAction(page, "First name", "Rename…");
   const rename = page.getByRole("dialog", { name: "Rename project" });
   await rename.getByLabel("Name").fill("Second name");
@@ -76,7 +76,7 @@ test("a project is copied with its files, as often as wanted", async ({
 
 test("deleting a project forever asks first", async ({ page }) => {
   await createProject(page, "Keep me");
-  await page.getByRole("link", { name: "All projects", exact: true }).click();
+  await page.getByRole("link", { name: "Back to projects" }).click();
   await projectAction(page, "Keep me", "Move to trash");
   await page.getByRole("link", { name: "Trash", exact: true }).click();
 
@@ -100,7 +100,7 @@ test("the list layout shows tags, works in the trash and is there on load", asyn
   page,
 }) => {
   await createProject(page, "Listed");
-  await page.getByRole("link", { name: "All projects", exact: true }).click();
+  await page.getByRole("link", { name: "Back to projects" }).click();
   await projectAction(page, "Listed", "Edit tags…");
   const tagsDialog = page.getByRole("dialog", { name: "Edit tags" });
   await tagsDialog.getByLabel("Tags").fill("thesis");
@@ -111,11 +111,16 @@ test("the list layout shows tags, works in the trash and is there on load", asyn
     row.getByRole("list", { name: "Tags" }).getByRole("listitem"),
   ).toHaveText(["thesis"]);
 
-  const html = await (await page.request.get("/projects")).text();
-  expect(html).toContain("<table");
-  expect(html).not.toContain('aria-label="Project cards"');
+  // The cards must not show first, not even for a moment.
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('[aria-label="Project cards"]'))
+        document.documentElement.dataset.cardsShown = "";
+    }).observe(document, { childList: true, subtree: true });
+  });
   await page.reload({ waitUntil: "networkidle" });
   await expect(row).toBeVisible();
+  await expect(page.locator("html")).not.toHaveAttribute("data-cards-shown");
 
   await projectAction(page, "Listed", "Move to trash");
   await page.getByRole("link", { name: "Trash", exact: true }).click();
@@ -200,7 +205,7 @@ test("an uploaded project keeps its files, and private tags filter the list", as
     "% Imported project contents",
   );
 
-  await page.getByRole("link", { name: "All projects", exact: true }).click();
+  await page.getByRole("link", { name: "Back to projects" }).click();
   await projectAction(page, "Imported", "Edit tags…");
   const tagsDialog = page.getByRole("dialog", { name: "Edit tags" });
   await tagsDialog.getByLabel("Tags").fill("Research, latex, research");
@@ -228,7 +233,7 @@ test("a compiled project shows its first page in the project list", async ({
 }) => {
   await createProject(page, "Compiled", article("First page."));
   await compile(page);
-  await page.getByRole("link", { name: "All projects", exact: true }).click();
+  await page.getByRole("link", { name: "Back to projects" }).click();
   await expect(
     projectRow(page, "Compiled").getByRole("img", { name: "First PDF page" }),
   ).toBeVisible();

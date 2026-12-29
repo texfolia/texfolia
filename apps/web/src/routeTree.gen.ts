@@ -23,8 +23,8 @@ import { Route as SitePrivacyRouteImport } from './routes/_site/privacy'
 import { Route as SiteTermsRouteImport } from './routes/_site/terms'
 import { Route as AcceptInvitationInvitationIdRouteImport } from './routes/accept-invitation.$invitationId'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ProjectProjectIdRouteImport } from './routes/project.$projectId'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
-import { Route as AppProjectProjectIdRouteImport } from './routes/_app/project.$projectId'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings/account'
 import { Route as AppSettingsAiRouteImport } from './routes/_app/settings/ai'
@@ -114,15 +114,15 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectProjectIdRoute = ProjectProjectIdRouteImport.update({
+  id: '/project/$projectId',
+  path: '/project/$projectId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ShareTokenRoute = ShareTokenRouteImport.update({
   id: '/share/$token',
   path: '/share/$token',
   getParentRoute: () => rootRouteImport,
-} as any)
-const AppProjectProjectIdRoute = AppProjectProjectIdRouteImport.update({
-  id: '/project/$projectId',
-  path: '/project/$projectId',
-  getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/',
@@ -236,8 +236,8 @@ export interface FileRoutesByFullPath {
   '/terms': typeof SiteTermsRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRoute
   '/api/health': typeof ApiHealthRoute
+  '/project/$projectId': typeof ProjectProjectIdRoute
   '/share/$token': typeof ShareTokenRoute
-  '/project/$projectId': typeof AppProjectProjectIdRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/ai': typeof AppSettingsAiRoute
   '/settings/appearance': typeof AppSettingsAppearanceRoute
@@ -270,8 +270,8 @@ export interface FileRoutesByTo {
   '/terms': typeof SiteTermsRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRoute
   '/api/health': typeof ApiHealthRoute
+  '/project/$projectId': typeof ProjectProjectIdRoute
   '/share/$token': typeof ShareTokenRoute
-  '/project/$projectId': typeof AppProjectProjectIdRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/ai': typeof AppSettingsAiRoute
   '/settings/appearance': typeof AppSettingsAppearanceRoute
@@ -307,9 +307,9 @@ export interface FileRoutesById {
   '/_site/terms': typeof SiteTermsRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRoute
   '/api/health': typeof ApiHealthRoute
+  '/project/$projectId': typeof ProjectProjectIdRoute
   '/share/$token': typeof ShareTokenRoute
   '/_site/': typeof SiteIndexRoute
-  '/_app/project/$projectId': typeof AppProjectProjectIdRoute
   '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/ai': typeof AppSettingsAiRoute
   '/_app/settings/appearance': typeof AppSettingsAppearanceRoute
@@ -345,8 +345,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/accept-invitation/$invitationId'
     | '/api/health'
-    | '/share/$token'
     | '/project/$projectId'
+    | '/share/$token'
     | '/settings/account'
     | '/settings/ai'
     | '/settings/appearance'
@@ -379,8 +379,8 @@ export interface FileRouteTypes {
     | '/terms'
     | '/accept-invitation/$invitationId'
     | '/api/health'
-    | '/share/$token'
     | '/project/$projectId'
+    | '/share/$token'
     | '/settings/account'
     | '/settings/ai'
     | '/settings/appearance'
@@ -415,9 +415,9 @@ export interface FileRouteTypes {
     | '/_site/terms'
     | '/accept-invitation/$invitationId'
     | '/api/health'
+    | '/project/$projectId'
     | '/share/$token'
     | '/_site/'
-    | '/_app/project/$projectId'
     | '/_app/settings/account'
     | '/_app/settings/ai'
     | '/_app/settings/appearance'
@@ -448,6 +448,7 @@ export interface RootRouteChildren {
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   AcceptInvitationInvitationIdRoute: typeof AcceptInvitationInvitationIdRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ProjectProjectIdRoute: typeof ProjectProjectIdRoute
   ShareTokenRoute: typeof ShareTokenRoute
   ApiAiProjectIdRoute: typeof ApiAiProjectIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -560,19 +561,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/project/$projectId': {
+      id: '/project/$projectId'
+      path: '/project/$projectId'
+      fullPath: '/project/$projectId'
+      preLoaderRoute: typeof ProjectProjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/share/$token': {
       id: '/share/$token'
       path: '/share/$token'
       fullPath: '/share/$token'
       preLoaderRoute: typeof ShareTokenRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_app/project/$projectId': {
-      id: '/_app/project/$projectId'
-      path: '/project/$projectId'
-      fullPath: '/project/$projectId'
-      preLoaderRoute: typeof AppProjectProjectIdRouteImport
-      parentRoute: typeof AppRoute
     }
     '/_app/settings/': {
       id: '/_app/settings/'
@@ -742,13 +743,11 @@ const AppSettingsRouteRouteWithChildren =
 interface AppRouteChildren {
   AppSettingsRouteRoute: typeof AppSettingsRouteRouteWithChildren
   AppProjectsRoute: typeof AppProjectsRoute
-  AppProjectProjectIdRoute: typeof AppProjectProjectIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppSettingsRouteRoute: AppSettingsRouteRouteWithChildren,
   AppProjectsRoute: AppProjectsRoute,
-  AppProjectProjectIdRoute: AppProjectProjectIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -778,6 +777,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   AcceptInvitationInvitationIdRoute: AcceptInvitationInvitationIdRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ProjectProjectIdRoute: ProjectProjectIdRoute,
   ShareTokenRoute: ShareTokenRoute,
   ApiAiProjectIdRoute: ApiAiProjectIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

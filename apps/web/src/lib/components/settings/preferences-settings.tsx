@@ -252,14 +252,6 @@ function PersonalDictionary({ words }: { words: readonly string[] }) {
           </Button>
         </form>
       </Field.Root>
-      {change.isError && (
-        <p role="alert" className="text-destructive">
-          {requestErrorMessage(
-            change.error,
-            "Could not change your dictionary",
-          )}
-        </p>
-      )}
       {words.length > 0 && (
         <ul className="flex flex-wrap gap-1.5" aria-label="Dictionary words">
           {words.map((word) => (
@@ -279,6 +271,14 @@ function PersonalDictionary({ words }: { words: readonly string[] }) {
             </li>
           ))}
         </ul>
+      )}
+      {change.isError && (
+        <p role="alert" className="text-destructive">
+          {requestErrorMessage(
+            change.error,
+            "Could not change your dictionary",
+          )}
+        </p>
       )}
     </div>
   );

@@ -41,6 +41,41 @@
     }
   }
 
+  .message {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+    min-height: 2rem;
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1rem;
+    text-align: start;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+
+    & > :global(svg) {
+      flex-shrink: 0;
+      width: 0.875rem;
+      height: 0.875rem;
+      color: var(--info);
+    }
+
+    &[data-variant="success"] > :global(svg) {
+      color: var(--success);
+    }
+
+    &[data-variant="error"],
+    &[data-variant="error"] > :global(svg) {
+      color: var(--destructive);
+    }
+  }
+
+  .errorSlot {
+    min-height: 2rem;
+  }
+
   .icon {
     display: inline-flex;
     align-items: center;

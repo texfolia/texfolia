@@ -178,7 +178,13 @@ function SettingsLayout() {
                             aria-hidden="true"
                             className="size-4 shrink-0"
                           />
-                          <span>{label}</span>
+                          {/* As wide as the medium weight it has when active. */}
+                          <span
+                            data-label={label}
+                            className="grid after:invisible after:h-0 after:overflow-hidden after:font-medium after:content-[attr(data-label)]"
+                          >
+                            {label}
+                          </span>
                         </Link>
                       </li>
                     ))}

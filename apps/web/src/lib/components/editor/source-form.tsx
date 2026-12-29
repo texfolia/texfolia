@@ -133,27 +133,25 @@ function TargetForm({
     raw: target.raw,
     onSave: save,
     footer: (
-      <>
-        {error && <Alert.Notice variant="error">{error}</Alert.Notice>}
-        <Dialog.Footer>
-          {target.openSource && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="me-auto"
-              onClick={() => onClose(target.openSource)}
-            >
-              Edit source
-            </Button>
-          )}
-          <Button type="button" variant="outline" onClick={() => onClose()}>
-            Cancel
+      <Dialog.Footer>
+        {target.openSource && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="me-auto"
+            onClick={() => onClose(target.openSource)}
+          >
+            Edit source
           </Button>
-          <Button type="submit">
-            {target.openSource ? "Apply" : "Insert"}
-          </Button>
-        </Dialog.Footer>
-      </>
+        )}
+        <Button type="button" variant="outline" onClick={() => onClose()}>
+          Cancel
+        </Button>
+        <Button type="submit">{target.openSource ? "Apply" : "Insert"}</Button>
+        <Alert.Message variant="error" className="basis-full">
+          {error}
+        </Alert.Message>
+      </Dialog.Footer>
     ),
   };
   switch (target.kind) {
