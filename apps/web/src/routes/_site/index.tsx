@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { cn } from "cn";
 import type { ReactNode } from "react";
 
+import { Button } from "#components/ui/button.tsx";
 import { planList } from "#lib/billing/plan-list.ts";
-import { Button } from "#lib/components/ui/button.tsx";
-import { cn } from "#lib/components/ui/cn.ts";
 
 export const Route = createFileRoute("/_site/")({
   head: () => ({
@@ -181,10 +181,10 @@ function HomePage() {
             decide what makes it into the paper.
           </p>
           <div className="flex flex-wrap items-center gap-2.5">
-            <Button render={<Link to="/projects" />} size="xl">
+            <Button render={<Link to="/projects" />} size="lg">
               Start writing
             </Button>
-            <Button render={<Link to="/pricing" />} variant="outline" size="xl">
+            <Button render={<Link to="/pricing" />} variant="outline" size="lg">
               View pricing
             </Button>
           </div>
@@ -453,13 +453,13 @@ function HomePage() {
           Start your next paper.
         </h2>
         <div className="mt-9 flex flex-wrap justify-center gap-2.5">
-          <Button render={<Link to="/projects" />} size="xl">
+          <Button render={<Link to="/projects" />} size="lg">
             Start writing
           </Button>
           <Button
             render={<a href={`${docs}/getting-started/`} />}
             variant="outline"
-            size="xl"
+            size="lg"
           >
             Read the guide
           </Button>

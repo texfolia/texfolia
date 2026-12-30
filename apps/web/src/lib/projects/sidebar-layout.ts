@@ -1,8 +1,9 @@
 import {
   addDockPanel,
   removeDockPanel,
-} from "../components/ui/dock/operations.ts";
-import type { DockLayout } from "../components/ui/dock/types.ts";
+} from "#components/ui/dock/operations.ts";
+import type { DockLayout } from "#components/ui/dock/types.ts";
+
 import { isToolPanelId, toolPanel, type ToolPanelId } from "./dock-layout.ts";
 
 export type Side = "left" | "right";
@@ -22,7 +23,7 @@ export type BottomPanel = {
 export const defaultBottom: BottomPanel = {
   display: "closed",
   tab: "problems",
-  size: 30,
+  size: 24,
 };
 export type WorkspaceLayout = {
   layout: DockLayout;

@@ -5,7 +5,6 @@ import {
   Outlet,
 } from "@tanstack/react-router";
 import {
-  Bot,
   Building2,
   ChartColumn,
   CodeXml,
@@ -13,14 +12,14 @@ import {
   Palette,
   Play,
   Plug,
-  Search,
+  Sparkles,
   SpellCheck,
   UserRound,
 } from "lucide-react";
 import { useState } from "react";
 
-import { MobileNavTrigger } from "#lib/components/app-shell.tsx";
-import { Input } from "#lib/components/ui/input.tsx";
+import { MobileNavTrigger } from "#components/app-shell.tsx";
+import { SearchInput } from "#components/search-input.tsx";
 
 export const Route = createFileRoute("/_app/settings")({
   component: SettingsLayout,
@@ -112,7 +111,7 @@ const groups = [
       {
         label: "AI",
         keywords: "model claude gpt gemini agent default",
-        icon: Bot,
+        icon: Sparkles,
         link: linkOptions({ to: "/settings/ai" }),
       },
     ],
@@ -143,15 +142,12 @@ function SettingsLayout() {
           aria-label="Settings"
           className="border-border flex shrink-0 flex-col gap-3 border-b p-3 md:w-56 md:overflow-y-auto md:border-e md:border-b-0 md:p-4"
         >
-          <Input
-            size="sm"
+          <SearchInput
             type="search"
-            clearable
             value={search}
             onValueChange={setSearch}
             aria-label="Search settings"
             placeholder="Search settings…"
-            leading={<Search aria-hidden="true" />}
           />
           {visible.length === 0 ? (
             <p className="text-muted-foreground px-1 text-xs">
@@ -194,11 +190,11 @@ function SettingsLayout() {
             </div>
           )}
         </nav>
-        <main className="min-h-0 flex-1 overflow-y-auto px-5 py-6 md:px-10 md:py-9">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6 md:px-10 md:py-9">
           <div className="mx-auto w-full max-w-3xl">
             <Outlet />
           </div>
-        </main>
+        </div>
       </div>
     </div>
   );

@@ -9,8 +9,15 @@ import { eq } from "drizzle-orm";
 import { Link2Off } from "lucide-react";
 import * as v from "valibot";
 
-import { Button } from "#lib/components/ui/button.tsx";
-import * as Empty from "#lib/components/ui/empty.tsx";
+import { Button } from "#components/ui/button.tsx";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "#components/ui/empty.tsx";
 import {
   projectCollaborator,
   projectShareLink,
@@ -66,23 +73,23 @@ function DeadLinkPage() {
   return (
     <main className="bg-background text-foreground flex min-h-dvh items-center justify-center p-6">
       <div className="w-full max-w-md">
-        <Empty.Root>
-          <Empty.Media>
+        <Empty>
+          <EmptyMedia variant="icon">
             <Link2Off aria-hidden="true" />
-          </Empty.Media>
-          <Empty.Header>
-            <Empty.Title>This link no longer works</Empty.Title>
-            <Empty.Description>
+          </EmptyMedia>
+          <EmptyHeader>
+            <EmptyTitle>
+              <h3>This link no longer works</h3>
+            </EmptyTitle>
+            <EmptyDescription>
               This share link is invalid or has been revoked by the project
               owner.
-            </Empty.Description>
-          </Empty.Header>
-          <Empty.Content>
-            <Button size="sm" render={<Link to="/" />}>
-              Go home
-            </Button>
-          </Empty.Content>
-        </Empty.Root>
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button render={<Link to="/" />}>Go home</Button>
+          </EmptyContent>
+        </Empty>
       </div>
     </main>
   );

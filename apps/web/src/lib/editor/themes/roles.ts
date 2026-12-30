@@ -107,7 +107,7 @@ export const roles: Readonly<Record<RoleKey, RoleSpec>> = {
     group: "Interface",
     label: "Muted",
     vars: ["--muted"],
-    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.06 : 0.025),
+    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.117 : 0.041),
   },
   mutedForeground: {
     group: "Interface",
@@ -121,7 +121,7 @@ export const roles: Readonly<Record<RoleKey, RoleSpec>> = {
     group: "Interface",
     label: "Accent",
     vars: ["--accent"],
-    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.12 : 0.06),
+    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.117 : 0.041),
   },
   accentForeground: {
     group: "Interface",
@@ -134,13 +134,13 @@ export const roles: Readonly<Record<RoleKey, RoleSpec>> = {
     group: "Interface",
     label: "Border",
     vars: ["--border"],
-    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.15 : 0.11),
+    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.1 : 0.106),
   },
   input: {
     group: "Interface",
     label: "Input",
     vars: ["--input"],
-    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.18 : 0.19),
+    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.15 : 0.106),
   },
   ring: {
     group: "Interface",

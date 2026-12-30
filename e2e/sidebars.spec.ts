@@ -138,6 +138,24 @@ test("only tools preview a footer insertion and Escape leaves the layout alone",
   await expect(editor).toBeVisible();
 });
 
+test("a tool's icon has a menu that moves it, from the keyboard too", async ({
+  page,
+}) => {
+  await createProject(page, "Move by menu");
+  const left = controls(page, "Left");
+  const right = controls(page, "Right");
+  await toggle(left, "Search").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to right sidebar" }).click();
+  await expect(toggle(right, "Search")).toHaveAttribute("aria-pressed", "true");
+  await toggle(right, "Search").focus();
+  await page.keyboard.press("Shift+F10");
+  await page
+    .getByRole("menuitem", { name: "Move to left sidebar" })
+    .press("Enter");
+  await expect(toggle(left, "Search")).toHaveAttribute("aria-pressed", "true");
+  await expect(right.getByRole("button")).toHaveCount(2);
+});
+
 test("a split tool can return to the sidebar without restarting the editor", async ({
   page,
 }) => {
@@ -215,7 +233,7 @@ test("Problems and Output follow their panel and can return to the bottom", asyn
   const right = controls(page, "Right");
   const moved = toggle(right, "Problems & Output");
   await expect(moved).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Show Output" }).click();
+  await page.getByRole("tab", { name: "Output", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Problems and output" }),
   ).toBeVisible();
@@ -228,7 +246,7 @@ test("Problems and Output follow their panel and can return to the bottom", asyn
   await expect(
     page.getByRole("tab", { name: /^Problems/, selected: true }),
   ).toBeVisible();
-  await move.click();
+  await moved.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move to bottom" }).click();
   await expect(moved).toHaveCount(0);
   await expect(

@@ -19,7 +19,7 @@ export async function suggestCommitMessage(projectId: string) {
   });
   try {
     await client.sendMessage(
-      "Use git_status and git_diff to inspect the staged changes. Return only a concise Git commit message.",
+      "Use git_status and git_diff to inspect what is about to be committed: the staged changes, or every change if none is staged. Return only a concise Git commit message.",
     );
     if (client.getError()) throw client.getError();
     const reply = client.getMessages().at(-1);

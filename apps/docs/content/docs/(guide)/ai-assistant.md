@@ -4,8 +4,8 @@ description: Look up citations, review manuscripts, and fix LaTeX errors with Te
 ---
 
 Ask Texfolia's agent to look up citations, review a manuscript, or fix a LaTeX
-error and check the next build. Open it from the **Agents** sidebar on the left,
-from **View → Agents sidebar**, or from the status bar.
+error and check the next build. Open it with the sparkles icon at the right
+of the status bar, or with **Mod+Shift+A**.
 
 ## Who can use it
 
@@ -68,11 +68,11 @@ wherever it's running, and so does losing access to the project.
 
 ## What it may do
 
-Each chat has an access level, and **Settings → AI** sets the default:
+Choose the agent's access in the chat settings or in **Settings → AI**:
 
 - **Read only.** The agent can read and answer, and nothing else.
-- **Ask for risky changes.** It comments and compiles on its own, and asks
-  before it changes files or uses Git.
+- **Ask first.** It comments and compiles on its own, and asks before it changes
+  files or uses Git.
 - **Full access.** It doesn't ask.
 - **Custom.** Choose **Allow**, **Ask first**, or **Never** for each kind of
   action.

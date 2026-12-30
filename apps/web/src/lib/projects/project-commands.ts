@@ -45,6 +45,18 @@ export function projectCommands(workspace: ProjectWorkspaceState) {
       run: () => compileProject(workspace),
     },
     {
+      id: "file.download",
+      label: "Download ZIP",
+      group: "file",
+      scope: "workspace",
+      run: () => {
+        const link = document.createElement("a");
+        link.href = `/api/export/${workspace.projectId}`;
+        link.download = "";
+        link.click();
+      },
+    },
+    {
       id: "panel.search",
       label: "Search in project",
       group: "file",

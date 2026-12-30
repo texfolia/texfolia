@@ -1,8 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 
-import { GuestProjectView } from "#lib/components/project/guest-project-view.tsx";
-import { ProjectWorkspace } from "#lib/components/project/project-workspace.tsx";
-import { navigationQuery } from "#lib/projects/projects.functions.ts";
+import { GuestProjectView } from "#components/project/guest-view.tsx";
+import { ProjectWorkspace } from "#components/project/workspace.tsx";
 import {
   openProject,
   projectWorkspaceQuery,
@@ -14,16 +13,14 @@ export const Route = createFileRoute("/project/$projectId")({
   // Pointing at a link loads the workspace's code, but does not open the project.
   preload: false,
   loader: async ({ context, location, params: { projectId } }) => {
-    const { queryClient, user } = context;
-    const [{ workspace, mainSource }] = await Promise.all([
-      openProject({ data: projectId }).catch((cause: unknown) => {
-        if (!(cause instanceof RequestError)) throw cause;
-        requireSignIn({ context, location });
-        throw notFound();
-      }),
-      user && queryClient.ensureQueryData(navigationQuery),
-    ]);
-    queryClient.setQueryData(
+    const { workspace, mainSource } = await openProject({
+      data: projectId,
+    }).catch((cause: unknown) => {
+      if (!(cause instanceof RequestError)) throw cause;
+      requireSignIn({ context, location });
+      throw notFound();
+    });
+    context.queryClient.setQueryData(
       projectWorkspaceQuery(projectId).queryKey,
       workspace,
     );

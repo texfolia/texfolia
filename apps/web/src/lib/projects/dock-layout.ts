@@ -1,15 +1,16 @@
 import {
   createEmptyDockLayout,
   normalizeDockLayout,
-} from "../components/ui/dock/layout.ts";
-import { previewDockPanel } from "../components/ui/dock/operations.ts";
+} from "#components/ui/dock/layout.ts";
+import { previewDockPanel } from "#components/ui/dock/operations.ts";
 import type {
   DockGroupNode,
   DockLayout,
   DockNode,
   DockPanel,
   DockSplitNode,
-} from "../components/ui/dock/types.ts";
+} from "#components/ui/dock/types.ts";
+
 import { hasSourcePreview } from "../source-files.ts";
 
 export const toolPanels = {
@@ -69,6 +70,19 @@ export function outputPanel(path: string, preview?: boolean): DockPanel {
     id: `out:${path}`,
     component: "generated",
     title: path,
+    ...(preview ? { preview: true } : {}),
+    params: { path },
+  };
+}
+
+const diffPrefix = "diff:";
+
+/** The changes to one file, or to all of them without a `path`. */
+export function diffPanel(path = "", preview?: boolean): DockPanel {
+  return {
+    id: diffPrefix + path,
+    component: "diff",
+    title: path ? `${path} (changes)` : "All changes",
     ...(preview ? { preview: true } : {}),
     params: { path },
   };
@@ -273,6 +287,11 @@ function resolvePersistedPanel(
     if (!file || !hasSourcePreview(file.path)) return null;
     return previewPanel(file, saved.preview);
   }
+
+  if (saved.component === "diff")
+    return saved.id.startsWith(diffPrefix)
+      ? diffPanel(saved.id.slice(diffPrefix.length), saved.preview)
+      : null;
 
   if (saved.component === "generated") {
     if (!saved.id.startsWith("out:")) return null;

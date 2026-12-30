@@ -10,6 +10,7 @@ import {
   createProject,
   expect,
   fileTree,
+  menuCommand,
   newFile,
   openPanel,
   openTab,
@@ -432,22 +433,22 @@ test("the workspace is usable on a phone", async ({ page }) => {
   await compile(page);
 });
 
-test("the header switches between projects and goes back to them", async ({
+test("the header names the project, acts on its file and goes back", async ({
   page,
 }) => {
-  await createProject(page, "First paper");
-  await createProject(page, "Second paper");
-  const switcher = (name: string) =>
-    page.getByRole("button", { name: `Switch project, ${name}` });
-  await switcher("Second paper").click();
-  await expect(page.getByRole("option")).toHaveText([
-    /^Second paper/,
-    "First paper",
-  ]);
-  await page.getByRole("combobox", { name: "Find a project" }).fill("first");
-  await page.keyboard.press("Enter");
-  await expect(switcher("First paper")).toBeVisible();
-  await expect(page).toHaveTitle("First paper | Texfolia");
+  const editor = await createProject(page, "First paper", article(sentence));
+  await expect(
+    page.getByRole("button", { name: "Command palette" }),
+  ).toHaveText(/^First paper/);
+  await menuCommand(page, "Edit", "Find");
+  await expect(page.getByPlaceholder("Find", { exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeVisible();
+
+  await page.keyboard.press("ControlOrMeta+k");
+  const download = page.waitForEvent("download");
+  await page.getByRole("option", { name: "Download ZIP" }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.zip$/);
 
   await page.getByRole("link", { name: "Back to projects" }).click();
   await expect(
@@ -455,35 +456,78 @@ test("the header switches between projects and goes back to them", async ({
   ).toBeVisible();
 });
 
+test("the menu bar edits the source, opens panels and says what is unavailable", async ({
+  page,
+}) => {
+  const editor = await createProject(page, "Menus", "plain");
+  // Edits less than half a second apart are undone together.
+  await page.waitForTimeout(600);
+  await editor.press("ControlOrMeta+a");
+  await menuCommand(page, "Format", "Text", "Bold");
+  await expect(editor).toHaveText("\\textbf{plain}");
+  await expect(editor).toBeFocused();
+  await menuCommand(page, "Edit", "Undo");
+  await expect(editor).toHaveText("plain");
+  await menuCommand(page, "Edit", "Redo");
+  await expect(editor).toHaveText("\\textbf{plain}");
+  await editor.press("ControlOrMeta+i");
+  await expect(editor).toHaveText("\\textbf{\\emph{plain}}");
+
+  await editor.press("ControlOrMeta+a");
+  await menuCommand(page, "Insert", "Table");
+  await expect(editor).toContainText("\\begin{tabular}{ll}");
+  // The first blank is selected, so typing replaces it.
+  await page.keyboard.type("Results");
+  await expect(editor).toContainText("\\caption{Results}");
+
+  await menuCommand(page, "View", "Panels", "Outline");
+  await expect(page.getByText("No headings")).toBeVisible();
+
+  await menuCommand(page, "View", "Panels", "Files");
+  await newFile(page, "notes.md");
+  await page.getByRole("menuitem", { name: "Insert", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Figure" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    page.getByRole("menuitem", { name: "Format document" }),
+  ).toBeVisible();
+});
+
 test("Git commits and branches persist across requests", async ({ page }) => {
   const editor = await createProject(page, "Versioned", article(sentence));
   await newFile(page, "one.tex");
   await newFile(page, "two.tex");
-  const navigation = page.getByRole("navigation", {
-    name: "Project navigation",
-  });
-  await navigation.getByRole("button", { name: /^(Worktree|main)$/ }).click();
+  const status = page.getByLabel("Project status", { exact: true });
+  const branch = (name: string) =>
+    status.getByRole("button", { name: `Git branch: ${name}`, exact: true });
+  await branch("main").click();
   const git = page.getByRole("region", { name: "Git repository" });
-  await git.getByRole("tab", { name: "Remote", exact: true }).click();
   await expect(
-    git.getByText("No repository is linked.", { exact: true }),
+    git.getByRole("button", { name: "Link repository" }),
   ).toBeVisible();
 
   const changes = git.getByRole("tab", { name: /^Changes\b/ });
-  const history = git.getByRole("tab", { name: /^History\b/ });
-  await changes.click();
-  const source = git.getByRole("listitem").filter({ hasText: "main.tex" });
-  const stage = source.getByRole("button", { name: "Stage", exact: true });
-  const unstage = source.getByRole("button", { name: "Unstage" });
-  await stage.click();
-  await unstage.click();
-  await stage.click();
-  await expect(unstage).toBeVisible();
-  const message = "Persist a local commit";
-  await git.getByPlaceholder("Describe your changes…").fill(message);
-  await git.getByRole("button", { name: "Commit changes" }).click();
+  const history = git.getByRole("tab", { name: "History", exact: true });
+  const source = git.getByRole("checkbox", { name: "Stage main.tex" });
+  await source.click();
+  await expect(source).toBeChecked();
+  await source.click();
+  await expect(source).not.toBeChecked();
+  await source.click();
+  const section = git.getByRole("checkbox", { name: "Stage untracked files" });
+  await expect(section).toHaveAttribute("aria-checked", "mixed");
+  const message = git.getByRole("textbox", { name: "Commit message" });
+  const commit = git.getByRole("button", { name: /^Commit( All)?$/ });
+  const first = "Persist a local commit";
+  await message.fill(first);
+  await commit.click();
+  await expect(message).toHaveValue("");
+  await expect(source).toHaveCount(0);
   await history.click();
-  await expect(git.getByText(message, { exact: true })).toBeVisible();
+  await expect(git.getByText(first, { exact: true })).toBeVisible();
 
   await changes.click();
   const gate = Promise.withResolvers<void>();
@@ -491,34 +535,34 @@ test("Git commits and branches persist across requests", async ({ page }) => {
     await gate.promise;
     await route.continue();
   });
-  const stageAll = git.getByRole("button", { name: "Stage all" });
+  const stageAll = git.getByRole("button", { name: "Stage All" });
   await stageAll.click();
-  await expect(stageAll).toHaveAttribute("aria-busy", "true");
-  await expect(
-    git.getByRole("button", { name: "Commit changes" }),
-  ).not.toHaveAttribute("aria-busy");
+  // The boxes answer at once, before the server does.
+  await expect(section).toBeChecked();
+  const unstageAll = git.getByRole("button", { name: "Unstage All" });
+  await expect(unstageAll).toHaveAttribute("aria-busy", "true");
+  await expect(commit).not.toHaveAttribute("aria-busy");
   gate.resolve();
-  await expect(git.getByRole("button", { name: "Unstage" })).toHaveCount(2);
-  await expect(stageAll).toHaveCount(0);
-  await git.getByPlaceholder("Describe your changes…").fill("Add the rest");
-  await git.getByRole("button", { name: "Commit changes" }).click();
-  await expect(git.getByText("Working tree clean.")).toBeVisible();
+  await unstageAll.click();
+  await expect(section).not.toBeChecked();
+  // With nothing staged, a commit takes everything.
+  await message.fill("Add the rest");
+  await commit.click();
+  await expect(git.getByText("No changes")).toBeVisible();
 
-  await git
-    .getByRole("textbox", { name: "New branch name" })
-    .fill("review-edits");
-  await git.getByRole("button", { name: "Create", exact: true }).click();
-  const branch = (name: string) =>
-    navigation.getByRole("button", { name, exact: true });
+  const picker = git.getByRole("button", { name: /^Switch branch/ });
+  const find = page.getByRole("combobox", { name: "Find or create a branch" });
+  await picker.click();
+  await find.fill("review-edits");
+  await page.getByRole("option", { name: /Create branch/ }).click();
   await expect(branch("review-edits")).toBeVisible();
   await page.reload({ waitUntil: "networkidle" });
-  await branch("review-edits").click();
+  await expect(branch("review-edits")).toBeVisible();
   await history.click();
-  await expect(git.getByText(message, { exact: true })).toBeVisible();
+  await expect(git.getByText(first, { exact: true })).toBeVisible();
   await changes.click();
-  await git.getByLabel("Switch branch").click();
+  await picker.click();
   await page.getByRole("option", { name: "main", exact: true }).click();
-  await git.getByRole("button", { name: "Checkout", exact: true }).click();
   await expect(branch("main")).toBeVisible();
 
   // The panel hears of an edit, without a click or a change of focus.
@@ -526,5 +570,50 @@ test("Git commits and branches persist across requests", async ({ page }) => {
   await page.getByRole("tab", { name: "main.tex", exact: true }).click();
   await editor.click();
   await page.keyboard.type("Edited. ");
-  await expect(source).toContainText("modified");
+  await expect(source).toBeVisible();
+  await git.getByRole("button", { name: /main\.tex$/ }).click();
+  const diff = page.getByRole("region", { name: "main.tex", exact: true });
+  await expect(diff).toContainText("Edited.");
+
+  await picker.click();
+  await find.press("ArrowDown");
+  await page.getByRole("button", { name: "Delete review-edits…" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Delete review-edits?" })
+    .getByRole("button", { name: "Delete branch" })
+    .click();
+  await expect(git.getByText("Deleted review-edits.")).toBeVisible();
+});
+
+test("the footer follows the cursor and opens and closes Problems", async ({
+  page,
+}) => {
+  const editor = await createProject(page, "Footer", article(sentence));
+  const status = page.getByLabel("Project status", { exact: true });
+  await expect(status.getByText("Ln 4, Col 15")).toBeVisible();
+  await editor.getByText(sentence, { exact: true }).click();
+  await page.keyboard.press("Home");
+  await expect(status.getByText("Ln 3, Col 1")).toBeVisible();
+  await page.keyboard.press("Shift+End");
+  await expect(status.getByText(`(${sentence.length} selected)`)).toBeVisible();
+
+  // Looking at visual mode leaves the selection as it was.
+  await page.getByRole("radio", { name: "Visual" }).click();
+  await expect(page.getByLabel("Visual editor")).toBeVisible();
+  await page.getByRole("radio", { name: "Source" }).click();
+  await expect(editor).toBeVisible();
+  await expect(status.getByText(`(${sentence.length} selected)`)).toBeVisible();
+
+  const problems = status.getByRole("button", {
+    name: "Problems",
+    exact: true,
+  });
+  const panel = page.getByRole("region", { name: "Bottom panel" });
+  await problems.click();
+  await expect(panel).toBeVisible();
+  const dock = page.getByRole("region", { name: "Workspace dock" });
+  const box = (await panel.boundingBox())!;
+  expect(box.x).toBeCloseTo((await dock.boundingBox())!.x, 0);
+  await problems.click();
+  await expect(panel).toHaveCount(0);
 });

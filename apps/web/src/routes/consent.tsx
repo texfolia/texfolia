@@ -2,10 +2,17 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import * as v from "valibot";
 
+import { ErrorSlot } from "#components/message.tsx";
+import { Button } from "#components/ui/button.tsx";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "#components/ui/card.tsx";
 import { authClient } from "#lib/auth-client.ts";
-import * as Alert from "#lib/components/ui/alert.tsx";
-import { Button } from "#lib/components/ui/button.tsx";
-import * as Card from "#lib/components/ui/card.tsx";
 import { requireSignIn } from "#lib/require-sign-in.ts";
 
 const text = v.optional(v.fallback(v.string(), ""));
@@ -44,16 +51,18 @@ function ConsentPage() {
   return (
     <main className="bg-background text-foreground flex min-h-dvh items-center justify-center p-6">
       <div className="w-full max-w-sm">
-        <Card.Root>
-          <Card.Header>
+        <Card>
+          <CardHeader>
             <div className="flex flex-col gap-1">
-              <Card.Title>Authorize {clientName}</Card.Title>
-              <Card.Description>
+              <CardTitle>
+                <h2>Authorize {clientName}</h2>
+              </CardTitle>
+              <CardDescription>
                 This application is requesting access to your Texfolia account.
-              </Card.Description>
+              </CardDescription>
             </div>
-          </Card.Header>
-          <Card.Content>
+          </CardHeader>
+          <CardContent>
             <div className="flex flex-col gap-3.5">
               <p className="text-muted-foreground text-xs">
                 Requested scopes:{" "}
@@ -61,16 +70,15 @@ function ConsentPage() {
                   {scope}
                 </code>
               </p>
-              <Alert.ErrorSlot>
+              <ErrorSlot>
                 {error && "Could not complete authorization."}
-              </Alert.ErrorSlot>
+              </ErrorSlot>
             </div>
-          </Card.Content>
-          <Card.Footer>
+          </CardContent>
+          <CardFooter>
             <div className="flex w-full justify-end gap-2">
               <Button
                 variant="outline"
-                size="sm"
                 disabled={busy}
                 onClick={() => respond({ accept: false })}
               >
@@ -79,7 +87,6 @@ function ConsentPage() {
               {canLimitWrite && (
                 <Button
                   variant="outline"
-                  size="sm"
                   disabled={busy}
                   onClick={() =>
                     respond({
@@ -93,16 +100,12 @@ function ConsentPage() {
                   Allow read only
                 </Button>
               )}
-              <Button
-                size="sm"
-                loading={busy}
-                onClick={() => respond({ accept: true })}
-              >
+              <Button loading={busy} onClick={() => respond({ accept: true })}>
                 Allow
               </Button>
             </div>
-          </Card.Footer>
-        </Card.Root>
+          </CardFooter>
+        </Card>
       </div>
     </main>
   );

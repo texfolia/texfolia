@@ -136,7 +136,8 @@ apps/
   vscode/              VS Code extension and VSIX packaging
   web/                 TanStack Start app: public pages, auth, and the project workspace
     src/routes/        Pages and HTTP endpoints
-    src/lib/components/ Site, workspace, and reusable UI components
+    src/components/    Site, workspace, and settings components
+    src/components/ui/ Reusable UI components: shadcn/ui (Mira) and our own
     src/lib/projects/  Workspace state and project server functions
     src/lib/editor/    CodeMirror, LaTeX analysis, themes, and visual editing
     src/lib/server/    Database, auth, billing, compile, Git, agent, and collaboration

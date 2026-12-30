@@ -9,8 +9,8 @@ import {
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { ErrorPage, NotFoundPage } from "#components/error-page.tsx";
 import favicon from "#lib/assets/favicon.svg";
-import { ErrorPage, NotFoundPage } from "#lib/components/error-page.tsx";
 import { defaultAppearance } from "#lib/editor/themes/default-theme.ts";
 import {
   pageThemeStyle,

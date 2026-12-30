@@ -25,6 +25,15 @@ async function problem(page: Page, underline: string, text: string) {
   return tooltip;
 }
 
+/** Fixes a problem with one of the actions that it offers. */
+async function fix(page: Page, underline: string, text: string, name: RegExp) {
+  await expect(async () => {
+    const tooltip = await problem(page, underline, text);
+    // The redrawn underlines take the tooltip with them.
+    await tooltip.getByRole("button", { name }).click({ timeout: 1000 });
+  }).toPass();
+}
+
 test("spelling and grammar are checked in the browser and can be fixed", async ({
   page,
 }) => {
@@ -38,14 +47,12 @@ test("spelling and grammar are checked in the browser and can be fixed", async (
     ),
   );
 
-  const spelling = await problem(page, ".cm-spelling", "sentnce");
-  await spelling.getByRole("button", { name: "sentence", exact: true }).click();
+  await fix(page, ".cm-spelling", "sentnce", /^sentence$/);
   await expect(editor).toContainText("This sentence cites \\cite{wrng}");
   await expect(page.locator(".cm-grammar").first()).toBeVisible();
 
   // The personal dictionary covers a word everywhere, for good.
-  const word = await problem(page, ".cm-spelling", "Texfolio");
-  await word.getByRole("button", { name: "Add to dictionary" }).click();
+  await fix(page, ".cm-spelling", "Texfolio", /Add to dictionary/);
   await expect(page.locator(".cm-spelling")).toHaveCount(0);
   await expect(page.locator(".cm-grammar").first()).toBeVisible();
 

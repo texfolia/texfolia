@@ -47,7 +47,7 @@ test("a reviewer follows comments live but cannot edit", async ({
   await runCommand(page, /Add review comment/);
   const note = "Check this sentence before submitting.";
   const peerNote = peer.getByText(note, { exact: true });
-  await page.getByPlaceholder("Write a comment…").fill(note);
+  await page.getByPlaceholder("Comment", { exact: true }).fill(note);
   await page.getByRole("button", { name: "Post", exact: true }).click();
   await expect(peerNote).toBeVisible();
   await page.getByLabel("Reply to thread").fill("I checked the wording.");

@@ -12,20 +12,32 @@ import {
   useState,
 } from "react";
 
-import { authClient, authData } from "#lib/auth-client.ts";
+import { ConfirmDialog } from "#components/confirm-dialog.tsx";
+import { Message } from "#components/message.tsx";
+import { OptionSelect, optionsOf } from "#components/option-select.tsx";
 import {
   SettingsPage,
   SettingsSection,
-} from "#lib/components/settings/settings-ui.tsx";
-import * as Alert from "#lib/components/ui/alert.tsx";
-import { Badge } from "#lib/components/ui/badge.tsx";
-import { Button } from "#lib/components/ui/button.tsx";
-import { ConfirmDialog } from "#lib/components/ui/confirm-dialog.tsx";
-import * as Empty from "#lib/components/ui/empty.tsx";
-import * as Field from "#lib/components/ui/field.tsx";
-import * as Frame from "#lib/components/ui/frame.tsx";
-import { Input } from "#lib/components/ui/input.tsx";
-import { OptionSelect, optionsOf } from "#lib/components/ui/option-select.tsx";
+} from "#components/settings/settings-ui.tsx";
+import { Badge } from "#components/ui/badge.tsx";
+import { Button } from "#components/ui/button.tsx";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "#components/ui/card.tsx";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "#components/ui/empty.tsx";
+import { Field, FieldLabel } from "#components/ui/field.tsx";
+import { Input } from "#components/ui/input.tsx";
+import { authClient, authData } from "#lib/auth-client.ts";
 import {
   type OrganizationDetails,
   organizationsQuery,
@@ -74,7 +86,6 @@ function OrganizationsPage() {
       actions={
         <Button
           variant="outline"
-          size="sm"
           render={<a href="#create-organization">New organization</a>}
         />
       }
@@ -82,15 +93,17 @@ function OrganizationsPage() {
       <CreateOrganization />
       <div className="flex flex-col gap-5">
         {list.length === 0 ? (
-          <Empty.Root>
-            <Empty.Header>
-              <Empty.Title>No organizations yet</Empty.Title>
-              <Empty.Description>
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>
+                <h3>No organizations yet</h3>
+              </EmptyTitle>
+              <EmptyDescription>
                 Create an organization above to collaborate with shared seats
                 and teams.
-              </Empty.Description>
-            </Empty.Header>
-          </Empty.Root>
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
           list.map((organization) => (
             <Organization
@@ -144,20 +157,20 @@ function CreateOrganization() {
         className="flex flex-col gap-3.5"
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field.Root>
-            <Field.Label>Organization name</Field.Label>
+          <Field>
+            <FieldLabel>Organization name</FieldLabel>
             <Input name="name" placeholder="Applied Math Lab" required />
-          </Field.Root>
-          <Field.Root>
-            <Field.Label>Slug</Field.Label>
+          </Field>
+          <Field>
+            <FieldLabel>Slug</FieldLabel>
             <Input name="slug" placeholder="applied-math-lab" />
-          </Field.Root>
+          </Field>
         </div>
         <div className="flex items-start gap-3">
-          <Button type="submit" size="sm" loading={create.isPending}>
+          <Button type="submit" loading={create.isPending}>
             Create organization
           </Button>
-          <Alert.Message variant="error">{create.error?.message}</Alert.Message>
+          <Message variant="error">{create.error?.message}</Message>
         </div>
       </form>
     </SettingsSection>
@@ -179,13 +192,13 @@ function Organization({
     organization.role === "owner" || organization.role === "admin";
 
   return (
-    <Frame.Root>
-      <Frame.Header>
-        <div className="flex flex-col gap-0.5">
-          <Frame.Title>{organization.name}</Frame.Title>
-          <Frame.Description>/{organization.slug}</Frame.Description>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>{organization.name}</h2>
+        </CardTitle>
+        <CardDescription>/{organization.slug}</CardDescription>
+        <CardAction className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">{organization.role}</Badge>
           {canManage && (
             <Button
@@ -200,7 +213,7 @@ function Organization({
           <Button variant="ghost" size="xs" onClick={() => setIsLeaving(true)}>
             Leave
           </Button>
-        </div>
+        </CardAction>
         <ConfirmDialog
           open={isLeaving}
           onOpenChange={setIsLeaving}
@@ -211,8 +224,8 @@ function Organization({
             onChange(() => authData(organizations.leave({ organizationId })))
           }
         />
-      </Frame.Header>
-      <Frame.Panel>
+      </CardHeader>
+      <CardContent>
         <div className="flex flex-col gap-5">
           {inviting && (
             <InviteForm
@@ -252,7 +265,7 @@ function Organization({
                     </span>
                     {canManage && (
                       <Button
-                        variant="destructive-outline"
+                        variant="destructive"
                         size="xs"
                         aria-label={`Revoke invitation for ${email}`}
                         onClick={() =>
@@ -293,14 +306,13 @@ function Organization({
                 }}
               >
                 <Input
-                  size="sm"
                   name="name"
                   aria-label="Team name"
                   placeholder="New team name"
                   required
                   className="min-w-48 flex-1"
                 />
-                <Button type="submit" variant="outline" size="sm">
+                <Button type="submit" variant="outline">
                   Create team
                 </Button>
               </form>
@@ -320,8 +332,8 @@ function Organization({
             )}
           </Group>
         </div>
-      </Frame.Panel>
-    </Frame.Root>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -348,7 +360,6 @@ function Member({
       {canManage && isRole(role) ? (
         <div className="flex flex-wrap items-center gap-2">
           <OptionSelect
-            size="sm"
             aria-label={`Role for ${email}`}
             options={
               organization.role === "owner" || role === "owner"
@@ -369,7 +380,7 @@ function Member({
             }
           />
           <Button
-            variant="destructive-outline"
+            variant="destructive"
             size="xs"
             aria-label={`Remove ${email}`}
             onClick={() => setIsRemoving(true)}
@@ -419,22 +430,18 @@ function InviteForm({
       <Input
         name="email"
         type="email"
-        size="sm"
         placeholder="teammate@university.edu"
         aria-label="Teammate email"
         required
         className="min-w-48 flex-1"
       />
       <OptionSelect
-        size="sm"
         aria-label="Invitation role"
         options={invitedRoles}
         value={role}
         onValueChange={setRole}
       />
-      <Button type="submit" size="sm">
-        Send invite
-      </Button>
+      <Button type="submit">Send invite</Button>
     </form>
   );
 }
@@ -466,7 +473,7 @@ function Team({
         <h3 className="text-sm font-medium">{team.name}</h3>
         {canManage && (
           <Button
-            variant="destructive-outline"
+            variant="destructive"
             size="xs"
             onClick={() => setIsDeleting(true)}
           >
@@ -487,7 +494,6 @@ function Team({
       {canManage && candidates.length > 0 && (
         <div className="flex flex-wrap items-end gap-2">
           <OptionSelect
-            size="sm"
             aria-label={`Add member to ${team.name}`}
             options={candidates}
             value={userId}

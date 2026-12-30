@@ -13,7 +13,7 @@ source.
 - **Save & compile** (**Mod+Shift+B**) always compiles.
 - **Clean build** compiles from scratch, ignoring cached files from earlier
   builds.
-- Select the compile state in the status bar.
+- **Compile**, at the top right, does the same as **Mod+Shift+B**.
 
 A build uses the project exactly as it is when you start it, including edits by
 other people. If someone edits while it runs, the PDF still shows that one

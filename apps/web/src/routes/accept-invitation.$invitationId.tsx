@@ -1,10 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { ErrorSlot } from "#components/message.tsx";
+import { Button } from "#components/ui/button.tsx";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "#components/ui/card.tsx";
 import { authClient } from "#lib/auth-client.ts";
-import * as Alert from "#lib/components/ui/alert.tsx";
-import { Button } from "#lib/components/ui/button.tsx";
-import * as Card from "#lib/components/ui/card.tsx";
 import { requireSignIn } from "#lib/require-sign-in.ts";
 
 export const Route = createFileRoute("/accept-invitation/$invitationId")({
@@ -33,19 +39,21 @@ function InvitationPage() {
   return (
     <main className="bg-background text-foreground flex min-h-dvh items-center justify-center p-6">
       <div className="w-full max-w-sm">
-        <Card.Root>
-          <Card.Header>
+        <Card>
+          <CardHeader>
             <div className="flex flex-col gap-1">
-              <Card.Title>Organization invitation</Card.Title>
-              <Card.Description>
+              <CardTitle>
+                <h2>Organization invitation</h2>
+              </CardTitle>
+              <CardDescription>
                 Accept this invitation to collaborate with your team on
                 Texfolia.
-              </Card.Description>
+              </CardDescription>
             </div>
-          </Card.Header>
-          <Card.Content>
+          </CardHeader>
+          <CardContent>
             <div className="flex flex-col gap-1">
-              <Alert.ErrorSlot>{error}</Alert.ErrorSlot>
+              <ErrorSlot>{error}</ErrorSlot>
               <Button
                 size="lg"
                 loading={busy}
@@ -55,8 +63,8 @@ function InvitationPage() {
                 Accept invitation
               </Button>
             </div>
-          </Card.Content>
-        </Card.Root>
+          </CardContent>
+        </Card>
       </div>
     </main>
   );
