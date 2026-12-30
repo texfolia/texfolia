@@ -3,24 +3,23 @@ import { Store } from "@tanstack/react-store";
 import type { Config } from "@texfolia/latex";
 import type { SyncTex } from "@texfolia/synctex";
 
-import type { EditorDiagnostic } from "#lib/components/editor/code-editor.tsx";
-import type { EditorActions } from "#lib/components/editor/editor-actions.ts";
-import { startDockPanelDrag } from "#lib/components/ui/dock/dock-primitive.ts";
+import type { EditorDiagnostic } from "#components/editor/code-editor.tsx";
+import { startDockPanelDrag } from "#components/ui/dock/dock-primitive.ts";
 import {
   findDockGroupByPanel,
   listDockGroups,
-} from "#lib/components/ui/dock/layout.ts";
+} from "#components/ui/dock/layout.ts";
 import {
   addDockPanel,
   keepDockPanel,
   previewDockPanel,
   removeDockPanel,
   setDockPanelTitle,
-} from "#lib/components/ui/dock/operations.ts";
+} from "#components/ui/dock/operations.ts";
 import type {
   DockLayout,
   OpenDockPanelOptions,
-} from "#lib/components/ui/dock/types.ts";
+} from "#components/ui/dock/types.ts";
 import type { CollabSession } from "#lib/editor/collab-session.ts";
 import {
   emptyAnalysis,
@@ -29,6 +28,7 @@ import {
 import type { OutlineEntry } from "#lib/editor/latex/analysis/outline.ts";
 import type { Person } from "#lib/editor/protocol.ts";
 import type { SourceSelectionRange } from "#lib/editor/source-annotations.ts";
+import type { EditorActions } from "#lib/projects/commands.ts";
 import { createAnchor, type TextAnchor } from "#lib/review/anchor.ts";
 import { viewerQuery } from "#lib/settings/viewer.functions.ts";
 
@@ -36,6 +36,7 @@ import { type AgentContext, contextLabel } from "./agent-context.ts";
 import { createDockLayoutPersistence } from "./dock-layout-storage.ts";
 import {
   defaultProjectDockLayout,
+  diffPanel,
   filePanel,
   isToolPanelId,
   outputPanel,
@@ -65,7 +66,11 @@ import {
 export type WorkspaceNode = ProjectWorkspace["nodes"][number];
 
 export type MobilePage =
-  Exclude<ToolPanelId, "project" | "settings"> | "files" | "editor" | "pdf";
+  | Exclude<ToolPanelId, "project" | "settings">
+  | "files"
+  | "editor"
+  | "pdf"
+  | "diff";
 
 export type DraftReview = TextAnchor & {
   kind: "comment" | "suggestion";
@@ -84,6 +89,8 @@ function documentTarget(layout: DockLayout): OpenDockPanelOptions {
   return { position: "center" };
 }
 
+export type Cursor = { line: number; col: number; selected: number };
+
 interface WorkspaceState extends WorkspaceLayout {
   compact: boolean;
   mobilePage: MobilePage;
@@ -99,7 +106,8 @@ interface WorkspaceState extends WorkspaceLayout {
   actionsByFile: Record<string, EditorActions | null>;
   /** The file that was active before a tool panel took focus. */
   lastFileId: string | null;
-  cursor: { line: number; col: number } | null;
+  /** Where the cursor is in each file that has been opened. */
+  cursorByFile: Record<string, Cursor | undefined>;
   fileSelection: string[];
   diagnosticsByPath: Record<string, EditorDiagnostic[]>;
   /** The other tabs that have the project open. */
@@ -257,7 +265,7 @@ export class ProjectWorkspaceState {
       createEntryRequest: null,
       actionsByFile: {},
       lastFileId: null,
-      cursor: null,
+      cursorByFile: {},
       fileSelection: [],
       diagnosticsByPath: {},
       collaborators: [],
@@ -383,6 +391,12 @@ export class ProjectWorkspaceState {
       [nodeId]: { text, open: true },
     }));
     if (isLocal) this.editedSinceBuild = true;
+  }
+
+  setCursor(nodeId: string, cursor: Cursor) {
+    this.update({
+      cursorByFile: { ...this.state.cursorByFile, [nodeId]: cursor },
+    });
   }
 
   setUnsaved(nodeId: string, isUnsaved: boolean) {
@@ -578,6 +592,18 @@ export class ProjectWorkspaceState {
     );
   }
 
+  /** Shows what changed since the last commit in one file, or in all. */
+  openDiff(path?: string) {
+    const { compact, layout } = this.state;
+    const beside = findDockGroupByPanel(layout.root, this.currentFileId ?? "");
+    let next = layout;
+    for (const { id, component } of Object.values(layout.panels))
+      if (component === "diff") next = removeDockPanel(next, id);
+    const target = beside ? { groupId: beside.id } : documentTarget(next);
+    this.setLayout(addDockPanel(next, diffPanel(path), target));
+    if (compact) this.update({ mobilePage: "diff" });
+  }
+
   openOutput(path: string, keep = false) {
     const panel = outputPanel(path);
     const docTarget = documentTarget(this.state.layout);
@@ -609,10 +635,13 @@ export class ProjectWorkspaceState {
     this.setLayout(next);
   }
 
-  toggleBottomPanel() {
+  /** Closes the panel if it shows `tab`, and opens it there otherwise. */
+  toggleBottomPanel(tab = this.state.bottom.tab) {
     const { layout, sidebars, bottom } = this.state;
     const side = sidebarFor(sidebars, "problems");
-    if (bottom.display === "open") this.updateBottom({ display: "closed" });
+    if (tab !== bottom.tab) this.openBottomPanel(tab);
+    else if (bottom.display === "open")
+      this.updateBottom({ display: "closed" });
     else if (
       side &&
       !sidebars[side].collapsed &&
@@ -621,7 +650,7 @@ export class ProjectWorkspaceState {
       this.selectSidebar(side, null);
     else if (layout.activePanelId === "problems")
       this.setLayout(removeDockPanel(layout, "problems"));
-    else this.openBottomPanel();
+    else this.openBottomPanel(tab);
   }
 
   revealSource(path: string, line: number) {

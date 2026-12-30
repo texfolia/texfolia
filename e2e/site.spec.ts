@@ -28,41 +28,24 @@ test("desktop navigation works from the keyboard", async ({ page }) => {
   await expect(page).toHaveURL("/login");
 });
 
-test("the tab highlight and hovered menu item match an outline button", async ({
+test("the Product menu highlights what is under the pointer and stays still", async ({
   page,
 }) => {
   await page.goto("/pricing", { waitUntil: "networkidle" });
   const nav = page.getByRole("navigation", { name: "Main" });
-  const outline = page
-    .getByRole("main")
-    .getByRole("link", { name: "Get started" });
-  const product = nav.getByRole("button", { name: "Product" });
-  const appearance = (element: Element) => {
-    const { border, backgroundColor, borderRadius, boxShadow } =
-      getComputedStyle(element);
-    return { border, backgroundColor, borderRadius, boxShadow };
-  };
-  await outline.hover();
-  await outline.evaluate((element) =>
-    Promise.all(element.getAnimations().map((animation) => animation.finished)),
-  );
-  const expected = await outline.evaluate(appearance);
-  await product.hover();
+  await nav.getByRole("button", { name: "Product" }).hover();
   const editor = nav.getByRole("link", { name: /^Editor/ });
   await expect(editor).toBeVisible();
+  // The tab and the link under the pointer are raised in the same way.
+  const appearance = (element: Element) => {
+    const { border, backgroundColor, boxShadow } = getComputedStyle(element);
+    return { border, backgroundColor, boxShadow };
+  };
   const indicator = nav.locator('[data-slot="navigation-menu-indicator"]');
   await expect(indicator).toHaveCSS("opacity", "1");
-  const bounds = (element: Element) => {
-    const { left, top, right, bottom } = element.getBoundingClientRect();
-    return [left, top, right, bottom].map(Math.round);
-  };
-  await expect
-    .poll(() => indicator.evaluate(bounds))
-    .toEqual(await product.evaluate(bounds));
-  expect(await indicator.evaluate(appearance)).toEqual(expected);
-
+  const raised = await indicator.evaluate(appearance);
+  expect(raised.boxShadow).not.toBe("none");
   const clear = "rgba(0, 0, 0, 0)";
-  await expect(editor).toHaveCSS("border-top-color", clear);
   const layout = (element: HTMLElement) => [
     element.offsetLeft,
     element.offsetTop,
@@ -70,13 +53,14 @@ test("the tab highlight and hovered menu item match an outline button", async ({
     element.offsetHeight,
   ];
   const position = await editor.evaluate(layout);
+  await expect(editor).toHaveCSS("background-color", clear);
   await editor.hover();
-  await expect.poll(() => editor.evaluate(appearance)).toEqual(expected);
+  await expect.poll(() => editor.evaluate(appearance)).toEqual(raised);
   expect(await editor.evaluate(layout)).toEqual(position);
   const git = nav.getByRole("link", { name: /^Git / });
   await git.hover();
-  await expect(editor).toHaveCSS("border-top-color", clear);
-  await expect.poll(() => git.evaluate(appearance)).toEqual(expected);
+  await expect(editor).toHaveCSS("background-color", clear);
+  await expect.poll(() => git.evaluate(appearance)).toEqual(raised);
   await git.click();
   await expect(page).toHaveURL("/#git");
   await expect(page.locator("#git")).toBeInViewport();

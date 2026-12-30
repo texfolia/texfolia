@@ -6,40 +6,71 @@ import {
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getCookie } from "@tanstack/react-start/server";
+import { cn } from "cn";
 import {
   FolderOpen,
   LayoutGrid,
   List,
   MoreHorizontal,
   Plus,
-  Search,
   Trash2,
   X,
 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import * as v from "valibot";
 
+import { MobileNavTrigger } from "#components/app-shell.tsx";
+import { ConfirmDialog } from "#components/confirm-dialog.tsx";
+import { LocalDate } from "#components/local-date.tsx";
+import { Message, Notice } from "#components/message.tsx";
+import { NewProjectDialog } from "#components/new-project-dialog.tsx";
+import { OptionSelect } from "#components/option-select.tsx";
+import { ProjectPdfThumbnail } from "#components/project-thumbnail.tsx";
+import { SearchInput } from "#components/search-input.tsx";
+import { Alert, AlertDescription } from "#components/ui/alert.tsx";
+import { Avatar, AvatarFallback } from "#components/ui/avatar.tsx";
+import { Badge } from "#components/ui/badge.tsx";
+import { Button } from "#components/ui/button.tsx";
+import { Card, CardContent } from "#components/ui/card.tsx";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "#components/ui/dialog.tsx";
+import {} from "#components/ui/dialog.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "#components/ui/dropdown-menu.tsx";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "#components/ui/empty.tsx";
+import { Field, FieldDescription, FieldLabel } from "#components/ui/field.tsx";
+import { Input } from "#components/ui/input.tsx";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "#components/ui/segmented-control.tsx";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "#components/ui/table.tsx";
+import { ToggleGroup } from "#components/ui/toggle-group.tsx";
+import { Toggle } from "#components/ui/toggle.tsx";
 import { authClient } from "#lib/auth-client.ts";
-import { MobileNavTrigger } from "#lib/components/app-shell.tsx";
-import { LocalDate } from "#lib/components/local-date.tsx";
-import { NewProjectDialog } from "#lib/components/projects/new-project-dialog.tsx";
-import { ProjectPdfThumbnail } from "#lib/components/projects/project-pdf-thumbnail.tsx";
-import * as Alert from "#lib/components/ui/alert.tsx";
-import * as Avatar from "#lib/components/ui/avatar.tsx";
-import { Badge } from "#lib/components/ui/badge.tsx";
-import { Button } from "#lib/components/ui/button.tsx";
-import { cn } from "#lib/components/ui/cn.ts";
-import { ConfirmDialog } from "#lib/components/ui/confirm-dialog.tsx";
-import * as Dialog from "#lib/components/ui/dialog.tsx";
-import * as Empty from "#lib/components/ui/empty.tsx";
-import * as Field from "#lib/components/ui/field.tsx";
-import * as Frame from "#lib/components/ui/frame.tsx";
-import { Input } from "#lib/components/ui/input.tsx";
-import * as Menu from "#lib/components/ui/menu.tsx";
-import { OptionSelect } from "#lib/components/ui/option-select.tsx";
-import * as SegmentedControl from "#lib/components/ui/segmented-control.tsx";
-import * as Table from "#lib/components/ui/table.tsx";
-import * as Toggle from "#lib/components/ui/toggle.tsx";
 import { initialsOf } from "#lib/initials.ts";
 import {
   changeProject,
@@ -178,7 +209,7 @@ function ProjectList({ trashed }: { trashed: boolean }) {
 
   return (
     <>
-      <main className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6 md:px-8 md:py-7">
           <div className="mx-auto flex max-w-6xl flex-col gap-5">
             <header className="flex flex-wrap items-center gap-3">
@@ -188,19 +219,16 @@ function ProjectList({ trashed }: { trashed: boolean }) {
               </h1>
               <div className="ms-auto flex flex-wrap items-center gap-2">
                 <div className="w-60">
-                  <Input
-                    size="sm"
+                  <SearchInput
                     type="search"
-                    clearable
                     value={search}
                     onValueChange={setSearch}
                     aria-label="Search projects"
                     placeholder="Search projects…"
-                    leading={<Search aria-hidden="true" />}
                   />
                 </div>
                 {!trashed && (
-                  <Button size="sm" onClick={() => setCreating(true)}>
+                  <Button onClick={() => setCreating(true)}>
                     <Plus aria-hidden="true" />
                     <span>New project</span>
                   </Button>
@@ -210,30 +238,29 @@ function ProjectList({ trashed }: { trashed: boolean }) {
             </header>
 
             {trashed && (
-              <Alert.Notice variant="info">
+              <Notice variant="info">
                 Projects in the trash are permanently deleted after 30 days.
-              </Alert.Notice>
+              </Notice>
             )}
             {!trashed && (
               <div className="flex flex-wrap items-center gap-2.5">
-                <SegmentedControl.Root
+                <SegmentedControl
                   size="sm"
                   aria-label="Filter by owner"
                   value={owner}
                   onValueChange={(next) => setOwner(next ?? "all")}
                 >
-                  <SegmentedControl.Item value="all">All</SegmentedControl.Item>
-                  <SegmentedControl.Item value="mine">
+                  <SegmentedControlItem value="all">All</SegmentedControlItem>
+                  <SegmentedControlItem value="mine">
                     Owned by me
-                  </SegmentedControl.Item>
-                  <SegmentedControl.Item value="shared">
+                  </SegmentedControlItem>
+                  <SegmentedControlItem value="shared">
                     Shared with me
-                  </SegmentedControl.Item>
-                </SegmentedControl.Root>
+                  </SegmentedControlItem>
+                </SegmentedControl>
                 {/* Keeps its place while there is nothing to clear. */}
                 <Button
                   variant="ghost"
-                  size="sm"
                   aria-label="Clear filters"
                   className={cn("sm:order-1", !isFiltered && "invisible")}
                   onClick={() => {
@@ -248,7 +275,6 @@ function ProjectList({ trashed }: { trashed: boolean }) {
                 </Button>
                 {tags.length > 0 && (
                   <OptionSelect
-                    size="sm"
                     aria-label="Filter by tag"
                     options={tagOptions}
                     value={shownTag}
@@ -263,13 +289,12 @@ function ProjectList({ trashed }: { trashed: boolean }) {
                     {shown.length} {shown.length === 1 ? "project" : "projects"}
                   </span>
                   <OptionSelect
-                    size="sm"
                     aria-label="Sort projects"
                     options={sorts}
                     value={sort}
                     onValueChange={setSort}
                   />
-                  <Toggle.Group
+                  <ToggleGroup
                     aria-label="View layout"
                     value={[layout]}
                     onValueChange={([next]) => {
@@ -278,13 +303,13 @@ function ProjectList({ trashed }: { trashed: boolean }) {
                       document.cookie = `${layoutCookie}=${next}; path=/; max-age=31536000; samesite=lax`;
                     }}
                   >
-                    <Toggle.Root size="sm" value="list" aria-label="List view">
+                    <Toggle size="sm" value="list" aria-label="List view">
                       <List aria-hidden="true" />
-                    </Toggle.Root>
-                    <Toggle.Root size="sm" value="grid" aria-label="Card view">
+                    </Toggle>
+                    <Toggle size="sm" value="grid" aria-label="Card view">
                       <LayoutGrid aria-hidden="true" />
-                    </Toggle.Root>
-                  </Toggle.Group>
+                    </Toggle>
+                  </ToggleGroup>
                 </div>
               </div>
             )}
@@ -313,20 +338,20 @@ function ProjectList({ trashed }: { trashed: boolean }) {
             )}
           </div>
         </div>
-      </main>
+      </div>
 
       {/* Over the page, because the project it is about can be anywhere on it. */}
       {failure && (
         <div className="pointer-events-none fixed inset-x-4 bottom-4 z-40 flex justify-center">
           <div className="bg-background pointer-events-auto flex max-w-md items-center gap-2 rounded-lg shadow-lg">
-            <Alert.Root variant="error" className="items-center">
+            <Alert variant="destructive">
               <div className="flex items-center gap-2">
-                <Alert.Description>
+                <AlertDescription>
                   {requestErrorMessage(
                     failure,
                     "The project could not be changed. Try again.",
                   )}
-                </Alert.Description>
+                </AlertDescription>
                 <Button
                   variant="ghost"
                   size="icon-xs"
@@ -339,7 +364,7 @@ function ProjectList({ trashed }: { trashed: boolean }) {
                   <X aria-hidden="true" />
                 </Button>
               </div>
-            </Alert.Root>
+            </Alert>
           </div>
         </div>
       )}
@@ -375,27 +400,30 @@ function AccountMenu() {
   }
 
   return (
-    <Menu.Root>
-      <Menu.Trigger
+    <DropdownMenu>
+      <DropdownMenuTrigger
         render={
-          <Button variant="outline" size="sm" aria-label={user.email}>
-            <Avatar.Root size="xs">
-              <Avatar.Fallback>{initialsOf(name)}</Avatar.Fallback>
-            </Avatar.Root>
+          <Button variant="outline" aria-label={user.email}>
+            <Avatar className="size-4">
+              <AvatarFallback>{initialsOf(name)}</AvatarFallback>
+            </Avatar>
             <span className="max-w-40 truncate">{name}</span>
           </Button>
         }
       />
-      <Menu.Content align="end">
-        <Menu.Item value="account" render={<Link to="/settings/account" />}>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem
+          value="account"
+          render={<Link to="/settings/account" />}
+        >
           Account settings
-        </Menu.Item>
-        <Menu.Separator />
-        <Menu.Item value="sign-out" onSelect={signOut}>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem value="sign-out" onSelect={signOut}>
           Sign out
-        </Menu.Item>
-      </Menu.Content>
-    </Menu.Root>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -420,21 +448,25 @@ function NoProjects({
           "Create your first LaTeX project or import an existing Git repository.",
         ];
   return (
-    <Empty.Root>
-      <Empty.Media>{trashed ? <Trash2 /> : <FolderOpen />}</Empty.Media>
-      <Empty.Header>
-        <Empty.Title>{title}</Empty.Title>
-        <Empty.Description>{description}</Empty.Description>
-      </Empty.Header>
+    <Empty>
+      <EmptyMedia variant="icon">
+        {trashed ? <Trash2 /> : <FolderOpen />}
+      </EmptyMedia>
+      <EmptyHeader>
+        <EmptyTitle>
+          <h3>{title}</h3>
+        </EmptyTitle>
+        <EmptyDescription>{description}</EmptyDescription>
+      </EmptyHeader>
       {!trashed && !filtered && (
-        <Empty.Content>
-          <Button size="sm" onClick={onCreate}>
+        <EmptyContent>
+          <Button onClick={onCreate}>
             <Plus aria-hidden="true" />
             <span>Create your first project</span>
           </Button>
-        </Empty.Content>
+        </EmptyContent>
       )}
-    </Empty.Root>
+    </Empty>
   );
 }
 
@@ -452,7 +484,7 @@ function ProjectCard({
 }: ProjectActions & { project: Project }) {
   const { id, role, latestBuildId, updatedAt } = project;
   return (
-    <li className="border-border bg-card hover:border-input flex min-w-0 flex-col justify-between rounded-2xl border p-4 shadow-xs transition-colors">
+    <li className="bg-card ring-foreground/10 flex min-w-0 flex-col justify-between rounded-xl p-4 ring-1">
       {latestBuildId && (
         <Link
           to="/project/$projectId"
@@ -512,9 +544,7 @@ function Tags({ project: { tags } }: { project: Project }) {
     <ul aria-label="Tags" className="flex list-none flex-wrap gap-1 p-0">
       {tags.map(({ name }) => (
         <li key={name}>
-          <Badge variant="secondary" size="sm">
-            {name}
-          </Badge>
+          <Badge variant="secondary">{name}</Badge>
         </li>
       ))}
     </ul>
@@ -535,11 +565,7 @@ function TrashActions({
       >
         Restore
       </Button>
-      <Button
-        size="xs"
-        variant="destructive-outline"
-        onClick={() => onDelete(project)}
-      >
+      <Button size="xs" variant="destructive" onClick={() => onDelete(project)}>
         Delete forever
       </Button>
     </>
@@ -551,51 +577,51 @@ function ProjectTable({
   ...actions
 }: ProjectActions & { projects: Project[] }) {
   return (
-    <Frame.Root>
-      <Frame.Panel flush>
-        <Table.Root flush>
-          <Table.Header>
-            <Table.Row>
-              <Table.Head>Name</Table.Head>
-              {!actions.trashed && <Table.Head>Tags</Table.Head>}
-              <Table.Head>Role</Table.Head>
-              <Table.Head>Last modified</Table.Head>
-              <Table.Head className="text-right">
+    <Card>
+      <CardContent className="px-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              {!actions.trashed && <TableHead>Tags</TableHead>}
+              <TableHead>Role</TableHead>
+              <TableHead>Last modified</TableHead>
+              <TableHead className="text-right">
                 <span className="sr-only">Actions</span>
-              </Table.Head>
-            </Table.Row>
-          </Table.Header>
-          <Table.Body>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {projects.map((project) => (
-              <Table.Row key={project.id}>
-                <Table.Cell>
+              <TableRow key={project.id}>
+                <TableCell>
                   <ProjectName project={project} trashed={actions.trashed} />
-                </Table.Cell>
+                </TableCell>
                 {!actions.trashed && (
-                  <Table.Cell>
+                  <TableCell>
                     <Tags project={project} />
-                  </Table.Cell>
+                  </TableCell>
                 )}
-                <Table.Cell className="text-muted-foreground capitalize">
+                <TableCell className="text-muted-foreground capitalize">
                   {project.role}
-                </Table.Cell>
-                <Table.Cell className="text-muted-foreground tabular-nums">
+                </TableCell>
+                <TableCell className="text-muted-foreground tabular-nums">
                   <LocalDate value={project.updatedAt} />
-                </Table.Cell>
-                <Table.Cell>
+                </TableCell>
+                <TableCell>
                   <div className="flex items-center justify-end gap-1.5">
                     {actions.trashed && (
                       <TrashActions project={project} {...actions} />
                     )}
                     <ProjectMenu project={project} {...actions} />
                   </div>
-                </Table.Cell>
-              </Table.Row>
+                </TableCell>
+              </TableRow>
             ))}
-          </Table.Body>
-        </Table.Root>
-      </Frame.Panel>
-    </Frame.Root>
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -609,8 +635,8 @@ function ProjectMenu({
 }: ProjectActions & { project: Project }) {
   const { id: projectId, canManage } = project;
   return (
-    <Menu.Root>
-      <Menu.Trigger
+    <DropdownMenu>
+      <DropdownMenuTrigger
         render={
           <Button
             variant="ghost"
@@ -621,71 +647,74 @@ function ProjectMenu({
           </Button>
         }
       />
-      <Menu.Content align="end">
+      <DropdownMenuContent align="end">
         {trashed ? (
           <>
-            <Menu.Item
+            <DropdownMenuItem
               value="restore"
               onSelect={() => onChange({ action: "restore", projectId })}
             >
               Restore
-            </Menu.Item>
-            <Menu.Separator />
-            <Menu.Item
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
               value="delete"
               variant="destructive"
               onSelect={() => onDelete(project)}
             >
               Delete forever
-            </Menu.Item>
+            </DropdownMenuItem>
           </>
         ) : (
           <>
-            <Menu.Item
+            <DropdownMenuItem
               value="open"
               render={<Link to="/project/$projectId" params={{ projectId }} />}
             >
               Open
-            </Menu.Item>
+            </DropdownMenuItem>
             {canManage && (
-              <Menu.Item
+              <DropdownMenuItem
                 value="rename"
                 onSelect={() => onEdit({ project, field: "name" })}
               >
                 Rename…
-              </Menu.Item>
+              </DropdownMenuItem>
             )}
-            <Menu.Item
+            <DropdownMenuItem
               value="tags"
               onSelect={() => onEdit({ project, field: "tags" })}
             >
               Edit tags…
-            </Menu.Item>
-            <Menu.Item value="duplicate" onSelect={() => onCopy(projectId)}>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              value="duplicate"
+              onSelect={() => onCopy(projectId)}
+            >
               Duplicate
-            </Menu.Item>
-            <Menu.Item
+            </DropdownMenuItem>
+            <DropdownMenuItem
               value="export"
               render={<a href={`/api/export/${projectId}`} download />}
             >
               Download ZIP
-            </Menu.Item>
+            </DropdownMenuItem>
             {canManage && (
               <>
-                <Menu.Separator />
-                <Menu.Item
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
                   value="trash"
                   variant="destructive"
                   onSelect={() => onChange({ action: "trash", projectId })}
                 >
                   Move to trash
-                </Menu.Item>
+                </DropdownMenuItem>
               </>
             )}
           </>
         )}
-      </Menu.Content>
-    </Menu.Root>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -717,7 +746,7 @@ function EditDialog({
   }
 
   return (
-    <Dialog.Root
+    <Dialog
       open={editing !== null}
       onOpenChange={(open) => {
         if (open) return;
@@ -725,58 +754,50 @@ function EditDialog({
         onClose();
       }}
     >
-      <Dialog.Backdrop />
-      <Dialog.Content width="24rem">
-        <Dialog.Header>
-          <Dialog.Title>
-            {renames ? "Rename project" : "Edit tags"}
-          </Dialog.Title>
-          <Dialog.Close aria-label="Close" />
-        </Dialog.Header>
-        <Dialog.Body>
-          <form onSubmit={submit} className="flex flex-col gap-3.5">
-            <Field.Root>
-              <Field.Label>{renames ? "Name" : "Tags"}</Field.Label>
-              {renames ? (
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{renames ? "Rename project" : "Edit tags"}</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={submit} className="flex flex-col gap-3.5">
+          <Field>
+            <FieldLabel>{renames ? "Name" : "Tags"}</FieldLabel>
+            {renames ? (
+              <Input
+                name="value"
+                required
+                maxLength={160}
+                defaultValue={project?.name}
+              />
+            ) : (
+              <>
                 <Input
                   name="value"
-                  required
-                  maxLength={160}
-                  defaultValue={project?.name}
+                  placeholder="research, latex"
+                  defaultValue={project?.tags
+                    .map(({ name }) => name)
+                    .join(", ")}
                 />
-              ) : (
-                <>
-                  <Input
-                    name="value"
-                    placeholder="research, latex"
-                    defaultValue={project?.tags
-                      .map(({ name }) => name)
-                      .join(", ")}
-                  />
-                  <Field.Description>
-                    Separate tags with commas.
-                  </Field.Description>
-                </>
-              )}
-            </Field.Root>
-            <div className="flex items-start justify-end gap-2 pt-1">
-              <Alert.Message variant="error">
-                {change.isError &&
-                  requestErrorMessage(
-                    change.error,
-                    "The project could not be changed. Try again.",
-                  )}
-              </Alert.Message>
-              <Button variant="outline" onClick={onClose}>
-                Cancel
-              </Button>
-              <Button type="submit" loading={change.isPending}>
-                Save
-              </Button>
-            </div>
-          </form>
-        </Dialog.Body>
-      </Dialog.Content>
-    </Dialog.Root>
+                <FieldDescription>Separate tags with commas.</FieldDescription>
+              </>
+            )}
+          </Field>
+          <div className="flex items-start justify-end gap-2 pt-1">
+            <Message variant="error">
+              {change.isError &&
+                requestErrorMessage(
+                  change.error,
+                  "The project could not be changed. Try again.",
+                )}
+            </Message>
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={change.isPending}>
+              Save
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

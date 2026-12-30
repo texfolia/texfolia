@@ -24,6 +24,18 @@ export const gitStatusQuery = (projectId: string) =>
     staleTime: 5 * 60_000,
   });
 
+/** The working tree's changes to one file, or to all of them. */
+export const gitDiffQuery = (projectId: string, path?: string) =>
+  queryOptions({
+    queryKey: [...gitStatusQuery(projectId).queryKey, "diff", path ?? null],
+    queryFn: async ({ signal }) => {
+      const data = { projectId, action: "diff" as const, path };
+      const result = await changeGit({ data, signal });
+      return result.diff ?? "";
+    },
+    staleTime: 0,
+  });
+
 export const changeGit = createServerFn({ method: "POST" })
   .validator(v.object({ projectId: id, ...gitOperationSchema.entries }))
   .handler(async ({ context, data: { projectId, ...operation } }) => {

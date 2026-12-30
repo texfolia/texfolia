@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { AppearanceSettings } from "#lib/components/settings/appearance-settings.tsx";
+import { AppearanceSettings } from "#components/settings/appearance-settings.tsx";
 
 export const Route = createFileRoute("/_app/settings/appearance")({
   head: () => ({ meta: [{ title: "Appearance | Texfolia" }] }),

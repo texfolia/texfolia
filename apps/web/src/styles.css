@@ -1,8 +1,70 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
+@import "tw-animate-css";
 @import "@fontsource-variable/inter/opsz.css";
 
 @custom-variant dark (&:is(.dark *));
+
+/* From shadcn/tailwind.css, for the components in components/ui. */
+@custom-variant data-open {
+  &:where([data-state="open"]),
+  &:where([data-open]:not([data-open="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-closed {
+  &:where([data-state="closed"]),
+  &:where([data-closed]:not([data-closed="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-checked {
+  &:where([data-state="checked"]),
+  &:where([data-checked]:not([data-checked="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-unchecked {
+  &:where([data-state="unchecked"]),
+  &:where([data-unchecked]:not([data-unchecked="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-selected {
+  &:where([data-selected="true"]) {
+    @slot;
+  }
+}
+@custom-variant data-disabled {
+  &:where([data-disabled="true"]),
+  &:where([data-disabled]:not([data-disabled="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-active {
+  &:where([data-state="active"]),
+  &:where([data-active]:not([data-active="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-horizontal {
+  &:where([data-orientation="horizontal"]) {
+    @slot;
+  }
+}
+@custom-variant data-vertical {
+  &:where([data-orientation="vertical"]) {
+    @slot;
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
 
 @font-face {
   font-family: "Inter Fallback";
@@ -34,7 +96,6 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-  --color-control: var(--control);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-info: var(--info);
@@ -55,20 +116,47 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --radius-xs: calc(var(--radius) - 6px);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-xs: calc(var(--radius) * 0.4);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 2px);
-  --radius-2xl: calc(var(--radius) + 6px);
-  --shadow-xs: var(--shadow-xs);
-  --shadow-sm: var(--shadow-sm);
-  --shadow-md: var(--shadow-md);
-  --shadow-lg: var(--shadow-lg);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  @keyframes accordion-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(--accordion-panel-height, auto);
+    }
+  }
+  @keyframes accordion-up {
+    from {
+      height: var(--accordion-panel-height, auto);
+    }
+    to {
+      height: 0;
+    }
+  }
 }
 
+/* Tailwind's own shadows, for the CSS modules. */
+@theme static {
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg:
+    0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
+
+/* The neutral shadcn theme. Info, success, warning and highlight are ours, and so
+   are control and the raised shadows: the navigation menu, segmented control and
+   trigger menu use them for their inset look. */
 :root {
   --radius: 0.625rem;
   --background: oklch(1 0 0);
@@ -77,16 +165,15 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.145 0 0);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.949 0 0);
-  --secondary-foreground: oklch(0.145 0 0);
-  --muted: oklch(0.973 0 0);
-  --muted-foreground: oklch(0.489 0 0);
-  --accent: oklch(0.952 0 0);
-  --accent-foreground: oklch(0.145 0 0);
-  --control: oklch(1 0 0);
-  --destructive: oklch(0.552 0.205 24.5);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(1 0 0);
   --info: oklch(0.512 0.182 257.8);
   --info-foreground: oklch(1 0 0);
@@ -95,86 +182,79 @@
   --warning: oklch(0.662 0.137 79.3);
   --warning-foreground: oklch(0.145 0 0);
   --highlight: oklch(0.769 0.165 70.1);
-  --border: oklch(0.919 0 0);
-  --input: oklch(0.864 0 0);
-  --ring: oklch(0.475 0 0);
-  --sidebar: oklch(0.974 0 0);
-  --sidebar-foreground: oklch(0.334 0 0);
-  --sidebar-primary: oklch(0.145 0 0);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.94 0 0);
-  --sidebar-accent-foreground: oklch(0.145 0 0);
-  --sidebar-border: oklch(0.919 0 0);
-  --sidebar-ring: oklch(0.475 0 0);
-  --shadow-xs: inset 0 -1px 0 rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.06);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05), 0 2px 6px -1px rgb(0 0 0 / 0.05);
-  --shadow-md:
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+  --control: oklch(1 0 0);
+  --raised-xs: inset 0 -1px 0 rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.06);
+  --raised-md:
     0 2px 4px -1px rgb(0 0 0 / 0.05), 0 10px 24px -6px rgb(0 0 0 / 0.14);
-  --shadow-lg:
+  --raised-lg:
     0 4px 8px -2px rgb(0 0 0 / 0.06), 0 24px 56px -12px rgb(0 0 0 / 0.26);
 }
 
 .dark {
-  --background: oklch(0.134 0 0);
+  --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.168 0 0);
+  --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.185 0 0);
+  --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.134 0 0);
-  --secondary: oklch(0.219 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.2 0 0);
-  --muted-foreground: oklch(0.715 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
-  --control: oklch(0.254 0 0);
-  --destructive: oklch(0.665 0.205 27);
+  --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(1 0 0);
   --info: oklch(0.715 0.152 253.3);
-  --info-foreground: oklch(0.134 0 0);
+  --info-foreground: oklch(0.145 0 0);
   --success: oklch(0.695 0.181 145.6);
-  --success-foreground: oklch(0.134 0 0);
+  --success-foreground: oklch(0.145 0 0);
   --warning: oklch(0.79 0.139 85.2);
   --warning-foreground: oklch(0.145 0 0);
-  --border: oklch(0.26 0 0);
-  --input: oklch(0.321 0 0);
-  --ring: oklch(0.715 0 0);
-  --sidebar: oklch(0.16 0 0);
-  --sidebar-foreground: oklch(0.837 0 0);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.985 0 0);
-  --sidebar-primary-foreground: oklch(0.134 0 0);
-  --sidebar-accent: oklch(0.219 0 0);
+  --sidebar-primary-foreground: oklch(0.205 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.26 0 0);
-  --sidebar-ring: oklch(0.715 0 0);
-  --shadow-xs:
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+  --control: oklch(0.254 0 0);
+  --raised-xs:
     inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.5);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 2px 6px -1px rgb(0 0 0 / 0.3);
-  --shadow-md:
+  --raised-md:
     0 2px 4px -1px rgb(0 0 0 / 0.5), 0 12px 28px -6px rgb(0 0 0 / 0.7);
-  --shadow-lg:
+  --raised-lg:
     0 4px 8px -2px rgb(0 0 0 / 0.5), 0 28px 64px -12px rgb(0 0 0 / 0.85);
 }
 
 @layer base {
   :root {
     color-scheme: light;
-    /* How much smaller controls and their padding get. */
-    --density: 0rem;
   }
 
   .dark {
     color-scheme: dark;
   }
 
-  [data-density="compact"] {
-    --density: 0.25rem;
-  }
-
   * {
-    @apply border-border outline-ring;
+    @apply border-border outline-ring/50;
   }
 
   html {
@@ -192,6 +272,10 @@
     *::after {
       transition-property:
         opacity, color, background-color, border-color, box-shadow !important;
+      --tw-enter-scale: 1 !important;
+      --tw-exit-scale: 1 !important;
+      --tw-enter-translate-x: 0 !important;
+      --tw-enter-translate-y: 0 !important;
     }
   }
 }

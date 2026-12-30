@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
-import { AppShell } from "#lib/components/app-shell.tsx";
+import { AppShell } from "#components/app-shell.tsx";
 import { navigationQuery } from "#lib/projects/projects.functions.ts";
 import { requireSignIn } from "#lib/require-sign-in.ts";
 

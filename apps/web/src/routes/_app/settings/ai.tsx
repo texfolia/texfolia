@@ -2,14 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 
+import { Message } from "#components/message.tsx";
+import { OptionSelect, optionsOf } from "#components/option-select.tsx";
 import {
   SettingsItem,
   SettingsPage,
   SettingsSection,
-} from "#lib/components/settings/settings-ui.tsx";
-import * as Alert from "#lib/components/ui/alert.tsx";
-import { Button } from "#lib/components/ui/button.tsx";
-import { OptionSelect, optionsOf } from "#lib/components/ui/option-select.tsx";
+} from "#components/settings/settings-ui.tsx";
+import { Button } from "#components/ui/button.tsx";
 import {
   agentAccessModes,
   agentActions,
@@ -102,7 +102,6 @@ function AiPage() {
             >
               <span className="text-sm">{label}</span>
               <OptionSelect
-                size="sm"
                 aria-label={label}
                 options={decisionOptions}
                 value={permissions[action]}
@@ -119,16 +118,16 @@ function AiPage() {
         </SettingsSection>
 
         <div className="flex items-start gap-3">
-          <Button type="submit" size="sm" loading={save.isPending}>
+          <Button type="submit" loading={save.isPending}>
             Save
           </Button>
-          <Alert.Message variant="error">
+          <Message variant="error">
             {save.isError &&
               requestErrorMessage(save.error, "Could not save AI preferences.")}
-          </Alert.Message>
-          <Alert.Message variant="success">
+          </Message>
+          <Message variant="success">
             {save.isSuccess && "AI preferences saved."}
-          </Alert.Message>
+          </Message>
         </div>
       </form>
     </SettingsPage>

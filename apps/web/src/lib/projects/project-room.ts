@@ -78,7 +78,9 @@ export function useProjectRoom(
       socket.close();
       reload();
     });
-    socket.addEventListener("message", ({ data }: MessageEvent<string>) => {
+    socket.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
+      // A room that wakes up also sends every socket the state of its document.
+      if (typeof data !== "string") return;
       if (data === "reviews-changed") refreshReviews();
       else if (data === "project-changed") {
         refreshProject();

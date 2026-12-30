@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
-import { Footer } from "#lib/components/footer.tsx";
-import { Header } from "#lib/components/header.tsx";
+import { Footer } from "#components/site-footer.tsx";
+import { Header } from "#components/site-header.tsx";
 
 export const Route = createFileRoute("/_site")({
   component: () => (

@@ -3,6 +3,8 @@ import { type Hotkey, useFormatForDisplay } from "@tanstack/react-hotkeys";
 import type { ToolPanelId } from "./dock-layout.ts";
 
 export const editorActionLabels = {
+  undo: "Undo",
+  redo: "Redo",
   find: "Find in file",
   format: "Format document",
   locate: "Show in PDF",
@@ -23,6 +25,20 @@ export const editorActionLabels = {
 };
 export type EditorActionId = keyof typeof editorActionLabels;
 
+/** What an open editor can do to its file. */
+export type EditorActions = Partial<
+  Record<EditorActionId, { run: () => void }>
+> & { insertText?: (text: string) => void };
+
+/** Undo and redo in the file's shared history, which both editors use. */
+export const undoActions = (
+  manager: { undo: () => unknown; redo: () => unknown },
+  focus: () => void,
+) => ({
+  undo: { run: () => (manager.undo(), focus()) },
+  redo: { run: () => (manager.redo(), focus()) },
+});
+
 export type WorkspaceCommandScope = "workspace" | "editor";
 export type WorkspaceCommandGroup = "file" | "view" | "editor";
 
@@ -30,6 +46,7 @@ export type WorkspaceCommandId =
   | "palette.open"
   | "file.save"
   | "file.compile"
+  | "file.download"
   | "view.toggleBottom"
   | "panel.output"
   | `panel.${ToolPanelId}`
@@ -62,6 +79,8 @@ export const commandHotkeys: Partial<Record<WorkspaceCommandId, Hotkey>> = {
   "panel.review": "Mod+Shift+R",
   "panel.project": "Mod+Shift+E",
   "panel.settings": "Mod+,",
+  "editor.undo": "Mod+Z",
+  "editor.redo": "Mod+Shift+Z",
   "editor.find": "Mod+F",
   "editor.format": "Alt+Shift+F",
   "editor.locate": "Mod+Alt+Enter",

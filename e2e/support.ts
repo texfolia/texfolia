@@ -173,3 +173,12 @@ export async function openTab(context: BrowserContext, page: Page) {
   await tab.goto(page.url());
   return tab;
 }
+
+/** Chooses a command in the menu bar, such as Format, Text, Bold. */
+export async function menuCommand(page: Page, ...path: string[]) {
+  for (const name of path)
+    await page
+      .getByRole("menuitem", { name: new RegExp(`^${name}(?! [a-z])`) })
+      .last()
+      .click();
+}

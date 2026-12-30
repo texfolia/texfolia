@@ -53,7 +53,7 @@ export const readOnlyPermissions: AgentPermissions = everyAction("deny");
 
 export const agentAccessModes = {
   "read-only": "Read only",
-  risk: "Ask for risky changes",
+  risk: "Ask first",
   full: "Full access",
   custom: "Custom",
 } as const;

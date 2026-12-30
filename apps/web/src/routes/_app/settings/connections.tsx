@@ -6,14 +6,14 @@ import {
 import { createFileRoute } from "@tanstack/react-router";
 import * as v from "valibot";
 
-import { authClient, authData } from "#lib/auth-client.ts";
-import { LocalDate } from "#lib/components/local-date.tsx";
+import { LocalDate } from "#components/local-date.tsx";
 import {
   SettingsItem,
   SettingsPage,
   SettingsSection,
-} from "#lib/components/settings/settings-ui.tsx";
-import { Button } from "#lib/components/ui/button.tsx";
+} from "#components/settings/settings-ui.tsx";
+import { Button } from "#components/ui/button.tsx";
+import { authClient, authData } from "#lib/auth-client.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 import {
   connectionsQuery,
@@ -116,7 +116,6 @@ function ConnectionsPage() {
                 {account ? (
                   <Button
                     variant="outline"
-                    size="sm"
                     aria-label={`Disconnect ${label}`}
                     loading={
                       disconnect.isPending &&
@@ -129,7 +128,6 @@ function ConnectionsPage() {
                 ) : (
                   <Button
                     variant="outline"
-                    size="sm"
                     aria-label={`Connect ${label}`}
                     loading={connect.isPending && connect.variables.id === id}
                     onClick={() => connect.mutate(provider)}
@@ -157,7 +155,7 @@ function ConnectionsPage() {
                 detail={<span className="font-mono">{scopes}</span>}
               >
                 <Button
-                  variant="destructive-outline"
+                  variant="destructive"
                   size="xs"
                   aria-label={`Revoke ${name}`}
                   loading={revoke.isPending && revoke.variables === clientId}

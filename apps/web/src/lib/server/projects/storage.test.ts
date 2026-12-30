@@ -883,6 +883,16 @@ describe.skipIf(!runDbTests)("project storage", () => {
         .toSorted()
         .map((path) => ({ path, staged: true, unstaged: false })),
     });
+    await run("unstage", { paths: paths.slice(0, 2) });
+    const afterUnstaging = (await run("status")).result as {
+      changes: { path: string; staged: boolean }[];
+    };
+    expect(
+      afterUnstaging.changes.flatMap(({ path, staged }) =>
+        staged ? [] : [path],
+      ),
+    ).toEqual(paths.slice(0, 2));
+    await run("stage", { paths: paths.slice(0, 2) });
     await run("commit", { message: "All" });
     expect(await run("status")).toMatchObject({
       result: { changes: [] },
@@ -1446,6 +1456,7 @@ describe.skipIf(!runDbTests)("project storage", () => {
       expect(await run("deleteBranch", { branch: "main" })).toMatchObject({
         ok: true,
       });
+      expect(await run("status")).toMatchObject({ sync: null });
       await run("createBranch", { branch: "alone" });
       await save(created, "Our", "My");
       await run("stage", { path: "main.tex" });
@@ -1458,15 +1469,25 @@ describe.skipIf(!runDbTests)("project storage", () => {
       await run("switchBranch", { branch: "feature" });
       expect(await paths()).toEqual(["large.tex", "main.tex", "notes.tex"]);
       await run("switchBranch", { branch: "main" });
+      expect(await run("status")).toMatchObject({
+        sync: { ahead: 0, behind: 0 },
+      });
       await save(created, "Fourth", "Our");
       await run("stage", { path: "main.tex" });
       await run("commit", { message: "Ours again" });
       await push("main", "main.tex", source.replace("First", "Their"));
+      await run("fetch");
+      expect(await run("status")).toMatchObject({
+        sync: { ahead: 1, behind: 1 },
+      });
       expect(await run("pull")).toMatchObject({ conflict: false });
       expect((await readDocument(db, s3, id, await main(id))).text).toBe(
         "Their line\nSecond line\nThird line\nOur line\n",
       );
       expect(await run("push")).toMatchObject({ ok: true });
+      expect(await run("status")).toMatchObject({
+        sync: { ahead: 0, behind: 0 },
+      });
       expect(await git(bare, "show", "main:main.tex")).toContain("Our line");
     });
 

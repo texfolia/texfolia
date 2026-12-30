@@ -6,17 +6,26 @@ import {
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import type { FormEvent } from "react";
 
-import { authClient, authData } from "#lib/auth-client.ts";
+import { Message, Notice } from "#components/message.tsx";
 import {
   SettingsItem,
   SettingsPage,
   SettingsSection,
-} from "#lib/components/settings/settings-ui.tsx";
-import * as AlertDialog from "#lib/components/ui/alert-dialog.tsx";
-import * as Alert from "#lib/components/ui/alert.tsx";
-import { Button } from "#lib/components/ui/button.tsx";
-import * as Field from "#lib/components/ui/field.tsx";
-import { Input } from "#lib/components/ui/input.tsx";
+} from "#components/settings/settings-ui.tsx";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "#components/ui/alert-dialog.tsx";
+import { Button } from "#components/ui/button.tsx";
+import { Field, FieldLabel } from "#components/ui/field.tsx";
+import { Input } from "#components/ui/input.tsx";
+import { authClient, authData } from "#lib/auth-client.ts";
 import { viewerQuery } from "#lib/settings/viewer.functions.ts";
 
 export const Route = createFileRoute("/_app/settings/account")({
@@ -68,24 +77,22 @@ function AccountPage() {
           className="flex flex-col gap-3.5"
           onSubmit={(event) => rename.mutate(fieldOf(event, "name"))}
         >
-          <Field.Root>
-            <Field.Label>Display name</Field.Label>
+          <Field>
+            <FieldLabel>Display name</FieldLabel>
             <Input name="name" defaultValue={user.name} required />
-          </Field.Root>
-          <Field.Root>
-            <Field.Label>Current email</Field.Label>
+          </Field>
+          <Field>
+            <FieldLabel>Current email</FieldLabel>
             <Input value={user.email} readOnly />
-          </Field.Root>
+          </Field>
           <div className="flex items-start gap-3">
-            <Button type="submit" size="sm" loading={rename.isPending}>
+            <Button type="submit" loading={rename.isPending}>
               Save profile
             </Button>
-            <Alert.Message variant="error">
-              {rename.error?.message}
-            </Alert.Message>
-            <Alert.Message variant="success">
+            <Message variant="error">{rename.error?.message}</Message>
+            <Message variant="success">
               {rename.isSuccess && "Profile saved."}
-            </Alert.Message>
+            </Message>
           </div>
         </form>
       </SettingsSection>
@@ -98,31 +105,28 @@ function AccountPage() {
           className="flex flex-col gap-3.5"
           onSubmit={(event) => changeEmail.mutate(fieldOf(event, "email"))}
         >
-          <Field.Root>
-            <Field.Label>New email address</Field.Label>
+          <Field>
+            <FieldLabel>New email address</FieldLabel>
             <Input
               name="email"
               type="email"
               placeholder="new@university.edu"
               required
             />
-          </Field.Root>
+          </Field>
           <div className="flex items-start gap-3">
             <Button
               variant="outline"
-              size="sm"
               type="submit"
               loading={changeEmail.isPending}
             >
               Send confirmation
             </Button>
-            <Alert.Message variant="error">
-              {changeEmail.error?.message}
-            </Alert.Message>
-            <Alert.Message variant="info">
+            <Message variant="error">{changeEmail.error?.message}</Message>
+            <Message variant="info">
               {changeEmail.isSuccess &&
                 "Confirmation link sent to your current email."}
-            </Alert.Message>
+            </Message>
           </div>
         </form>
       </SettingsSection>
@@ -134,7 +138,6 @@ function AccountPage() {
         >
           <Button
             variant="outline"
-            size="sm"
             loading={signOut.isPending}
             onClick={() => signOut.mutate()}
           >
@@ -148,35 +151,25 @@ function AccountPage() {
           title={<span className="text-destructive">Delete account</span>}
           detail="Permanently delete your Texfolia account and personal projects after email confirmation."
         >
-          <AlertDialog.Root>
-            <AlertDialog.Trigger
-              render={
-                <Button variant="destructive" size="sm">
-                  Delete account
-                </Button>
-              }
+          <AlertDialog>
+            <AlertDialogTrigger
+              render={<Button variant="destructive">Delete account</Button>}
             />
-            <AlertDialog.Backdrop />
-            <AlertDialog.Content>
-              <AlertDialog.Header>
-                <AlertDialog.Title>Confirm account deletion</AlertDialog.Title>
-                <AlertDialog.Description>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Confirm account deletion</AlertDialogTitle>
+                <AlertDialogDescription>
                   We will send a confirmation link to {user.email}.
-                </AlertDialog.Description>
-              </AlertDialog.Header>
-              <AlertDialog.Footer>
-                <AlertDialog.Close
-                  render={
-                    <Button variant="outline" size="sm">
-                      Cancel
-                    </Button>
-                  }
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel
+                  render={<Button variant="outline">Cancel</Button>}
                 />
-                <AlertDialog.Close
+                <AlertDialogCancel
                   render={
                     <Button
                       variant="destructive"
-                      size="sm"
                       data-agent-confirm="Starts deleting the account"
                       onClick={() => deleteAccount.mutate()}
                     >
@@ -184,16 +177,16 @@ function AccountPage() {
                     </Button>
                   }
                 />
-              </AlertDialog.Footer>
-            </AlertDialog.Content>
-          </AlertDialog.Root>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </SettingsItem>
         {!deleteAccount.isIdle && !deleteAccount.isPending && (
           <div className="px-5 pb-4">
-            <Alert.Notice variant={deleteAccount.isError ? "error" : "info"}>
+            <Notice variant={deleteAccount.isError ? "error" : "info"}>
               {deleteAccount.error?.message ??
                 "Deletion confirmation email sent. Follow the link to complete removal."}
-            </Alert.Notice>
+            </Notice>
           </div>
         )}
       </SettingsSection>

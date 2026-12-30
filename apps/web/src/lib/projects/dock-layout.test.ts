@@ -3,14 +3,15 @@ import { describe, expect, test } from "bun:test";
 import {
   createEmptyDockLayout,
   listDockGroups,
-} from "../components/ui/dock/layout.ts";
+} from "#components/ui/dock/layout.ts";
 import {
   activateDockPanel,
   addDockPanel,
   resizeDockSplit,
   splitDockPanel,
-} from "../components/ui/dock/operations.ts";
-import type { DockLayout } from "../components/ui/dock/types.ts";
+} from "#components/ui/dock/operations.ts";
+import type { DockLayout } from "#components/ui/dock/types.ts";
+
 import {
   createDockLayoutPersistence,
   type DockLayoutStorage,

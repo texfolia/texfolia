@@ -1,17 +1,28 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 
+import { PathLink } from "#components/path-link.tsx";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "#components/ui/accordion.tsx";
+import {} from "#components/ui/accordion.tsx";
+import { Button } from "#components/ui/button.tsx";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "#components/ui/card.tsx";
 import { planList } from "#lib/billing/plan-list.ts";
 import {
   aiMarkupPercent,
   compileNanosPerHour,
   formatUsdFromNanos,
 } from "#lib/billing/pricing.ts";
-import { PathLink } from "#lib/components/path-link.tsx";
-import * as Accordion from "#lib/components/ui/accordion.tsx";
-import { Button } from "#lib/components/ui/button.tsx";
-import * as Card from "#lib/components/ui/card.tsx";
-import * as Frame from "#lib/components/ui/frame.tsx";
 
 const compileOverageRate = formatUsdFromNanos(Number(compileNanosPerHour));
 
@@ -61,14 +72,16 @@ function PricingPage() {
           </header>
           <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
             {planList.map((plan) => (
-              <Card.Root
+              <Card
                 key={plan.name}
-                className={plan.featured ? "border-primary" : undefined}
+                className={plan.featured ? "ring-primary" : undefined}
               >
-                <Card.Header>
-                  <Card.Title>{plan.name}</Card.Title>
-                </Card.Header>
-                <Card.Content>
+                <CardHeader>
+                  <CardTitle>
+                    <h2>{plan.name}</h2>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
                   <div className="text-3xl font-semibold tracking-tight tabular-nums">
                     {plan.price}
                     {plan.unit && (
@@ -88,37 +101,38 @@ function PricingPage() {
                       </li>
                     ))}
                   </ul>
-                </Card.Content>
-                <Card.Footer className="mt-auto">
+                </CardContent>
+                <CardFooter className="mt-auto">
                   <Button
                     render={<PathLink href={plan.href} />}
                     variant={plan.featured ? "default" : "outline"}
+                    size="lg"
                     className="w-full"
                   >
                     {plan.cta}
                   </Button>
-                </Card.Footer>
-              </Card.Root>
+                </CardFooter>
+              </Card>
             ))}
           </div>
           <div className="mt-14">
-            <Frame.Root>
-              <Frame.Header>
-                <Frame.Title>Frequently asked questions</Frame.Title>
-              </Frame.Header>
-              <Frame.Panel>
-                <Accordion.Root>
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  <h2>Frequently asked questions</h2>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Accordion>
                   {faqs.map((faq) => (
-                    <Accordion.Item key={faq.value} value={faq.value}>
-                      <Accordion.Header>
-                        <Accordion.Trigger>{faq.title}</Accordion.Trigger>
-                      </Accordion.Header>
-                      <Accordion.Panel>{faq.content}</Accordion.Panel>
-                    </Accordion.Item>
+                    <AccordionItem key={faq.value} value={faq.value}>
+                      <AccordionTrigger>{faq.title}</AccordionTrigger>
+                      <AccordionContent>{faq.content}</AccordionContent>
+                    </AccordionItem>
                   ))}
-                </Accordion.Root>
-              </Frame.Panel>
-            </Frame.Root>
+                </Accordion>
+              </CardContent>
+            </Card>
           </div>
         </div>
       </div>

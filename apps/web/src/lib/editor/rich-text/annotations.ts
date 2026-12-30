@@ -7,7 +7,7 @@ import type { SourceAnnotationResolver } from "#lib/editor/source-annotations.ts
 import { type SourceBinding, sourceSyncMeta } from "./binding";
 import { SourceMap } from "./source-map";
 
-import reviewStyles from "#lib/components/editor/review-annotations.module.css";
+import reviewStyles from "#components/editor/review-annotations.module.css";
 
 export const sourceAnnotationsPluginKey = new PluginKey<DecorationSet>(
   "texfoliaSourceAnnotations",

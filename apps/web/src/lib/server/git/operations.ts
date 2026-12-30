@@ -75,6 +75,37 @@ function requireBranchName(branch?: string) {
   return name;
 }
 
+/** The most commits looked at to compare a branch with its remote. */
+const syncDepth = 100;
+
+/** How far a branch and its remote are apart. Null before the first push. */
+async function syncState(
+  { gitOptions }: Repository,
+  branch: string,
+): Promise<{ ahead: number; behind: number } | null> {
+  const [local, remote] = await Promise.all(
+    [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`].map((ref) =>
+      git.resolveRef({ ...gitOptions, ref }).catch(() => null),
+    ),
+  );
+  if (!remote) return null;
+  if (local === remote) return { ahead: 0, behind: 0 };
+  const [ours, theirs] = await Promise.all(
+    [local, remote].map(async (ref) => {
+      if (!ref) return [];
+      const log = await git
+        .log({ ...gitOptions, ref, depth: syncDepth })
+        .catch(() => []);
+      return log.map(({ oid }) => oid);
+    }),
+  );
+  const missing = (from: string[] = [], to: string[] = []) => {
+    const known = new Set(to);
+    return from.filter((oid) => !known.has(oid)).length;
+  };
+  return { ahead: missing(ours, theirs), behind: missing(theirs, ours) };
+}
+
 async function status(repo: Repository) {
   const { dir, gitOptions, remoteUrl } = repo;
   const { files } = await compareWorktree(repo, { live: true });
@@ -93,6 +124,7 @@ async function status(repo: Repository) {
     branches,
     remoteBranches,
     remoteUrl,
+    sync: remoteUrl ? await syncState(repo, branch) : null,
     merge: await readMerge(dir),
     changes: files.flatMap(({ path, head, stage, work, ignored }) => {
       const staged = stage !== head;
@@ -203,14 +235,18 @@ async function stage(
   return { ok: true };
 }
 
-async function unstage(repo: Repository, { path }: { path?: string }) {
+async function unstage(
+  repo: Repository,
+  { path, paths = [path] }: { path?: string; paths?: (string | undefined)[] },
+) {
   const { dir, gitOptions } = repo;
-  const [file] = await findFiles(repo, [path]);
-  const { path: filepath, head, stage } = file!;
+  const files = await findFiles(repo, paths);
   if (await readMerge(dir))
     throw new Error("Finish or abort the merge before unstaging files.");
-  if (!head) await git.remove({ ...gitOptions, filepath });
-  else if (head !== stage) await git.resetIndex({ ...gitOptions, filepath });
+  for (const { path: filepath, head, stage } of files) {
+    if (!head) await git.remove({ ...gitOptions, filepath });
+    else if (head !== stage) await git.resetIndex({ ...gitOptions, filepath });
+  }
   await save(repo);
   return { ok: true };
 }

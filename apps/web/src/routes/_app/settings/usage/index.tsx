@@ -7,22 +7,29 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import type { FormEvent } from "react";
 import * as v from "valibot";
 
+import { LocalDate } from "#components/local-date.tsx";
+import { Message } from "#components/message.tsx";
+import { OptionSelect } from "#components/option-select.tsx";
+import {
+  SettingsPage,
+  SettingsSection,
+} from "#components/settings/settings-ui.tsx";
+import { Button } from "#components/ui/button.tsx";
+import { Field, FieldLabel } from "#components/ui/field.tsx";
+import { Input } from "#components/ui/input.tsx";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "#components/ui/table.tsx";
 import {
   MAX_AI_USD,
   saveUsageLimits,
   usageQuery,
 } from "#lib/billing/usage.functions.ts";
-import { LocalDate } from "#lib/components/local-date.tsx";
-import {
-  SettingsPage,
-  SettingsSection,
-} from "#lib/components/settings/settings-ui.tsx";
-import * as Alert from "#lib/components/ui/alert.tsx";
-import { Button } from "#lib/components/ui/button.tsx";
-import * as Field from "#lib/components/ui/field.tsx";
-import { Input } from "#lib/components/ui/input.tsx";
-import { OptionSelect } from "#lib/components/ui/option-select.tsx";
-import * as Table from "#lib/components/ui/table.tsx";
 import { requestErrorMessage } from "#lib/request-error.ts";
 
 export const Route = createFileRoute("/_app/settings/usage/")({
@@ -57,20 +64,18 @@ function UsagePage() {
         <>
           <Button
             variant="outline"
-            size="sm"
             render={<Link to="/settings/usage/runs">AI runs</Link>}
           />
           <Button
             variant="outline"
-            size="sm"
             render={<a href={`/api/usage/export${exported}`}>Export CSV</a>}
           />
         </>
       }
     >
       {organizationId && organizations.length > 1 && (
-        <Field.Root>
-          <Field.Label>Organization</Field.Label>
+        <Field>
+          <FieldLabel>Organization</FieldLabel>
           <div>
             <OptionSelect
               aria-label="Organization"
@@ -84,7 +89,7 @@ function UsagePage() {
               }
             />
           </div>
-        </Field.Root>
+        </Field>
       )}
 
       {organizationId && usage.canManage && (
@@ -96,42 +101,42 @@ function UsagePage() {
       )}
 
       <SettingsSection title="Activity log" flush>
-        <Table.Root flush>
-          <Table.Header>
-            <Table.Row>
-              <Table.Head>Date</Table.Head>
-              <Table.Head>Kind</Table.Head>
-              <Table.Head>Meter</Table.Head>
-              <Table.Head className="text-right">Amount</Table.Head>
-            </Table.Row>
-          </Table.Header>
-          <Table.Body>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Date</TableHead>
+              <TableHead>Kind</TableHead>
+              <TableHead>Meter</TableHead>
+              <TableHead className="text-right">Amount</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {entries.length === 0 && (
-              <Table.Row>
-                <Table.Cell
+              <TableRow>
+                <TableCell
                   colSpan={4}
                   className="text-muted-foreground p-6 text-center text-[0.8125rem]"
                 >
                   No usage recorded yet.
-                </Table.Cell>
-              </Table.Row>
+                </TableCell>
+              </TableRow>
             )}
             {entries.map((entry) => (
-              <Table.Row key={entry.id}>
-                <Table.Cell className="text-muted-foreground text-[0.8125rem] tabular-nums">
+              <TableRow key={entry.id}>
+                <TableCell className="text-muted-foreground text-[0.8125rem] tabular-nums">
                   <LocalDate value={entry.createdAt} show="time" />
-                </Table.Cell>
-                <Table.Cell className="capitalize">{entry.kind}</Table.Cell>
-                <Table.Cell className="capitalize">
+                </TableCell>
+                <TableCell className="capitalize">{entry.kind}</TableCell>
+                <TableCell className="capitalize">
                   {entry.meter ?? "—"}
-                </Table.Cell>
-                <Table.Cell className="text-right tabular-nums">
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
                   ${entry.amountUsd}
-                </Table.Cell>
-              </Table.Row>
+                </TableCell>
+              </TableRow>
             ))}
-          </Table.Body>
-        </Table.Root>
+          </TableBody>
+        </Table>
       </SettingsSection>
     </SettingsPage>
   );
@@ -179,8 +184,8 @@ function LimitsForm({
           Leave a limit blank to remove the organization cap.
         </p>
         <div className="flex flex-wrap items-end gap-2">
-          <Field.Root className="min-w-48 flex-1">
-            <Field.Label>Monthly AI usage (USD)</Field.Label>
+          <Field className="min-w-48 flex-1">
+            <FieldLabel>Monthly AI usage (USD)</FieldLabel>
             <Input
               name="aiUsd"
               type="number"
@@ -191,9 +196,9 @@ function LimitsForm({
                 limits.aiNanos == null ? "" : (limits.aiNanos / 1e9).toFixed(2)
               }
             />
-          </Field.Root>
-          <Field.Root className="min-w-48 flex-1">
-            <Field.Label>Monthly compile time (seconds)</Field.Label>
+          </Field>
+          <Field className="min-w-48 flex-1">
+            <FieldLabel>Monthly compile time (seconds)</FieldLabel>
             <Input
               name="compileSeconds"
               type="number"
@@ -201,9 +206,9 @@ function LimitsForm({
               step="1"
               defaultValue={limits.compileSeconds?.toString()}
             />
-          </Field.Root>
-          <Field.Root className="min-w-48 flex-1">
-            <Field.Label>Storage usage (bytes)</Field.Label>
+          </Field>
+          <Field className="min-w-48 flex-1">
+            <FieldLabel>Storage usage (bytes)</FieldLabel>
             <Input
               name="storageBytes"
               type="number"
@@ -211,22 +216,22 @@ function LimitsForm({
               step="1"
               defaultValue={limits.storageBytes?.toString()}
             />
-          </Field.Root>
+          </Field>
         </div>
         <div className="flex items-start gap-3">
-          <Button type="submit" size="sm" loading={save.isPending}>
+          <Button type="submit" loading={save.isPending}>
             Save limits
           </Button>
-          <Alert.Message variant="error">
+          <Message variant="error">
             {save.error &&
               requestErrorMessage(
                 save.error,
                 "Enter nonnegative whole numbers for compile seconds and storage bytes.",
               )}
-          </Alert.Message>
-          <Alert.Message variant="success">
+          </Message>
+          <Message variant="success">
             {save.isSuccess && "Usage settings saved."}
-          </Alert.Message>
+          </Message>
         </div>
       </form>
     </SettingsSection>

@@ -1,4 +1,4 @@
-import { createProject, expect, saved, test } from "./support.ts";
+import { createProject, expect, menuCommand, saved, test } from "./support.ts";
 
 test.beforeEach(({ account: _account }) => {});
 
@@ -48,10 +48,7 @@ test("a chosen theme previews, persists and stays out of the marketing pages", a
     "background-color",
     "rgb(16, 21, 35)",
   );
-  await page
-    .getByRole("toolbar", { name: "Project actions" })
-    .getByRole("button", { name: "Settings", exact: true })
-    .click();
+  await menuCommand(page, "File", "Settings");
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await settings.getByRole("tab", { name: "Appearance", exact: true }).click();
   await expect(settings.getByLabel("Dark theme", { exact: true })).toHaveText(
@@ -149,7 +146,7 @@ test("a new organization opens its billing and can add and delete teams", async 
   );
 
   await page.getByRole("link", { name: "Organizations", exact: true }).click();
-  const organization = page.locator("section").filter({
+  const organization = page.locator('[data-slot="card"]').filter({
     has: page.getByRole("heading", {
       level: 2,
       name: "Browser organization",

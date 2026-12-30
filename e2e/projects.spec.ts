@@ -42,7 +42,9 @@ test("projects and settings render before JavaScript loads", async ({
   await expect(
     page.getByRole("link", { name: "Back to projects" }),
   ).toBeVisible();
-  await expect(page.getByTitle("First paint")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Command palette" }),
+  ).toContainText("First paint");
   await expect(page.getByRole("button", { name: "Compile" })).toBeVisible();
 });
 
@@ -50,13 +52,17 @@ test("projects can be renamed, trashed and restored", async ({ page }) => {
   await createProject(page, "First name");
   const open = await page.context().newPage();
   await open.goto(page.url());
-  await expect(open.getByTitle("First name")).toBeVisible();
+  await expect(
+    open.getByRole("button", { name: "Command palette" }),
+  ).toContainText("First name");
   await page.getByRole("link", { name: "Back to projects" }).click();
   await projectAction(page, "First name", "Rename…");
   const rename = page.getByRole("dialog", { name: "Rename project" });
   await rename.getByLabel("Name").fill("Second name");
   await rename.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(open.getByTitle("Second name")).toBeVisible();
+  await expect(
+    open.getByRole("button", { name: "Command palette" }),
+  ).toContainText("Second name");
   await open.close();
   await projectAction(page, "Second name", "Move to trash");
   await expect(projectRow(page, "Second name")).toBeHidden();

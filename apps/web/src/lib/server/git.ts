@@ -26,7 +26,12 @@ import {
   remoteSteps as gitRemoteSteps,
 } from "#lib/server/git/operations.ts";
 import { gitRemoteAuth, http, parseGitRemote } from "#lib/server/git/remote.ts";
-import { openRepository, type Repository } from "#lib/server/git/repository.ts";
+import {
+  currentBranch,
+  openRepository,
+  type Repository,
+  save,
+} from "#lib/server/git/repository.ts";
 import type { WrittenFile } from "#lib/server/git/worktree.ts";
 import {
   collectGarbage,
@@ -57,7 +62,7 @@ export const gitOperationSchema = v.object({
   ]),
   message: v.optional(v.pipe(v.string(), v.maxLength(2000))),
   path: v.optional(path),
-  /** For `stage`, instead of `path`. */
+  /** For `stage` and `unstage`, instead of `path`. */
   paths: v.optional(v.array(path)),
   staged: v.optional(v.boolean()),
   remoteUrl: v.optional(v.pipe(v.string(), v.maxLength(2048))),
@@ -162,15 +167,21 @@ async function attempt<Action extends GitAction>(
     written,
   });
   try {
-    if (action === "push") return await run(await open(db));
+    if (action === "push") {
+      const repo = await open(db);
+      const done = await run(repo);
+      if (done.result.ok)
+        await recordPush({ db, auth, s3: sources }, opts, repo).catch(
+          (error: unknown) =>
+            console.error("Could not record what was pushed.", error),
+        );
+      return done;
+    }
     const remoteStep = remoteSteps[action];
     const fetched = remoteStep && (await open(db));
     if (fetched) await remoteStep(fetched, opts);
     return await withProjectObjects(db, projectId, async (tx) => {
-      if (changesProject)
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${`git:${projectId}`}, 0))`,
-        );
+      if (changesProject) await lockGit(tx, projectId);
       if (!fetched) return run(await open(tx));
       const version = await gitBundleVersion(sources, projectId);
       return version === fetched.bundle.version
@@ -180,6 +191,44 @@ async function attempt<Action extends GitAction>(
   } catch (error) {
     await discardWritten(db, projectId, written);
     throw error;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const lockGit = (tx: Transaction, projectId: string) =>
+  tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`git:${projectId}`}, 0))`,
+  );
+
+/**
+ * Remembers where the remote's branch is now. A push works on a copy that is
+ * not stored, because others can change the repository while the remote answers.
+ */
+async function recordPush(
+  { db, auth, s3: sources }: Services,
+  opts: { projectId: string; userId?: string },
+  pushed: Repository,
+) {
+  const branch = await currentBranch(pushed);
+  const value = await git.resolveRef({
+    ...pushed.gitOptions,
+    ref: `refs/heads/${branch}`,
+  });
+  const dir = await mkdtemp(join(tmpdir(), "texfolia-git-"));
+  try {
+    await withProjectObjects(db, opts.projectId, async (tx) => {
+      await lockGit(tx, opts.projectId);
+      const repo = await openRepository(tx, auth, sources, dir, opts, []);
+      if (repo.remoteUrl !== pushed.remoteUrl) return;
+      await git.writeRef({
+        ...repo.gitOptions,
+        ref: `refs/remotes/origin/${branch}`,
+        value,
+        force: true,
+      });
+      await save(repo);
+    });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

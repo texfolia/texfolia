@@ -7,15 +7,20 @@ import { ArrowLeft } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import * as v from "valibot";
 
+import { Message } from "#components/message.tsx";
+import { PlainHeader } from "#components/plain-header.tsx";
+import { Button } from "#components/ui/button.tsx";
+import { Card, CardContent } from "#components/ui/card.tsx";
+import { Field, FieldLabel } from "#components/ui/field.tsx";
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSeparator,
+  InputOTPSlot,
+} from "#components/ui/input-otp.tsx";
+import { Input } from "#components/ui/input.tsx";
+import { Separator } from "#components/ui/separator.tsx";
 import { authClient } from "#lib/auth-client.ts";
-import { PlainHeader } from "#lib/components/plain-header.tsx";
-import * as Alert from "#lib/components/ui/alert.tsx";
-import { Button } from "#lib/components/ui/button.tsx";
-import * as Card from "#lib/components/ui/card.tsx";
-import * as Field from "#lib/components/ui/field.tsx";
-import { Input } from "#lib/components/ui/input.tsx";
-import * as OtpInput from "#lib/components/ui/otp-input.tsx";
-import { Separator } from "#lib/components/ui/separator.tsx";
 
 const providers = [
   { id: "github", label: "GitHub", Icon: GitHubIcon },
@@ -90,15 +95,15 @@ function LoginPage() {
       {/* From a fixed line, so a taller card does not move what is above. */}
       <div className="flex flex-1 items-start justify-center p-6 pt-[max(1.5rem,14dvh)]">
         <div className="w-full max-w-sm">
-          <Card.Root className="py-6 sm:py-7">
-            <Card.Content className="sm:px-7">
+          <Card className="py-6 sm:py-7">
+            <CardContent className="sm:px-7">
               {sentTo ? (
                 <CodeStep email={sentTo} onBack={() => setSentTo("")} />
               ) : (
                 <EmailStep onSent={setSentTo} />
               )}
-            </Card.Content>
-          </Card.Root>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </main>
@@ -179,19 +184,18 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
       </div>
 
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <Field.Root>
-          <Field.Label>Email</Field.Label>
+        <Field>
+          <FieldLabel>Email</FieldLabel>
           <Input
             name="email"
             type="email"
-            size="lg"
             className="text-base sm:text-sm"
             placeholder="you@example.com"
             required
             autoComplete="email"
           />
-        </Field.Root>
-        <Alert.Message variant="error">{error}</Alert.Message>
+        </Field>
+        <Message variant="error">{error}</Message>
         <Button
           type="submit"
           size="lg"
@@ -298,30 +302,30 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
           void verify(code);
         }}
       >
-        <Field.Root>
-          <Field.Label className="sr-only">Verification code</Field.Label>
+        <Field>
+          <FieldLabel className="sr-only">Verification code</FieldLabel>
           <div className="flex justify-center">
-            <OtpInput.Root
+            <InputOTP
               maxLength={6}
               value={code}
               onValueChange={setCode}
               onValueCommit={verify}
             >
-              <OtpInput.Group>
-                <OtpInput.Slot index={0} />
-                <OtpInput.Slot index={1} />
-                <OtpInput.Slot index={2} />
-              </OtpInput.Group>
-              <OtpInput.Separator />
-              <OtpInput.Group>
-                <OtpInput.Slot index={3} />
-                <OtpInput.Slot index={4} />
-                <OtpInput.Slot index={5} />
-              </OtpInput.Group>
-            </OtpInput.Root>
+              <InputOTPGroup>
+                <InputOTPSlot index={0} />
+                <InputOTPSlot index={1} />
+                <InputOTPSlot index={2} />
+              </InputOTPGroup>
+              <InputOTPSeparator />
+              <InputOTPGroup>
+                <InputOTPSlot index={3} />
+                <InputOTPSlot index={4} />
+                <InputOTPSlot index={5} />
+              </InputOTPGroup>
+            </InputOTP>
           </div>
-        </Field.Root>
-        <Alert.Message variant="error">{error}</Alert.Message>
+        </Field>
+        <Message variant="error">{error}</Message>
         <div className="flex flex-col gap-2">
           <Button
             type="submit"

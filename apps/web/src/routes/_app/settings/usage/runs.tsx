@@ -2,18 +2,33 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as v from "valibot";
 
-import { runsQuery, runStatuses } from "#lib/billing/usage.functions.ts";
-import { LocalDate } from "#lib/components/local-date.tsx";
+import { LocalDate } from "#components/local-date.tsx";
 import {
   scopeLinkClass,
   ScopeLinks,
   SettingsPage,
-} from "#lib/components/settings/settings-ui.tsx";
-import { Badge } from "#lib/components/ui/badge.tsx";
-import * as Breadcrumb from "#lib/components/ui/breadcrumb.tsx";
-import { Button } from "#lib/components/ui/button.tsx";
-import * as Frame from "#lib/components/ui/frame.tsx";
-import * as Table from "#lib/components/ui/table.tsx";
+} from "#components/settings/settings-ui.tsx";
+import { Badge } from "#components/ui/badge.tsx";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "#components/ui/breadcrumb.tsx";
+import {} from "#components/ui/breadcrumb.tsx";
+import { Button } from "#components/ui/button.tsx";
+import { Card, CardContent } from "#components/ui/card.tsx";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "#components/ui/table.tsx";
+import { runsQuery, runStatuses } from "#lib/billing/usage.functions.ts";
 
 export const Route = createFileRoute("/_app/settings/usage/runs")({
   validateSearch: v.object({
@@ -35,19 +50,19 @@ function RunsPage() {
       title="AI assistant runs"
       description="Inspect individual model runs, durations, and statuses."
       breadcrumb={
-        <Breadcrumb.Root>
-          <Breadcrumb.List>
-            <Breadcrumb.Item>
-              <Link to="/settings/usage" className={Breadcrumb.linkClass}>
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink render={<Link to="/settings/usage" />}>
                 Usage
-              </Link>
-            </Breadcrumb.Item>
-            <Breadcrumb.Separator />
-            <Breadcrumb.Item>
-              <Breadcrumb.Page>AI runs</Breadcrumb.Page>
-            </Breadcrumb.Item>
-          </Breadcrumb.List>
-        </Breadcrumb.Root>
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>AI runs</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       }
       actions={
         <>
@@ -66,41 +81,40 @@ function RunsPage() {
           </ScopeLinks>
           <Button
             variant="outline"
-            size="sm"
             render={<a href="/api/usage/runs/export">Export CSV</a>}
           />
         </>
       }
     >
-      <Frame.Root>
-        <Frame.Panel flush>
-          <Table.Root flush>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>When</Table.Head>
-                <Table.Head>Project</Table.Head>
-                <Table.Head>Model</Table.Head>
-                <Table.Head>Status</Table.Head>
-                <Table.Head className="text-right">Duration</Table.Head>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
+      <Card>
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>When</TableHead>
+                <TableHead>Project</TableHead>
+                <TableHead>Model</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Duration</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {runs.length === 0 && (
-                <Table.Row>
-                  <Table.Cell
+                <TableRow>
+                  <TableCell
                     colSpan={5}
                     className="text-muted-foreground p-6 text-center text-[0.8125rem]"
                   >
                     No AI runs in this period.
-                  </Table.Cell>
-                </Table.Row>
+                  </TableCell>
+                </TableRow>
               )}
               {runs.map((run) => (
-                <Table.Row key={run.id}>
-                  <Table.Cell className="text-muted-foreground text-[0.8125rem] tabular-nums">
+                <TableRow key={run.id}>
+                  <TableCell className="text-muted-foreground text-[0.8125rem] tabular-nums">
                     <LocalDate value={run.startedAt} show="time" />
-                  </Table.Cell>
-                  <Table.Cell>
+                  </TableCell>
+                  <TableCell>
                     <Link
                       to="/project/$projectId"
                       params={{ projectId: run.projectId }}
@@ -113,33 +127,32 @@ function RunsPage() {
                         {run.prompt}
                       </p>
                     )}
-                  </Table.Cell>
-                  <Table.Cell className="text-muted-foreground font-mono text-xs">
+                  </TableCell>
+                  <TableCell className="text-muted-foreground font-mono text-xs">
                     {run.model}
-                  </Table.Cell>
-                  <Table.Cell>
+                  </TableCell>
+                  <TableCell>
                     <Badge
                       variant={
                         run.status === "completed"
                           ? "success"
                           : run.status === "failed"
-                            ? "error"
+                            ? "destructive"
                             : "info"
                       }
-                      size="sm"
                     >
                       {run.status}
                     </Badge>
-                  </Table.Cell>
-                  <Table.Cell className="text-muted-foreground text-right text-[0.8125rem] tabular-nums">
+                  </TableCell>
+                  <TableCell className="text-muted-foreground text-right text-[0.8125rem] tabular-nums">
                     {run.durationMs === null ? "—" : `${run.durationMs}ms`}
-                  </Table.Cell>
-                </Table.Row>
+                  </TableCell>
+                </TableRow>
               ))}
-            </Table.Body>
-          </Table.Root>
-        </Frame.Panel>
-      </Frame.Root>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
     </SettingsPage>
   );
 }

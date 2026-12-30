@@ -7,6 +7,17 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import type { FormEvent, ReactNode } from "react";
 import * as v from "valibot";
 
+import { Message, Notice } from "#components/message.tsx";
+import {
+  scopeLinkClass,
+  ScopeLinks,
+  SettingsPage,
+  SettingsSection,
+} from "#components/settings/settings-ui.tsx";
+import { Button } from "#components/ui/button.tsx";
+import { Field, FieldLabel } from "#components/ui/field.tsx";
+import { Input } from "#components/ui/input.tsx";
+import { Switch } from "#components/ui/switch.tsx";
 import {
   billingQuery,
   buyCredit,
@@ -15,17 +26,6 @@ import {
   syncSeats,
 } from "#lib/billing/billing.functions.ts";
 import { topUpUsd } from "#lib/billing/pricing.ts";
-import {
-  scopeLinkClass,
-  ScopeLinks,
-  SettingsPage,
-  SettingsSection,
-} from "#lib/components/settings/settings-ui.tsx";
-import * as Alert from "#lib/components/ui/alert.tsx";
-import { Button } from "#lib/components/ui/button.tsx";
-import * as Field from "#lib/components/ui/field.tsx";
-import { Input } from "#lib/components/ui/input.tsx";
-import { Switch } from "#lib/components/ui/switch.tsx";
 import { requestErrorMessage } from "#lib/request-error.ts";
 
 export const Route = createFileRoute("/_app/settings/billing")({
@@ -136,16 +136,13 @@ function BillingDetails({ billing }: { billing: Billing }) {
       </div>
 
       {!billing.stripeEnabled ? (
-        <Alert.Notice variant="info">
-          Billing is not available here.
-        </Alert.Notice>
+        <Notice variant="info">Billing is not available here.</Notice>
       ) : (
         <>
           <SettingsSection title="Subscription">
             <div className="flex flex-wrap items-start gap-2">
               {!isSubscribed && (
                 <Button
-                  size="sm"
                   loading={stripe.isPending && stripe.variables === "checkout"}
                   onClick={() => stripe.mutate("checkout")}
                 >
@@ -155,7 +152,6 @@ function BillingDetails({ billing }: { billing: Billing }) {
               {billing.isCustomer && (
                 <Button
                   variant={isSubscribed ? "default" : "outline"}
-                  size="sm"
                   loading={stripe.isPending && stripe.variables === "portal"}
                   onClick={() => stripe.mutate("portal")}
                 >
@@ -168,26 +164,24 @@ function BillingDetails({ billing }: { billing: Billing }) {
               )}
               <Button
                 variant="outline"
-                size="sm"
                 render={<Link to="/pricing">Compare plans</Link>}
               />
               {isSubscribed && !isPersonal && (
                 <Button
                   variant="outline"
-                  size="sm"
                   loading={sync.isPending}
                   onClick={() => sync.mutate()}
                 >
                   Sync Team seats
                 </Button>
               )}
-              <Alert.Message variant="error" className="basis-48">
+              <Message variant="error" className="basis-48">
                 {failure &&
                   requestErrorMessage(
                     failure,
                     "Billing is unavailable. Try again.",
                   )}
-              </Alert.Message>
+              </Message>
             </div>
           </SettingsSection>
 
@@ -214,9 +208,9 @@ function Stat({
   detail: string;
 }) {
   return (
-    <div className="border-border bg-card flex flex-col gap-1 rounded-xl border p-4 shadow-xs">
+    <div className="bg-card ring-foreground/10 flex flex-col gap-1 rounded-xl p-4 ring-1">
       <span className="text-muted-foreground text-xs">{label}</span>
-      <span className="text-[1.375rem] font-semibold tracking-tight tabular-nums">
+      <span className="text-xl font-semibold tracking-tight tabular-nums">
         {value}
       </span>
       <span className="text-muted-foreground text-xs">{detail}</span>
@@ -264,8 +258,8 @@ function CreditForm({ organizationId }: { organizationId: string }) {
         className="flex flex-col gap-3.5"
         onSubmit={(event) => buy.mutate(formOf(event))}
       >
-        <Field.Root>
-          <Field.Label>Amount (USD)</Field.Label>
+        <Field>
+          <FieldLabel>Amount (USD)</FieldLabel>
           <Input
             name="amountUsd"
             type="number"
@@ -275,23 +269,23 @@ function CreditForm({ organizationId }: { organizationId: string }) {
             defaultValue="20"
             required
           />
-        </Field.Root>
+        </Field>
         <SwitchField
           label="Save card for auto-refill"
           name="saveCard"
           defaultChecked
         />
         <div className="flex items-start gap-3">
-          <Button type="submit" size="sm" loading={buy.isPending}>
+          <Button type="submit" loading={buy.isPending}>
             Buy credit
           </Button>
-          <Alert.Message variant="error">
+          <Message variant="error">
             {buy.error &&
               requestErrorMessage(
                 buy.error,
                 "Could not start top-up checkout.",
               )}
-          </Alert.Message>
+          </Message>
         </div>
       </form>
     </SettingsSection>
@@ -324,15 +318,15 @@ function AutoRefillForm({
         className="flex flex-col gap-3.5"
         onSubmit={(event) => save.mutate(formOf(event))}
       >
-        <Alert.Notice variant="error">{saved.lastError}</Alert.Notice>
+        <Notice variant="error">{saved.lastError}</Notice>
         <SwitchField
           label="Enable automatic top-ups"
           name="enabled"
           defaultChecked={saved.enabled}
         />
         <div className="grid grid-cols-2 gap-3">
-          <Field.Root>
-            <Field.Label>When below ($)</Field.Label>
+          <Field>
+            <FieldLabel>When below ($)</FieldLabel>
             <Input
               name="thresholdUsd"
               type="number"
@@ -340,9 +334,9 @@ function AutoRefillForm({
               required
               defaultValue={String(saved.thresholdUsd)}
             />
-          </Field.Root>
-          <Field.Root>
-            <Field.Label>Refill ($)</Field.Label>
+          </Field>
+          <Field>
+            <FieldLabel>Refill ($)</FieldLabel>
             <Input
               name="amountUsd"
               type="number"
@@ -350,24 +344,19 @@ function AutoRefillForm({
               required
               defaultValue={String(saved.amountUsd)}
             />
-          </Field.Root>
+          </Field>
         </div>
         <div className="flex items-start gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            type="submit"
-            loading={save.isPending}
-          >
+          <Button variant="outline" type="submit" loading={save.isPending}>
             Save auto-refill
           </Button>
-          <Alert.Message variant="error">
+          <Message variant="error">
             {save.error &&
               requestErrorMessage(save.error, "Could not save auto-refill.")}
-          </Alert.Message>
-          <Alert.Message variant="success">
+          </Message>
+          <Message variant="success">
             {save.isSuccess && "Auto-refill settings saved."}
-          </Alert.Message>
+          </Message>
         </div>
       </form>
     </SettingsSection>

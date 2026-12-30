@@ -172,7 +172,9 @@ test("agent access can be chosen in the panel and customized in settings", async
       request.method() === "POST" && /\/api\/ai\//.test(request.url()),
   );
   await openPanel(page, "Agent");
+  await page.getByRole("button", { name: "Chat settings" }).click();
   await expect(page.getByLabel("Agent access")).toHaveText(/Custom/);
+  await page.keyboard.press("Escape");
   await ask(page, "Hello");
   expect(
     ((await sent).postDataJSON() as { forwardedProps: object }).forwardedProps,

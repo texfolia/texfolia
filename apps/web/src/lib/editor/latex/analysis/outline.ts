@@ -65,3 +65,21 @@ export function projectOutline(
   if (root) walk(root);
   return result;
 }
+
+/** The headings around a line of a file, from the outermost in. */
+export function headingsAt(
+  outline: readonly OutlineEntry[],
+  path: string,
+  line: number,
+): OutlineEntry[] {
+  let found: OutlineEntry[] = [];
+  const visit = (entries: readonly OutlineEntry[], above: OutlineEntry[]) => {
+    for (const entry of entries) {
+      const trail = entry.path === path ? [...above, entry] : above;
+      if (entry.path === path && entry.line <= line) found = trail;
+      visit(entry.children, trail);
+    }
+  };
+  visit(outline, []);
+  return found;
+}

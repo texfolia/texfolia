@@ -1,4 +1,5 @@
-import { removeDockPanel } from "../components/ui/dock/operations.ts";
+import { removeDockPanel } from "#components/ui/dock/operations.ts";
+
 import {
   encodeDockLayout,
   isRecord,
