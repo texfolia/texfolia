@@ -4,6 +4,11 @@
     position: absolute;
     inset: 0;
     overflow: auto;
+    overscroll-behavior: none;
+    /* Without it, a scroll bar that comes and goes would change the width. */
+    scrollbar-gutter: stable;
+    /* Leaves pinching to the viewer. */
+    touch-action: pan-x pan-y;
     outline: none;
 
     &:focus-visible {
@@ -13,8 +18,6 @@
 
   /* The styles that pdf.js's viewer needs, out of the 160 KB it comes with. */
   .pages {
-    /* The scroll bar stays, or fitting the width would keep changing it. */
-    min-height: calc(100% + 1px);
     padding-block: 0.75rem;
 
     & :global(.page) {
@@ -25,8 +28,8 @@
       position: relative;
       margin-inline: auto;
       direction: ltr;
-      background-color: white;
-      box-shadow: var(--shadow-md);
+      background-color: var(--pdf-page, white);
+      box-shadow: 0 0 0 1px var(--border);
 
       & + :global(.page) {
         margin-block-start: 0.75rem;
@@ -159,6 +162,51 @@
 
     & :global(.textLayer.selecting) ~ :global(.annotationLayer) section {
       pointer-events: none;
+    }
+  }
+
+  /*
+   * Dark pages: black on white turns to light on `--pdf-page`, and colors keep
+   * their hue. Screening adds the page's color to what is black by then.
+   */
+  [data-dark-pages] .pages :global(.canvasWrapper) {
+    isolation: isolate;
+
+    & > canvas {
+      filter: invert(1) hue-rotate(180deg) brightness(0.92);
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-color: var(--pdf-page);
+      mix-blend-mode: screen;
+    }
+  }
+
+  /* Pictures as they are in the PDF, over the pages that turned dark. */
+  .pictures {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+
+  /* The pages of the last PDF, until those of the next one are drawn. */
+  .cover {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background-color: var(--background);
+    pointer-events: none;
+
+    & .pages {
+      padding: 0;
+    }
+
+    & :global(.page):global(.page) {
+      position: absolute;
+      margin: 0;
     }
   }
 

@@ -1,4 +1,8 @@
-import { Plus, Trash2, X } from "lucide-react";
+import {
+  Cancel01Icon,
+  Delete02Icon,
+  PlusSignIcon,
+} from "@hugeicons/core-free-icons";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 
 import { Message } from "#components/message.tsx";
@@ -10,10 +14,11 @@ import {
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogPanel,
   DialogTitle,
 } from "#components/ui/dialog.tsx";
-import {} from "#components/ui/dialog.tsx";
 import { Field, FieldDescription, FieldLabel } from "#components/ui/field.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { Input } from "#components/ui/input.tsx";
 import {
   alignColumn,
@@ -90,7 +95,7 @@ export function SourceForm({ target, ...props }: SourceFormProps) {
     >
       {target && (
         <DialogContent
-          className={target.kind === "table" ? "sm:max-w-3xl" : "sm:max-w-md"}
+          className={target.kind === "table" ? "max-w-3xl" : undefined}
         >
           <DialogHeader>
             <DialogTitle>
@@ -235,8 +240,8 @@ function FigureForm({
     });
 
   return (
-    <form className="flex min-h-0 flex-col gap-4" onSubmit={submitting(save)}>
-      <div className="flex min-h-0 flex-col gap-3.5">
+    <form className="contents" onSubmit={submitting(save)}>
+      <DialogPanel className="flex flex-col gap-4">
         {figure.images.map((image, index) => {
           const suffix = figure.images.length > 1 ? ` ${index + 1}` : "";
           return (
@@ -272,7 +277,7 @@ function FigureForm({
           onChange={(changes) => setFigure({ ...figure, ...changes })}
           labelPlaceholder="fig:results"
         />
-      </div>
+      </DialogPanel>
       {footer}
     </form>
   );
@@ -376,8 +381,8 @@ function TableForm({ raw, onSave, footer }: FormProps) {
   }
 
   return (
-    <form className="flex min-h-0 flex-col gap-4" onSubmit={submitting(save)}>
-      <div className="flex min-h-0 flex-col gap-3.5">
+    <form className="contents" onSubmit={submitting(save)}>
+      <DialogPanel className="flex flex-col gap-4">
         <CaptionFields
           value={table}
           onChange={(changes) => setTable({ ...table, ...changes })}
@@ -394,7 +399,7 @@ function TableForm({ raw, onSave, footer }: FormProps) {
             can show.
           </p>
         )}
-      </div>
+      </DialogPanel>
       {footer}
     </form>
   );
@@ -410,7 +415,7 @@ function GridFields({
   const isRegular = hasRegularColumns(grid);
   return (
     <div className="flex flex-col gap-2">
-      <div className="max-h-96 overflow-auto">
+      <div className="max-h-96 overflow-auto overscroll-none">
         <table
           className="border-separate border-spacing-1 [&_td]:min-w-28 [&_th]:min-w-28 [&_th]:font-normal [&_tr>td:last-child]:w-[1%] [&_tr>td:last-child]:min-w-0"
           aria-label="Cells"
@@ -429,13 +434,13 @@ function GridFields({
                       />
                       <Button
                         type="button"
-                        size="icon-xs"
+                        size="icon-sm"
                         variant="ghost"
                         aria-label={`Remove column ${column + 1}`}
                         disabled={grid.columns!.length < 2}
                         onClick={() => onChange(deleteColumn(grid, column))}
                       >
-                        <Trash2 aria-hidden="true" />
+                        <Icon icon={Delete02Icon} />
                       </Button>
                     </div>
                   </th>
@@ -465,22 +470,22 @@ function GridFields({
                   <div className="flex">
                     <Button
                       type="button"
-                      size="icon-xs"
+                      size="icon-sm"
                       variant="ghost"
                       aria-label={`Insert a row above row ${row + 1}`}
                       onClick={() => onChange(insertRow(grid, row))}
                     >
-                      <Plus aria-hidden="true" />
+                      <Icon icon={PlusSignIcon} />
                     </Button>
                     <Button
                       type="button"
-                      size="icon-xs"
+                      size="icon-sm"
                       variant="ghost"
                       aria-label={`Remove row ${row + 1}`}
                       disabled={grid.rows.length < 2}
                       onClick={() => onChange(deleteRow(grid, row))}
                     >
-                      <Trash2 aria-hidden="true" />
+                      <Icon icon={Delete02Icon} />
                     </Button>
                   </div>
                 </td>
@@ -495,7 +500,7 @@ function GridFields({
           variant="outline"
           onClick={() => onChange(insertRow(grid, grid.rows.length))}
         >
-          <Plus aria-hidden="true" />
+          <Icon icon={PlusSignIcon} />
           <span>Add row</span>
         </Button>
         {isRegular && (
@@ -504,7 +509,7 @@ function GridFields({
             variant="outline"
             onClick={() => onChange(insertColumn(grid, grid.columns!.length))}
           >
-            <Plus aria-hidden="true" />
+            <Icon icon={PlusSignIcon} />
             <span>Add column</span>
           </Button>
         )}
@@ -563,8 +568,8 @@ function CitationForm({
   }
 
   return (
-    <form className="flex min-h-0 flex-col gap-4" onSubmit={submitting(save)}>
-      <div className="flex min-h-0 flex-col gap-3.5">
+    <form className="contents" onSubmit={submitting(save)}>
+      <DialogPanel className="flex flex-col gap-4">
         {keys.length > 0 && (
           <ul aria-label="Cited sources" className="flex flex-wrap gap-1">
             {keys.map((key) => (
@@ -575,12 +580,12 @@ function CitationForm({
                 <span>{key}</span>
                 <Button
                   type="button"
-                  size="icon-xs"
+                  size="icon-sm"
                   variant="ghost"
                   aria-label={`Remove ${key}`}
                   onClick={() => setKeys(keys.filter((other) => other !== key))}
                 >
-                  <X aria-hidden="true" />
+                  <Icon icon={Cancel01Icon} />
                 </Button>
               </li>
             ))}
@@ -606,7 +611,7 @@ function CitationForm({
         <ul
           id={listId}
           aria-label="Bibliography"
-          className="max-h-48 overflow-y-auto rounded-md border p-1"
+          className="max-h-48 overflow-y-auto overscroll-none rounded-md border p-1"
         >
           {found.slice(0, maxShown).map((key) => (
             <li key={key}>
@@ -647,7 +652,7 @@ function CitationForm({
           value={after}
           onChange={(next) => setCitation({ ...citation, after: next })}
         />
-      </div>
+      </DialogPanel>
       {footer}
     </form>
   );

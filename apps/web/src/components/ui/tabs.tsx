@@ -1,66 +1,80 @@
-import * as TabsPrimitive from "@ui-sdk/react/tabs";
-import { cva, type VariantProps } from "class-variance-authority";
+import {
+  Tabs as TabsPrimitive,
+  TabsIndicator,
+  TabsList as TabsListPrimitive,
+  TabsPanel,
+  TabsTab,
+} from "@ui-sdk/react/tabs";
 import { cn } from "cn";
 import * as React from "react";
 
+type TabsSize = "sm" | "default" | "lg";
+
+const TabsSizeContext = React.createContext<TabsSize>("default");
+
+const sizeClass: Record<TabsSize, string> = {
+  default: "h-8.5 px-[calc(--spacing(2.5)-1px)] sm:h-7.5",
+  lg: "h-9.5 px-[calc(--spacing(3)-1px)] sm:h-8.5",
+  sm: "h-7.5 px-[calc(--spacing(2)-1px)] sm:h-6.5",
+};
+
 function Tabs({
   className,
-  orientation = "horizontal",
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.Tabs>) {
+}: React.ComponentProps<typeof TabsPrimitive>) {
   return (
-    <TabsPrimitive.Tabs
-      orientation={orientation}
-      className={cn(
-        "group/tabs flex gap-2 data-horizontal:flex-col",
-        className,
-      )}
+    <TabsPrimitive
+      className={cn("flex flex-col gap-2 data-vertical:flex-row", className)}
       {...props}
     />
   );
 }
 
-const tabsListVariants = cva(
-  "group/tabs-list text-muted-foreground inline-flex w-fit items-center justify-center rounded-lg p-[3px] group-data-horizontal/tabs:h-8 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none",
-  {
-    variants: {
-      variant: {
-        default: "bg-muted",
-        line: "gap-1 bg-transparent",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
-  },
-);
-
 function TabsList({
   className,
   variant = "default",
+  size = "default",
+  children,
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.TabsList> &
-  VariantProps<typeof tabsListVariants>) {
+}: Omit<React.ComponentProps<typeof TabsListPrimitive>, "children"> & {
+  children?: React.ReactNode;
+  variant?: "default" | "underline";
+  size?: TabsSize;
+}) {
   return (
-    <TabsPrimitive.TabsList
-      data-variant={variant}
-      className={cn(tabsListVariants({ variant }), className)}
+    <TabsListPrimitive
+      className={cn(
+        "text-muted-foreground relative z-0 flex w-fit items-center justify-center gap-x-0.5 data-vertical:flex-col",
+        variant === "default"
+          ? "bg-muted text-muted-foreground/72 rounded-lg p-0.5"
+          : "*:data-[slot=tabs-tab]:hover:bg-accent data-horizontal:py-1 data-vertical:px-1",
+        className,
+      )}
       {...props}
-    />
+    >
+      <TabsSizeContext value={size}>{children}</TabsSizeContext>
+      <TabsIndicator
+        className={cn(
+          "absolute bottom-0 left-0 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) -translate-y-(--active-tab-bottom) transition-[width,translate] duration-200 ease-out not-data-visible:hidden data-[activation-direction=none]:transition-none",
+          variant === "underline"
+            ? "bg-primary z-10 data-horizontal:h-0.5 data-horizontal:translate-y-px data-vertical:w-0.5 data-vertical:-translate-x-px"
+            : "bg-background dark:bg-input -z-1 rounded-md shadow-sm/5",
+        )}
+      />
+    </TabsListPrimitive>
   );
 }
 
 function TabsTrigger({
   className,
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.TabsTab>) {
+}: React.ComponentProps<typeof TabsTab>) {
+  const size = React.use(TabsSizeContext);
   return (
-    <TabsPrimitive.TabsTab
+    <TabsTab
       className={cn(
-        "text-foreground/60 hover:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:outline-ring dark:text-muted-foreground dark:hover:text-foreground relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-xs font-medium whitespace-nowrap transition-all group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start group-data-vertical/tabs:py-[calc(--spacing(1.25))] focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
-        "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[selected]:bg-transparent dark:group-data-[variant=line]/tabs-list:data-[selected]:border-transparent dark:group-data-[variant=line]/tabs-list:data-[selected]:bg-transparent",
-        "data-[selected]:bg-background data-[selected]:text-foreground dark:data-[selected]:border-input dark:data-[selected]:bg-input/30 dark:data-[selected]:text-foreground",
-        "after:bg-foreground after:absolute after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-[selected]:after:opacity-100",
+        "hover:text-muted-foreground focus-visible:ring-ring data-selected:text-foreground relative flex shrink-0 grow cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent text-base font-medium whitespace-nowrap transition-[color,background-color,box-shadow] outline-none focus-visible:ring-2 data-disabled:pointer-events-none data-disabled:opacity-64 data-vertical:w-full data-vertical:justify-start sm:text-sm [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0 [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
+        sizeClass[size],
         className,
       )}
       {...props}
@@ -71,13 +85,10 @@ function TabsTrigger({
 function TabsContent({
   className,
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.TabsPanel>) {
+}: React.ComponentProps<typeof TabsPanel>) {
   return (
-    <TabsPrimitive.TabsPanel
-      className={cn("flex-1 text-xs/relaxed outline-none", className)}
-      {...props}
-    />
+    <TabsPanel className={cn("flex-1 outline-none", className)} {...props} />
   );
 }
 
-export { Tabs, TabsList, TabsTrigger, TabsContent, tabsListVariants };
+export { Tabs, TabsList, TabsTrigger, TabsContent };

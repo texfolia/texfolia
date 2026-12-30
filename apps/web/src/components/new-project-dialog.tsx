@@ -1,10 +1,10 @@
+import { GitBranchIcon } from "@hugeicons/core-free-icons";
 import {
   useMutation,
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { GitBranch } from "lucide-react";
 import {
   type ChangeEvent,
   type FormEvent,
@@ -18,11 +18,13 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
+  DialogPanel,
   DialogTitle,
 } from "#components/ui/dialog.tsx";
-import {} from "#components/ui/dialog.tsx";
 import { Field, FieldDescription, FieldLabel } from "#components/ui/field.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { Input } from "#components/ui/input.tsx";
 import {
   SegmentedControl,
@@ -84,15 +86,13 @@ export function NewProjectDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[30rem]">
+      <DialogContent>
         <DialogHeader>
-          <div className="flex flex-col gap-1">
-            <DialogTitle>New project</DialogTitle>
-            <DialogDescription>
-              Start from a LaTeX template, upload files or a ZIP archive, or
-              clone a Git repository.
-            </DialogDescription>
-          </div>
+          <DialogTitle>New project</DialogTitle>
+          <DialogDescription>
+            Start from a LaTeX template, upload files or a ZIP archive, or clone
+            a Git repository.
+          </DialogDescription>
         </DialogHeader>
         <NewProjectForm onCancel={() => onOpenChange(false)} />
       </DialogContent>
@@ -118,34 +118,32 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
   }
 
   return (
-    <div className="flex flex-col gap-3.5">
-      <SegmentedControl
-        aria-label="Creation mode"
-        value={mode}
-        onValueChange={(next) => {
-          setMode(next as Mode);
-          create.reset();
-        }}
-      >
-        <SegmentedControlItem value="template">Template</SegmentedControlItem>
-        <SegmentedControlItem value="upload">Upload</SegmentedControlItem>
-        <SegmentedControlItem value="git">
-          <GitBranch aria-hidden="true" />
-          <span>Import Git</span>
-        </SegmentedControlItem>
-      </SegmentedControl>
-
-      <form onSubmit={submit} className="flex flex-col gap-3.5">
+    <form onSubmit={submit} className="contents">
+      <DialogPanel className="flex flex-col gap-4">
+        <SegmentedControl
+          aria-label="Creation mode"
+          value={mode}
+          onValueChange={(next) => {
+            setMode(next as Mode);
+            create.reset();
+          }}
+        >
+          <SegmentedControlItem value="template">Template</SegmentedControlItem>
+          <SegmentedControlItem value="upload">Upload</SegmentedControlItem>
+          <SegmentedControlItem value="git">
+            <Icon icon={GitBranchIcon} />
+            <span>Import Git</span>
+          </SegmentedControlItem>
+        </SegmentedControl>
         {mode === "upload" && (
           <LabeledField label="Files">
-            <input
+            <Input
               name="files"
               type="file"
               multiple
               required
               aria-label="Files"
               onChange={nameAfterArchive}
-              className="border-input bg-background w-full rounded-lg border px-2.5 py-1.5 text-[0.8125rem]"
             />
             <FieldDescription>
               A single ZIP archive is unpacked with its folders.
@@ -166,23 +164,23 @@ function NewProjectForm({ onCancel }: { onCancel: () => void }) {
             />
           </LabeledField>
         )}
-        <div className="flex items-start justify-end gap-2 pt-1">
-          <Message variant="error">
-            {create.isError &&
-              requestErrorMessage(
-                create.error,
-                "The project could not be created. Try again.",
-              )}
-          </Message>
-          <Button variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button type="submit" loading={create.isPending}>
-            {modes[mode].submit}
-          </Button>
-        </div>
-      </form>
-    </div>
+        <Message variant="error">
+          {create.isError &&
+            requestErrorMessage(
+              create.error,
+              "The project could not be created. Try again.",
+            )}
+        </Message>
+      </DialogPanel>
+      <DialogFooter>
+        <Button variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" loading={create.isPending}>
+          {modes[mode].submit}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 

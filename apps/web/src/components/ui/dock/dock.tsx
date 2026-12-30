@@ -1,3 +1,12 @@
+import {
+  Cancel01Icon,
+  LayoutTwoColumnIcon,
+  PanelBottomIcon,
+  PanelLeftIcon,
+  PanelRightIcon,
+  PanelTopIcon,
+  PlusSignIcon,
+} from "@hugeicons/core-free-icons";
 import { Button } from "@ui-sdk/react/button";
 import { usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import {
@@ -7,21 +16,21 @@ import {
 } from "@ui-sdk/react/resizable";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { cn } from "cn";
-import { Columns2, Plus, Rows2, X } from "lucide-react";
 import {
   type ComponentType,
   createContext,
   Fragment,
   type ReactNode,
   use,
-  useState,
 } from "react";
-import { createPortal } from "react-dom";
+
+import { Icon } from "#components/ui/icon.tsx";
 
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "../dropdown-menu.tsx";
 import { dock, emptyDockTarget } from "./dock-primitive.ts";
@@ -44,7 +53,9 @@ interface DockProps {
   Panel: ComponentType<{ panel: DockPanel }>;
   TabIcon?: ComponentType<{ panel: DockPanel }>;
   /** The items of the menu that opens something new in a group. */
-  NewMenu?: ComponentType<{ groupId?: string }>;
+  newMenu?: (groupId?: string) => ReactNode;
+  /** The keys that split a pane, to show in its menu. */
+  splitShortcuts?: Partial<Record<DockSplitDirection, string>>;
   empty?: ReactNode;
   className?: string;
   "aria-label"?: string;
@@ -52,7 +63,7 @@ interface DockProps {
 
 type DockContext = Pick<
   DockProps,
-  "layout" | "Panel" | "TabIcon" | "NewMenu"
+  "layout" | "Panel" | "TabIcon" | "newMenu" | "splitShortcuts"
 > & {
   api: ReturnType<typeof usePrimitive<typeof dock>>["api"];
 };
@@ -71,7 +82,8 @@ export function Dock({
   externalTargets,
   Panel,
   TabIcon,
-  NewMenu,
+  newMenu,
+  splitShortcuts,
   empty = "No open panels",
   className,
   "aria-label": ariaLabel = "Workspace dock",
@@ -90,13 +102,20 @@ export function Dock({
       className: cn(styles.root, className),
       children: (
         <DockContext
-          value={{ api: handle.api, layout, Panel, TabIcon, NewMenu }}
+          value={{
+            api: handle.api,
+            layout,
+            Panel,
+            TabIcon,
+            newMenu,
+            splitShortcuts,
+          }}
         >
           {layout.root ? (
             <DockNodeView node={layout.root} />
           ) : (
             <>
-              {NewMenu && (
+              {newMenu && (
                 <div className={cn(styles.tabBar, styles.emptyTabBar)}>
                   <DockGroupActions />
                 </div>
@@ -184,7 +203,6 @@ function DockNodeView({ node }: { node: DockNode }) {
 
 function DockGroupTabs({ node }: { node: DockGroupNode }) {
   const { api, layout, Panel } = useDock();
-  const [toolsHost, setToolsHost] = useState<HTMLElement | null>(null);
   const panels = node.tabs.flatMap((id) => layout.panels[id] ?? []);
   return (
     <Tabs
@@ -202,7 +220,6 @@ function DockGroupTabs({ node }: { node: DockGroupNode }) {
             ))}
           </TabsList>
         </div>
-        <div ref={setToolsHost} className={styles.panelTools} />
         <DockGroupActions
           groupId={node.id}
           activePanel={panels.find(({ id }) => id === node.activeTab)}
@@ -216,30 +233,12 @@ function DockGroupTabs({ node }: { node: DockGroupNode }) {
             keepMounted
             className={styles.panel}
           >
-            <PanelToolsHost
-              value={panel.id === node.activeTab ? toolsHost : null}
-            >
-              <Panel panel={panel} />
-            </PanelToolsHost>
+            <Panel panel={panel} />
           </TabsPanel>
         ))}
       </div>
     </Tabs>
   );
-}
-
-export const PanelToolsHost = createContext<HTMLElement | null | undefined>(
-  undefined,
-);
-
-/**
- * Puts a panel's own controls in the tab bar while the panel is showing. They
- * stay in place outside a dock.
- */
-export function DockPanelTools({ children }: { children: ReactNode }) {
-  const host = use(PanelToolsHost);
-  if (host === undefined) return children;
-  return host && createPortal(children, host);
 }
 
 function DockTab({ panel }: { panel: DockPanel }) {
@@ -286,7 +285,7 @@ function DockTab({ panel }: { panel: DockPanel }) {
                 api.closePanel(id, event.nativeEvent);
               }}
             >
-              <X aria-hidden="true" />
+              <Icon icon={Cancel01Icon} />
             </Button>
           </span>
         </>
@@ -295,6 +294,13 @@ function DockTab({ panel }: { panel: DockPanel }) {
     "div",
   );
 }
+
+const splits = [
+  { direction: "right", label: "Split right", icon: PanelRightIcon },
+  { direction: "left", label: "Split left", icon: PanelLeftIcon },
+  { direction: "top", label: "Split up", icon: PanelTopIcon },
+  { direction: "bottom", label: "Split down", icon: PanelBottomIcon },
+] as const;
 
 function DockGroupActions({
   groupId,
@@ -305,24 +311,21 @@ function DockGroupActions({
   activePanel?: DockPanel;
   emptyPane?: boolean;
 }) {
-  const { api, NewMenu } = useDock();
-  const split = (direction: DockSplitDirection) => {
-    if (activePanel) api.splitPanel(activePanel.id, direction);
-  };
+  const { api, newMenu, splitShortcuts } = useDock();
   return (
     <div className={styles.tabActions}>
-      {NewMenu && (
+      {newMenu && (
         <DropdownMenu>
           <DropdownMenuTrigger
-            aria-label="New tab or file"
+            aria-label="New"
             title="New"
             className={styles.tabTool}
             data-dock-no-drag=""
           >
-            <Plus size={15} aria-hidden="true" />
+            <Icon icon={PlusSignIcon} size={15} />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-auto">
-            <NewMenu groupId={groupId} />
+            {newMenu(groupId)}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
@@ -334,17 +337,24 @@ function DockGroupActions({
             className={styles.tabTool}
             data-dock-no-drag=""
           >
-            <Columns2 size={14} aria-hidden="true" />
+            <Icon icon={LayoutTwoColumnIcon} size={14} />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-auto">
-            <DropdownMenuItem value="right" onSelect={() => split("right")}>
-              <Columns2 size={14} aria-hidden="true" />
-              Split right
-            </DropdownMenuItem>
-            <DropdownMenuItem value="bottom" onSelect={() => split("bottom")}>
-              <Rows2 size={14} aria-hidden="true" />
-              Split down
-            </DropdownMenuItem>
+            {splits.map(({ direction, label, icon }) => (
+              <DropdownMenuItem
+                key={direction}
+                value={direction}
+                onSelect={() => api.splitPanel(activePanel.id, direction)}
+              >
+                <Icon icon={icon} />
+                {label}
+                {splitShortcuts?.[direction] && (
+                  <DropdownMenuShortcut>
+                    {splitShortcuts[direction]}
+                  </DropdownMenuShortcut>
+                )}
+              </DropdownMenuItem>
+            ))}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
@@ -356,7 +366,7 @@ function DockGroupActions({
           data-dock-no-drag=""
           onClick={() => api.closeEmptyPane(groupId)}
         >
-          <X size={14} aria-hidden="true" />
+          <Icon icon={Cancel01Icon} size={14} />
         </Button>
       )}
     </div>

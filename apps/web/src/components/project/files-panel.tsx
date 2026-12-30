@@ -1,11 +1,4 @@
 import {
-  ChevronRight,
-  File,
-  FileOutput,
-  Folder,
-  FolderOpen,
-} from "lucide-react";
-import {
   type DragEvent,
   type KeyboardEvent,
   type PointerEvent,
@@ -16,7 +9,6 @@ import {
 } from "react";
 
 import { ConfirmDialog } from "#components/confirm-dialog.tsx";
-import { Badge } from "#components/ui/badge.tsx";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -24,12 +16,12 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "#components/ui/context-menu.tsx";
-import {} from "#components/ui/dropdown-menu.tsx";
 import {
+  FileIcon,
+  FolderIcon,
   Tree,
   TreeGroup,
   TreeItem,
-  TreeItemIndicator,
   TreeItemLabel,
 } from "#components/ui/tree.tsx";
 import {
@@ -42,12 +34,20 @@ import {
   useWorkspaceState,
 } from "#lib/projects/workspace-context.ts";
 import {
-  pdfPathOf,
+  outputPathsOf,
+  outputUrlOf,
   type ProjectWorkspaceState,
   type WorkspaceNode,
 } from "#lib/projects/workspace-state.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 import { hasSourcePreview } from "#lib/source-files.ts";
+
+/** The rows that hold the project's own files, and what its builds made. */
+const rootId = "root:";
+const outputsId = "outputs:";
+
+const rowClass =
+  "data-drop-target:bg-accent data-drop-target:inset-ring-ring data-drop-target:inset-ring";
 
 type TreeNode = WorkspaceNode & { children: TreeNode[] };
 
@@ -161,9 +161,15 @@ export function ProjectFilesPanel() {
   const { projectId } = workspace;
   const nodes = useProject((project) => project.nodes);
   const canWrite = useProject((project) => project.canWrite);
-  const outputPath = useProject((project) =>
-    project.builds.preview ? pdfPathOf(project) : null,
-  );
+  const selected = useWorkspaceState((state) => state.fileSelection[0] ?? null);
+  const projectName = useProject((project) => project.projectName);
+  const project = useProject();
+  const outputs = useMemo(() => outputPathsOf(project), [project]);
+  const branches = [
+    rootId,
+    outputsId,
+    ...nodes.flatMap(({ id, kind }) => (kind === "folder" ? [id] : [])),
+  ];
   const roots = useMemo(() => treeOf(nodes), [nodes]);
 
   const [renamingId, rename] = useState<string | null>(null);
@@ -177,7 +183,7 @@ export function ProjectFilesPanel() {
   function expand(folderId: string | null) {
     setCollapsed((folders) => {
       const next = new Set(folders);
-      next.delete(folderId ?? "");
+      next.delete(folderId ?? rootId);
       return next;
     });
   }
@@ -331,50 +337,46 @@ export function ProjectFilesPanel() {
         />
 
         <div
-          className="data-drop-target:bg-accent data-drop-target:inset-ring-ring min-h-0 flex-1 overflow-y-auto p-1.5 data-drop-target:inset-ring-[1.5px]"
+          className="data-drop-target:bg-accent min-h-0 flex-1 overflow-y-auto overscroll-none"
           data-drop-target={dropFolderId === null ? "" : undefined}
         >
           <Tree
             aria-label="Project files"
-            expanded={nodes.flatMap(({ id, kind }) =>
-              kind === "folder" && !collapsed.has(id) ? [id] : [],
-            )}
+            value={selected}
+            onValueChange={(value) =>
+              workspace.update({ fileSelection: value ? [value] : [] })
+            }
+            expanded={branches.filter((id) => !collapsed.has(id))}
             onExpandedChange={(expanded) =>
               setCollapsed(
-                new Set(
-                  nodes.flatMap(({ id, kind }) =>
-                    kind === "folder" && !expanded.includes(id) ? [id] : [],
-                  ),
-                ),
+                new Set(branches.filter((id) => !expanded.includes(id))),
               )
             }
           >
-            {roots.map((node) => (
-              <FileItem key={node.id} node={node} tree={tree} />
-            ))}
-            {outputPath && (
-              <TreeItem value={`output:${outputPath}`} branch={false}>
-                <TreeItemLabel
-                  className="data-selected:bg-foreground/14 data-drop-target:bg-accent data-drop-target:inset-ring-ring h-7 min-h-0 rounded-md px-1.5 py-0 data-drop-target:inset-ring-[1.5px] data-selected:font-medium"
-                  onClick={() => workspace.openOutput(outputPath)}
-                  onDoubleClick={() => workspace.openOutput(outputPath, true)}
-                  onPointerDown={(event) =>
-                    workspace.dragOutput(
-                      outputPath,
-                      event.nativeEvent,
-                      event.currentTarget,
-                    )
-                  }
-                >
-                  <FileOutput
-                    className="text-muted-foreground size-3.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span className="min-w-0 flex-1 truncate">{outputPath}</span>
-                  <Badge variant="secondary">output</Badge>
-                </TreeItemLabel>
-              </TreeItem>
-            )}
+            <ContextMenu>
+              <ContextMenuTrigger className="block">
+                <TreeItem value={rootId} branch>
+                  <TreeItemLabel className={rowClass}>
+                    <FolderIcon open={!collapsed.has(rootId)} />
+                    <span className="min-w-0 flex-1 truncate">
+                      {projectName}
+                    </span>
+                  </TreeItemLabel>
+                  <TreeGroup>
+                    {roots.map((node) => (
+                      <FileItem key={node.id} node={node} tree={tree} />
+                    ))}
+                    {outputs.length > 0 && (
+                      <Outputs
+                        paths={outputs}
+                        collapsed={collapsed.has(outputsId)}
+                      />
+                    )}
+                  </TreeGroup>
+                </TreeItem>
+              </ContextMenuTrigger>
+              <RootMenu tree={tree} />
+            </ContextMenu>
           </Tree>
         </div>
       </div>
@@ -397,14 +399,9 @@ export function ProjectFilesPanel() {
 
 function FileItem({ node, tree }: { node: TreeNode; tree: FileTree }) {
   const workspace = useWorkspace();
-  const selected = useWorkspaceState(({ fileSelection }) =>
-    fileSelection.includes(node.id),
-  );
   const unsaved = useWorkspaceState((state) => state.unsaved.has(node.id));
   const isFolder = node.kind === "folder";
   const isRenaming = tree.renamingId === node.id;
-  const FolderIcon = tree.collapsed.has(node.id) ? Folder : FolderOpen;
-
   return (
     <ContextMenu>
       <ContextMenuTrigger className="block">
@@ -415,11 +412,9 @@ function FileItem({ node, tree }: { node: TreeNode; tree: FileTree }) {
         >
           <TreeItemLabel
             data-node-id={node.id}
-            data-selected={selected ? "" : undefined}
             data-drop-target={tree.dropFolderId === node.id ? "" : undefined}
-            className="data-selected:bg-foreground/14 data-drop-target:bg-accent data-drop-target:inset-ring-ring h-7 min-h-0 rounded-md px-1.5 py-0 data-drop-target:inset-ring-[1.5px] data-selected:font-medium"
+            className={rowClass}
             onClick={({ shiftKey, metaKey, ctrlKey }) => {
-              workspace.update({ fileSelection: [node.id] });
               if (!isFolder && !shiftKey && !metaKey && !ctrlKey)
                 workspace.openFile(node.id);
             }}
@@ -429,23 +424,9 @@ function FileItem({ node, tree }: { node: TreeNode; tree: FileTree }) {
             }
           >
             {isFolder ? (
-              <>
-                <TreeItemIndicator className="size-3.5 [&_svg]:size-3">
-                  <ChevronRight aria-hidden="true" />
-                </TreeItemIndicator>
-                <FolderIcon
-                  className="text-muted-foreground size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-              </>
+              <FolderIcon open={!tree.collapsed.has(node.id)} />
             ) : (
-              <>
-                <span className="w-3.5 shrink-0" />
-                <File
-                  className="text-muted-foreground size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-              </>
+              <FileIcon name={node.name} />
             )}
             {isRenaming ? (
               <RenameInput node={node} onDone={() => tree.rename(null)} />
@@ -464,7 +445,7 @@ function FileItem({ node, tree }: { node: TreeNode; tree: FileTree }) {
           </TreeItemLabel>
 
           {isFolder && (
-            <TreeGroup className="ps-3">
+            <TreeGroup>
               {node.children.map((child) => (
                 <FileItem key={child.id} node={child} tree={tree} />
               ))}
@@ -474,6 +455,113 @@ function FileItem({ node, tree }: { node: TreeNode; tree: FileTree }) {
       </ContextMenuTrigger>
       <FileMenu node={node} tree={tree} />
     </ContextMenu>
+  );
+}
+
+/** What the last build made. It is read only, so it stays out of the way. */
+function Outputs({
+  paths,
+  collapsed,
+}: {
+  paths: string[];
+  collapsed: boolean;
+}) {
+  return (
+    <TreeItem value={outputsId} branch>
+      <TreeItemLabel className={rowClass}>
+        <FolderIcon open={!collapsed} />
+        <span className="min-w-0 flex-1 truncate">output</span>
+      </TreeItemLabel>
+      <TreeGroup>
+        {paths.map((path) => (
+          <OutputItem key={path} path={path} />
+        ))}
+      </TreeGroup>
+    </TreeItem>
+  );
+}
+
+function OutputItem({ path }: { path: string }) {
+  const workspace = useWorkspace();
+  const id = `output:${path}`;
+  const url = useProject((project) => outputUrlOf(project, path));
+  const open = (keep: boolean) => workspace.openOutput(path, keep);
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger className="block">
+        <TreeItem value={id} branch={false}>
+          <TreeItemLabel
+            className={rowClass}
+            title={path}
+            onClick={() => open(false)}
+            onDoubleClick={() => open(true)}
+            onPointerDown={(event) =>
+              workspace.dragOutput(path, event.nativeEvent, event.currentTarget)
+            }
+          >
+            <FileIcon name={path} />
+            <span className="min-w-0 flex-1 truncate">{path}</span>
+          </TreeItemLabel>
+        </TreeItem>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem value="open" onSelect={() => open(true)}>
+          Open
+        </ContextMenuItem>
+        <ContextMenuItem value="copy-path" onSelect={() => copyText(path)}>
+          Copy path
+        </ContextMenuItem>
+        <ContextMenuItem
+          value="download"
+          render={<a href={url} download={path.split("/").at(-1)} />}
+        >
+          Download
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+function RootMenu({ tree }: { tree: FileTree }) {
+  const { projectId } = useWorkspace();
+  const { canWrite, cutId } = tree;
+  return (
+    <ContextMenuContent>
+      {canWrite && (
+        <>
+          <ContextMenuItem
+            value="new-file"
+            onSelect={() => tree.create("text", null)}
+          >
+            New file…
+          </ContextMenuItem>
+          <ContextMenuItem
+            value="new-folder"
+            onSelect={() => tree.create("folder", null)}
+          >
+            New folder…
+          </ContextMenuItem>
+          <ContextMenuItem value="upload" onSelect={() => tree.upload(null)}>
+            Upload files…
+          </ContextMenuItem>
+          {cutId && (
+            <ContextMenuItem
+              value="paste"
+              onSelect={() => void tree.move(cutId, null)}
+            >
+              Paste
+            </ContextMenuItem>
+          )}
+          <ContextMenuSeparator />
+        </>
+      )}
+      <ContextMenuItem
+        value="download"
+        render={<a href={`/api/export/${projectId}`} download />}
+      >
+        Download ZIP
+      </ContextMenuItem>
+    </ContextMenuContent>
   );
 }
 
@@ -509,7 +597,7 @@ function RenameInput({
       type="text"
       aria-label={`Rename ${node.name}`}
       defaultValue={node.name}
-      className="border-ring bg-background h-5.5 min-w-0 flex-1 rounded-sm border px-1.5 text-xs outline-none"
+      className="border-ring bg-background h-5 min-w-0 flex-1 rounded-sm border px-1 text-[0.8125rem] outline-none"
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       onBlur={() => finish(true)}

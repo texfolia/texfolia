@@ -93,7 +93,7 @@ export function SettingsSection({
         </CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
-      <CardContent className={cn(flush && "px-0")}>{children}</CardContent>
+      <CardContent className={cn(flush && "px-0 pb-2")}>{children}</CardContent>
     </Card>
   );
 }
@@ -109,7 +109,7 @@ export function SettingsItem({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3">
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="text-sm font-medium">{title}</span>
         <span className="text-muted-foreground text-xs">{detail}</span>

@@ -70,15 +70,15 @@ const markSystemDark = `matchMedia("(prefers-color-scheme: dark)").matches&&docu
 
 function Document({ children }: { children: ReactNode }) {
   const { appearance, theme, light, dark } = useTheme();
-  const themed = usesWorkspaceTheme(
-    useLocation({ select: ({ pathname }) => pathname }),
-  );
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const themed = usesWorkspaceTheme(pathname);
   return (
     <html
       lang="en"
       className={theme.mode === "dark" ? "dark" : ""}
       data-color-scheme={themed ? appearance.scheme : undefined}
       data-theme={themed ? theme.id : undefined}
+      data-editor={pathname.startsWith("/project/") ? "" : undefined}
       suppressHydrationWarning
     >
       <head>

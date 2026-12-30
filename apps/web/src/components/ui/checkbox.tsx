@@ -1,10 +1,12 @@
+import { MinusSignIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import {
   Checkbox as CheckboxPrimitive,
   CheckboxIndicator,
 } from "@ui-sdk/react/checkbox";
 import { cn } from "cn";
-import { CheckIcon } from "lucide-react";
 import * as React from "react";
+
+import { Icon } from "#components/ui/icon.tsx";
 
 function Checkbox({
   className,
@@ -13,13 +15,22 @@ function Checkbox({
   return (
     <CheckboxPrimitive
       className={cn(
-        "peer border-input group-has-[:focus-visible]/field-label:not-data-checked:border-input focus-visible:border-ring focus-visible:ring-ring/30 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-invalid:aria-checked:border-primary dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground group-has-[:focus-visible]/field-label:data-checked:border-primary dark:data-checked:bg-primary relative flex size-4 shrink-0 items-center justify-center rounded-[4px] border transition-shadow outline-none group-has-disabled/field:opacity-50 group-has-[:focus-visible]/field-label:ring-0 after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-2",
+        "group/checkbox border-input bg-background ring-ring focus-visible:ring-offset-background aria-invalid:border-destructive/36 focus-visible:aria-invalid:border-destructive/64 focus-visible:aria-invalid:ring-destructive/48 dark:not-data-checked:bg-input/32 dark:aria-invalid:ring-destructive/24 relative inline-flex size-4.5 shrink-0 items-center justify-center rounded-[.25rem] border shadow-xs/5 transition-shadow outline-none not-dark:bg-clip-padding before:pointer-events-none before:absolute before:inset-0 before:rounded-[3px] not-data-disabled:not-data-checked:not-aria-invalid:before:shadow-[0_1px_--theme(--color-black/4%)] focus-visible:ring-2 focus-visible:ring-offset-1 data-disabled:cursor-not-allowed data-disabled:opacity-64 sm:size-4 dark:not-data-disabled:not-data-checked:not-aria-invalid:before:shadow-[0_-1px_--theme(--color-white/6%)] [[data-disabled],[data-checked],[aria-invalid]]:shadow-none",
         className,
       )}
       {...props}
     >
-      <CheckboxIndicator className="grid place-content-center text-current transition-none [&>svg]:size-3.5">
-        <CheckIcon />
+      <CheckboxIndicator className="text-primary-foreground group-data-checked/checkbox:bg-primary group-data-indeterminate/checkbox:text-foreground absolute -inset-px flex items-center justify-center rounded-[.25rem] [&_svg]:size-3.5 sm:[&_svg]:size-3">
+        <Icon
+          icon={Tick02Icon}
+          className="group-data-indeterminate/checkbox:hidden"
+          strokeWidth={3}
+        />
+        <Icon
+          icon={MinusSignIcon}
+          className="hidden group-data-indeterminate/checkbox:block"
+          strokeWidth={3}
+        />
       </CheckboxIndicator>
     </CheckboxPrimitive>
   );

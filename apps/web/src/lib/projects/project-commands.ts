@@ -7,10 +7,25 @@ import {
   type WorkspaceCommand,
 } from "./commands.ts";
 import { toolPanelIds, toolPanels } from "./dock-layout.ts";
-import type { ProjectWorkspaceState } from "./workspace-state.ts";
+import { isSidebarTool } from "./sidebar-layout.ts";
+import { pdfPathOf, type ProjectWorkspaceState } from "./workspace-state.ts";
 
 const isEditorAction = (id: string): id is EditorActionId =>
   Object.hasOwn(editorActionLabels, id);
+
+const splits = [
+  ["view.splitRight", "Split right", "right"],
+  ["view.splitLeft", "Split left", "left"],
+  ["view.splitUp", "Split up", "top"],
+  ["view.splitDown", "Split down", "bottom"],
+] as const;
+
+function download(url: string, name = "") {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+}
 
 export function projectCommands(workspace: ProjectWorkspaceState) {
   const commands: WorkspaceCommand[] = [
@@ -21,8 +36,34 @@ export function projectCommands(workspace: ProjectWorkspaceState) {
       scope: "workspace",
       inPalette: false,
       run: () => {
-        const { commandPaletteOpen } = workspace.state;
-        workspace.update({ commandPaletteOpen: !commandPaletteOpen });
+        const { palette } = workspace.state;
+        workspace.update({ palette: palette === "all" ? null : "all" });
+      },
+    },
+    {
+      id: "file.new",
+      label: "New file",
+      group: "file",
+      scope: "workspace",
+      enabled: () => workspace.project.canWrite,
+      run: () => workspace.update({ createEntryRequest: { kind: "text" } }),
+    },
+    {
+      id: "file.newFolder",
+      label: "New folder",
+      group: "file",
+      scope: "workspace",
+      enabled: () => workspace.project.canWrite,
+      run: () => workspace.update({ createEntryRequest: { kind: "folder" } }),
+    },
+    {
+      id: "file.open",
+      label: "Open file",
+      group: "file",
+      scope: "workspace",
+      run: () => {
+        const { palette } = workspace.state;
+        workspace.update({ palette: palette === "files" ? null : "files" });
       },
     },
     {
@@ -45,16 +86,23 @@ export function projectCommands(workspace: ProjectWorkspaceState) {
       run: () => compileProject(workspace),
     },
     {
+      id: "file.downloadPdf",
+      label: "Download PDF",
+      group: "file",
+      scope: "workspace",
+      enabled: () => Boolean(workspace.project.builds.preview?.pdfUrl),
+      run: () =>
+        download(
+          workspace.project.builds.preview?.pdfUrl ?? "",
+          pdfPathOf(workspace.project).split("/").at(-1),
+        ),
+    },
+    {
       id: "file.download",
       label: "Download ZIP",
       group: "file",
       scope: "workspace",
-      run: () => {
-        const link = document.createElement("a");
-        link.href = `/api/export/${workspace.projectId}`;
-        link.download = "";
-        link.click();
-      },
+      run: () => download(`/api/export/${workspace.projectId}`),
     },
     {
       id: "panel.search",
@@ -73,8 +121,19 @@ export function projectCommands(workspace: ProjectWorkspaceState) {
         enabled: () => Boolean(workspace.editorActions?.[action]),
         run: () => workspace.editorActions?.[action]?.run(),
       })),
+    ...splits.map(([id, label, direction]): WorkspaceCommand => ({
+      id,
+      label,
+      group: "view",
+      scope: "workspace",
+      enabled: () =>
+        !workspace.state.compact &&
+        workspace.state.layout.activePanelId !== null,
+      run: () => workspace.splitPane(direction),
+    })),
     ...toolPanelIds
-      .filter((id) => id !== "search" && id !== "settings" && id !== "problems")
+      .filter(isSidebarTool)
+      .filter((id) => id !== "search")
       .map((id): WorkspaceCommand => ({
         id: `panel.${id}`,
         label: `Show ${toolPanels[id].title} panel`,

@@ -1,84 +1,46 @@
-import * as CommandPrimitive from "@ui-sdk/react/command";
+import { Search01Icon } from "@hugeicons/core-free-icons";
+import {
+  Command as CommandPrimitive,
+  CommandEmpty as CommandEmptyPrimitive,
+  CommandGroup as CommandGroupPrimitive,
+  CommandGroupLabel,
+  CommandInput as CommandInputPrimitive,
+  CommandItem as CommandItemPrimitive,
+  CommandList as CommandListPrimitive,
+  CommandShortcut as CommandShortcutPrimitive,
+} from "@ui-sdk/react/command";
 import { cn } from "cn";
-import { CheckIcon, SearchIcon } from "lucide-react";
 import * as React from "react";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "./dialog.tsx";
-import { InputGroup, InputGroupAddon } from "./input-group.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 
 function Command({
   className,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Command>) {
+}: React.ComponentProps<typeof CommandPrimitive>) {
   return (
-    <CommandPrimitive.Command
-      className={cn(
-        "bg-popover text-popover-foreground flex size-full flex-col overflow-hidden rounded-xl p-1",
-        className,
-      )}
+    <CommandPrimitive
+      className={cn("flex size-full flex-col", className)}
       {...props}
     />
-  );
-}
-
-function CommandDialog({
-  title = "Command Palette",
-  description = "Search for a command to run...",
-  children,
-  className,
-  showCloseButton = false,
-  ...props
-}: Omit<React.ComponentProps<typeof Dialog>, "children"> & {
-  title?: string;
-  description?: string;
-  className?: string;
-  showCloseButton?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <Dialog {...props}>
-      <DialogContent
-        className={cn(
-          "top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0",
-          className,
-        )}
-        showCloseButton={showCloseButton}
-      >
-        <DialogHeader className="sr-only">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        {children}
-      </DialogContent>
-    </Dialog>
   );
 }
 
 function CommandInput({
   className,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.CommandInput>) {
+}: React.ComponentProps<typeof CommandInputPrimitive>) {
   return (
-    <div data-slot="command-input-wrapper" className="p-1 pb-0">
-      <InputGroup className="bg-input/20 dark:bg-input/30 h-8!">
-        <CommandPrimitive.CommandInput
-          aria-label={props.placeholder || "Search"}
-          className={cn(
-            "w-full text-xs/relaxed outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
-            className,
-          )}
-          {...props}
-        />
-        <InputGroupAddon>
-          <SearchIcon className="size-3.5 shrink-0 opacity-50" />
-        </InputGroupAddon>
-      </InputGroup>
+    <div className="flex items-center gap-2 border-b px-3">
+      <Icon icon={Search01Icon} className="size-4 shrink-0 opacity-80" />
+      <CommandInputPrimitive
+        aria-label={props.placeholder || "Search"}
+        className={cn(
+          "placeholder:text-muted-foreground/72 h-10 w-full min-w-0 bg-transparent text-base outline-none disabled:opacity-64 sm:h-9 sm:text-sm",
+          className,
+        )}
+        {...props}
+      />
     </div>
   );
 }
@@ -86,11 +48,11 @@ function CommandInput({
 function CommandList({
   className,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.CommandList>) {
+}: React.ComponentProps<typeof CommandListPrimitive>) {
   return (
-    <CommandPrimitive.CommandList
+    <CommandListPrimitive
       className={cn(
-        "no-scrollbar max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none",
+        "max-h-80 overflow-y-auto overscroll-none outline-none not-empty:scroll-py-1 not-empty:p-1",
         className,
       )}
       {...props}
@@ -101,11 +63,11 @@ function CommandList({
 function CommandEmpty({
   className,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.CommandEmpty>) {
+}: React.ComponentProps<typeof CommandEmptyPrimitive>) {
   return (
-    <CommandPrimitive.CommandEmpty
+    <CommandEmptyPrimitive
       className={cn(
-        "py-6 text-center text-xs/relaxed not-data-empty:py-0",
+        "text-muted-foreground text-center text-base not-empty:py-6 sm:text-sm",
         className,
       )}
       {...props}
@@ -118,76 +80,48 @@ function CommandGroup({
   heading,
   children,
   ...props
-}: Omit<
-  React.ComponentProps<typeof CommandPrimitive.CommandGroup>,
-  "children"
-> & {
+}: Omit<React.ComponentProps<typeof CommandGroupPrimitive>, "children"> & {
   children?: React.ReactNode;
-} & {
   heading?: React.ReactNode;
 }) {
   return (
-    <CommandPrimitive.CommandGroup
-      className={cn(
-        "text-foreground **:[[cmdk-group-heading]]:text-muted-foreground overflow-hidden p-1 **:[[cmdk-group-heading]]:px-2.5 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium",
-        className,
-      )}
+    <CommandGroupPrimitive
+      className={cn("[[role=group]+&]:mt-1.5", className)}
       {...props}
     >
       {heading && (
-        <CommandPrimitive.CommandGroupLabel cmdk-group-heading="">
+        <CommandGroupLabel className="text-muted-foreground px-2 py-1.5 text-xs font-medium">
           {heading}
-        </CommandPrimitive.CommandGroupLabel>
+        </CommandGroupLabel>
       )}
       {children}
-    </CommandPrimitive.CommandGroup>
-  );
-}
-
-function CommandSeparator({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.CommandSeparator>) {
-  return (
-    <CommandPrimitive.CommandSeparator
-      className={cn("bg-border/50 -mx-1 my-1 h-px", className)}
-      {...props}
-    />
+    </CommandGroupPrimitive>
   );
 }
 
 function CommandItem({
   className,
-  children,
   ...props
-}: Omit<
-  React.ComponentProps<typeof CommandPrimitive.CommandItem>,
-  "children"
-> & {
-  children?: React.ReactNode;
-}) {
+}: React.ComponentProps<typeof CommandItemPrimitive>) {
   return (
-    <CommandPrimitive.CommandItem
+    <CommandItemPrimitive
       className={cn(
-        "group/command-item data-highlighted:bg-muted data-highlighted:text-foreground data-selected:bg-muted data-selected:text-foreground data-highlighted:*:[svg]:text-foreground data-selected:*:[svg]:text-foreground relative flex min-h-7 cursor-default items-center gap-2 rounded-md px-2.5 py-1.5 text-xs/relaxed outline-hidden select-none in-data-[slot=dialog-content]:rounded-md data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+        "data-highlighted:bg-accent data-highlighted:text-accent-foreground flex min-h-8 cursor-default items-center gap-2 rounded-sm px-2 py-1 text-base outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
-    >
-      {children}
-      <CheckIcon className="ml-auto opacity-0 group-has-data-[slot=command-shortcut]/command-item:hidden group-data-[checked=true]/command-item:opacity-100" />
-    </CommandPrimitive.CommandItem>
+    />
   );
 }
 
 function CommandShortcut({
   className,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.CommandShortcut>) {
+}: React.ComponentProps<typeof CommandShortcutPrimitive>) {
   return (
-    <CommandPrimitive.CommandShortcut
+    <CommandShortcutPrimitive
       className={cn(
-        "text-muted-foreground group-data-highlighted/command-item:text-foreground group-data-selected/command-item:text-foreground ml-auto text-[0.625rem] tracking-widest",
+        "text-muted-foreground/72 ms-auto font-sans text-xs font-medium tracking-widest",
         className,
       )}
       {...props}
@@ -197,12 +131,10 @@ function CommandShortcut({
 
 export {
   Command,
-  CommandDialog,
   CommandInput,
   CommandList,
   CommandEmpty,
   CommandGroup,
   CommandItem,
   CommandShortcut,
-  CommandSeparator,
 };

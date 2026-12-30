@@ -1,15 +1,19 @@
+import {
+  Cancel01Icon,
+  Delete02Icon,
+  Tick02Icon,
+  Undo02Icon,
+} from "@hugeicons/core-free-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, RotateCcw, Trash2, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import { ConfirmDialog } from "#components/confirm-dialog.tsx";
 import { Badge } from "#components/ui/badge.tsx";
 import { Button } from "#components/ui/button.tsx";
-import { Empty, EmptyHeader, EmptyTitle } from "#components/ui/empty.tsx";
 import { Field, FieldLabel } from "#components/ui/field.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { Input } from "#components/ui/input.tsx";
 import { ScrollArea } from "#components/ui/scroll-area.tsx";
-import {} from "#components/ui/scroll-area.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -108,7 +112,7 @@ export function ReviewPanel() {
         {activeFile && (
           <Toggle
             variant="outline"
-            size="sm"
+            size="xs"
             pressed={thisFileOnly}
             onPressedChange={setThisFileOnly}
             aria-label="Filter to current file"
@@ -118,20 +122,14 @@ export function ReviewPanel() {
         )}
       </div>
 
-      <ScrollArea className="min-h-0 flex-1 overflow-auto p-2">
+      <ScrollArea className="min-h-0 flex-1 p-2">
         <div className="flex flex-col gap-2 p-1">
           {draft && <ReviewDraft draft={draft} change={change} />}
           {shown.map((thread) => (
             <ReviewItem key={thread.id} thread={thread} change={change} />
           ))}
           {shown.length === 0 && (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>
-                  <h3>No review items</h3>
-                </EmptyTitle>
-              </EmptyHeader>
-            </Empty>
+            <p className="text-muted-foreground p-2 text-xs">No review items</p>
           )}
         </div>
       </ScrollArea>
@@ -185,7 +183,7 @@ function ReviewDraft({
           aria-label="Cancel draft"
           onClick={cancel}
         >
-          <X aria-hidden="true" />
+          <Icon icon={Cancel01Icon} />
         </Button>
       </div>
       {draft.quote && <pre className={quoteClass}>{draft.quote}</pre>}
@@ -279,13 +277,13 @@ function ReviewItem({
       <div className="flex flex-wrap items-center gap-1.5">
         {status !== "open" ? (
           <Button size="xs" variant="outline" onClick={() => decide("reopen")}>
-            <RotateCcw aria-hidden="true" />
+            <Icon icon={Undo02Icon} />
             <span>Reopen</span>
           </Button>
         ) : kind === "suggestion" && canWrite ? (
           <>
             <Button size="xs" onClick={() => void accept()}>
-              <Check aria-hidden="true" />
+              <Icon icon={Tick02Icon} />
               <span>Accept</span>
             </Button>
             <Button
@@ -293,13 +291,13 @@ function ReviewItem({
               variant="outline"
               onClick={() => decide("reject")}
             >
-              <X aria-hidden="true" />
+              <Icon icon={Cancel01Icon} />
               <span>Reject</span>
             </Button>
           </>
         ) : (
           <Button size="xs" variant="outline" onClick={() => decide("resolve")}>
-            <Check aria-hidden="true" />
+            <Icon icon={Tick02Icon} />
             <span>Resolve</span>
           </Button>
         )}
@@ -309,7 +307,7 @@ function ReviewItem({
           aria-label="Delete thread"
           onClick={() => setIsDeleting(true)}
         >
-          <Trash2 aria-hidden="true" />
+          <Icon icon={Delete02Icon} />
         </Button>
       </div>
       <ConfirmDialog

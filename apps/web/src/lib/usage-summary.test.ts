@@ -15,13 +15,11 @@ describe("usage summary helpers", () => {
       compileSeconds: 900,
     });
 
-    expect(meters.map((m) => m.id)).toEqual(["storage", "ai", "compile"]);
-    expect(meters[0]?.percent).toBe(50);
-    expect(meters[0]?.href).toBe("/settings/usage");
-    expect(meters[1]?.percent).toBe(100);
-    expect(meters[1]?.href).toBe("/settings/ai");
-    expect(meters[2]?.percent).toBe(25);
-    expect(meters[2]?.href).toBe("/settings/preferences?section=compile");
+    expect(meters.map(({ id, percent, href }) => [id, percent, href])).toEqual([
+      ["ai", 100, "/settings/usage?meter=ai"],
+      ["compile", 25, "/settings/usage?meter=compile"],
+      ["storage", 50, "/settings/usage?meter=storage"],
+    ]);
   });
 
   test("respects custom AI monthly cap when provided", () => {
@@ -36,7 +34,7 @@ describe("usage summary helpers", () => {
       compileSeconds: 0,
     });
 
-    expect(meters[1]?.percent).toBe(50);
-    expect(meters[1]?.detail).toBe("$5.00 of $10.00");
+    expect(meters[0]?.percent).toBe(50);
+    expect(meters[0]?.detail).toBe("$5.00 of $10.00");
   });
 });

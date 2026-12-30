@@ -1,13 +1,10 @@
-import {
-  addDockPanel,
-  removeDockPanel,
-} from "#components/ui/dock/operations.ts";
 import type { DockLayout } from "#components/ui/dock/types.ts";
 
-import { isToolPanelId, toolPanel, type ToolPanelId } from "./dock-layout.ts";
+import { isToolPanelId, type ToolPanelId } from "./dock-layout.ts";
 
 export type Side = "left" | "right";
-export type SidebarTool = Exclude<ToolPanelId, "settings">;
+/** Panels that live in a sidebar. Problems and output live at the bottom. */
+export type SidebarTool = Exclude<ToolPanelId, "settings" | "problems">;
 export type Sidebar = {
   panels: SidebarTool[];
   active: SidebarTool | null;
@@ -16,12 +13,12 @@ export type Sidebar = {
 };
 export type Sidebars = Record<Side, Sidebar>;
 export type BottomPanel = {
-  display: "open" | "closed" | "moved";
+  open: boolean;
   tab: "problems" | "output";
   size: number;
 };
 export const defaultBottom: BottomPanel = {
-  display: "closed",
+  open: false,
   tab: "problems",
   size: 24,
 };
@@ -36,7 +33,10 @@ export const maxSidebarSize = 38;
 
 export function isSidebarTool(value: unknown): value is SidebarTool {
   return (
-    typeof value === "string" && value !== "settings" && isToolPanelId(value)
+    typeof value === "string" &&
+    value !== "settings" &&
+    value !== "problems" &&
+    isToolPanelId(value)
   );
 }
 
@@ -57,10 +57,8 @@ export function defaultSidebars(): Sidebars {
   };
 }
 
-export function sidebarFor({ left, right }: Sidebars, id: SidebarTool) {
-  if (left.panels.includes(id)) return "left";
-  if (right.panels.includes(id)) return "right";
-  return null;
+export function sidebarFor({ left }: Sidebars, id: SidebarTool): Side {
+  return left.panels.includes(id) ? "left" : "right";
 }
 
 function without(side: Sidebar, id: SidebarTool): Sidebar {
@@ -72,59 +70,22 @@ function without(side: Sidebar, id: SidebarTool): Sidebar {
   return { ...side, panels, active, collapsed: side.collapsed || !active };
 }
 
-export function reconcileSidebars(
-  sidebars: Sidebars,
-  layout: DockLayout,
-): Sidebars {
-  let next = sidebars;
-  for (const id of Object.keys(layout.panels)) {
-    if (!isSidebarTool(id)) continue;
-    const side = sidebarFor(next, id);
-    if (side) next = { ...next, [side]: without(next[side], id) };
-  }
-  return next;
-}
-
 export function moveTool(
-  { layout, sidebars, bottom }: WorkspaceLayout,
+  sidebars: Sidebars,
   id: SidebarTool,
-  target: Side | "center",
+  target: Side,
   index?: number,
-): WorkspaceLayout {
-  if (id === "problems") bottom = { ...bottom, display: "moved" };
-  if (target === "center") {
-    const next = addDockPanel(layout, toolPanel(id));
-    return {
-      bottom,
-      layout: next,
-      sidebars: reconcileSidebars(sidebars, next),
-    };
-  }
+): Sidebars {
   const from = sidebarFor(sidebars, id);
   const destination = sidebars[target];
   const panels = destination.panels.filter((panel) => panel !== id);
   panels.splice(index ?? panels.length, 0, id);
-  const next = { ...sidebars };
-  if (from && from !== target) next[from] = without(next[from], id);
-  next[target] =
-    from === target
-      ? { ...destination, panels }
-      : { ...destination, panels, active: id, collapsed: false };
-  return { bottom, layout: removeDockPanel(layout, id), sidebars: next };
-}
-
-export function moveToBottom({
-  layout,
-  sidebars,
-  bottom,
-}: WorkspaceLayout): WorkspaceLayout {
+  if (from === target)
+    return { ...sidebars, [target]: { ...destination, panels } };
   return {
-    layout: removeDockPanel(layout, "problems"),
-    sidebars: {
-      left: without(sidebars.left, "problems"),
-      right: without(sidebars.right, "problems"),
-    },
-    bottom: { ...bottom, display: "open" },
+    ...sidebars,
+    [from]: without(sidebars[from], id),
+    [target]: { ...destination, panels, active: id, collapsed: false },
   };
 }
 

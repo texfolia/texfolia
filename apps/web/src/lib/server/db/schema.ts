@@ -488,6 +488,8 @@ export const projectJob = pgTable(
     durationMs: integer("duration_ms"),
     timeline: jsonb("timeline").$type<{
       synctexKey?: string;
+      /** The paths of every file the build made. */
+      outputs?: string[];
       stale?: boolean;
     }>(),
   },

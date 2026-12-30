@@ -81,24 +81,24 @@ export function ThemeSelect({
         if (!open) onClose();
       }}
     >
-      <SelectTrigger aria-label={label} className="w-full">
+      <SelectTrigger aria-label={label}>
         {/* `SelectValueIcon` is empty until the list is in the browser. */}
         {chosen && <Swatch colors={chosen.colors} />}
         <SelectValue />
       </SelectTrigger>
       <SelectContent
         alignItemWithTrigger={false}
-        className="flex max-h-[min(24rem,var(--available-height))] min-w-64 flex-col overflow-hidden"
+        className="flex max-h-[min(24rem,var(--available-height))] min-w-64 flex-col overflow-hidden p-0"
       >
         <SelectInput
           aria-label={`Search ${label.toLowerCase()}s`}
           placeholder="Search themes…"
-          className="h-8 shrink-0 border-b bg-transparent px-3 text-xs outline-none"
+          className="placeholder:text-muted-foreground/72 h-9 shrink-0 border-b bg-transparent px-3 text-sm outline-none"
         />
-        <SelectEmpty className="text-muted-foreground px-3 py-2 text-xs">
+        <SelectEmpty className="text-muted-foreground px-3 py-2 text-sm">
           No matching themes
         </SelectEmpty>
-        <SelectList className="min-h-0 flex-1 overflow-y-auto p-1">
+        <SelectList className="min-h-0 flex-1 overflow-y-auto overscroll-none p-1">
           {options.map(({ value, label, colors }) => (
             <SelectItem key={value} value={value} label={label}>
               <Swatch colors={colors} />

@@ -1,9 +1,17 @@
+import {
+  Alert02Icon,
+  Cancel01Icon,
+  CancelCircleIcon,
+  InformationCircleIcon,
+  SparklesIcon,
+} from "@hugeicons/core-free-icons";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { CircleX, Info, Sparkles, TriangleAlert, X } from "lucide-react";
 import { useMemo } from "react";
 
+import { Loading } from "#components/loading.tsx";
 import { Badge } from "#components/ui/badge.tsx";
 import { Button } from "#components/ui/button.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import {
   Tabs,
   TabsContent,
@@ -27,26 +35,28 @@ import { problemsOf } from "#lib/projects/workspace-state.ts";
 import { buildLogQuery } from "#lib/projects/workspace.functions.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 
-import { ToolMenu } from "./tool-menu.tsx";
-
 const severities = {
   error: {
     rank: 0,
-    Icon: CircleX,
+    icon: CancelCircleIcon,
     className: "size-3.5 shrink-0 text-destructive",
   },
   warning: {
     rank: 1,
-    Icon: TriangleAlert,
+    icon: Alert02Icon,
     className: "size-3.5 shrink-0 text-warning",
   },
-  info: { rank: 2, Icon: Info, className: "size-3.5 shrink-0 text-info" },
+  info: {
+    rank: 2,
+    icon: InformationCircleIcon,
+    className: "size-3.5 shrink-0 text-info",
+  },
 };
 
 export function ProjectBottomPanel() {
   const workspace = useWorkspace();
   const shortcut = useShortcuts();
-  const { tab, display } = useWorkspaceState((state) => state.bottom);
+  const { tab, open } = useWorkspaceState((state) => state.bottom);
   const compact = useWorkspaceState((state) => state.compact);
   const byPath = useWorkspaceState((state) => state.diagnosticsByPath);
   const problems = useMemo(() => problemsOf(byPath), [byPath]);
@@ -54,7 +64,7 @@ export function ProjectBottomPanel() {
   return (
     <section
       id="panel-bottom"
-      aria-label={display === "moved" ? "Problems and output" : "Bottom panel"}
+      aria-label="Bottom panel"
       className="bg-background flex h-full min-h-0 flex-col"
     >
       <Tabs
@@ -67,13 +77,13 @@ export function ProjectBottomPanel() {
       >
         <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b ps-3 pe-1">
           <TabsList
-            variant="line"
+            variant="underline"
             className="h-full gap-3 p-0"
             aria-label="Problems and output"
           >
             <TabsTrigger
               value="problems"
-              className="h-full px-0 text-[0.8125rem] group-data-horizontal/tabs:after:-bottom-px"
+              className="h-full px-1 hover:bg-transparent sm:h-full sm:text-[0.8125rem]"
             >
               Problems
               {problems.length > 0 && (
@@ -82,47 +92,34 @@ export function ProjectBottomPanel() {
             </TabsTrigger>
             <TabsTrigger
               value="output"
-              className="h-full px-0 text-[0.8125rem] group-data-horizontal/tabs:after:-bottom-px"
+              className="h-full px-1 hover:bg-transparent sm:h-full sm:text-[0.8125rem]"
             >
               Output
             </TabsTrigger>
           </TabsList>
-          {display === "open" && !compact && (
-            <>
-              <div
-                className="h-full flex-1 cursor-grab touch-none"
-                onPointerDown={(event) =>
-                  workspace.dragToolPanel(
-                    "problems",
-                    event.nativeEvent,
-                    event.currentTarget,
-                  )
-                }
-              />
-              <ToolMenu id="problems" side="bottom" />
-              <Tooltip>
-                <TooltipTrigger
-                  aria-label="Close panel"
-                  onClick={() => workspace.toggleBottomPanel()}
-                  render={<Button variant="ghost" size="icon-xs" />}
-                >
-                  <X aria-hidden="true" />
-                </TooltipTrigger>
-                <TooltipContent side="top">
-                  Close panel ({shortcut("view.toggleBottom")})
-                </TooltipContent>
-              </Tooltip>
-            </>
+          {open && !compact && (
+            <Tooltip>
+              <TooltipTrigger
+                aria-label="Close panel"
+                onClick={() => workspace.toggleBottomPanel()}
+                render={<Button variant="ghost" size="icon-xs" />}
+              >
+                <Icon icon={Cancel01Icon} />
+              </TooltipTrigger>
+              <TooltipContent side="top">
+                Close panel ({shortcut("view.toggleBottom")})
+              </TooltipContent>
+            </Tooltip>
           )}
         </div>
         <TabsContent
-          className="min-h-0 flex-1 overflow-auto p-2"
+          className="min-h-0 flex-1 overflow-auto overscroll-none p-2"
           value="problems"
         >
           <Problems problems={problems} />
         </TabsContent>
         <TabsContent
-          className="min-h-0 flex-1 overflow-auto p-2"
+          className="min-h-0 flex-1 overflow-auto overscroll-none p-2"
           value="output"
         >
           <CompileLog />
@@ -167,7 +164,7 @@ function Problems({ problems }: { problems: Problem[] }) {
           <div className="flex flex-col gap-1">
             {items.map((problem) => {
               const { severity, line, from, to, message } = problem;
-              const { Icon, className } = severities[severity];
+              const { icon, className } = severities[severity];
               return (
                 <div
                   key={`${from}:${to}:${message}`}
@@ -178,7 +175,7 @@ function Problems({ problems }: { problems: Problem[] }) {
                     className="hover:bg-accent flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-xs"
                     onClick={() => workspace.revealSource(path, line)}
                   >
-                    <Icon className={className} aria-hidden="true" />
+                    <Icon icon={icon} className={className} />
                     <span className="sr-only">{severity}:</span>
                     <span className="min-w-0 flex-1 truncate">{message}</span>
                     <Badge variant="secondary">L{line}</Badge>
@@ -191,7 +188,7 @@ function Problems({ problems }: { problems: Problem[] }) {
                       aria-label={`Fix with AI: ${message}`}
                       onClick={() => void fix(problem)}
                     >
-                      <Sparkles aria-hidden="true" />
+                      <Icon icon={SparklesIcon} />
                       <span>Fix with AI</span>
                     </Button>
                   )}
@@ -221,12 +218,7 @@ function CompileLog() {
         {requestErrorMessage(error, "Could not load the log.")}
       </p>
     );
-  if (data === undefined)
-    return (
-      <p className="text-muted-foreground p-2 text-xs" role="status">
-        Loading…
-      </p>
-    );
+  if (data === undefined) return <Loading />;
   return (
     <pre className="p-3 font-mono text-xs/relaxed whitespace-pre-wrap select-text">
       {data}

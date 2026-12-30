@@ -44,9 +44,17 @@ export type WorkspaceCommandGroup = "file" | "view" | "editor";
 
 export type WorkspaceCommandId =
   | "palette.open"
+  | "file.new"
+  | "file.newFolder"
+  | "file.open"
   | "file.save"
   | "file.compile"
+  | "file.downloadPdf"
   | "file.download"
+  | "view.splitRight"
+  | "view.splitLeft"
+  | "view.splitUp"
+  | "view.splitDown"
   | "view.toggleBottom"
   | "panel.output"
   | `panel.${ToolPanelId}`
@@ -64,10 +72,18 @@ export interface WorkspaceCommand {
   run: () => void;
 }
 
+/** Browsers keep Mod+N, Mod+T and Mod+W to themselves. */
 export const commandHotkeys: Partial<Record<WorkspaceCommandId, Hotkey>> = {
   "palette.open": "Mod+K",
+  "file.new": "Mod+Alt+N",
+  "file.newFolder": "Mod+Alt+Shift+N",
+  "file.open": "Mod+P",
   "file.save": "Mod+S",
   "file.compile": "Mod+Shift+B",
+  "view.splitRight": "Mod+\\",
+  "view.splitLeft": "Mod+Alt+[Backslash]",
+  "view.splitUp": "Mod+Alt+Shift+[Backslash]",
+  "view.splitDown": "Mod+Shift+[Backslash]",
   "view.toggleBottom": "Mod+J",
   "panel.problems": "Mod+Shift+M",
   "panel.chats": "Mod+Shift+H",

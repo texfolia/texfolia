@@ -4,8 +4,8 @@ description: Preferences, project settings, your account, connections, and your 
 ---
 
 In a project, **Settings** (**Mod+,**) opens as a dialog. Elsewhere, it opens as
-a page. The sidebar lists Account, Preferences, Connections, AI, Organizations,
-Billing, and Usage.
+a page with its own sidebar, which lists every section and leads back to your
+projects.
 
 Like VS Code's settings, the editor has two scopes:
 
@@ -169,26 +169,18 @@ Choose your default model for new chats, and what the agent
 
 ## Usage
 
-**Usage** shows charts and tables for this month, last month, the last 30 days,
-or the last 90 days:
+**Usage** shows how much of your AI, compile time and storage you have used,
+and what's left. AI and compile time start again on the first of each month, in
+UTC.
 
-- AI spend against your cap, by model, provider and project, with how many
-  input tokens came from the provider's prompt cache. Savings are estimated
-  from the model's current cache prices
-- Compiles that succeeded and failed, and compile minutes
-- Saved source storage, by project
-- Invoices, with tax, and the current period's estimate
+Select one to see what used it. AI and compile time have a chart by day, the
+projects and models that used the most, and the latest agent replies or
+compiles. Choose an earlier month above the chart. Storage lists your projects
+by size.
 
-You can limit the AI figures to one provider. Open any row of the AI breakdown
-to see its runs, one for each agent reply: who ran it, the project and chat,
-the model, tokens, cost and time. Select a member, project, chat, model or
-provider in the table to filter by it, and expand a run to see each request it
-made.
+If you belong to an organization, choose it at the top to see its usage. Owners
+and admins also see who used what, and can set the workspace's
+[limits](/billing/#limits). Projects that you can't open show as "Private
+project", and other people's private chats as "Private chat".
 
-**Export CSV** downloads what's shown, on the usage page and on a list of runs.
-Organization owners and admins can switch to the organization's usage, which
-adds a breakdown by member, seat history, and the organization's
-[limits](/billing/#limits). They see the titles of shared chats.
-Private chats show as "Private chat" unless the organization lets owners and
-admins see their titles. Runs are kept for 90 days. All AI amounts are before tax. Tax appears
-on invoices.
+**Export CSV** downloads every agent reply and compile of the month.

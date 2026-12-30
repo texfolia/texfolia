@@ -242,8 +242,8 @@ export const dock = definePrimitive({
           preview?.move(x, y);
           const current = context.store.get();
           let hit: DockDropTarget | null = null;
-          const outside = external?.move(x, y);
-          for (const target of outside
+          external?.move(x, y);
+          for (const target of external
             ? []
             : listDockDropTargets(current.layout.root)) {
             if (target.id === ignoreGroupId) continue;
@@ -264,7 +264,7 @@ export const dock = definePrimitive({
             }
           }
           const rootEl = context.element("root");
-          if (!outside && !hit && current.layout.root === null && rootEl) {
+          if (!external && !hit && current.layout.root === null && rootEl) {
             const rect = rootEl.getBoundingClientRect();
             if (
               x >= rect.left &&
@@ -439,9 +439,16 @@ export const dock = definePrimitive({
         dropZone:
           state.dropTarget?.groupId === part.key ? state.dropTarget.zone : null,
       }),
-      on: {
-        focusin: (event, { key, api }) => api.activateGroup(key, event),
-        pointerdown: (event, { key, api }) => api.activateGroup(key, event),
+      // A panel may be a portal, whose events React sends past the group.
+      bind: (el, part) => {
+        const activate = (event: Event) =>
+          part.api.activateGroup(part.key, event);
+        el.addEventListener("focusin", activate);
+        el.addEventListener("pointerdown", activate);
+        return () => {
+          el.removeEventListener("focusin", activate);
+          el.removeEventListener("pointerdown", activate);
+        };
       },
     }),
     "tab-drag": slot<{ value: string }, { dragging: boolean }>({

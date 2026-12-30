@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { Search01Icon } from "@hugeicons/core-free-icons";
 
 import { Button } from "#components/ui/button.tsx";
 import {
@@ -10,13 +10,14 @@ import {
   CommandList,
   CommandShortcut,
 } from "#components/ui/command.tsx";
-import {} from "#components/ui/command.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { Kbd } from "#components/ui/kbd.tsx";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "#components/ui/popover.tsx";
+import { FileIcon } from "#components/ui/tree.tsx";
 import {
   useShortcuts,
   type WorkspaceCommands,
@@ -30,7 +31,7 @@ import {
 const groups = [
   { id: "file", label: "Actions" },
   { id: "editor", label: "Editor" },
-  { id: "view", label: "Panels" },
+  { id: "view", label: "View" },
 ] as const;
 
 export function ProjectCommandPalette({
@@ -39,22 +40,24 @@ export function ProjectCommandPalette({
   commands: WorkspaceCommands;
 }) {
   const workspace = useWorkspace();
-  const open = useWorkspaceState((state) => state.commandPaletteOpen);
+  const palette = useWorkspaceState((state) => state.palette);
   const projectName = useProject((project) => project.projectName);
   const shortcut = useShortcuts()("palette.open");
 
   return (
     <Popover
-      open={open}
-      onOpenChange={(next) => workspace.update({ commandPaletteOpen: next })}
+      open={palette !== null}
+      onOpenChange={(open) =>
+        workspace.update({ palette: open ? "all" : null })
+      }
     >
       <PopoverTrigger
         aria-label="Command palette"
         title={`Command palette (${shortcut})`}
         render={<Button variant="outline" size="sm" />}
-        className="text-muted-foreground sm:bg-background w-6 px-0 max-sm:border-transparent max-sm:bg-transparent sm:w-full sm:ps-2 sm:pe-0.5"
+        className="text-muted-foreground sm:bg-background max-sm:w-8 max-sm:border-transparent max-sm:bg-transparent max-sm:px-0 max-sm:shadow-none sm:w-full sm:ps-2 sm:pe-1"
       >
-        <Search aria-hidden="true" />
+        <Icon icon={Search01Icon} />
         <span className="min-w-0 flex-1 truncate text-start max-sm:hidden">
           {projectName}
         </span>
@@ -65,35 +68,45 @@ export function ProjectCommandPalette({
         align="center"
         side="bottom"
         // As tall as the trigger, so that the palette opens over it.
-        sideOffset={-24}
+        sideOffset={-28}
         className="w-[min(36rem,calc(100vw-1.5rem))] p-0"
       >
-        <Palette commands={commands} />
+        <Palette
+          key={palette}
+          commands={commands}
+          filesOnly={palette === "files"}
+        />
       </PopoverContent>
     </Popover>
   );
 }
 
-function Palette({ commands }: { commands: WorkspaceCommands }) {
+function Palette({
+  commands,
+  filesOnly,
+}: {
+  commands: WorkspaceCommands;
+  filesOnly: boolean;
+}) {
   const workspace = useWorkspace();
   const nodes = useProject((project) => project.nodes);
   const shortcut = useShortcuts();
   const files = nodes.filter(({ kind }) => kind !== "folder");
 
   function select(run: () => void) {
-    workspace.update({ commandPaletteOpen: false });
+    workspace.update({ palette: null });
     run();
   }
 
   return (
     <Command>
       <CommandInput
-        aria-label="Search commands and files"
-        placeholder="Search"
+        aria-label={filesOnly ? "Search files" : "Search commands and files"}
+        placeholder={filesOnly ? "Open file" : "Search"}
       />
       <CommandEmpty>No results</CommandEmpty>
       <CommandList>
-        {groups.map(({ id, label }) => {
+        {(filesOnly ? [] : groups).map(({ id, label }) => {
           const available = commands.list.filter(
             ({ group, inPalette = true, enabled }) =>
               group === id && inPalette && (!enabled || enabled()),
@@ -124,6 +137,7 @@ function Palette({ commands }: { commands: WorkspaceCommands }) {
                 value={`file:${id}:${path}`}
                 onSelect={() => select(() => workspace.openFile(id, true))}
               >
+                <FileIcon name={path} />
                 <span className="min-w-0 flex-1 truncate">{path}</span>
               </CommandItem>
             ))}

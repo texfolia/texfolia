@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { isAPIError } from "better-auth/api";
 import { env } from "cloudflare:workers";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import * as v from "valibot";
 
 import { formatPrice, topUpUsd } from "#lib/billing/pricing.ts";
@@ -19,7 +19,11 @@ import {
   startPrepaidTopUpCheckout,
   syncOrganizationSeats,
 } from "#lib/server/billing/stripe.ts";
-import { organization, subscription } from "#lib/server/db/schema.ts";
+import {
+  creditEntry,
+  organization,
+  subscription,
+} from "#lib/server/db/schema.ts";
 import {
   listUserOrganizations,
   resolveUserOrganization,
@@ -56,6 +60,18 @@ const loadBilling = createServerFn()
       .select({ stripeCustomerId: organization.stripeCustomerId })
       .from(organization)
       .where(eq(organization.id, active.id));
+    const credits = await db
+      .select()
+      .from(creditEntry)
+      .where(
+        and(
+          eq(creditEntry.accountId, active.id),
+          eq(creditEntry.state, "settled"),
+          ne(creditEntry.kind, "usage"),
+        ),
+      )
+      .orderBy(desc(creditEntry.createdAt))
+      .limit(20);
     const current =
       subscriptions.find(({ status }) => isEntitled(status)) ??
       subscriptions[0];
@@ -72,6 +88,17 @@ const loadBilling = createServerFn()
       cancelAtPeriodEnd: Boolean(current?.cancelAtPeriodEnd),
       isCustomer: Boolean(current?.stripeCustomerId ?? row?.stripeCustomerId),
       balanceUsd: (Number(balanceNanos) / 1e9).toFixed(2),
+      credits: credits.map(({ id, kind, amountNanos, details, createdAt }) => ({
+        id,
+        label:
+          kind === "refund"
+            ? "Refund"
+            : details?.auto
+              ? "Auto-refill"
+              : "Credit added",
+        amountNanos: Number(amountNanos),
+        createdAt: createdAt.toISOString(),
+      })),
       autoRefill: {
         enabled: autoRefill.enabled,
         thresholdUsd: Math.round(autoRefill.thresholdCents / 100),

@@ -20,7 +20,7 @@ export function FilePreview({
 
   if (preview === "image")
     return (
-      <div className="bg-sidebar flex h-full min-h-0 flex-col items-center justify-center overflow-auto p-4">
+      <div className="bg-sidebar flex h-full min-h-0 flex-col items-center justify-center overflow-auto overscroll-none p-4">
         <img
           src={
             path.endsWith(".svg") && content
@@ -42,7 +42,7 @@ export function FilePreview({
 
   if (content !== undefined)
     return (
-      <div className="bg-background h-full overflow-auto p-4">
+      <div className="bg-background h-full overflow-auto overscroll-none p-4">
         <pre
           className={
             preview === "markdown"

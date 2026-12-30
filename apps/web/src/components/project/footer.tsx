@@ -1,13 +1,19 @@
+import {
+  Alert02Icon,
+  CancelCircleIcon,
+  GitBranchIcon,
+  PanelBottomIcon,
+} from "@hugeicons/core-free-icons";
 import { useSelector } from "@tanstack/react-store";
 import { Button } from "@ui-sdk/react/button";
 import { cn } from "cn";
-import { CircleX, GitBranch, PanelBottom, TriangleAlert } from "lucide-react";
 import type { KeyboardEvent } from "react";
 
 import {
   ContextMenu,
   ContextMenuTrigger,
 } from "#components/ui/context-menu.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { ToggleGroup } from "#components/ui/toggle-group.tsx";
 import { Toggle } from "#components/ui/toggle.tsx";
 import {
@@ -89,7 +95,7 @@ export function ProjectFooter({
           className={cn(statusButtonClass, "max-w-48 min-w-0 shrink")}
           onClick={() => commands.run("panel.git")}
         >
-          <GitBranch aria-hidden="true" />
+          <Icon icon={GitBranchIcon} />
           <span className="truncate">{branch}</span>
         </Button>
         <BottomPanelControls />
@@ -129,7 +135,7 @@ function SidebarControls({
   );
   const drop = preview?.side === side ? preview : null;
   const buttons = panels.map((id) => {
-    const Icon = toolIcons[id];
+    const icon = toolIcons[id];
     const { title } = toolPanels[id];
     return (
       <ContextMenu key={id}>
@@ -139,7 +145,7 @@ function SidebarControls({
             data-tool={id}
             data-moving={drop?.id === id ? "" : undefined}
             aria-controls={`sidebar-${side}`}
-            className="aria-pressed:bg-accent aria-pressed:text-foreground h-5 w-6 min-w-0 touch-none rounded-sm px-0 data-moving:pointer-events-none data-moving:absolute data-moving:opacity-0 [&_svg]:size-3.5!"
+            className="aria-pressed:bg-accent aria-pressed:text-foreground touch-none rounded-sm data-moving:pointer-events-none data-moving:absolute data-moving:opacity-0 sm:h-5"
             onPointerEnter={() => preloadToolPanel(id)}
             onFocus={() => preloadToolPanel(id)}
             onKeyDown={openContextMenu}
@@ -150,9 +156,11 @@ function SidebarControls({
                 event.currentTarget,
               )
             }
-            render={<ContextMenuTrigger render={<Toggle value={id} />} />}
+            render={
+              <ContextMenuTrigger render={<Toggle size="xs" value={id} />} />
+            }
           >
-            <Icon aria-hidden="true" />
+            <Icon icon={icon} />
           </TooltipTrigger>
           <TooltipContent side="top">
             {title} ({shortcut(`panel.${id}`)})
@@ -163,7 +171,7 @@ function SidebarControls({
     );
   });
   if (drop) {
-    const Icon = toolIcons[drop.id];
+    const icon = toolIcons[drop.id];
     const source = panels.indexOf(drop.id);
     const index = drop.index + (source >= 0 && source <= drop.index ? 1 : 0);
     buttons.splice(
@@ -175,7 +183,7 @@ function SidebarControls({
         className="bg-primary/15 text-foreground outline-primary pointer-events-none inline-grid h-5 w-6 place-items-center rounded-sm outline -outline-offset-1 outline-dashed [&_svg]:size-3.5"
         aria-hidden="true"
       >
-        <Icon />
+        <Icon icon={icon} />
       </span>,
     );
   }
@@ -219,7 +227,7 @@ function BottomPanelControls() {
   const problems = problemsOf(
     useWorkspaceState((state) => state.diagnosticsByPath),
   );
-  const open = useWorkspaceState((state) => state.bottom.display === "open");
+  const open = useWorkspaceState((state) => state.bottom.open);
   const tab = useWorkspaceState((state) => state.bottom.tab);
   const count = (severity: string) =>
     problems.filter((problem) => problem.severity === severity).length;
@@ -237,13 +245,13 @@ function BottomPanelControls() {
           onClick={() => workspace.toggleBottomPanel("problems")}
           render={<Button />}
         >
-          <CircleX
-            aria-hidden="true"
+          <Icon
+            icon={CancelCircleIcon}
             className={errors ? "text-destructive" : undefined}
           />
           <span>{errors}</span>
-          <TriangleAlert
-            aria-hidden="true"
+          <Icon
+            icon={Alert02Icon}
             className={cn("ms-1", warnings > 0 && "text-warning")}
           />
           <span>{warnings}</span>
@@ -258,17 +266,10 @@ function BottomPanelControls() {
           aria-expanded={open}
           aria-controls={open ? "panel-bottom" : undefined}
           className={statusButtonClass}
-          onPointerDown={(event) =>
-            workspace.dragToolPanel(
-              "problems",
-              event.nativeEvent,
-              event.currentTarget,
-            )
-          }
           onClick={() => workspace.toggleBottomPanel()}
           render={<Button />}
         >
-          <PanelBottom aria-hidden="true" />
+          <Icon icon={PanelBottomIcon} />
         </TooltipTrigger>
         <TooltipContent side="top">
           Toggle bottom panel ({shortcut("view.toggleBottom")})

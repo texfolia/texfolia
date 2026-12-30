@@ -1,14 +1,16 @@
+import { Cancel01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import {
   InputClear,
   InputGroup as InputGroupPrimitive,
 } from "@ui-sdk/react/input";
-import { SearchIcon, XIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 
+import { Icon } from "#components/ui/icon.tsx";
+
+import { Button } from "./ui/button.tsx";
 import {
   InputGroup,
   InputGroupAddon,
-  InputGroupButton,
   InputGroupInput,
 } from "./ui/input-group.tsx";
 
@@ -23,11 +25,14 @@ export function SearchInput({
     <InputGroupPrimitive render={<InputGroup />} className={className}>
       <InputGroupInput {...props} />
       <InputGroupAddon>
-        <SearchIcon aria-hidden="true" />
+        <Icon icon={Search01Icon} />
       </InputGroupAddon>
       <InputGroupAddon align="inline-end">
-        <InputClear aria-label="Clear" render={<InputGroupButton />}>
-          <XIcon aria-hidden="true" />
+        <InputClear
+          aria-label="Clear"
+          render={<Button variant="ghost" size="icon-xs" />}
+        >
+          <Icon icon={Cancel01Icon} />
         </InputClear>
       </InputGroupAddon>
     </InputGroupPrimitive>

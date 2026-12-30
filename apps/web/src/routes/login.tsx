@@ -1,9 +1,9 @@
+import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
 import GitLabIcon from "@iconify-react/thesvg-color/gitlab";
 import GoogleIcon from "@iconify-react/thesvg-color/google";
 import MicrosoftIcon from "@iconify-react/thesvg-color/microsoft";
 import GitHubIcon from "@iconify-react/thesvg/github";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import * as v from "valibot";
 
@@ -12,6 +12,7 @@ import { PlainHeader } from "#components/plain-header.tsx";
 import { Button } from "#components/ui/button.tsx";
 import { Card, CardContent } from "#components/ui/card.tsx";
 import { Field, FieldLabel } from "#components/ui/field.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import {
   InputOTP,
   InputOTPGroup,
@@ -95,8 +96,8 @@ function LoginPage() {
       {/* From a fixed line, so a taller card does not move what is above. */}
       <div className="flex flex-1 items-start justify-center p-6 pt-[max(1.5rem,14dvh)]">
         <div className="w-full max-w-sm">
-          <Card className="py-6 sm:py-7">
-            <CardContent className="sm:px-7">
+          <Card>
+            <CardContent>
               {sentTo ? (
                 <CodeStep email={sentTo} onBack={() => setSentTo("")} />
               ) : (
@@ -189,7 +190,6 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
           <Input
             name="email"
             type="email"
-            className="text-base sm:text-sm"
             placeholder="you@example.com"
             required
             autoComplete="email"
@@ -276,11 +276,11 @@ function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
       <div>
         <Button
           variant="ghost"
-          size="xs"
+          size="sm"
           disabled={pending !== null}
           onClick={onBack}
         >
-          <ArrowLeft aria-hidden="true" />
+          <Icon icon={ArrowLeft02Icon} />
           <span>Change email</span>
         </Button>
       </div>

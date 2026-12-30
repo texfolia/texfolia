@@ -63,8 +63,23 @@ test("a long PDF scrolls, zooms, searches and selects", async ({ page }) => {
   const fitted = await width();
   await page.getByRole("button", { name: "Zoom in" }).click();
   await expect.poll(width).toBeGreaterThan(fitted);
-  await page.getByRole("button", { name: "Fit width" }).click();
+  const fit = async () => {
+    await page.getByRole("button", { name: "Zoom", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Fit width" }).click();
+  };
+  await fit();
   // Page sizes are rounded to whole pixels.
+  await expect
+    .poll(async () => Math.abs((await width()) - fitted))
+    .toBeLessThan(2);
+
+  // Browsers report a trackpad pinch as a wheel with Ctrl held.
+  await pdfPage(1).hover();
+  await page.keyboard.down("Control");
+  for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -5);
+  await page.keyboard.up("Control");
+  await expect.poll(width).toBeGreaterThan(fitted * 1.2);
+  await fit();
   await expect
     .poll(async () => Math.abs((await width()) - fitted))
     .toBeLessThan(2);
@@ -111,12 +126,64 @@ test("a new build keeps the reader's place", async ({ page }) => {
 
   await page.getByRole("tab", { name: "main.tex", exact: true }).click();
   await editor.fill(book.replace("folio9x", "revised9x"));
+  // Counts the frames in which a page that shows has nothing drawn on it.
+  await page.evaluate(() => {
+    const view = document.querySelector('[aria-label="PDF pages"]')!;
+    const seen = { blank: 0, covered: 0 };
+    Object.assign(window, { seen });
+    const look = () => {
+      const { top, bottom } = view.getBoundingClientRect();
+      const shown = [...view.querySelectorAll("[data-page-number]")].filter(
+        (page) => {
+          const box = page.getBoundingClientRect();
+          return box.bottom > top && box.top < bottom;
+        },
+      );
+      const drawn =
+        shown.length > 0 && shown.every((page) => page.querySelector("canvas"));
+      const cover = view.nextElementSibling?.querySelector("canvas");
+      if (cover) seen.covered++;
+      else if (!drawn) seen.blank++;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
   await compile(page);
   await expect(page9).toContainText("revised9x");
+  const seen = () =>
+    page.evaluate(
+      () => (window as unknown as { seen: Record<string, number> }).seen,
+    );
+  expect((await seen()).covered).toBeGreaterThan(0);
+  expect((await seen()).blank).toBe(0);
+  await expect(
+    page.locator('[aria-label="PDF pages"] + [aria-hidden="true"]'),
+  ).toHaveCount(0);
   await expect(number).toHaveValue("9");
   const after = await page9.boundingBox();
   expect(after!.y).toBeCloseTo(before!.y, 0);
   expect(after!.width).toBeCloseTo(before!.width, 0);
+});
+
+test("PDF pages follow the theme until someone chooses", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await createProject(page, "Night", article("Easy on the eyes."));
+  await compile(page);
+  const first = page.getByLabel("PDF page 1", { exact: true });
+  await expect(first).toContainText("Easy on the eyes.");
+  const dark = page.getByRole("button", { name: "Dark pages" });
+  await expect(dark).toHaveAttribute("aria-pressed", "true");
+  await expect(first).not.toHaveCSS("background-color", "rgb(255, 255, 255)");
+
+  await dark.click();
+  await expect(first).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await page.reload();
+  await expect(first).toContainText("Easy on the eyes.");
+  await expect(dark).toHaveAttribute("aria-pressed", "false");
+
+  await dark.click();
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(dark).toHaveAttribute("aria-pressed", "false");
 });
 
 test("a PDF that did not load can be tried again", async ({ page }) => {

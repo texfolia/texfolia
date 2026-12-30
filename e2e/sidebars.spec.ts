@@ -43,7 +43,7 @@ test("each sidebar remembers its selection independently", async ({ page }) => {
   await expect(agent).toHaveAttribute("aria-pressed", "false");
 });
 
-test("a tool keeps its search when moved through the dock and both sidebars", async ({
+test("a tool keeps its search in both sidebars and never becomes a tab", async ({
   page,
 }) => {
   const editor = await createProject(page, "Move panels");
@@ -55,12 +55,13 @@ test("a tool keeps its search when moved through the dock and both sidebars", as
   await search.click();
   await query.fill("section");
   await search.dragTo(dock);
-  const tab = dock.getByRole("tab", { name: "Search", exact: true });
-  await expect(tab).toBeVisible();
-  await expect(search).toHaveCount(0);
-  await expect(query).toHaveValue("section");
-  await tab.dragTo(toggle(right, "Chats"), { targetPosition: { x: 2, y: 8 } });
-  await expect(tab).toHaveCount(0);
+  await expect(search).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    dock.getByRole("tab", { name: "Search", exact: true }),
+  ).toHaveCount(0);
+  await search.dragTo(toggle(right, "Chats"), {
+    targetPosition: { x: 2, y: 8 },
+  });
   await expect(right.getByRole("button").first()).toHaveAccessibleName(
     "Search",
   );
@@ -156,36 +157,37 @@ test("a tool's icon has a menu that moves it, from the keyboard too", async ({
   await expect(right.getByRole("button")).toHaveCount(2);
 });
 
-test("a split tool can return to the sidebar without restarting the editor", async ({
+test("a pane splits in every direction without restarting the editor", async ({
   page,
 }) => {
   const editor = await createProject(page, "Keep the editor");
   const initial = await editor.innerText();
+  const dock = page.getByRole("region", { name: "Workspace dock" });
+  const empty = dock.getByText("Drop a tab here or open a file");
   await editor.click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("Undo this change");
   await expect(editor).toContainText("Undo this change");
-  const left = controls(page, "Left");
-  const dock = page.getByRole("region", { name: "Workspace dock" });
-  const { width } = (await dock.boundingBox())!;
-  await toggle(left, "Search").dragTo(dock, {
-    targetPosition: { x: width - 40, y: 140 },
-  });
-  await expect(
-    dock.getByRole("tab", { name: "Search", exact: true }),
-  ).toBeVisible();
-  await expect(editor).toBeVisible();
-  await expect(
-    page.getByRole("separator", { name: "Resize columns" }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Move Search", exact: true })
-    .press("Enter");
-  await page
-    .getByRole("menuitem", { name: "Move to left sidebar" })
-    .press("Enter");
-  await expect(toggle(left, "Search")).toHaveAttribute("aria-pressed", "true");
-  await expect(editor).toBeVisible();
+
+  const middle = async (locator: Locator) => {
+    const box = (await locator.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  for (const [direction, key, axis, sign] of [
+    ["right", "ControlOrMeta+Backslash", "x", 1],
+    ["left", "ControlOrMeta+Alt+Backslash", "x", -1],
+    ["up", "ControlOrMeta+Alt+Shift+Backslash", "y", -1],
+    ["down", "ControlOrMeta+Shift+Backslash", "y", 1],
+  ] as const) {
+    await editor.click();
+    await page.keyboard.press(key);
+    await expect(empty, direction).toBeVisible();
+    const [pane, text] = [await middle(empty), await middle(editor)];
+    expect(Math.sign(pane[axis] - text[axis]), direction).toBe(sign);
+    await dock.getByRole("button", { name: "Close empty pane" }).click();
+    await expect(empty).toHaveCount(0);
+  }
+
   await editor.focus();
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => editor.innerText()).toBe(initial);
@@ -222,36 +224,24 @@ test("an empty sidebar accepts a drop and restores its moved tool", async ({
   await expect(page.getByRole("tree", { name: "Outline" })).toBeVisible();
 });
 
-test("Problems and Output follow their panel and can return to the bottom", async ({
+test("Problems and Output open at the bottom and remember their tab", async ({
   page,
 }) => {
   await createProject(page, "Diagnostics");
   await page.getByRole("button", { name: "Problems", exact: true }).click();
-  const move = page.getByRole("button", { name: "Move Problems & Output" });
-  await move.click();
-  await page.getByRole("menuitem", { name: "Move to right sidebar" }).click();
-  const right = controls(page, "Right");
-  const moved = toggle(right, "Problems & Output");
-  await expect(moved).toHaveAttribute("aria-pressed", "true");
+  const panel = page.getByRole("region", { name: "Bottom panel" });
+  await expect(panel).toBeVisible();
   await page.getByRole("tab", { name: "Output", exact: true }).click();
-  await expect(
-    page.getByRole("region", { name: "Problems and output" }),
-  ).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole("tab", { name: "Output", selected: true }),
   ).toBeVisible();
-  await moved.click();
   await page.getByRole("button", { name: "Problems", exact: true }).click();
   await expect(
     page.getByRole("tab", { name: /^Problems/, selected: true }),
   ).toBeVisible();
-  await moved.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Move to bottom" }).click();
-  await expect(moved).toHaveCount(0);
-  await expect(
-    page.getByRole("separator", { name: "Resize bottom panel" }),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Problems", exact: true }).click();
+  await expect(panel).toHaveCount(0);
 });
 
 test("the workspace remains usable when browser storage is blocked", async ({

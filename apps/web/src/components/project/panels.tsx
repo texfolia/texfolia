@@ -9,8 +9,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import { PanelToolsHost } from "#components/ui/dock/dock.tsx";
-import { isSidebarTool, sidebarFor } from "#lib/projects/sidebar-layout.ts";
+import { isToolPanelId } from "#lib/projects/dock-layout.ts";
+import { isSidebarTool } from "#lib/projects/sidebar-layout.ts";
 import {
   useProject,
   useWorkspace,
@@ -19,29 +19,27 @@ import {
 
 import { ProjectEditor } from "./file-editor.tsx";
 import { FilePreview } from "./file-preview.tsx";
-import { ProjectPdfPanel } from "./pdf-panel.tsx";
+import { OutputPanel } from "./output-panel.tsx";
 import { ProjectDiffPanel, ProjectToolPanel } from "./tool-panel.tsx";
 
-type Slot = { body: HTMLElement; tools: HTMLElement | null };
-const Slots = createContext<((id: string, slot: Slot | null) => void) | null>(
-  null,
-);
+const Slots = createContext<
+  ((id: string, slot: HTMLElement | null) => void) | null
+>(null);
 
 export function WorkspacePanels({ children }: { children: ReactNode }) {
-  const workspace = useWorkspace();
-  const [slots, setSlots] = useState(() => new Map<string, Slot | null>());
+  const [slots, setSlots] = useState(
+    () => new Map<string, HTMLElement | null>(),
+  );
   const register = useCallback(
-    (id: string, slot: Slot | null) => {
-      const keep =
-        isSidebarTool(id) && sidebarFor(workspace.state.sidebars, id);
+    (id: string, slot: HTMLElement | null) =>
       setSlots((current) => {
         const next = new Map(current);
-        if (slot || keep) next.set(id, slot);
+        // A hidden sidebar panel keeps its state for when it shows again.
+        if (slot || isSidebarTool(id)) next.set(id, slot);
         else next.delete(id);
         return next;
-      });
-    },
-    [workspace],
+      }),
+    [],
   );
   return (
     <Slots value={register}>
@@ -55,41 +53,35 @@ export function WorkspacePanels({ children }: { children: ReactNode }) {
 
 export function PanelSlot({ id }: { id: string }) {
   const register = use(Slots)!;
-  const tools = use(PanelToolsHost) ?? null;
   const attach = useCallback(
     (body: HTMLDivElement | null) => {
       if (!body) return;
-      register(id, { body, tools });
+      register(id, body);
       return () => register(id, null);
     },
-    [register, id, tools],
+    [register, id],
   );
   return <div className="h-full min-h-0" ref={attach} />;
 }
 
-function MountedPanel({ id, slot }: { id: string; slot: Slot | null }) {
+function MountedPanel({ id, slot }: { id: string; slot: HTMLElement | null }) {
   // Changing the portal container remounts the editor and discards its undo history.
   const [host] = useState(() => document.createElement("div"));
-  const body = slot?.body;
   useLayoutEffect(() => {
-    if (!body) return;
+    if (!slot) return;
     host.className = "h-full min-h-0";
-    body.appendChild(host);
+    slot.appendChild(host);
     return () => {
       host.remove();
     };
-  }, [host, body]);
-  return (
-    <PanelToolsHost value={slot?.tools ?? null}>
-      {createPortal(
-        isSidebarTool(id) ? (
-          <ProjectToolPanel id={id} />
-        ) : (
-          <DocumentPanel id={id} />
-        ),
-        host,
-      )}
-    </PanelToolsHost>
+  }, [host, slot]);
+  return createPortal(
+    isToolPanelId(id) ? (
+      <ProjectToolPanel id={id} />
+    ) : (
+      <DocumentPanel id={id} />
+    ),
+    host,
   );
 }
 
@@ -98,7 +90,7 @@ function DocumentPanel({ id }: { id: string }) {
   if (!panel) return null;
   const { component, title, params } = panel;
   if (component === "generated")
-    return <ProjectPdfPanel path={String(params?.path ?? title)} />;
+    return <OutputPanel path={String(params?.path ?? title)} />;
   if (component === "preview")
     return <SourcePreview nodeId={id.replace(/^preview:/, "")} />;
   if (component === "diff")

@@ -1,23 +1,26 @@
 import {
+  ArrowDown02Icon,
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  ArrowUp02Icon,
+  Cancel01Icon,
+  Download01Icon,
+  Moon02Icon,
+  Search01Icon,
+  Sun03Icon,
+  ZoomInIcon,
+  ZoomOutIcon,
+} from "@hugeicons/core-free-icons";
+import {
   Toolbar,
   ToolbarButton as ToolbarButtonPrimitive,
   ToolbarInput,
   ToolbarSeparator,
 } from "@ui-sdk/react/toolbar";
 import {
-  ArrowDown,
-  ArrowUp,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  MoveHorizontal,
-  Search,
-  X,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
-import {
   type ComponentProps,
+  type CSSProperties,
+  Fragment,
   type ReactElement,
   useEffect,
   useEffectEvent,
@@ -26,11 +29,31 @@ import {
 } from "react";
 
 import { Button } from "#components/ui/button.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "#components/ui/dropdown-menu.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { Input } from "#components/ui/input.tsx";
+import { pageThemeProperties } from "#lib/editor/themes/page-theme.ts";
+import { useTheme } from "#lib/editor/themes/theme-context.tsx";
+import { useDarkPdf } from "#lib/projects/pdf-colors.ts";
 
-import type { PdfPages, PdfTarget, PdfView } from "./pdf-pages.ts";
+import type { PdfPages, PdfTarget, PdfView, PdfZoom } from "./pdf-pages.ts";
 
 import styles from "./pdf-viewer.module.css";
+
+const zooms: { label: string; zoom: PdfZoom }[] = [
+  { label: "Fit width", zoom: "page-width" },
+  { label: "Fit page", zoom: "page-fit" },
+  ...[0.5, 0.75, 1, 1.25, 1.5, 2].map((zoom) => ({
+    label: `${zoom * 100}%`,
+    zoom,
+  })),
+];
 
 export function PdfViewer({
   url,
@@ -47,16 +70,19 @@ export function PdfViewer({
   onLocate?: (page: number, x: number, y: number) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
+  const [dark, setDark] = useDarkPdf();
+  const latestDark = useRef(dark);
+  const pageColor = pageThemeProperties(useTheme().dark)["--card"];
   const pages = useRef<PdfPages | null>(null);
   const latestTarget = useRef(target);
   const opened = useEffectEvent(() => onOpen?.());
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [finding, setFinding] = useState(false);
-  const [{ page, pageCount, fitsWidth, matches }, setView] = useState<PdfView>({
+  const [{ page, pageCount, scale, matches }, setView] = useState<PdfView>({
     page: 1,
     pageCount: 0,
-    fitsWidth: true,
+    scale: 1,
     matches: null,
   });
 
@@ -64,6 +90,11 @@ export function PdfViewer({
     latestTarget.current = target;
     pages.current?.setTarget(target);
   }, [target]);
+
+  useEffect(() => {
+    latestDark.current = dark;
+    pages.current?.setDark(dark);
+  }, [dark]);
 
   useEffect(() => {
     if (!url) return;
@@ -80,6 +111,7 @@ export function PdfViewer({
             fail,
           );
           pages.current.setTarget(latestTarget.current);
+          pages.current.setDark(latestDark.current);
         }
         await pages.current.open(url, replaced.signal);
         if (replaced.signal.aborted) return;
@@ -102,12 +134,16 @@ export function PdfViewer({
 
   return (
     <div
-      className="bg-secondary flex h-full min-h-0 flex-1 flex-col"
+      className="bg-background flex h-full min-h-0 flex-1 flex-col"
       onKeyDown={(event) => {
-        if (!pageCount || event.key !== "f") return;
-        if (!event.metaKey && !event.ctrlKey) return;
+        if (!pageCount || (!event.metaKey && !event.ctrlKey)) return;
+        if (event.key === "f") setFinding(true);
+        else if (event.key === "=" || event.key === "+")
+          pages.current?.zoomIn();
+        else if (event.key === "-") pages.current?.zoomOut();
+        else if (event.key === "0") pages.current?.zoomTo("page-width");
+        else return;
         event.preventDefault();
-        setFinding(true);
       }}
     >
       <Toolbar
@@ -119,7 +155,7 @@ export function PdfViewer({
           disabled={page <= 1}
           onClick={() => pages.current?.goToPage(page - 1)}
         >
-          <ChevronLeft aria-hidden="true" />
+          <Icon icon={ArrowLeft01Icon} />
         </ToolbarButton>
         <PageInput
           page={page}
@@ -134,7 +170,7 @@ export function PdfViewer({
           disabled={page >= pageCount}
           onClick={() => pages.current?.goToPage(page + 1)}
         >
-          <ChevronRight aria-hidden="true" />
+          <Icon icon={ArrowRight01Icon} />
         </ToolbarButton>
         <ToolbarSeparator className="bg-border mx-1 h-4 w-px shrink-0" />
         <ToolbarButton
@@ -142,23 +178,41 @@ export function PdfViewer({
           disabled={!pageCount}
           onClick={() => pages.current?.zoomOut()}
         >
-          <ZoomOut aria-hidden="true" />
+          <Icon icon={ZoomOutIcon} />
         </ToolbarButton>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <ToolbarButtonPrimitive
+                render={<Button variant="ghost" size="xs" />}
+              />
+            }
+            aria-label="Zoom"
+            className="min-w-12 px-1 tabular-nums"
+            disabled={!pageCount}
+          >
+            {Math.round(scale * 100)}%
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-auto">
+            {zooms.map(({ label, zoom }) => (
+              <Fragment key={label}>
+                {zoom === 0.5 && <DropdownMenuSeparator />}
+                <DropdownMenuItem
+                  value={label}
+                  onSelect={() => pages.current?.zoomTo(zoom)}
+                >
+                  {label}
+                </DropdownMenuItem>
+              </Fragment>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         <ToolbarButton
           aria-label="Zoom in"
           disabled={!pageCount}
           onClick={() => pages.current?.zoomIn()}
         >
-          <ZoomIn aria-hidden="true" />
-        </ToolbarButton>
-        <ToolbarButton
-          aria-label="Fit width"
-          aria-pressed={fitsWidth}
-          className="aria-pressed:bg-muted aria-pressed:text-foreground"
-          disabled={!pageCount}
-          onClick={() => pages.current?.fitWidth()}
-        >
-          <MoveHorizontal aria-hidden="true" />
+          <Icon icon={ZoomInIcon} />
         </ToolbarButton>
         <ToolbarSeparator className="bg-border mx-1 h-4 w-px shrink-0" />
         <ToolbarButton
@@ -166,14 +220,21 @@ export function PdfViewer({
           disabled={!pageCount}
           onClick={() => setFinding(true)}
         >
-          <Search aria-hidden="true" />
+          <Icon icon={Search01Icon} />
+        </ToolbarButton>
+        <ToolbarButton
+          aria-label="Dark pages"
+          aria-pressed={dark}
+          onClick={() => setDark(!dark)}
+        >
+          <Icon icon={dark ? Sun03Icon : Moon02Icon} />
         </ToolbarButton>
         {url && (
           <ToolbarButton
             render={<a href={url} download={downloadName} />}
             aria-label="Download PDF"
           >
-            <Download aria-hidden="true" />
+            <Icon icon={Download01Icon} />
           </ToolbarButton>
         )}
       </Toolbar>
@@ -187,7 +248,13 @@ export function PdfViewer({
           }}
         />
       )}
-      <div className="relative min-h-0 flex-1">
+      <div
+        className="relative min-h-0 flex-1 overflow-hidden"
+        data-dark-pages={dark ? "" : undefined}
+        style={
+          dark ? ({ "--pdf-page": pageColor } as CSSProperties) : undefined
+        }
+      >
         <div
           ref={container}
           role="region"
@@ -208,7 +275,7 @@ export function PdfViewer({
           {/* The first page of an A4 document, which is LaTeX's default here. */}
           {url && !failed && !pageCount && (
             <div
-              className="bg-muted absolute inset-x-5 top-0 aspect-[595/842] animate-pulse"
+              className="bg-muted absolute inset-x-5 top-3 aspect-[595/842] animate-pulse"
               aria-busy="true"
             />
           )}
@@ -216,7 +283,7 @@ export function PdfViewer({
         {failed ? (
           <div
             role="alert"
-            className="bg-secondary absolute inset-0 flex flex-col items-center gap-3 p-8 text-xs"
+            className="bg-background absolute inset-0 flex flex-col items-center gap-3 p-8 text-xs"
           >
             <p className="text-destructive">Could not show this PDF.</p>
             <Button
@@ -247,7 +314,7 @@ function ToolbarButton({
 }) {
   return (
     <ToolbarButtonPrimitive
-      render={<Button variant="ghost" size="icon-sm" render={render} />}
+      render={<Button variant="ghost" size="icon-xs" render={render} />}
       {...props}
     />
   );
@@ -304,7 +371,7 @@ function FindBar({
     <div
       role="search"
       aria-label="Find in PDF"
-      className="bg-sidebar flex items-center gap-1 border-b p-1.5"
+      className="flex items-center gap-1 border-b p-1.5"
       onKeyDown={(event) => {
         if (event.key === "Escape") close();
       }}
@@ -333,27 +400,27 @@ function FindBar({
       </output>
       <Button
         variant="ghost"
-        size="icon-sm"
+        size="icon-xs"
         aria-label="Previous match"
         onClick={() => onFind(query, "previous")}
       >
-        <ArrowUp aria-hidden="true" />
+        <Icon icon={ArrowUp02Icon} />
       </Button>
       <Button
         variant="ghost"
-        size="icon-sm"
+        size="icon-xs"
         aria-label="Next match"
         onClick={() => onFind(query, "next")}
       >
-        <ArrowDown aria-hidden="true" />
+        <Icon icon={ArrowDown02Icon} />
       </Button>
       <Button
         variant="ghost"
-        size="icon-sm"
+        size="icon-xs"
         aria-label="Close find"
         onClick={close}
       >
-        <X aria-hidden="true" />
+        <Icon icon={Cancel01Icon} />
       </Button>
     </div>
   );

@@ -28,7 +28,7 @@ import { Input } from "#components/ui/input.tsx";
 import { authClient, authData } from "#lib/auth-client.ts";
 import { viewerQuery } from "#lib/settings/viewer.functions.ts";
 
-export const Route = createFileRoute("/_app/settings/account")({
+export const Route = createFileRoute("/settings/account")({
   head: () => ({ meta: [{ title: "Account | Texfolia" }] }),
   component: AccountPage,
 });
@@ -153,7 +153,9 @@ function AccountPage() {
         >
           <AlertDialog>
             <AlertDialogTrigger
-              render={<Button variant="destructive">Delete account</Button>}
+              render={
+                <Button variant="destructive-outline">Delete account</Button>
+              }
             />
             <AlertDialogContent>
               <AlertDialogHeader>

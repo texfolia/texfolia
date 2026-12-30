@@ -23,7 +23,7 @@ import {
   useSettingsChange,
 } from "#lib/settings/viewer.functions.ts";
 
-export const Route = createFileRoute("/_app/settings/ai")({
+export const Route = createFileRoute("/settings/ai")({
   head: () => ({ meta: [{ title: "AI | Texfolia" }] }),
   component: AiPage,
 });
@@ -98,7 +98,7 @@ function AiPage() {
           {actionOptions.map(({ value: action, label }) => (
             <div
               key={action}
-              className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-2.5"
+              className="flex flex-wrap items-center justify-between gap-3 border-t px-6 py-2.5"
             >
               <span className="text-sm">{label}</span>
               <OptionSelect

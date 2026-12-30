@@ -1,6 +1,7 @@
 import { type ComponentType, Suspense } from "react";
 
 import { lazyPart } from "#components/lazy-part.tsx";
+import { Loading } from "#components/loading.tsx";
 import type { ToolPanelId } from "#lib/projects/dock-layout.ts";
 import { useWorkspaceState } from "#lib/projects/workspace-context.ts";
 
@@ -51,10 +52,8 @@ function SelectedAgentThread() {
 }
 
 const loading = (
-  <div className="bg-background flex h-full min-h-0 flex-col">
-    <p className="text-muted-foreground p-2 text-xs" role="status">
-      Loading…
-    </p>
+  <div className="bg-background h-full">
+    <Loading />
   </div>
 );
 

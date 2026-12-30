@@ -1,12 +1,12 @@
 import {
-  Eye,
-  Files,
-  FileText,
-  LayoutGrid,
-  type LucideIcon,
-  Play,
-  Sparkles,
-} from "lucide-react";
+  File02Icon,
+  Files01Icon,
+  GridViewIcon,
+  PanelBottomIcon,
+  PlayIcon,
+  SparklesIcon,
+  ViewIcon,
+} from "@hugeicons/core-free-icons";
 
 import { Button } from "#components/ui/button.tsx";
 import {
@@ -17,6 +17,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "#components/ui/dropdown-menu.tsx";
+import { Icon, type IconSvgElement } from "#components/ui/icon.tsx";
 import { compileProject } from "#lib/projects/build.ts";
 import {
   useActiveFile,
@@ -39,12 +40,13 @@ import { ProjectBottomPanel } from "./problems-panel.tsx";
 import { toolIcons } from "./tool-menu.tsx";
 import { ProjectDiffPanel, ProjectToolPanel } from "./tool-panel.tsx";
 
-const primaryPages: { id: MobilePage; label: string; Icon: LucideIcon }[] = [
-  { id: "files", label: "Files", Icon: Files },
-  { id: "editor", label: "Editor", Icon: FileText },
-  { id: "pdf", label: "PDF", Icon: Eye },
-  { id: "agent", label: "Agent", Icon: Sparkles },
-];
+const primaryPages: { id: MobilePage; label: string; icon: IconSvgElement }[] =
+  [
+    { id: "files", label: "Files", icon: Files01Icon },
+    { id: "editor", label: "Editor", icon: File02Icon },
+    { id: "pdf", label: "PDF", icon: ViewIcon },
+    { id: "agent", label: "Agent", icon: SparklesIcon },
+  ];
 
 const secondaryPages = [
   { id: "search", label: "Search" },
@@ -105,7 +107,7 @@ export function ProjectMobileWorkspace() {
             aria-label="Workspace panels"
             className="bg-popover/92 pointer-events-auto flex w-full max-w-sm items-center gap-1 rounded-2xl border p-1 shadow-lg backdrop-blur-lg"
           >
-            {primaryPages.map(({ id, label, Icon }) => (
+            {primaryPages.map(({ id, label, icon }) => (
               <button
                 key={id}
                 type="button"
@@ -114,7 +116,7 @@ export function ProjectMobileWorkspace() {
                 aria-current={page === id ? "page" : undefined}
                 onClick={() => open(id)}
               >
-                <Icon aria-hidden="true" />
+                <Icon icon={icon} />
                 <span className="max-w-full truncate">{label}</span>
               </button>
             ))}
@@ -124,7 +126,7 @@ export function ProjectMobileWorkspace() {
                 data-active={secondary ? "" : undefined}
                 aria-label="More panels"
               >
-                <LayoutGrid aria-hidden="true" />
+                <Icon icon={GridViewIcon} />
                 <span className="max-w-full truncate">
                   {secondary?.label ?? "More"}
                 </span>
@@ -133,19 +135,15 @@ export function ProjectMobileWorkspace() {
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>Panels</DropdownMenuLabel>
                   {secondaryPages.map(({ id, label }) => {
-                    const Icon = id === "problems" ? null : toolIcons[id];
+                    const icon =
+                      id === "problems" ? PanelBottomIcon : toolIcons[id];
                     return (
                       <DropdownMenuItem
                         key={id}
                         value={id}
                         onSelect={() => open(id)}
                       >
-                        {Icon && (
-                          <Icon
-                            aria-hidden="true"
-                            className="size-3.5 opacity-75"
-                          />
-                        )}
+                        <Icon icon={icon} className="size-3.5 opacity-75" />
                         <span>
                           {label}
                           {id === "problems" && <ProblemCount />}
@@ -204,7 +202,7 @@ function PdfPage() {
         disabled={!canWrite}
         onClick={() => void compileProject(workspace)}
       >
-        <Play aria-hidden="true" fill="currentColor" />
+        <Icon icon={PlayIcon} fill="currentColor" />
         <span>Compile</span>
       </Button>
     </div>

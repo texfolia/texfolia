@@ -1,39 +1,75 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { desc, eq } from "drizzle-orm";
 
+import { nanosPerUsd } from "#lib/billing/pricing.ts";
+import { toCsv } from "#lib/csv.ts";
 import { RequestError } from "#lib/request-error.ts";
-import { creditEntry } from "#lib/server/db/schema.ts";
+import { startOfCurrentBillingMonth } from "#lib/server/billing/ledger.ts";
 import { resolveUserOrganization } from "#lib/server/organizations.ts";
 import { requireUser } from "#lib/server/projects/request.ts";
+import { listUsageEntries } from "#lib/server/usage.ts";
+import { monthKey, monthOfKey, monthPattern } from "#lib/usage-month.ts";
 
 export const Route = createFileRoute("/api/usage/export")({
   server: {
     handlers: {
       GET: async ({ context, request }) => {
-        const { id: userId } = requireUser(context);
-        const org = await resolveUserOrganization(
+        const { id: viewerId } = requireUser(context);
+        const { searchParams } = new URL(request.url);
+        const organization = await resolveUserOrganization(
           context.db,
-          userId,
-          new URL(request.url).searchParams.get("organizationId"),
+          viewerId,
+          searchParams.get("organizationId"),
         );
-        if (!org) throw new RequestError(403, "Forbidden");
+        if (!organization) throw new RequestError(403, "Forbidden");
+        const requested = searchParams.get("month");
+        if (requested && !monthPattern.test(requested))
+          throw new RequestError(400, "Enter a month like 2026-12.");
+        const month = requested
+          ? monthOfKey(requested)
+          : startOfCurrentBillingMonth();
 
-        const rows = await context.db
-          .select()
-          .from(creditEntry)
-          .where(eq(creditEntry.accountId, org.id))
-          .orderBy(desc(creditEntry.createdAt))
-          .limit(500);
-
-        const header = "id,created_at,kind,meter,state,amount_nanos,units";
-        const lines = rows.map(
-          (r) =>
-            `${r.id},${r.createdAt.toISOString()},${r.kind},${r.meter ?? ""},${r.state},${r.amountNanos.toString()},${r.units?.toString() ?? ""}`,
+        const entries = await listUsageEntries(
+          context.db,
+          {
+            organizationId: organization.id,
+            viewerId,
+            canManage:
+              organization.role === "owner" || organization.role === "admin",
+            month,
+          },
+          { limit: 50_000 },
         );
-        return new Response([header, ...lines].join("\n"), {
+        const usd = (nanos: number) => (nanos / nanosPerUsd).toFixed(6);
+        const csv = toCsv([
+          [
+            "Time",
+            "Type",
+            "Project",
+            "Chat",
+            "Model",
+            "Person",
+            "Tokens",
+            "Compile seconds",
+            "Cost (USD)",
+            "From prepaid credit (USD)",
+          ],
+          ...entries.map((entry) => [
+            entry.createdAt,
+            entry.meter === "ai" ? "AI" : "Compile",
+            entry.project.name,
+            entry.chat,
+            entry.model,
+            entry.person,
+            entry.meter === "ai" ? entry.units : null,
+            entry.meter === "compile" ? entry.units : null,
+            usd(entry.costNanos),
+            usd(entry.prepaidNanos),
+          ]),
+        ]);
+        return new Response(csv, {
           headers: {
             "Content-Type": "text/csv; charset=utf-8",
-            "Content-Disposition": 'attachment; filename="texfolia-usage.csv"',
+            "Content-Disposition": `attachment; filename="texfolia-usage-${monthKey(month)}.csv"`,
           },
         });
       },

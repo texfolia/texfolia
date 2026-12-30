@@ -1,7 +1,9 @@
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { useSelector } from "@tanstack/react-store";
-import { ChevronRight } from "lucide-react";
 
+import { Loading } from "#components/loading.tsx";
 import { Badge } from "#components/ui/badge.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import {
   Tree,
   TreeGroup,
@@ -24,11 +26,15 @@ export function ProjectOutlinePanel() {
 
   return (
     <div className="bg-background flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1 overflow-auto p-2">
+      <div className="min-h-0 flex-1 overflow-auto overscroll-none">
         {outline.length === 0 ? (
-          <p className="text-muted-foreground p-2 text-xs">
-            {loading ? "Loading…" : "No headings"}
-          </p>
+          loading ? (
+            <Loading className="px-3" />
+          ) : (
+            <p className="text-muted-foreground px-3 py-2 text-xs">
+              No headings
+            </p>
+          )
         ) : (
           <Tree aria-label="Outline">
             <OutlineItems entries={outline} />
@@ -47,11 +53,9 @@ function OutlineItems({ entries }: { entries: OutlineEntry[] }) {
     return (
       <TreeItem key={id} value={id} branch={hasChildren}>
         <TreeItemLabel onClick={() => workspace.revealSource(path, line)}>
-          {hasChildren && (
-            <TreeItemIndicator>
-              <ChevronRight aria-hidden="true" />
-            </TreeItemIndicator>
-          )}
+          <TreeItemIndicator>
+            {hasChildren && <Icon icon={ArrowRight01Icon} />}
+          </TreeItemIndicator>
           <span className={treeStyles.label}>{title}</span>
           <Badge variant="secondary">L{line}</Badge>
         </TreeItemLabel>

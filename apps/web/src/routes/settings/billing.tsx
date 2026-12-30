@@ -7,10 +7,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import type { FormEvent, ReactNode } from "react";
 import * as v from "valibot";
 
+import { LocalDate } from "#components/local-date.tsx";
 import { Message, Notice } from "#components/message.tsx";
 import {
   scopeLinkClass,
   ScopeLinks,
+  SettingsItem,
   SettingsPage,
   SettingsSection,
 } from "#components/settings/settings-ui.tsx";
@@ -25,10 +27,10 @@ import {
   saveAutoRefill,
   syncSeats,
 } from "#lib/billing/billing.functions.ts";
-import { topUpUsd } from "#lib/billing/pricing.ts";
+import { formatUsdFromNanos, topUpUsd } from "#lib/billing/pricing.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 
-export const Route = createFileRoute("/_app/settings/billing")({
+export const Route = createFileRoute("/settings/billing")({
   validateSearch: v.object({
     organizationId: v.optional(v.fallback(v.string(), "")),
   }),
@@ -193,6 +195,23 @@ function BillingDetails({ billing }: { billing: Billing }) {
             />
           </div>
         </>
+      )}
+
+      {billing.credits.length > 0 && (
+        <SettingsSection title="Credit history" flush>
+          {billing.credits.map(({ id, label, amountNanos, createdAt }) => (
+            <SettingsItem
+              key={id}
+              title={label}
+              detail={<LocalDate value={createdAt} />}
+            >
+              <span className="text-sm tabular-nums">
+                {amountNanos < 0 && "−"}
+                {formatUsdFromNanos(Math.abs(amountNanos))}
+              </span>
+            </SettingsItem>
+          ))}
+        </SettingsSection>
       )}
     </SettingsPage>
   );

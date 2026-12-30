@@ -1,4 +1,13 @@
 import {
+  ArrowUp02Icon,
+  Cancel01Icon,
+  PlusSignIcon,
+  SlidersHorizontalIcon,
+  SparklesIcon,
+  StopIcon,
+  Undo02Icon,
+} from "@hugeicons/core-free-icons";
+import {
   fetchServerSentEvents,
   type UIMessage,
   useChat,
@@ -8,16 +17,6 @@ import {
   createScrollAreaController,
   ScrollAreaContent,
 } from "@ui-sdk/react/scroll-area";
-import {
-  ArrowUp,
-  FileText,
-  Plus,
-  SlidersHorizontal,
-  Sparkles,
-  Square,
-  Undo2,
-  X,
-} from "lucide-react";
 import {
   type FormEvent,
   Fragment,
@@ -33,15 +32,12 @@ import {
 } from "react";
 
 import { ConfirmDialog } from "#components/confirm-dialog.tsx";
+import { Loading } from "#components/loading.tsx";
 import { Notice } from "#components/message.tsx";
 import { OptionSelect, optionsOf } from "#components/option-select.tsx";
 import { Button } from "#components/ui/button.tsx";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "#components/ui/collapsible.tsx";
 import { Field, FieldLabel } from "#components/ui/field.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import {
   InputGroup,
   InputGroupAddon,
@@ -61,6 +57,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "#components/ui/select.tsx";
+import { FileIcon } from "#components/ui/tree.tsx";
 import {
   type TriggerDefinition,
   TriggerMenu,
@@ -106,6 +103,7 @@ import {
 
 import { AgentApproval } from "./agent-approval.tsx";
 import { AgentMarkdown } from "./agent-markdown.tsx";
+import { AgentStep } from "./agent-step.tsx";
 
 const modes = { edit: "Edit", review: "Review", research: "Research" };
 const visibilities = { private: "Private", shared: "Shared with project" };
@@ -236,38 +234,41 @@ export function AgentPanel({ threadId }: { threadId: string }) {
         <ScrollAreaContent>
           <ol aria-label="Chat messages" className="flex flex-col gap-3 p-3">
             {chat.isHydrating && (
-              <li
-                className="text-muted-foreground flex items-center gap-1.5 px-1 text-[0.6875rem] font-medium"
-                role="status"
-              >
-                Loading…
+              <li>
+                <Loading className="px-1 py-0" />
               </li>
             )}
-            {chat.messages
-              .filter(({ role }) => role !== "system")
-              .map((message, index, { length }) => (
-                <Fragment key={message.id}>
-                  <ChatMessage
-                    message={message}
-                    isRunning={chat.isLoading && index === length - 1}
-                    waitingFor={waitingFor}
-                    changes={changes}
-                    onRevert={canRevert ? revert : undefined}
-                  />
-                  <RevertReply
-                    changeIds={replies.get(message.id)}
-                    changes={changes}
-                    onRevert={revert}
-                  />
-                </Fragment>
-              ))}
+            {messages.filter(isShown).map((message, index, { length }) => (
+              <Fragment key={message.id}>
+                <ChatMessage
+                  message={message}
+                  isRunning={chat.isLoading && index === length - 1}
+                  waitingFor={waitingFor}
+                  changes={changes}
+                  onRevert={canRevert ? revert : undefined}
+                />
+                <RevertReply
+                  changeIds={replies.get(message.id)}
+                  changes={changes}
+                  onRevert={revert}
+                />
+              </Fragment>
+            ))}
+            {chat.isLoading && isBetweenSteps(messages.at(-1)) && (
+              <li
+                className="text-muted-foreground px-1 text-xs/relaxed"
+                role="status"
+              >
+                Working…
+              </li>
+            )}
           </ol>
         </ScrollAreaContent>
       </ScrollArea>
 
       {approvals.length > 0 && (
         <div
-          className="flex max-h-3/5 shrink-0 flex-col gap-2 overflow-y-auto border-t px-3 py-2.5"
+          className="flex max-h-3/5 shrink-0 flex-col gap-2 overflow-y-auto overscroll-none border-t px-3 py-2.5"
           aria-label="Approvals"
           role="group"
         >
@@ -314,7 +315,7 @@ export function AgentPanel({ threadId }: { threadId: string }) {
           title="New chat"
           onClick={() => workspace.selectAgentThread()}
         >
-          <Plus aria-hidden="true" />
+          <Icon icon={PlusSignIcon} />
         </Button>
         <ChatSettingsForm
           settings={settings}
@@ -397,13 +398,13 @@ function ChatSettingsForm({
           title="Chat settings"
           render={<Button variant="ghost" size="icon-xs" />}
         >
-          <SlidersHorizontal aria-hidden="true" />
+          <Icon icon={SlidersHorizontalIcon} />
         </PopoverTrigger>
         <PopoverContent
           aria-label="Chat settings"
           align="start"
           side="top"
-          className="w-72 gap-4 p-4"
+          className="flex w-72 flex-col gap-4"
         >
           <Field>
             <FieldLabel>Title</FieldLabel>
@@ -436,7 +437,7 @@ function ChatSettingsForm({
           <AccessField disabled={accessDisabled} />
           <div className="flex justify-between gap-2">
             <Button
-              variant="destructive"
+              variant="destructive-outline"
               disabled={!canSave}
               onClick={() => setIsDeleting(true)}
             >
@@ -478,29 +479,17 @@ const ChatMessage = memo(function ChatMessage({
 }) {
   return (
     <li
-      className="group/message flex flex-col gap-1.5 data-[role=user]:items-end"
+      className="group/message flex flex-col data-[role=user]:items-end"
       data-role={role}
     >
-      <div className="text-muted-foreground flex items-center gap-1.5 px-1 text-[0.6875rem] font-medium">
-        <span>{role === "user" ? "You" : "Agent"}</span>
-      </div>
+      <span className="sr-only">{role === "user" ? "You" : "Agent"}</span>
       <div className="group-data-[role=user]/message:bg-primary group-data-[role=user]/message:text-primary-foreground max-w-full text-xs/relaxed wrap-break-word whitespace-pre-wrap group-data-[role=assistant]/message:px-1 group-data-[role=user]/message:max-w-[90%] group-data-[role=user]/message:rounded-lg group-data-[role=user]/message:px-3 group-data-[role=user]/message:py-2">
         {parts.map((part, index) => {
           if (part.type === "thinking")
             return (
-              <div
-                key={index}
-                className="bg-muted mb-2 overflow-hidden rounded-md border"
-              >
-                <Collapsible>
-                  <CollapsibleTrigger>Reasoning</CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <div className="text-muted-foreground border-t px-2.5 py-2 font-mono text-xs/normal whitespace-pre-wrap">
-                      {part.content}
-                    </div>
-                  </CollapsibleContent>
-                </Collapsible>
-              </div>
+              <AgentStep key={index} label="Reasoning">
+                {part.content}
+              </AgentStep>
             );
           if (part.type === "text")
             return role === "user" ? (
@@ -522,14 +511,11 @@ const ChatMessage = memo(function ChatMessage({
           const made = changes?.find(({ id }) => id === changeId);
           return (
             <Fragment key={part.id}>
-              <details>
-                <summary>
-                  {part.name.replaceAll("_", " ")} · {status}
-                </summary>
-                {result && (
-                  <pre className="break-all whitespace-pre-wrap">{result}</pre>
-                )}
-              </details>
+              <AgentStep
+                label={`${part.name.replaceAll("_", " ")} · ${status}`}
+              >
+                {result}
+              </AgentStep>
               {made && (
                 <div className="flex min-h-6 items-center gap-2 text-xs">
                   <span className="min-w-0 font-mono wrap-anywhere">
@@ -547,7 +533,7 @@ const ChatMessage = memo(function ChatMessage({
                         data-agent-confirm=""
                         onClick={() => onRevert([made.id])}
                       >
-                        <Undo2 aria-hidden="true" />
+                        <Icon icon={Undo02Icon} />
                         <span>Revert</span>
                       </Button>
                     )
@@ -585,11 +571,29 @@ function RevertReply({
         data-agent-confirm=""
         onClick={() => onRevert(standing)}
       >
-        <Undo2 aria-hidden="true" />
+        <Icon icon={Undo02Icon} />
         <span>Revert all {standing.length} changes</span>
       </Button>
     </li>
   );
+}
+
+/** An answer has no parts yet when it starts, and never gets any when it fails. */
+function isShown({ role, parts }: UIMessage) {
+  return (
+    role !== "system" &&
+    parts.some(
+      (part) =>
+        part.type === "tool-call" ||
+        ((part.type === "text" || part.type === "thinking") && part.content),
+    )
+  );
+}
+
+/** Whether nothing in the chat shows that the agent is at work. */
+function isBetweenSteps(last: UIMessage | undefined) {
+  if (last?.role !== "assistant" || !isShown(last)) return true;
+  return last.parts.at(-1)?.type === "tool-result";
 }
 
 function resultOf(parts: UIMessage["parts"], toolCallId: string) {
@@ -620,16 +624,13 @@ function ModelSelect({
       disabled={disabled || models.length === 0}
     >
       <SelectTrigger
+        size="xs"
         aria-label="Agent model"
-        className="text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted shrink border-transparent bg-transparent px-1.5 dark:bg-transparent"
+        className="text-muted-foreground hover:bg-accent hover:text-foreground dark:hover:bg-accent w-fit min-w-0 border-transparent bg-transparent shadow-none before:hidden dark:bg-transparent"
       >
         <SelectValue
           placeholder={
-            isPending
-              ? "Loading…"
-              : models.length
-                ? "Default model"
-                : "No models"
+            isPending || models.length ? "Default model" : "No models"
           }
         />
       </SelectTrigger>
@@ -732,7 +733,7 @@ function Composer({
           <InputGroupAddon align="block-start">
             <ul
               aria-label="About"
-              className="flex max-h-24 flex-wrap gap-1 overflow-y-auto"
+              className="flex max-h-24 flex-wrap gap-1 overflow-y-auto overscroll-none"
             >
               {context.map((item) => {
                 const label = contextLabel(item);
@@ -759,7 +760,7 @@ function Composer({
                         })
                       }
                     >
-                      <X aria-hidden="true" />
+                      <Icon icon={Cancel01Icon} />
                     </Button>
                   </li>
                 );
@@ -776,7 +777,7 @@ function Composer({
             rows={3}
             aria-label="Message"
             placeholder="Ask anything"
-            className="max-h-48 min-h-14"
+            className="max-h-48"
             onKeyDown={onKeyDown}
           />
         </Mentions>
@@ -785,22 +786,22 @@ function Composer({
           {onStop ? (
             <Button
               type="button"
-              size="icon-sm"
+              size="icon-xs"
               variant="outline"
               aria-label="Stop"
               disabled={disabled}
               onClick={onStop}
             >
-              <Square aria-hidden="true" fill="currentColor" />
+              <Icon icon={StopIcon} fill="currentColor" />
             </Button>
           ) : (
             <Button
               type="submit"
-              size="icon-sm"
+              size="icon-xs"
               aria-label="Send message"
               disabled={!canSend || !hasMessage}
             >
-              <ArrowUp aria-hidden="true" />
+              <Icon icon={ArrowUp02Icon} />
             </Button>
           )}
         </InputGroupAddon>
@@ -844,7 +845,11 @@ function Mentions({ children }: { children: ReactElement }) {
             (items as TriggerMenuDataItem[]).map(({ value }) => (
               <TriggerMenuItem key={value} value={value} label={value}>
                 <TriggerMenuItemIcon>
-                  {trigger === "/" ? <Sparkles /> : <FileText />}
+                  {trigger === "/" ? (
+                    <Icon icon={SparklesIcon} />
+                  ) : (
+                    <FileIcon name={value} />
+                  )}
                 </TriggerMenuItemIcon>
                 {value}
               </TriggerMenuItem>

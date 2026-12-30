@@ -29,18 +29,13 @@ import {
   restoreDockLayout,
   toolPanel,
 } from "./dock-layout.ts";
-import {
-  defaultBottom,
-  defaultSidebars,
-  moveTool,
-  reconcileSidebars,
-} from "./sidebar-layout.ts";
+import { defaultBottom, defaultSidebars, moveTool } from "./sidebar-layout.ts";
 
 function workspace(layout: DockLayout) {
   return {
     bottom: defaultBottom,
     layout,
-    sidebars: reconcileSidebars(defaultSidebars(), layout),
+    sidebars: defaultSidebars(),
   };
 }
 
@@ -129,8 +124,8 @@ describe("dock layout persistence", () => {
       expect(restoredA.root.sizes.map(Math.round)).toEqual([35, 65]);
     }
 
-    // Layout B: agent on left, notes + markdown preview split on right.
-    let layoutB = addDockPanel(createEmptyDockLayout(), toolPanel("agent"));
+    // Layout B: source on left, notes + markdown preview split on right.
+    let layoutB = addDockPanel(createEmptyDockLayout(), filePanel(mainFile));
     layoutB = addDockPanel(layoutB, filePanel(notesFile), {
       position: "right",
       size: 70,
@@ -158,7 +153,7 @@ describe("dock layout persistence", () => {
 
     expect(restoredB.activePanelId).toBe(`preview:${notesFile.id}`);
     expect(listDockGroups(restoredB.root).map((group) => group.tabs)).toEqual([
-      ["agent"],
+      [mainFile.id],
       [notesFile.id],
       [`preview:${notesFile.id}`],
     ]);
@@ -182,7 +177,7 @@ describe("dock layout persistence", () => {
       ),
     ).toBe(true);
 
-    const custom = addDockPanel(createEmptyDockLayout(), toolPanel("agent"));
+    const custom = addDockPanel(createEmptyDockLayout(), filePanel(refsFile));
 
     const user1Proj1 = createDockLayoutPersistence({
       userId: "user-1",
@@ -237,17 +232,16 @@ describe("dock layout persistence", () => {
     expect(raw).not.toContain("title");
   });
 
-  test("ignores deleted files, stale outputs, unauthorized panels, and unknown components", () => {
+  test("ignores deleted files, stale outputs, and tools", () => {
     let layout = addDockPanel(createEmptyDockLayout(), filePanel(mainFile));
     layout = addDockPanel(layout, filePanel(refsFile));
     layout = addDockPanel(layout, outputPanel("stale.pdf"), {
       position: "right",
     });
     layout = addDockPanel(layout, toolPanel("agent"), { position: "left" });
-    layout = addDockPanel(layout, toolPanel("settings"), { position: "right" });
 
     const raw = encodeDockLayout(layout);
-    // Rename main.tex -> paper.tex and delete refs.bib; disallow settings; remove stale.pdf.
+    // Rename main.tex -> paper.tex and delete refs.bib; remove stale.pdf.
     const renamedMain: DockProjectFile = {
       id: mainFile.id,
       path: "paper.tex",
@@ -256,18 +250,13 @@ describe("dock layout persistence", () => {
     const restored = restoreDockLayout(raw, {
       filesById: new Map([[renamedMain.id, renamedMain]]),
       outputPaths: new Set(),
-      isToolPanelAllowed: (id) => id !== "settings",
     });
 
     expect(restored).not.toBeNull();
-    expect(Object.keys(restored!.panels).sort()).toEqual([
-      "agent",
-      mainFile.id,
-    ]);
+    expect(Object.keys(restored!.panels)).toEqual([mainFile.id]);
     expect(restored!.panels[mainFile.id]?.title).toBe("paper.tex");
     expect(restored!.panels[refsFile.id]).toBeUndefined();
     expect(restored!.panels["out:stale.pdf"]).toBeUndefined();
-    expect(restored!.panels.settings).toBeUndefined();
   });
 
   test("falls back to default when all saved panels are stale, data is invalid, or storage throws", () => {
@@ -336,7 +325,7 @@ describe("dock layout persistence", () => {
     expect(restored.sidebars.left.active).toBe("project");
     expect(() => {
       persistence.scheduleSave(
-        workspace(addDockPanel(createEmptyDockLayout(), toolPanel("agent"))),
+        workspace(addDockPanel(createEmptyDockLayout(), filePanel(refsFile))),
       );
       persistence.flush();
     }).not.toThrow();
@@ -397,64 +386,21 @@ describe("dock layout persistence", () => {
 
     expect(writes).toHaveLength(2);
   });
-
-  test("panel launcher opens or focuses an existing background tab without closing or duplicating", () => {
-    let layout = addDockPanel(
-      defaultProjectDockLayout(projectFiles, mainFile.id),
-      toolPanel("project"),
-      { position: "right" },
-    );
-    // Open search in the same right group as project, pushing project to a background tab.
-    layout = addDockPanel(layout, toolPanel("search"), {
-      groupId: listDockGroups(layout.root).find((g) =>
-        g.tabs.includes("project"),
-      )?.id,
-    });
-    expect(layout.activePanelId).toBe("search");
-
-    // Focusing mainFile puts both search and project in an inactive group.
-    layout = activateDockPanel(layout, mainFile.id);
-    expect(layout.activePanelId).toBe(mainFile.id);
-
-    // Clicking the Files ("project") launcher focuses the background tab without duplicating.
-    const focused = addDockPanel(layout, toolPanel("project"), {
-      position: "right",
-    });
-    expect(focused.activePanelId).toBe("project");
-    expect(
-      listDockGroups(focused.root)
-        .flatMap((g) => g.tabs)
-        .filter((id) => id === "project"),
-    ).toHaveLength(1);
-
-    // Clicking the Files launcher again keeps it open and active (never closes or duplicates).
-    const repeated = addDockPanel(focused, toolPanel("project"), {
-      position: "right",
-    });
-    expect(repeated.activePanelId).toBe("project");
-    expect(
-      listDockGroups(repeated.root)
-        .flatMap((g) => g.tabs)
-        .filter((id) => id === "project"),
-    ).toHaveLength(1);
-  });
 });
 
-test("a moved tool has one home, even when the center is empty on reload", () => {
+test("a tool moves between the sidebars and stays there on reload", () => {
   const { storage } = memoryStorage();
   const options = { userId: "user", projectId: "paper", storage };
   const session = createDockLayoutPersistence(options);
   const fallback = () => workspace(createEmptyDockLayout());
   const initial = session.restore({ filesById }, fallback);
-  const centered = moveTool(initial, "search", "center");
-  expect(centered.layout.panels.search?.title).toBe("Search");
-  expect(centered.sidebars.left.panels).not.toContain("search");
-  const moved = moveTool(centered, "search", "right", 1);
-  expect(moved.layout.root).toBeNull();
-  expect(moved.sidebars.right.panels).toEqual(["chats", "search", "agent"]);
-  expect(moved.sidebars.right.active).toBe("search");
-  moved.sidebars.right.collapsed = true;
-  moved.sidebars.right.size = 32;
+  const sidebars = moveTool(initial.sidebars, "search", "right", 1);
+  expect(sidebars.left.panels).not.toContain("search");
+  expect(sidebars.right.panels).toEqual(["chats", "search", "agent"]);
+  expect(sidebars.right.active).toBe("search");
+  sidebars.right.collapsed = true;
+  sidebars.right.size = 32;
+  const moved = { ...initial, sidebars };
   session.scheduleSave(moved);
   session.dispose();
   expect(
@@ -462,19 +408,26 @@ test("a moved tool has one home, even when the center is empty on reload", () =>
   ).toEqual(moved);
 });
 
-test("legacy project panes migrate without discarding an open tool or file", () => {
+test("tools that were saved as tabs return to their sidebar", () => {
   let dock = addDockPanel(createEmptyDockLayout(), filePanel(mainFile));
-  dock = addDockPanel(dock, toolPanel("project"), { position: "right" });
-  dock = addDockPanel(dock, toolPanel("review"));
-  const saved = restoreWorkspaceLayout(JSON.stringify(encodeDockLayout(dock)), {
-    filesById,
-  })!;
+  dock = addDockPanel(dock, toolPanel("chats"), { position: "right" });
+  dock = addDockPanel(dock, toolPanel("problems"));
+  const sidebars = defaultSidebars();
+  sidebars.right.panels = ["agent"];
+  const saved = restoreWorkspaceLayout(
+    JSON.stringify({
+      version: 2,
+      dock: encodeDockLayout(dock),
+      sidebars,
+      bottom: { display: "moved", tab: "output", size: 30 },
+    }),
+    { filesById },
+  )!;
   expect(listDockGroups(saved.layout.root).map((group) => group.tabs)).toEqual([
     [mainFile.id],
-    ["review"],
   ]);
-  expect(saved.sidebars.left.active).toBe("project");
-  expect(saved.sidebars.left.panels).not.toContain("review");
+  expect(saved.sidebars.right.panels).toEqual(["agent", "chats"]);
+  expect(saved.bottom).toEqual({ open: false, tab: "output", size: 30 });
 });
 
 test("invalid sidebar entries cannot duplicate tools or take documents out of the center", () => {
@@ -495,10 +448,16 @@ test("invalid sidebar entries cannot duplicate tools or take documents out of th
   };
   const restored = restoreWorkspaceLayout(
     JSON.stringify({ version: 2, dock, sidebars }),
-    { filesById, isToolPanelAllowed: (id) => id !== "review" },
+    { filesById },
   )!;
-  expect(restored.sidebars.left.panels).toEqual(["project"]);
-  expect(restored.sidebars.right.panels).toEqual(["agent"]);
+  expect(restored.sidebars.left.panels).toEqual([
+    "project",
+    "search",
+    "outline",
+    "symbols",
+    "git",
+  ]);
+  expect(restored.sidebars.right.panels).toEqual(["agent", "review", "chats"]);
   expect(restored.sidebars.right.active).toBe("agent");
   expect(restored.sidebars.left.size).toBeGreaterThan(0);
   expect(restored.sidebars.right.size).toBeLessThan(50);

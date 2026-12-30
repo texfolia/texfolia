@@ -1,7 +1,7 @@
 import { loadSyncTex } from "#lib/editor/latex/synctex.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 
-import { pdfPathOf, type ProjectWorkspaceState } from "./workspace-state.ts";
+import type { ProjectWorkspaceState } from "./workspace-state.ts";
 import { compileSources } from "./workspace.functions.ts";
 
 /**
@@ -76,7 +76,7 @@ function showBuild(
       ? "Compiled. Newer edits are not in this PDF."
       : "Compilation complete.",
   });
-  workspace.openOutput(pdfPathOf(workspace.project));
+  workspace.showPdf();
   // A second pass only helps while it would read the same sources.
   return !build.stale;
 }
@@ -127,7 +127,7 @@ export async function showSourceInPdf(
   const hit = synctex?.forward(path, line)[0];
   if (!hit) return;
   workspace.update({ synctexTarget: hit, mobilePage: "pdf" });
-  workspace.openOutput(pdfPathOf(workspace.project));
+  workspace.showPdf();
 }
 
 export async function showPdfInSource(

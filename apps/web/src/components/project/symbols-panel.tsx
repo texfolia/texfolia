@@ -35,7 +35,7 @@ export function ProjectSymbolsPanel() {
         />
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto p-2">
+      <div className="min-h-0 flex-1 overflow-auto overscroll-none p-2">
         {matches.length === 0 ? (
           <p className="text-muted-foreground p-2 text-xs">No results</p>
         ) : (

@@ -1,85 +1,88 @@
 import { queryOptions } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import {
-  formatPrice,
-  formatUsdFromNanos,
-  nanosPerUsd,
-  storageNanosPerGbMonth,
-} from "#lib/billing/pricing.ts";
+import { formatPrice, nanosPerUsd } from "#lib/billing/pricing.ts";
 import { RequestError } from "#lib/request-error.ts";
 import {
   getMeterSettings,
   lockOrganizationWallet,
   meterSettingsSchema,
+  startOfCurrentBillingMonth,
 } from "#lib/server/billing/ledger.ts";
-import {
-  aiRun,
-  aiThread,
-  creditEntry,
-  organization,
-  project,
-} from "#lib/server/db/schema.ts";
+import { organization } from "#lib/server/db/schema.ts";
 import {
   isOrganizationAdmin,
   listUserOrganizations,
 } from "#lib/server/organizations.ts";
 import { requireUser } from "#lib/server/projects/request.ts";
+import {
+  listUsageEntries,
+  listUsageMonths,
+  loadMonthlyUsage,
+  loadStorageUsage,
+  loadUserUsageMeters,
+} from "#lib/server/usage.ts";
+import { monthKey, monthOfKey, monthPattern } from "#lib/usage-month.ts";
+
+const usageSearch = v.object({
+  organizationId: v.optional(v.string()),
+  month: v.optional(v.pipe(v.string(), v.regex(monthPattern))),
+});
+type UsageSearch = v.InferOutput<typeof usageSearch>;
 
 const loadUsage = createServerFn()
-  .validator(v.optional(v.string()))
-  .handler(async ({ context, data: requestedId }) => {
+  .validator(usageSearch)
+  .handler(async ({ context, data }) => {
     const { db } = context;
-    const organizations = await listUserOrganizations(
-      db,
-      requireUser(context).id,
-    );
-    const active = requestedId
-      ? organizations.find(({ id }) => id === requestedId)
+    const { id: viewerId } = requireUser(context);
+    const organizations = await listUserOrganizations(db, viewerId);
+    const active = data.organizationId
+      ? organizations.find(({ id }) => id === data.organizationId)
       : (organizations.find(({ isPersonal }) => isPersonal) ??
         organizations[0]);
-    if (requestedId && !active)
-      throw new RequestError(404, "Organization not found");
+    if (!active) throw new RequestError(404, "Organization not found");
 
-    const rows = active
-      ? await db
-          .select()
-          .from(creditEntry)
-          .where(eq(creditEntry.accountId, active.id))
-          .orderBy(desc(creditEntry.createdAt))
-          .limit(50)
-      : [];
-    const limits = active ? await getMeterSettings(db, active.id) : {};
-
+    const scope = {
+      organizationId: active.id,
+      viewerId,
+      canManage: active.role === "owner" || active.role === "admin",
+      month: data.month ? monthOfKey(data.month) : startOfCurrentBillingMonth(),
+    };
+    const { ai, compile } = await loadMonthlyUsage(db, scope);
     return {
-      storageRate: formatUsdFromNanos(Number(storageNanosPerGbMonth)),
-      organizationId: active?.id ?? null,
+      organizationId: active.id,
       organizations: organizations.map(({ id, name }) => ({ id, name })),
-      canManage: active?.role === "owner" || active?.role === "admin",
-      limits,
-      entries: rows.map((entry) => ({
-        id: entry.id,
-        kind: entry.kind,
-        meter: entry.meter,
-        amountUsd: (
-          Number(
-            entry.meter === "ai" && entry.quotedNanos !== null
-              ? -entry.quotedNanos
-              : entry.amountNanos,
-          ) / 1e9
-        ).toFixed(4),
-        createdAt: entry.createdAt.toISOString(),
-      })),
+      canManage: scope.canManage,
+      limits: await getMeterSettings(db, active.id),
+      meters: await loadUserUsageMeters(db, viewerId, active.id),
+      month: monthKey(scope.month),
+      currentMonth: monthKey(startOfCurrentBillingMonth()),
+      months: (await listUsageMonths(db, active.id)).map(monthKey),
+      ai: {
+        ...ai,
+        recent: await listUsageEntries(db, scope, { meter: "ai", limit: 10 }),
+      },
+      compile: {
+        ...compile,
+        recent: await listUsageEntries(db, scope, {
+          meter: "compile",
+          limit: 10,
+        }),
+      },
+      storage: await loadStorageUsage(db, scope),
     };
   });
 
-/** What an organization used, or the personal one by default. */
-export const usageQuery = (organizationId?: string) =>
+export type Usage = Awaited<ReturnType<typeof loadUsage>>;
+
+/** What an organization used in a month: by default the personal one, now. */
+export const usageQuery = ({ organizationId, month }: UsageSearch) =>
   queryOptions({
-    queryKey: ["usage", organizationId ?? null],
-    queryFn: ({ signal }) => loadUsage({ data: organizationId, signal }),
+    queryKey: ["usage", organizationId ?? null, month ?? null],
+    queryFn: ({ signal }) =>
+      loadUsage({ data: { organizationId, month }, signal }),
   });
 
 export const MAX_AI_USD = 10_000;
@@ -111,46 +114,4 @@ export const saveUsageLimits = createServerFn({ method: "POST" })
         })
         .where(eq(organization.id, organizationId));
     });
-  });
-
-export const runStatuses = ["completed", "failed", "running"] as const;
-const runStatus = v.optional(v.picklist(runStatuses));
-
-const loadRuns = createServerFn()
-  .validator(runStatus)
-  .handler(async ({ context, data: status }) => {
-    const rows = await context.db
-      .select({
-        id: aiRun.id,
-        status: aiRun.status,
-        model: aiRun.model,
-        request: aiRun.request,
-        startedAt: aiRun.startedAt,
-        finishedAt: aiRun.finishedAt,
-        projectId: project.id,
-        projectName: project.name,
-      })
-      .from(aiRun)
-      .innerJoin(aiThread, eq(aiThread.id, aiRun.threadId))
-      .innerJoin(project, eq(project.id, aiThread.projectId))
-      .where(
-        and(
-          eq(aiRun.userId, requireUser(context).id),
-          status && eq(aiRun.status, status),
-        ),
-      )
-      .orderBy(desc(aiRun.startedAt))
-      .limit(100);
-    return rows.map(({ request, startedAt, finishedAt, ...run }) => ({
-      ...run,
-      prompt: request?.prompt.slice(0, 120) ?? "",
-      startedAt: startedAt.toISOString(),
-      durationMs: finishedAt && finishedAt.getTime() - startedAt.getTime(),
-    }));
-  });
-
-export const runsQuery = (status: v.InferOutput<typeof runStatus>) =>
-  queryOptions({
-    queryKey: ["usage", "runs", status ?? "all"],
-    queryFn: ({ signal }) => loadRuns({ data: status, signal }),
   });

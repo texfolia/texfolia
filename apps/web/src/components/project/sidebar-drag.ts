@@ -26,8 +26,7 @@ export function sidebarTargets(
   source: HTMLElement,
 ) {
   const root = source.closest("main");
-  if (!root || !isSidebarTool(panel.component) || panel.component !== panel.id)
-    return;
+  if (!root || !isSidebarTool(panel.component)) return;
   const id = panel.component;
   const rtl = isRTL(source);
   const initialTargets = (["left", "right"] as const).map((side) => {
@@ -87,7 +86,6 @@ export function sidebarTargets(
         target = next;
         preview(next);
       }
-      return !!target;
     },
     end(commit: boolean) {
       if (!target) return;

@@ -1,10 +1,10 @@
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import {
   useMutation,
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { X } from "lucide-react";
 import {
   type ComponentProps,
   type FormEvent,
@@ -36,6 +36,7 @@ import {
   EmptyTitle,
 } from "#components/ui/empty.tsx";
 import { Field, FieldLabel } from "#components/ui/field.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { Input } from "#components/ui/input.tsx";
 import { authClient, authData } from "#lib/auth-client.ts";
 import {
@@ -44,7 +45,7 @@ import {
 } from "#lib/settings/organizations.functions.ts";
 import { viewerQuery } from "#lib/settings/viewer.functions.ts";
 
-export const Route = createFileRoute("/_app/settings/organizations")({
+export const Route = createFileRoute("/settings/organizations")({
   loader: ({ context: { queryClient } }) =>
     queryClient.ensureQueryData(organizationsQuery),
   head: () => ({ meta: [{ title: "Organizations | Texfolia" }] }),
@@ -203,14 +204,14 @@ function Organization({
           {canManage && (
             <Button
               variant="outline"
-              size="xs"
+              size="sm"
               aria-expanded={inviting}
               onClick={() => setInviting(!inviting)}
             >
               Invite member
             </Button>
           )}
-          <Button variant="ghost" size="xs" onClick={() => setIsLeaving(true)}>
+          <Button variant="ghost" size="sm" onClick={() => setIsLeaving(true)}>
             Leave
           </Button>
         </CardAction>
@@ -265,8 +266,8 @@ function Organization({
                     </span>
                     {canManage && (
                       <Button
-                        variant="destructive"
-                        size="xs"
+                        variant="destructive-outline"
+                        size="sm"
                         aria-label={`Revoke invitation for ${email}`}
                         onClick={() =>
                           onChange(() =>
@@ -380,8 +381,8 @@ function Member({
             }
           />
           <Button
-            variant="destructive"
-            size="xs"
+            variant="destructive-outline"
+            size="sm"
             aria-label={`Remove ${email}`}
             onClick={() => setIsRemoving(true)}
           >
@@ -473,8 +474,8 @@ function Team({
         <h3 className="text-sm font-medium">{team.name}</h3>
         {canManage && (
           <Button
-            variant="destructive"
-            size="xs"
+            variant="destructive-outline"
+            size="sm"
             onClick={() => setIsDeleting(true)}
           >
             Delete team
@@ -501,7 +502,7 @@ function Team({
           />
           <Button
             variant="outline"
-            size="xs"
+            size="sm"
             onClick={() =>
               onChange(() =>
                 authData(organizations.addTeamMember({ ...scope, userId })),
@@ -523,7 +524,7 @@ function Team({
               {canManage && (
                 <Button
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon-sm"
                   aria-label={`Remove ${email} from ${team.name}`}
                   onClick={() =>
                     onChange(() =>
@@ -533,7 +534,7 @@ function Team({
                     )
                   }
                 >
-                  <X aria-hidden="true" />
+                  <Icon icon={Cancel01Icon} />
                 </Button>
               )}
             </li>

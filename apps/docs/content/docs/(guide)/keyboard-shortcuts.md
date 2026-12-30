@@ -8,26 +8,31 @@ Code where that doesn't take over an important browser or editor key.
 
 ## Defaults
 
-| Action                       | Default                     |
-| ---------------------------- | --------------------------- |
-| Settings                     | Mod+,                       |
-| Keyboard shortcuts           | Mod+K Mod+S                 |
-| Save                         | Mod+S                       |
-| Save without compiling       | Mod+K S                     |
-| Save & compile               | Mod+Shift+B                 |
-| Clean build                  | Unassigned                  |
-| Format document              | Alt+Shift+F                 |
-| Open Markdown or SVG preview | Mod+Shift+V                 |
-| Next / previous editor tab   | Ctrl+PageDown / Ctrl+PageUp |
-| Toggle sidebar               | Mod+Alt+B                   |
-| Toggle panel                 | Mod+J                       |
-| Go to file                   | Mod+P                       |
-| Command palette              | Mod+Shift+P                 |
-| Search projects (Projects)   | Mod+P                       |
-| New project (Projects)       | N P                         |
-| Search in project            | Mod+Shift+F                 |
-| Search in PDF (PDF preview)  | Mod+F                       |
-| Ask agent about selection    | Mod+Alt+A                   |
+| Action                       | Default                         |
+| ---------------------------- | ------------------------------- |
+| Settings                     | Mod+,                           |
+| Keyboard shortcuts           | Mod+K Mod+S                     |
+| Save                         | Mod+S                           |
+| Save without compiling       | Mod+K S                         |
+| Save & compile               | Mod+Shift+B                     |
+| Clean build                  | Unassigned                      |
+| Format document              | Alt+Shift+F                     |
+| Open Markdown or SVG preview | Mod+Shift+V                     |
+| Next / previous editor tab   | Ctrl+PageDown / Ctrl+PageUp     |
+| Toggle sidebar               | Mod+Alt+B                       |
+| Toggle panel                 | Mod+J                           |
+| New file                     | Mod+Alt+N                       |
+| New folder                   | Mod+Alt+Shift+N                 |
+| Open file                    | Mod+P                           |
+| Split right / left           | Mod+\\ / Mod+Alt+\\             |
+| Split up / down              | Mod+Alt+Shift+\\ / Mod+Shift+\\ |
+| Command palette              | Mod+K                           |
+| Search projects (Projects)   | Mod+P                           |
+| New project (Projects)       | N P                             |
+| Search in project            | Mod+Shift+F                     |
+| Search in PDF (PDF preview)  | Mod+F                           |
+| Zoom a PDF in / out / fit    | Mod+= / Mod+- / Mod+0           |
+| Ask agent about selection    | Mod+Alt+A                       |
 
 Bold, italic, and underline use **Mod+B**, **Mod+I**, and **Mod+U**, and
 headings use **Mod+Alt+0** to **Mod+Alt+6**. **Mod+/** toggles comments.
