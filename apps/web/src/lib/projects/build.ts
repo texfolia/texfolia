@@ -1,4 +1,3 @@
-import { loadSyncTex } from "#lib/editor/latex/synctex.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 
 import type { ProjectWorkspaceState } from "./workspace-state.ts";
@@ -102,7 +101,10 @@ function previewSyncTex(workspace: ProjectWorkspaceState) {
 
 async function readSyncTex(workspace: ProjectWorkspaceState, url: string) {
   try {
-    const response = await fetch(url);
+    const [response, { loadSyncTex }] = await Promise.all([
+      fetch(url),
+      import("#lib/editor/latex/synctex.ts"),
+    ]);
     if (response.ok)
       return await loadSyncTex(
         response,

@@ -125,6 +125,21 @@ test("a lint problem's fix can be applied from the editor", async ({
   await expect(editor).toContainText("Wait...");
 });
 
+test("Markdown, JSON and TOML are highlighted too", async ({ page }) => {
+  await createProject(page, "Languages");
+  for (const [name, text, colored] of [
+    ["notes.md", "# Heading", "# Heading"],
+    ["data.json", '{"key": true}', "true"],
+    ["settings.toml", 'key = "value"', '"value"'],
+  ] as const) {
+    const editor = await newFile(page, name);
+    await editor.fill(text);
+    await expect(
+      editor.locator(".cm-line span").getByText(colored, { exact: true }),
+    ).toBeVisible();
+  }
+});
+
 test("the visual editor changes only the source it edits", async ({ page }) => {
   const body = String.raw`\section{Intro}\label{sec:intro} % keep
 Hello \textbf{bold} and $x^2$ \unknown[a]{b}.

@@ -66,7 +66,7 @@ import {
   sourceAnnotationsExtension,
   type SourceSelectionRange,
 } from "#lib/editor/source-annotations.ts";
-import { sourceExtensions } from "#lib/editor/source-extensions.ts";
+import { sourceLanguage } from "#lib/editor/source-language.ts";
 import { browserProseChecker } from "#lib/editor/spelling/checker.ts";
 import {
   personalDictionaryChanged,
@@ -223,7 +223,7 @@ export function OpeningText({
           gutters,
           drawSelection(),
           editorTheme(theme),
-          sourceExtensions(filename, fileProfile(filename)).language,
+          sourceLanguage(filename),
           EditorState.readOnly.of(true),
           EditorView.editable.of(false),
           layout,
@@ -513,7 +513,7 @@ export function CodeEditor(props: CodeEditorProps) {
                   ],
                 }),
               ]
-            : [sourceExtensions(filename, profile).language, autocompletion()],
+            : [sourceLanguage(filename), autocompletion()],
           sourceAnnotationsExtension({
             onSelect: (id) => latest.current.onSelectAnnotation(id),
           }),
