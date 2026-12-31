@@ -14,7 +14,7 @@ import {
   createNodeSchema,
   createProjectNode,
   deleteProjectNode,
-  listProjectNodes,
+  findTextNodes,
   renameMoveNodeSchema,
   renameOrMoveProjectNode,
 } from "#lib/server/projects/tree.ts";
@@ -27,10 +27,7 @@ export const readProjectSources = createServerFn()
   .validator(v.object({ projectId: id, nodeIds: v.array(id) }))
   .handler(async ({ context, data: { projectId, nodeIds } }) => {
     await requireProject(context, projectId);
-    const wanted = new Set(nodeIds);
-    const nodes = (await listProjectNodes(context.db, projectId)).filter(
-      (node) => node.kind === "text" && wanted.has(node.id),
-    );
+    const nodes = await findTextNodes(context.db, projectId, nodeIds);
     return Promise.all(
       nodes.map(async (node) => ({
         nodeId: node.id,

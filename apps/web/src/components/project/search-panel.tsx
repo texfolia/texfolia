@@ -9,7 +9,11 @@ import {
   matchingLines,
   searchPattern,
 } from "#lib/projects/text-search.ts";
-import { useProject, useWorkspace } from "#lib/projects/workspace-context.ts";
+import {
+  useMissingTexts,
+  useProject,
+  useWorkspace,
+} from "#lib/projects/workspace-context.ts";
 import type { ProjectWorkspace } from "#lib/projects/workspace.functions.ts";
 
 const searchDelay = 150;
@@ -83,6 +87,7 @@ function SearchResults({ pattern }: { pattern: RegExp }) {
   const workspace = useWorkspace();
   const files = useProject(textFiles);
   const texts = useDeferredValue(useSelector(workspace.texts));
+  useMissingTexts(files);
 
   const results = useMemo(
     () =>
