@@ -2,44 +2,10 @@ import type { AnalyzeRequest, AnalyzeResponse, TextDelta } from "./analysis";
 
 const updateDelayMs = 250;
 
-/** Computes the minimal single-span UTF-16 delta turning `prev` into `next`. */
-function computeDelta(prev: string, next: string): TextDelta | null {
-  if (prev === next) return null;
-  const minLen = Math.min(prev.length, next.length);
-  let prefix = 0;
-  for (let size = 4096; size >= 8; size >>= 3) {
-    while (
-      prefix + size <= minLen &&
-      prev.slice(prefix, prefix + size) === next.slice(prefix, prefix + size)
-    ) {
-      prefix += size;
-    }
-  }
-  while (prefix < minLen && prev.charCodeAt(prefix) === next.charCodeAt(prefix))
-    prefix++;
-  const maxSuffix = minLen - prefix;
-  let suffix = 0;
-  for (let size = 4096; size >= 8; size >>= 3) {
-    while (
-      suffix + size <= maxSuffix &&
-      prev.slice(prev.length - suffix - size, prev.length - suffix) ===
-        next.slice(next.length - suffix - size, next.length - suffix)
-    ) {
-      suffix += size;
-    }
-  }
-  while (
-    suffix < maxSuffix &&
-    prev.charCodeAt(prev.length - 1 - suffix) ===
-      next.charCodeAt(next.length - 1 - suffix)
-  ) {
-    suffix++;
-  }
-  return {
-    from: prefix,
-    to: prev.length - suffix,
-    insert: next.slice(prefix, next.length - suffix),
-  };
+interface Source {
+  /** While the file is open this reads its live document, which goes on changing. */
+  readonly text: string;
+  open: boolean;
 }
 
 /**
@@ -52,11 +18,11 @@ export class LatexAnalyzer {
   readonly revision = { current: 0 };
   private worker: Worker | undefined;
   private onResult: ((result: AnalyzeResponse) => void) | undefined;
-  private contents = new Map<string, string>();
-  // The text last sent to the active worker for each path, to emit deltas.
-  private sent = new Map<string, string>();
-  // Paths whose text the worker does not have yet.
-  private pending = new Set<string>();
+  private contents = new Map<string, Source>();
+  // Paths whose text the worker has, except for what is pending.
+  private sent = new Set<string>();
+  // What the worker has yet to hear: these edits, or without them the whole text.
+  private pending = new Map<string, TextDelta[] | undefined>();
   private paths: string[] = [];
   private known: ReadonlySet<string> = new Set();
   private main: string | undefined;
@@ -97,15 +63,23 @@ export class LatexAnalyzer {
     // The worker forgot the text of any path that was missing until now.
     for (const path of paths)
       if (!previous.has(path) && this.contents.has(path))
-        this.pending.add(path);
+        this.pending.set(path, undefined);
     this.flush();
   }
 
-  update(path: string, text: string) {
-    if (this.contents.get(path) === text) return;
+  /** Takes a file's newest text, and the edits that led to it if they are known. */
+  update(path: string, source: Source, changes?: readonly TextDelta[]) {
+    const known = this.contents.get(path);
+    if (known === source) return;
+    this.contents.set(path, source);
+    if (!changes && known && !known.open && known.text === source.text) return;
     this.revision.current++;
-    this.contents.set(path, text);
-    this.pending.add(path);
+    const queued = this.pending.get(path);
+    const canQueue = this.pending.has(path) ? queued : this.sent.has(path);
+    this.pending.set(
+      path,
+      changes && canQueue ? [...(queued ?? []), ...changes] : undefined,
+    );
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), updateDelayMs);
   }
@@ -114,7 +88,9 @@ export class LatexAnalyzer {
     const worker = this.createWorker();
     this.worker = worker;
     this.sent.clear();
-    this.pending = new Set(this.contents.keys());
+    this.pending = new Map(
+      [...this.contents.keys()].map((path) => [path, undefined]),
+    );
     worker.onmessage = ({ data }: MessageEvent<AnalyzeResponse>) => {
       if (this.worker === worker && data.revision === this.revision.current) {
         this.onResult?.(data);
@@ -138,18 +114,13 @@ export class LatexAnalyzer {
     const worker = this.worker ?? this.start();
     const updates: Array<[path: string, text: string]> = [];
     const deltas: Array<[path: string, changes: TextDelta[]]> = [];
-    for (const path of this.pending) {
-      const text = this.contents.get(path);
+    for (const [path, changes] of this.pending) {
+      const source = this.contents.get(path);
       // A path that is not in the project yet is sent once it is.
-      if (!this.known.has(path) || text === undefined) continue;
-      const prev = this.sent.get(path);
-      if (prev !== undefined) {
-        const delta = computeDelta(prev, text);
-        if (delta) deltas.push([path, [delta]]);
-      } else {
-        updates.push([path, text]);
-      }
-      this.sent.set(path, text);
+      if (!this.known.has(path) || !source) continue;
+      if (changes) deltas.push([path, changes]);
+      else updates.push([path, source.text]);
+      this.sent.add(path);
     }
     const request: AnalyzeRequest = {
       revision: this.revision.current,

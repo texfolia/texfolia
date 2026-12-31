@@ -2,6 +2,7 @@ import { CONFIG_FILENAME } from "@texfolia/latex";
 import { initLint, parseConfig } from "@texfolia/lint";
 import { useEffect } from "react";
 
+import type { TextDelta } from "#lib/editor/latex/analysis/analysis.ts";
 import { LatexAnalyzer } from "#lib/editor/latex/analysis/analyzer.ts";
 
 import type { ProjectWorkspaceState } from "./workspace-state.ts";
@@ -42,22 +43,23 @@ export function useProjectAnalysis(workspace: ProjectWorkspaceState) {
       }
     };
 
-    const update = () => {
+    let paths = new Map<string, string>();
+    const updateFile = (id: string, changes?: readonly TextDelta[]) => {
+      const path = paths.get(id);
+      const source = workspace.texts.state[id];
+      if (path === undefined || !source) return;
+      if (source.open || indexed.test(path))
+        analyzer.update(path, source, changes);
+      if (path === CONFIG_FILENAME) void readConfig(source.text);
+    };
+    const updateProject = () => {
       const { nodes, mainFile } = workspace.project;
-      const texts = workspace.texts.state;
       const files = nodes.filter(({ kind }) => kind !== "folder");
-      analyzer.setProject(
-        files.map(({ path }) => path),
-        mainFile,
-      );
-      for (const { id, path } of files) {
-        const source = texts[id];
-        if (source && (source.open || indexed.test(path)))
-          analyzer.update(path, source.text);
-      }
-      const config = files.find(({ path }) => path === CONFIG_FILENAME);
-      const text = config ? texts[config.id]?.text : "";
-      if (text !== undefined) void readConfig(text);
+      paths = new Map(files.map(({ id, path }) => [id, path]));
+      analyzer.setProject([...paths.values()], mainFile);
+      for (const id of paths.keys()) updateFile(id);
+      if (!files.some(({ path }) => path === CONFIG_FILENAME))
+        void readConfig("");
     };
 
     /** Reads the files that show first, then the others that analysis needs. */
@@ -79,16 +81,16 @@ export function useProjectAnalysis(workspace: ProjectWorkspaceState) {
       }
     };
 
-    update();
-    const texts = workspace.texts.subscribe(update);
+    updateProject();
+    const texts = workspace.onTextChange(updateFile);
     const project = workspace.onProjectChange(() => {
-      update();
+      updateProject();
       void load();
     });
     void load();
     return () => {
       configText = undefined;
-      texts.unsubscribe();
+      texts();
       project();
       analyzer.close();
     };

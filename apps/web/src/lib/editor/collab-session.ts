@@ -1,13 +1,14 @@
 import YProvider from "y-partyserver/provider";
 import * as Y from "yjs";
 
+import type { TextDelta } from "./latex/analysis/analysis.ts";
 import { personColor } from "./person-color.ts";
 import { ACCESS_REVOKED } from "./protocol.ts";
 
 /** Edits are confirmed once typing pauses for this long. */
 const CONFIRM_AFTER_MS = 500;
 
-interface CollabSessionOptions {
+export interface CollabSessionOptions {
   projectId: string;
   nodeId: string;
   onReady?: () => void;
@@ -16,7 +17,12 @@ interface CollabSessionOptions {
   clientId: string;
   userId: string;
   userName: string;
-  onTextChange?: (text: string, isLocal: boolean) => void;
+  /** Without `changes`, the whole text is new. */
+  onTextChange?: (
+    text: Y.Text,
+    isLocal: boolean,
+    changes?: readonly TextDelta[],
+  ) => void;
   /** Reports whether the server has yet to confirm local edits. */
   onPendingChange?: (pending: boolean) => void;
 }
@@ -43,6 +49,20 @@ export function cursorOf(
     const head = Y.createAbsolutePositionFromRelativePosition(cursor.head, doc);
     if (head?.type === ytext) return head.index;
   }
+}
+
+/** The edits of one event. Each is a place in the text that those before it leave. */
+export function textChanges({ delta }: Y.YTextEvent): TextDelta[] {
+  const changes: TextDelta[] = [];
+  let at = 0;
+  for (const { retain = 0, insert, delete: deleted } of delta) {
+    at += retain;
+    if (deleted) changes.push({ from: at, to: at + deleted, insert: "" });
+    if (typeof insert !== "string") continue;
+    changes.push({ from: at, to: at, insert });
+    at += insert.length;
+  }
+  return changes;
 }
 
 export function createCollabSession(opts: CollabSessionOptions): CollabSession {
@@ -104,7 +124,7 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
   }
 
   const handleYTextChange = (
-    _event: Y.YTextEvent,
+    event: Y.YTextEvent,
     transaction: Y.Transaction,
   ) => {
     if (transaction.local) {
@@ -113,7 +133,7 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
       confirmSoon();
     }
     if (loaded && !closing)
-      opts.onTextChange?.(ytext.toString(), transaction.local);
+      opts.onTextChange?.(ytext, transaction.local, textChanges(event));
   };
   ytext.observe(handleYTextChange);
 
@@ -148,7 +168,7 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
   provider.on("sync", (synced: boolean) => {
     if (!synced || loaded) return;
     loaded = true;
-    opts.onTextChange?.(ytext.toString(), false);
+    opts.onTextChange?.(ytext, false);
     opts.onReady?.();
   });
   void provider.connect();

@@ -224,6 +224,7 @@ const definitions = new Set([
   "providecommand",
   "DeclareMathOperator",
 ]);
+const definesMacros = new RegExp(`\\\\(?:${[...definitions].join("|")})`);
 const spacing = new Set(["space", "newline", "comment"]);
 
 /**
@@ -232,6 +233,8 @@ const spacing = new Set(["space", "newline", "comment"]);
  */
 export function extractLatexMacros(source: string): LatexMacroMap {
   const macros: LatexMacroMap = {};
+  // Parsing a long chapter takes far longer than seeing that it defines none.
+  if (!definesMacros.test(source)) return macros;
   const visit = (nodes: readonly LatexNode[]) => {
     for (const [index, node] of nodes.entries()) {
       if (node.kind !== "command" || !definitions.has(node.name)) {
