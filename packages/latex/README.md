@@ -39,7 +39,7 @@ for (const diagnostic of lint(source, {
 ## Development
 
 ```sh
-bun run schemas # Regenerate schemas/diagnostic.schema.json
+bun run generate:diagnostic-schema # Regenerate schemas/diagnostic.schema.json
 bun run build
 bun test
 ```

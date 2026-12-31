@@ -8,7 +8,7 @@ From a fresh checkout at the repository root, start the local Docker services (P
 bun install
 cp -n apps/web/.env.example apps/web/.env
 docker compose up --wait
-bun run --cwd apps/web db:push
+bun run db:push
 bun turbo run web
 ```
 

@@ -73,6 +73,14 @@
         "$TURBO_ROOT$/packages/latex/test/config/**"
       ]
     },
+    "@texfolia/lint#test": {
+      "dependsOn": ["transit", "texfolia_node#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/codemirror-lang-latex/test/cases.txt"
+      ],
+      "env": ["TEXFOLIA_BENCH_CORPUS"]
+    },
     "repo#lint": {
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -88,11 +96,6 @@
     },
     "build:wasm": {
       "cache": false
-    },
-    "repo#parity": {
-      "dependsOn": ["texfolia_node#build", "@texfolia/lint#build:wasm"],
-      "cache": false,
-      "passThroughEnv": ["TEXFOLIA_BENCH_CORPUS", "TEXFOLIA_NATIVE_ADDON"]
     }
   }
 }

@@ -57,7 +57,7 @@ cd texfolia
 bun install
 cp -n apps/web/.env.example apps/web/.env
 docker compose up --wait
-bun run --cwd apps/web db:push
+bun run db:push
 bun dev
 ```
 

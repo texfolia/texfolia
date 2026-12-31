@@ -42,10 +42,12 @@ Wait... % texfolia-ignore ellipsis
 
 ## Development
 
-`bun run schema:rules` writes the rules into `@texfolia/latex`'s
+`bun run generate:rules-schema` writes the rules into `@texfolia/latex`'s
 `texfolia.schema.json`, for completion of `[lint.rules]` codes; a test checks
 it is current.
 
+A test compares the checked-in WebAssembly in `src/wasm` with a native build of
+the same Rust code, so refresh it when a change to the linter fails that test.
 To refresh the checked-in bindings, install `wasm-bindgen-cli` 0.2.121
 and the Rust `wasm32-unknown-unknown` target. From this package, run
 
@@ -53,7 +55,7 @@ and the Rust `wasm32-unknown-unknown` target. From this package, run
 bun run build:wasm
 cp build/wasm/* src/wasm/
 bun run build
-bun run test
+bun run --cwd ../.. test --filter=@texfolia/lint
 ```
 
 ## License

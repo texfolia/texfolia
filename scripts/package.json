@@ -6,7 +6,6 @@
     "format": "cd .. && bun fmt",
     "format:check": "cd .. && bun fmt --check",
     "lint": "bun lint --no-script . ../e2e ../apps/compiler/testdata",
-    "parity": "bun --conditions=@texfolia/source latex-core/parity.ts",
     "test": "bun test"
   },
   "devDependencies": {

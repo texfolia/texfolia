@@ -38,6 +38,6 @@ jobs:
       - run: bun run lint
       - run: bun run typecheck
       - run: docker compose up --wait db
-      - run: bun run --cwd apps/web db:push
+      - run: bun run db:push
       - run: bun run test
       - run: bun run build

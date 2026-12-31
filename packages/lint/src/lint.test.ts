@@ -474,7 +474,7 @@ test.each(configFixtures)(
   },
 );
 
-test("texfolia.schema.json lists every rule (run `bun run schema:rules`)", () => {
+test("texfolia.schema.json lists every rule (run `bun run generate:rules-schema`)", () => {
   expect(schema.properties.lint.properties.rules.properties as unknown).toEqual(
     ruleSchemaProperties(),
   );
