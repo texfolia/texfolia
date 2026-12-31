@@ -1,13 +1,19 @@
+import { Loading03Icon } from "@hugeicons/core-free-icons";
 import { cn } from "cn";
-import { Loader2Icon } from "lucide-react";
 
-function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
+import { Icon } from "#components/ui/icon.tsx";
+
+function Spinner({
+  className,
+  ...props
+}: Omit<React.ComponentProps<typeof Icon>, "icon">) {
   return (
-    <Loader2Icon
+    <Icon
+      icon={Loading03Icon}
       data-slot="spinner"
       role="status"
       aria-label="Loading"
-      className={cn("size-4 animate-spin", className)}
+      className={cn("animate-spin", className)}
       {...props}
     />
   );

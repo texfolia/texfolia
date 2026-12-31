@@ -257,24 +257,12 @@ function parsePersistedDockLayout(parsed: unknown): PersistedDockLayout | null {
 export type RestoreDockLayoutContext = {
   filesById: ReadonlyMap<string, DockProjectFile>;
   outputPaths?: ReadonlySet<string>;
-  isToolPanelAllowed?: (id: ToolPanelId) => boolean;
 };
 
 function resolvePersistedPanel(
   saved: PersistedDockPanel,
   context: RestoreDockLayoutContext,
 ): DockPanel | null {
-  if (isToolPanelId(saved.component)) {
-    if (saved.id !== saved.component) return null;
-    if (
-      context.isToolPanelAllowed &&
-      !context.isToolPanelAllowed(saved.component)
-    ) {
-      return null;
-    }
-    return toolPanel(saved.component);
-  }
-
   if (saved.component === "editor") {
     const file = context.filesById.get(saved.id);
     return file ? filePanel(file, saved.preview) : null;

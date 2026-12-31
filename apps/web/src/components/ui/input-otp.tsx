@@ -1,6 +1,5 @@
 import * as OTPInputPrimitive from "@ui-sdk/react/otp-input";
 import { cn } from "cn";
-import { MinusIcon } from "lucide-react";
 import * as React from "react";
 
 const REGEXP_ONLY_DIGITS = /^\d+$/;
@@ -17,7 +16,7 @@ function InputOTP({
   return (
     <OTPInputPrimitive.OTPInput
       className={cn(
-        "flex items-center gap-2 has-disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:opacity-50",
+        "flex items-center gap-2 has-disabled:opacity-64 data-disabled:opacity-64",
         containerClassName,
         className,
       )}
@@ -32,10 +31,7 @@ function InputOTPGroup({
 }: React.ComponentProps<typeof OTPInputPrimitive.OTPInputGroup>) {
   return (
     <OTPInputPrimitive.OTPInputGroup
-      className={cn(
-        "has-aria-invalid:border-destructive has-aria-invalid:ring-destructive/20 dark:has-aria-invalid:ring-destructive/40 flex items-center rounded-md has-aria-invalid:ring-2",
-        className,
-      )}
+      className={cn("flex items-center gap-2", className)}
       {...props}
     />
   );
@@ -48,7 +44,7 @@ function InputOTPSlot({
   return (
     <OTPInputPrimitive.OTPInputSlot
       className={cn(
-        "border-input bg-input/20 aria-invalid:border-destructive data-[active=true]:border-ring data-[active=true]:ring-ring/30 data-[active=true]:aria-invalid:border-destructive data-[active=true]:aria-invalid:ring-destructive/20 dark:bg-input/30 dark:data-[active=true]:aria-invalid:ring-destructive/40 relative flex size-7 items-center justify-center border-y border-r text-xs/relaxed transition-all outline-none first:rounded-l-md first:border-l last:rounded-r-md data-[active=true]:z-10 data-[active=true]:ring-2",
+        "border-input bg-background text-foreground ring-ring/24 aria-invalid:border-destructive/36 data-[active=true]:border-ring aria-invalid:data-[active=true]:border-destructive/64 aria-invalid:data-[active=true]:ring-destructive/16 dark:bg-input/32 relative flex size-9 min-w-0 items-center justify-center rounded-lg border text-base shadow-xs/5 transition-shadow outline-none not-dark:bg-clip-padding before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] not-data-[active=true]:not-aria-invalid:before:shadow-[0_1px_--theme(--color-black/4%)] aria-invalid:shadow-none data-[active=true]:z-10 data-[active=true]:shadow-none data-[active=true]:ring-[3px] sm:size-8 sm:text-sm dark:not-data-[active=true]:not-aria-invalid:before:shadow-[0_-1px_--theme(--color-white/6%)]",
         className,
       )}
       render={(slotProps, state) => (
@@ -61,7 +57,7 @@ function InputOTPSlot({
           {state.char}
           {state.hasFakeCaret && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="animate-caret-blink bg-foreground h-4 w-px duration-1000" />
+              <div className="bg-foreground h-4 w-px animate-pulse" />
             </div>
           )}
         </>
@@ -75,11 +71,9 @@ function InputOTPSeparator({
 }: React.ComponentProps<typeof OTPInputPrimitive.OTPInputSeparator>) {
   return (
     <OTPInputPrimitive.OTPInputSeparator
-      className="flex items-center [&_svg:not([class*='size-'])]:size-4"
+      className="bg-input h-0.5 w-3 rounded-full"
       {...props}
-    >
-      <MinusIcon />
-    </OTPInputPrimitive.OTPInputSeparator>
+    />
   );
 }
 

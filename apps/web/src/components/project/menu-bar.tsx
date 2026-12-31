@@ -1,6 +1,6 @@
+import { Menu01Icon } from "@hugeicons/core-free-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { MenuIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "#components/ui/button.tsx";
@@ -9,42 +9,28 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "#components/ui/dropdown-menu.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import {
   Menubar,
   MenubarContent,
-  MenubarItem,
   MenubarMenu,
-  MenubarSeparator,
-  MenubarShortcut,
-  MenubarSub,
-  MenubarSubContent,
-  MenubarSubTrigger,
   MenubarTrigger,
 } from "#components/ui/menubar.tsx";
-import {
-  useShortcuts,
-  type WorkspaceCommandId,
-  type WorkspaceCommands,
+import type {
+  WorkspaceCommandId,
+  WorkspaceCommands,
 } from "#lib/projects/commands.ts";
 import { navigationQuery } from "#lib/projects/projects.functions.ts";
-import {
-  useProject,
-  useWorkspace,
-  useWorkspaceState,
-} from "#lib/projects/workspace-context.ts";
+import { useWorkspace } from "#lib/projects/workspace-context.ts";
 
-type Item =
-  | "separator"
-  | { label: string; command: WorkspaceCommandId }
-  | { label: string; onSelect: () => void; disabled?: boolean }
-  | { label: string; items: Item[] };
+import { type CommandItem, CommandItems } from "./command-items.tsx";
 
-const item = (label: string, command: WorkspaceCommandId): Item => ({
+const item = (label: string, command: WorkspaceCommandId): CommandItem => ({
   label,
   command,
 });
 
-const editMenu: Item[] = [
+const editMenu: CommandItem[] = [
   item("Undo", "editor.undo"),
   item("Redo", "editor.redo"),
   "separator",
@@ -54,7 +40,7 @@ const editMenu: Item[] = [
   item("Ask agent about selection", "editor.ask"),
 ];
 
-const viewMenu: Item[] = [
+const viewMenu: CommandItem[] = [
   item("Command palette", "palette.open"),
   "separator",
   {
@@ -70,6 +56,16 @@ const viewMenu: Item[] = [
       item("Chats", "panel.chats"),
     ],
   },
+  {
+    label: "Split",
+    items: [
+      item("Split right", "view.splitRight"),
+      item("Split left", "view.splitLeft"),
+      item("Split up", "view.splitUp"),
+      item("Split down", "view.splitDown"),
+    ],
+  },
+  "separator",
   item("Problems", "panel.problems"),
   item("Output", "panel.output"),
   item("Toggle bottom panel", "view.toggleBottom"),
@@ -77,7 +73,7 @@ const viewMenu: Item[] = [
   item("Show in PDF", "editor.locate"),
 ];
 
-const insertMenu: Item[] = [
+const insertMenu: CommandItem[] = [
   item("Figure", "editor.figure"),
   item("Table", "editor.table"),
   item("Citation", "editor.cite"),
@@ -86,7 +82,7 @@ const insertMenu: Item[] = [
   item("Suggestion", "editor.suggest"),
 ];
 
-const formatMenu: Item[] = [
+const formatMenu: CommandItem[] = [
   {
     label: "Text",
     items: [
@@ -114,7 +110,7 @@ const formatMenu: Item[] = [
   item("Format document", "editor.format"),
 ];
 
-const helpMenu: Item[] = [
+const helpMenu: CommandItem[] = [
   {
     label: "Documentation",
     onSelect: () => window.open("https://docs.texfolia.com/", "_blank"),
@@ -134,15 +130,12 @@ export function MenuBar({ commands }: { commands: WorkspaceCommands }) {
   ];
   return (
     <>
-      <Menubar
-        aria-label="Menu bar"
-        className="h-auto border-0 p-0 max-md:hidden"
-      >
+      <Menubar aria-label="Menu bar" className="max-md:hidden">
         {menus.map(({ label, items }) => (
           <MenubarMenu key={label} onOpenChange={() => setOpened(true)}>
             <MenubarTrigger>{label}</MenubarTrigger>
             <MenubarContent className="w-auto min-w-48" sideOffset={4}>
-              <Items items={items} commands={commands} />
+              <CommandItems items={items} commands={commands} />
             </MenubarContent>
           </MenubarMenu>
         ))}
@@ -158,29 +151,28 @@ export function MenuBar({ commands }: { commands: WorkspaceCommands }) {
             />
           }
         >
-          <MenuIcon aria-hidden="true" />
+          <Icon icon={Menu01Icon} />
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-auto min-w-40">
-          <Items items={menus} commands={commands} />
+          <CommandItems items={menus} commands={commands} />
         </DropdownMenuContent>
       </DropdownMenu>
     </>
   );
 }
 
-function useFileMenu(opened: boolean): Item[] {
+function useFileMenu(opened: boolean): CommandItem[] {
   const workspace = useWorkspace();
   const navigate = useNavigate();
-  const canWrite = useProject((project) => project.canWrite);
   const { data } = useQuery({ ...navigationQuery, enabled: opened });
   const recent = (data?.recentProjects ?? []).filter(
     ({ id }) => id !== workspace.projectId,
   );
-  const create = (kind: "text" | "folder") => () =>
-    workspace.update({ createEntryRequest: { kind } });
   return [
-    { label: "New file…", onSelect: create("text"), disabled: !canWrite },
-    { label: "New folder…", onSelect: create("folder"), disabled: !canWrite },
+    item("New file…", "file.new"),
+    item("New folder…", "file.newFolder"),
+    "separator",
+    item("Open file…", "file.open"),
     {
       label: "Open recent",
       items: [
@@ -202,6 +194,8 @@ function useFileMenu(opened: boolean): Item[] {
     "separator",
     item("Save", "file.save"),
     item("Compile", "file.compile"),
+    "separator",
+    item("Download PDF", "file.downloadPdf"),
     item("Download ZIP", "file.download"),
     "separator",
     {
@@ -210,55 +204,4 @@ function useFileMenu(opened: boolean): Item[] {
     },
     item("Settings", "panel.settings"),
   ];
-}
-
-function Items({
-  items,
-  commands,
-}: {
-  items: Item[];
-  commands: WorkspaceCommands;
-}) {
-  const workspace = useWorkspace();
-  const shortcut = useShortcuts();
-  // What the editor offers changes with the file and its mode.
-  useWorkspaceState(() => workspace.editorActions);
-
-  return items.map((entry, index) => {
-    if (entry === "separator") return <MenubarSeparator key={index} />;
-    const { label } = entry;
-    if ("items" in entry)
-      return (
-        <MenubarSub key={label}>
-          <MenubarSubTrigger>{label}</MenubarSubTrigger>
-          <MenubarSubContent className="min-w-44">
-            <Items items={entry.items} commands={commands} />
-          </MenubarSubContent>
-        </MenubarSub>
-      );
-    if ("onSelect" in entry)
-      return (
-        <MenubarItem
-          key={`${index} ${label}`}
-          value={`${index} ${label}`}
-          disabled={entry.disabled}
-          onSelect={entry.onSelect}
-        >
-          <span className="max-w-64 truncate">{label}</span>
-        </MenubarItem>
-      );
-    const command = commands.list.find(({ id }) => id === entry.command);
-    const keys = shortcut(entry.command);
-    return (
-      <MenubarItem
-        key={entry.command}
-        value={entry.command}
-        disabled={command?.enabled?.() === false}
-        onSelect={() => void commands.run(entry.command)}
-      >
-        {label}
-        {keys && <MenubarShortcut>{keys}</MenubarShortcut>}
-      </MenubarItem>
-    );
-  });
 }

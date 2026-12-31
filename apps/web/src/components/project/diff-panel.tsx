@@ -1,13 +1,15 @@
+import { FileDiffIcon } from "@hugeicons/core-free-icons";
 import { useQuery } from "@tanstack/react-query";
-import { FileDiff } from "lucide-react";
 import { useMemo } from "react";
 
+import { Loading } from "#components/loading.tsx";
 import {
   Empty,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "#components/ui/empty.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { type FileChanges, readPatch } from "#lib/projects/diff-lines.ts";
 import { gitDiffQuery } from "#lib/projects/git.functions.ts";
 import { useWorkspace } from "#lib/projects/workspace-context.ts";
@@ -25,18 +27,13 @@ export function DiffPanel({ path }: { path: string }) {
         {requestErrorMessage(error, "Could not load the changes.")}
       </p>
     );
-  if (data === undefined)
-    return (
-      <p className="text-muted-foreground p-3 text-sm" role="status">
-        Loading changes…
-      </p>
-    );
+  if (data === undefined) return <Loading className="p-3 text-sm" />;
   if (files.length === 0)
     return (
       <Empty className="h-full">
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <FileDiff aria-hidden="true" />
+            <Icon icon={FileDiffIcon} />
           </EmptyMedia>
           <EmptyTitle>
             <h3>No changes</h3>
@@ -45,7 +42,7 @@ export function DiffPanel({ path }: { path: string }) {
       </Empty>
     );
   return (
-    <div className="bg-background h-full overflow-auto text-[0.8125rem]">
+    <div className="bg-background h-full overflow-auto overscroll-none text-[0.8125rem]">
       {files.map((file) => (
         <FileSection key={file.path} file={file} />
       ))}

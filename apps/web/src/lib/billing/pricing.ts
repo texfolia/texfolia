@@ -4,8 +4,8 @@
  */
 
 const mebibyte = 1024 * 1024;
-const gibibyte = 1024 * mebibyte;
-const hour = 60 * 60;
+export const gibibyte = 1024 * mebibyte;
+export const hour = 60 * 60;
 /** Money is counted in billionths of a US dollar. */
 export const nanosPerUsd = 1_000_000_000;
 
@@ -81,7 +81,10 @@ export function formatPrice(usd: number) {
 
 /** An amount in a running total, always with cents. */
 export function formatUsdFromNanos(nanos: number) {
-  return `$${(Math.max(0, nanos) / nanosPerUsd).toFixed(2)}`;
+  const usd = Math.max(0, nanos) / nanosPerUsd;
+  return usd > 0 && usd < 0.01
+    ? "<$0.01"
+    : `$${usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function formatStorageBytes(bytes: number) {
@@ -99,8 +102,9 @@ export function formatStorageBytes(bytes: number) {
 }
 
 export function formatCompileDuration(seconds: number) {
+  if (seconds > 0 && seconds < 60) return `${Math.ceil(seconds)} sec`;
   const minutes = Math.max(0, Math.round(seconds / 60));
-  return minutes >= 60 && minutes % 60 === 0
-    ? `${minutes / 60} hr`
-    : `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (!hours) return `${minutes} min`;
+  return minutes % 60 ? `${hours} hr ${minutes % 60} min` : `${hours} hr`;
 }

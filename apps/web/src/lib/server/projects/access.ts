@@ -54,7 +54,7 @@ export async function sha256Hex(input: string | Uint8Array): Promise<string> {
  * The projects that a person can open, each with the strongest role they have
  * in it. Everything that asks who can open a project asks this.
  */
-function rolesOf(db: Db, userId: string) {
+export function rolesOf(db: Db, userId: string) {
   const granted = unionAll(
     db
       .select({

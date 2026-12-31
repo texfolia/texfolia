@@ -1,9 +1,10 @@
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
 
 import { OptionSelect, optionsOf } from "#components/option-select.tsx";
 import { Button } from "#components/ui/button.tsx";
 import { Field, FieldDescription, FieldLabel } from "#components/ui/field.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { Input } from "#components/ui/input.tsx";
 import { Switch } from "#components/ui/switch.tsx";
 import { editorKeymapLabels } from "#lib/editor/keymaps/keymaps.ts";
@@ -237,12 +238,12 @@ function PersonalDictionary({ words }: { words: readonly string[] }) {
             >
               {word}
               <Button
-                size="icon-xs"
+                size="icon-sm"
                 variant="ghost"
                 aria-label={`Remove ${word}`}
                 onClick={() => change.mutate({ word, known: false })}
               >
-                <X aria-hidden="true" />
+                <Icon icon={Cancel01Icon} />
               </Button>
             </li>
           ))}

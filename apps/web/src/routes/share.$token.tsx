@@ -1,3 +1,4 @@
+import { Unlink04Icon } from "@hugeicons/core-free-icons";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import {
@@ -6,7 +7,6 @@ import {
   setResponseHeader,
 } from "@tanstack/react-start/server";
 import { eq } from "drizzle-orm";
-import { Link2Off } from "lucide-react";
 import * as v from "valibot";
 
 import { Button } from "#components/ui/button.tsx";
@@ -18,6 +18,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "#components/ui/empty.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import {
   projectCollaborator,
   projectShareLink,
@@ -75,7 +76,7 @@ function DeadLinkPage() {
       <div className="w-full max-w-md">
         <Empty>
           <EmptyMedia variant="icon">
-            <Link2Off aria-hidden="true" />
+            <Icon icon={Unlink04Icon} />
           </EmptyMedia>
           <EmptyHeader>
             <EmptyTitle>

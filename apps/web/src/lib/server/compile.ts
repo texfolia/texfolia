@@ -279,7 +279,7 @@ export async function compileProject(opts: {
   await finishBuild(opts, organizationId, job, {
     status: succeeded ? "succeeded" : "failed",
     ...(succeeded ? { objectKey, sizeBytes: BigInt(parsed.pdfSize ?? 0) } : {}),
-    timeline: { synctexKey, stale },
+    timeline: { synctexKey, outputs: outputs.map(({ path }) => path), stale },
     log: parsed.log.slice(0, 512 * 1024),
     diagnostics: parsed.diagnostics,
     error: error ?? null,
@@ -425,7 +425,7 @@ async function finishBuild(
         .set({
           objectKey: null,
           sizeBytes: 0n,
-          timeline: { ...timeline, synctexKey: undefined },
+          timeline: { ...timeline, synctexKey: undefined, outputs: undefined },
         })
         .where(eq(projectJob.id, id));
   });
@@ -503,11 +503,13 @@ export async function getCompileArtifact(
   artifacts: S3Client,
   projectId: string,
   jobId: string,
-  kind: "pdf" | "synctex",
+  file: "pdf" | "synctex" | { path: string },
   range?: string,
 ) {
   const [job] = await db
     .select({
+      id: projectJob.id,
+      projectId: projectJob.projectId,
       objectKey: projectJob.objectKey,
       status: projectJob.status,
       timeline: projectJob.timeline,
@@ -516,7 +518,14 @@ export async function getCompileArtifact(
     .where(and(eq(projectJob.projectId, projectId), eq(projectJob.id, jobId)))
     .limit(1);
   if (!job || job.status !== "succeeded") return null;
-  const key = kind === "pdf" ? job.objectKey : job.timeline?.synctexKey;
+  const { objectKey, timeline } = job;
+  const key =
+    file === "pdf"
+      ? objectKey
+      : file === "synctex"
+        ? timeline?.synctexKey
+        : timeline?.outputs?.includes(file.path) &&
+          buildPrefix(job) + file.path;
   if (!key) return null;
   try {
     return await artifacts.send(
@@ -565,7 +574,13 @@ export async function latestBuilds(db: Db, projectId: string) {
   );
   return {
     /** The last good PDF, which stays when a later build fails. */
-    preview: preview ? artifactUrls(preview) : null,
+    preview: preview
+      ? {
+          ...artifactUrls(preview),
+          outputsUrl: `/api/outputs/${projectId}/${preview.id}`,
+          outputs: preview.timeline?.outputs ?? [],
+        }
+      : null,
     finishedId: finished?.id ?? null,
   };
 }

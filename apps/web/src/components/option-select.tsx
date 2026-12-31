@@ -1,3 +1,5 @@
+import { cn } from "cn";
+
 import {
   Select,
   SelectContent,
@@ -34,7 +36,7 @@ export function OptionSelect<Value extends string>({
   options: readonly Option<Value>[];
   value: Value;
   onValueChange: (value: Value) => void;
-  size?: "sm" | "default";
+  size?: "xs" | "sm" | "default";
   placeholder?: string;
   disabled?: boolean;
   className?: string;
@@ -50,7 +52,11 @@ export function OptionSelect<Value extends string>({
         if (chosen && next !== value) onValueChange(chosen.value);
       }}
     >
-      <SelectTrigger size={size} aria-label={label} className={className}>
+      <SelectTrigger
+        size={size}
+        aria-label={label}
+        className={cn("w-fit min-w-0", className)}
+      >
         <span
           data-labels={options.map(({ label }) => label).join("\n")}
           className="grid min-w-0 after:invisible after:h-0 after:overflow-hidden after:whitespace-pre after:content-[attr(data-labels)]"

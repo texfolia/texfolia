@@ -1,4 +1,13 @@
 import {
+  Cancel01Icon,
+  Delete02Icon,
+  FolderOpenIcon,
+  GridViewIcon,
+  ListViewIcon,
+  MoreHorizontalIcon,
+  PlusSignIcon,
+} from "@hugeicons/core-free-icons";
+import {
   useMutation,
   useQueryClient,
   useSuspenseQuery,
@@ -7,25 +16,17 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getCookie } from "@tanstack/react-start/server";
 import { cn } from "cn";
-import {
-  FolderOpen,
-  LayoutGrid,
-  List,
-  MoreHorizontal,
-  Plus,
-  Trash2,
-  X,
-} from "lucide-react";
 import { type FormEvent, useState } from "react";
 import * as v from "valibot";
 
-import { MobileNavTrigger } from "#components/app-shell.tsx";
 import { ConfirmDialog } from "#components/confirm-dialog.tsx";
 import { LocalDate } from "#components/local-date.tsx";
 import { Message, Notice } from "#components/message.tsx";
 import { NewProjectDialog } from "#components/new-project-dialog.tsx";
+import { OpenSidebarButton } from "#components/open-sidebar-button.tsx";
 import { OptionSelect } from "#components/option-select.tsx";
 import { ProjectPdfThumbnail } from "#components/project-thumbnail.tsx";
+import { ProjectsSidebar } from "#components/projects-sidebar.tsx";
 import { SearchInput } from "#components/search-input.tsx";
 import { Alert, AlertDescription } from "#components/ui/alert.tsx";
 import { Avatar, AvatarFallback } from "#components/ui/avatar.tsx";
@@ -35,10 +36,11 @@ import { Card, CardContent } from "#components/ui/card.tsx";
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
+  DialogPanel,
   DialogTitle,
 } from "#components/ui/dialog.tsx";
-import {} from "#components/ui/dialog.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -55,11 +57,13 @@ import {
   EmptyTitle,
 } from "#components/ui/empty.tsx";
 import { Field, FieldDescription, FieldLabel } from "#components/ui/field.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { Input } from "#components/ui/input.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "#components/ui/segmented-control.tsx";
+import { SidebarInset, SidebarProvider } from "#components/ui/sidebar.tsx";
 import {
   Table,
   TableBody,
@@ -75,19 +79,22 @@ import { initialsOf } from "#lib/initials.ts";
 import {
   changeProject,
   copyProject,
+  navigationQuery,
   type ProjectChange,
   projectsKey,
   projectsQuery,
   templatesQuery,
 } from "#lib/projects/projects.functions.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
+import { requireSignIn } from "#lib/require-sign-in.ts";
 import { viewerQuery } from "#lib/settings/viewer.functions.ts";
 import { useLastShown } from "#lib/use-last-shown.ts";
 
-export const Route = createFileRoute("/_app/projects")({
+export const Route = createFileRoute("/projects")({
   validateSearch: v.object({
     view: v.optional(v.fallback(v.literal("trash"), "trash")),
   }),
+  beforeLoad: ({ context, location }) => requireSignIn({ context, location }),
   loaderDeps: ({ search }) => ({ view: search.view ?? ("all" as const) }),
   loader: {
     // Waits for the list as it now is. A cached one would change once shown.
@@ -96,6 +103,7 @@ export const Route = createFileRoute("/_app/projects")({
       Promise.all([
         queryClient.fetchQuery(projectsQuery(deps.view)),
         queryClient.ensureQueryData(templatesQuery),
+        queryClient.ensureQueryData(navigationQuery),
       ]),
   },
   head: () => ({ meta: [{ title: "Projects | Texfolia" }] }),
@@ -149,8 +157,15 @@ function useProjectCopy() {
 
 function ProjectsPage() {
   const trashed = Route.useSearch().view === "trash";
-  // Filters belong to one list, so the other one starts without them.
-  return <ProjectList key={trashed ? "trash" : "all"} trashed={trashed} />;
+  return (
+    <SidebarProvider className="h-svh">
+      <ProjectsSidebar />
+      <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
+        {/* Filters belong to one list, so the other one starts without them. */}
+        <ProjectList key={trashed ? "trash" : "all"} trashed={trashed} />
+      </SidebarInset>
+    </SidebarProvider>
+  );
 }
 
 function ProjectList({ trashed }: { trashed: boolean }) {
@@ -213,7 +228,7 @@ function ProjectList({ trashed }: { trashed: boolean }) {
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6 md:px-8 md:py-7">
           <div className="mx-auto flex max-w-6xl flex-col gap-5">
             <header className="flex flex-wrap items-center gap-3">
-              <MobileNavTrigger />
+              <OpenSidebarButton label="Open projects navigation" />
               <h1 className="text-xl font-semibold tracking-tight">
                 {trashed ? "Trash" : "Projects"}
               </h1>
@@ -229,7 +244,7 @@ function ProjectList({ trashed }: { trashed: boolean }) {
                 </div>
                 {!trashed && (
                   <Button onClick={() => setCreating(true)}>
-                    <Plus aria-hidden="true" />
+                    <Icon icon={PlusSignIcon} />
                     <span>New project</span>
                   </Button>
                 )}
@@ -304,10 +319,10 @@ function ProjectList({ trashed }: { trashed: boolean }) {
                     }}
                   >
                     <Toggle size="sm" value="list" aria-label="List view">
-                      <List aria-hidden="true" />
+                      <Icon icon={ListViewIcon} />
                     </Toggle>
                     <Toggle size="sm" value="grid" aria-label="Card view">
-                      <LayoutGrid aria-hidden="true" />
+                      <Icon icon={GridViewIcon} />
                     </Toggle>
                   </ToggleGroup>
                 </div>
@@ -344,7 +359,7 @@ function ProjectList({ trashed }: { trashed: boolean }) {
       {failure && (
         <div className="pointer-events-none fixed inset-x-4 bottom-4 z-40 flex justify-center">
           <div className="bg-background pointer-events-auto flex max-w-md items-center gap-2 rounded-lg shadow-lg">
-            <Alert variant="destructive">
+            <Alert variant="error">
               <div className="flex items-center gap-2">
                 <AlertDescription>
                   {requestErrorMessage(
@@ -354,14 +369,14 @@ function ProjectList({ trashed }: { trashed: boolean }) {
                 </AlertDescription>
                 <Button
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon-sm"
                   aria-label="Dismiss"
                   onClick={() => {
                     change.reset();
                     copy.reset();
                   }}
                 >
-                  <X aria-hidden="true" />
+                  <Icon icon={Cancel01Icon} />
                 </Button>
               </div>
             </Alert>
@@ -450,7 +465,11 @@ function NoProjects({
   return (
     <Empty>
       <EmptyMedia variant="icon">
-        {trashed ? <Trash2 /> : <FolderOpen />}
+        {trashed ? (
+          <Icon icon={Delete02Icon} />
+        ) : (
+          <Icon icon={FolderOpenIcon} />
+        )}
       </EmptyMedia>
       <EmptyHeader>
         <EmptyTitle>
@@ -461,7 +480,7 @@ function NoProjects({
       {!trashed && !filtered && (
         <EmptyContent>
           <Button onClick={onCreate}>
-            <Plus aria-hidden="true" />
+            <Icon icon={PlusSignIcon} />
             <span>Create your first project</span>
           </Button>
         </EmptyContent>
@@ -489,7 +508,7 @@ function ProjectCard({
         <Link
           to="/project/$projectId"
           params={{ projectId: id }}
-          className="border-border bg-muted mb-3 block aspect-4/3 overflow-hidden rounded-lg border"
+          className="border-border bg-muted mb-3 block aspect-4/3 overflow-hidden border"
         >
           <ProjectPdfThumbnail url={`/api/pdf/${id}/${latestBuildId}`} />
         </Link>
@@ -559,13 +578,17 @@ function TrashActions({
   return (
     <>
       <Button
-        size="xs"
+        size="sm"
         variant="outline"
         onClick={() => onChange({ action: "restore", projectId: project.id })}
       >
         Restore
       </Button>
-      <Button size="xs" variant="destructive" onClick={() => onDelete(project)}>
+      <Button
+        size="sm"
+        variant="destructive-outline"
+        onClick={() => onDelete(project)}
+      >
         Delete forever
       </Button>
     </>
@@ -578,7 +601,7 @@ function ProjectTable({
 }: ProjectActions & { projects: Project[] }) {
   return (
     <Card>
-      <CardContent className="px-0">
+      <CardContent className="p-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -640,10 +663,10 @@ function ProjectMenu({
         render={
           <Button
             variant="ghost"
-            size="icon-xs"
+            size="icon-sm"
             aria-label={`Actions for ${project.name}`}
           >
-            <MoreHorizontal aria-hidden="true" />
+            <Icon icon={MoreHorizontalIcon} />
           </Button>
         }
       />
@@ -758,30 +781,32 @@ function EditDialog({
         <DialogHeader>
           <DialogTitle>{renames ? "Rename project" : "Edit tags"}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={submit} className="flex flex-col gap-3.5">
-          <Field>
-            <FieldLabel>{renames ? "Name" : "Tags"}</FieldLabel>
-            {renames ? (
-              <Input
-                name="value"
-                required
-                maxLength={160}
-                defaultValue={project?.name}
-              />
-            ) : (
-              <>
+        <form onSubmit={submit} className="contents">
+          <DialogPanel className="flex flex-col gap-4">
+            <Field>
+              <FieldLabel>{renames ? "Name" : "Tags"}</FieldLabel>
+              {renames ? (
                 <Input
                   name="value"
-                  placeholder="research, latex"
-                  defaultValue={project?.tags
-                    .map(({ name }) => name)
-                    .join(", ")}
+                  required
+                  maxLength={160}
+                  defaultValue={project?.name}
                 />
-                <FieldDescription>Separate tags with commas.</FieldDescription>
-              </>
-            )}
-          </Field>
-          <div className="flex items-start justify-end gap-2 pt-1">
+              ) : (
+                <>
+                  <Input
+                    name="value"
+                    placeholder="research, latex"
+                    defaultValue={project?.tags
+                      .map(({ name }) => name)
+                      .join(", ")}
+                  />
+                  <FieldDescription>
+                    Separate tags with commas.
+                  </FieldDescription>
+                </>
+              )}
+            </Field>
             <Message variant="error">
               {change.isError &&
                 requestErrorMessage(
@@ -789,13 +814,15 @@ function EditDialog({
                   "The project could not be changed. Try again.",
                 )}
             </Message>
+          </DialogPanel>
+          <DialogFooter>
             <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" loading={change.isPending}>
               Save
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

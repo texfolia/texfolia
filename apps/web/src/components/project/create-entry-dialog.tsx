@@ -7,9 +7,9 @@ import {
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogPanel,
   DialogTitle,
 } from "#components/ui/dialog.tsx";
-import {} from "#components/ui/dialog.tsx";
 import { Field, FieldLabel } from "#components/ui/field.tsx";
 import { Input } from "#components/ui/input.tsx";
 import { changeProjectNode } from "#lib/projects/files.functions.ts";
@@ -62,42 +62,36 @@ export function ProjectDockCreateEntry() {
         <DialogHeader>
           <DialogTitle>{isFolder ? "New folder" : "New file"}</DialogTitle>
         </DialogHeader>
-        <form
-          id="dock-create-entry-form"
-          className="flex flex-col gap-2"
-          onSubmit={submit}
-        >
-          <Field>
-            <FieldLabel>
-              {isFolder ? "New folder name" : "New file name"}
-            </FieldLabel>
-            <Input
-              name="name"
-              required
-              placeholder={isFolder ? "chapters" : "section.tex"}
-            />
-            {create.isError && (
-              <p className="text-destructive text-sm" role="alert">
-                {requestErrorMessage(
-                  create.error,
-                  "Could not create it. Try again.",
-                )}
-              </p>
-            )}
-          </Field>
+        <form className="contents" onSubmit={submit}>
+          <DialogPanel>
+            <Field>
+              <FieldLabel>
+                {isFolder ? "New folder name" : "New file name"}
+              </FieldLabel>
+              <Input
+                name="name"
+                required
+                placeholder={isFolder ? "chapters" : "section.tex"}
+              />
+              {create.isError && (
+                <p className="text-destructive text-sm" role="alert">
+                  {requestErrorMessage(
+                    create.error,
+                    "Could not create it. Try again.",
+                  )}
+                </p>
+              )}
+            </Field>
+          </DialogPanel>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={close}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={create.isPending}>
+              Create
+            </Button>
+          </DialogFooter>
         </form>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={close}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="dock-create-entry-form"
-            loading={create.isPending}
-          >
-            Create
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

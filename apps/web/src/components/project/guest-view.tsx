@@ -1,12 +1,13 @@
+import { File02Icon } from "@hugeicons/core-free-icons";
 import {
   useQuery,
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { cn } from "cn";
-import { FileText } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { Loading } from "#components/loading.tsx";
 import { OptionSelect } from "#components/option-select.tsx";
 import { Badge } from "#components/ui/badge.tsx";
 import { Button } from "#components/ui/button.tsx";
@@ -17,10 +18,12 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "#components/ui/empty.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "#components/ui/segmented-control.tsx";
+import { FileIcon } from "#components/ui/tree.tsx";
 import { readProjectSources } from "#lib/projects/files.functions.ts";
 import { useProjectRoom } from "#lib/projects/project-room.ts";
 import { mainNodeOf, pdfPathOf } from "#lib/projects/workspace-state.ts";
@@ -70,7 +73,7 @@ export function GuestProjectView({ projectId }: { projectId: string }) {
         </Badge>
         <Button
           variant="outline"
-          size="xs"
+          size="sm"
           className="ms-auto shrink-0"
           render={<a href={`/api/export/${projectId}`} download />}
         >
@@ -105,7 +108,7 @@ export function GuestProjectView({ projectId }: { projectId: string }) {
       <div className="grid min-h-0 flex-1 lg:grid-cols-[13rem_minmax(0,1fr)_minmax(0,1fr)]">
         <nav
           aria-label="Project files"
-          className="bg-sidebar flex flex-col gap-1 overflow-y-auto border-e p-3 max-lg:hidden"
+          className="bg-sidebar flex flex-col gap-1 overflow-y-auto overscroll-none border-e p-3 max-lg:hidden"
         >
           {files.map(({ id, path }) => (
             <Button
@@ -115,6 +118,7 @@ export function GuestProjectView({ projectId }: { projectId: string }) {
               className="justify-start text-start"
               onClick={() => setSelectedId(id)}
             >
+              <FileIcon name={path} />
               <span className="min-w-0 flex-1 truncate">{path}</span>
             </Button>
           ))}
@@ -148,7 +152,7 @@ export function GuestProjectView({ projectId }: { projectId: string }) {
           ) : (
             <Empty className="h-full rounded-none border-0">
               <EmptyMedia variant="icon">
-                <FileText aria-hidden="true" />
+                <Icon icon={File02Icon} />
               </EmptyMedia>
               <EmptyHeader>
                 <EmptyTitle>
@@ -189,12 +193,7 @@ function GuestFile({
         Could not load this file.
       </p>
     );
-  if (isText && text === undefined)
-    return (
-      <p className="text-muted-foreground p-2 text-xs" role="status">
-        Loading…
-      </p>
-    );
+  if (isText && text === undefined) return <Loading />;
   return (
     <FilePreview
       path={path}

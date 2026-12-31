@@ -55,7 +55,7 @@ export function ProjectWorkspace(
   return (
     <WorkspaceContext value={workspace}>
       <WorkspaceHotkeys commands={commands} />
-      <main className="flex h-dvh flex-col overflow-hidden">
+      <main className="flex h-dvh flex-col overflow-clip">
         <ProjectHeader commands={commands} />
         <ClientOnly fallback={<OpeningWorkspace />}>
           <WorkspaceBody commands={commands} />
@@ -104,9 +104,9 @@ function WorkspaceBody({ commands }: { commands: WorkspaceCommands }) {
               minSize={20}
               className="flex min-h-0 min-w-0 flex-col overflow-hidden"
             >
-              <ProjectDock onPreview={setPreview} />
+              <ProjectDock commands={commands} onPreview={setPreview} />
             </ResizablePanel>
-            {bottom.display === "open" && (
+            {bottom.open && (
               <>
                 <ResizableHandle
                   aria-label="Resize bottom panel"

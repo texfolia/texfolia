@@ -1,7 +1,8 @@
+import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { useQuery } from "@tanstack/react-query";
-import { SquarePen } from "lucide-react";
 
 import { Button } from "#components/ui/button.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { agentThreadsQuery } from "#lib/projects/agent.functions.ts";
 import {
   useWorkspace,
@@ -22,13 +23,14 @@ export function ProjectThreadsPanel() {
 
   return (
     <div className="bg-background flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1 overflow-auto p-2">
+      <div className="min-h-0 flex-1 overflow-auto overscroll-none p-2">
         <Button
           className="mb-2 w-full"
           variant="outline"
+          size="xs"
           onClick={() => open()}
         >
-          <SquarePen aria-hidden="true" /> New chat
+          <Icon icon={PencilEdit02Icon} /> New chat
         </Button>
         {threads.length === 0 ? (
           <p className="text-muted-foreground p-2 text-xs">No chats</p>
@@ -40,7 +42,7 @@ export function ProjectThreadsPanel() {
                 variant="ghost"
                 type="button"
                 aria-current={selected === id ? "true" : undefined}
-                className="hover:bg-accent aria-current:bg-accent flex h-auto w-full items-center justify-start gap-2 rounded-md px-2 py-1.5 text-start text-xs aria-current:font-medium"
+                className="hover:bg-accent aria-current:bg-accent h-auto w-full justify-start px-2 py-1.5 text-start aria-current:font-medium sm:h-auto sm:text-xs"
                 onClick={() => open(id)}
               >
                 <div className="min-w-0 flex-1 truncate">

@@ -1,19 +1,15 @@
-import { FileText } from "lucide-react";
+import { FileDiffIcon, ViewIcon } from "@hugeicons/core-free-icons";
 import { memo } from "react";
 
 import { Button } from "#components/ui/button.tsx";
-import { Dock, DockPanelTools } from "#components/ui/dock/dock.tsx";
+import { Dock } from "#components/ui/dock/dock.tsx";
 import type { DockPanel } from "#components/ui/dock/types.ts";
+import { Icon, type IconSvgElement } from "#components/ui/icon.tsx";
+import { FileIcon } from "#components/ui/tree.tsx";
 import {
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "#components/ui/dropdown-menu.tsx";
-import {
-  isToolPanelId,
-  toolPanelIds,
-  toolPanels,
-} from "#lib/projects/dock-layout.ts";
-import { isSidebarTool } from "#lib/projects/sidebar-layout.ts";
+  useShortcuts,
+  type WorkspaceCommands,
+} from "#lib/projects/commands.ts";
 import {
   useProject,
   useWorkspace,
@@ -21,17 +17,20 @@ import {
 } from "#lib/projects/workspace-context.ts";
 import { mainNodeOf } from "#lib/projects/workspace-state.ts";
 
+import { CommandItems } from "./command-items.tsx";
 import { ProjectDockCreateEntry } from "./create-entry-dialog.tsx";
 import { PanelSlot } from "./panels.tsx";
 import { type SidebarDrop, sidebarTargets } from "./sidebar-drag.ts";
-import { toolIcons, ToolMenu } from "./tool-menu.tsx";
 
 export function ProjectDock({
+  commands,
   onPreview,
 }: {
+  commands: WorkspaceCommands;
   onPreview: (drop: SidebarDrop | null) => void;
 }) {
   const workspace = useWorkspace();
+  const shortcut = useShortcuts();
   const layout = useWorkspaceState((state) => state.layout);
   return (
     <>
@@ -44,7 +43,32 @@ export function ProjectDock({
         onLayoutChange={(next) => workspace.setLayout(next)}
         Panel={WorkspacePanel}
         TabIcon={TabIcon}
-        NewMenu={NewMenu}
+        newMenu={(groupId) => (
+          <CommandItems
+            commands={commands}
+            items={[
+              {
+                label: "New file…",
+                command: "file.new",
+                onSelect: () =>
+                  workspace.update({
+                    createEntryRequest: { kind: "text", groupId },
+                  }),
+              },
+              { label: "New folder…", command: "file.newFolder" },
+              { label: "Open file…", command: "file.open" },
+              "separator",
+              { label: "Search in project", command: "panel.search" },
+              { label: "Command palette", command: "palette.open" },
+            ]}
+          />
+        )}
+        splitShortcuts={{
+          right: shortcut("view.splitRight"),
+          left: shortcut("view.splitLeft"),
+          top: shortcut("view.splitUp"),
+          bottom: shortcut("view.splitDown"),
+        }}
         empty={<EmptyDock />}
       />
       <ProjectDockCreateEntry />
@@ -57,63 +81,21 @@ const WorkspacePanel = memo(function WorkspacePanel({
 }: {
   panel: DockPanel;
 }) {
-  return (
-    <>
-      {isSidebarTool(panel.component) && (
-        <DockPanelTools>
-          <ToolMenu id={panel.component} />
-        </DockPanelTools>
-      )}
-      <PanelSlot id={panel.id} />
-    </>
-  );
+  return <PanelSlot id={panel.id} />;
 });
 
-function TabIcon({ panel }: { panel: DockPanel }) {
-  const Icon = isToolPanelId(panel.component)
-    ? toolIcons[panel.component]
-    : FileText;
-  return (
-    <Icon
-      className="size-3.5 shrink-0 stroke-[1.75] opacity-70"
-      aria-hidden="true"
-    />
-  );
-}
+const tabIcons: Record<string, IconSvgElement> = {
+  preview: ViewIcon,
+  diff: FileDiffIcon,
+};
 
-function NewMenu({ groupId }: { groupId?: string }) {
-  const workspace = useWorkspace();
-  const canWrite = useProject((project) => project.canWrite);
-  const create = (kind: "text" | "folder") =>
-    workspace.update({ createEntryRequest: { kind, groupId } });
-  return (
-    <>
-      {canWrite && (
-        <>
-          <DropdownMenuItem value="new-file" onSelect={() => create("text")}>
-            New file…
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            value="new-folder"
-            onSelect={() => create("folder")}
-          >
-            New folder…
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-        </>
-      )}
-      {toolPanelIds
-        .filter((id) => id !== "settings")
-        .map((id) => (
-          <DropdownMenuItem
-            key={id}
-            value={`tool:${id}`}
-            onSelect={() => workspace.openToolPanel(id, groupId)}
-          >
-            {toolPanels[id].title}
-          </DropdownMenuItem>
-        ))}
-    </>
+function TabIcon({ panel }: { panel: DockPanel }) {
+  const icon = tabIcons[panel.component];
+  const className = "size-3.5 shrink-0 opacity-70";
+  return icon ? (
+    <Icon icon={icon} className={className} />
+  ) : (
+    <FileIcon name={panel.title} className={className} />
   );
 }
 

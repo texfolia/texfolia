@@ -1,4 +1,4 @@
-import { Check, Copy } from "lucide-react";
+import { Copy01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import {
   createElement,
   Fragment,
@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { Button } from "#components/ui/button.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import {
   getLoadedMathRenderer,
   loadMathRenderer,
@@ -256,7 +257,7 @@ function CodeBlock({ code }: { code: string }) {
           )
         }
       >
-        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+        {copied ? <Icon icon={Tick02Icon} /> : <Icon icon={Copy01Icon} />}
       </Button>
     </div>
   );

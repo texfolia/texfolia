@@ -1,123 +1,66 @@
 import {
-  ChevronDown,
-  Files,
-  GitBranch,
-  ListTree,
-  type LucideIcon,
-  MessageSquareText,
-  MessagesSquare,
-  Omega,
-  PanelBottom,
-  Search,
-  Settings,
-  Sparkles,
-} from "lucide-react";
+  BubbleChatIcon,
+  Comment01Icon,
+  Files01Icon,
+  GitBranchIcon,
+  ListTreeIcon,
+  OmegaIcon,
+  Search01Icon,
+  SparklesIcon,
+} from "@hugeicons/core-free-icons";
 
 import {
-  DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "#components/ui/dropdown-menu.tsx";
-import { type ToolPanelId, toolPanels } from "#lib/projects/dock-layout.ts";
+import { type IconSvgElement } from "#components/ui/icon.tsx";
 import type { Side, SidebarTool } from "#lib/projects/sidebar-layout.ts";
 import {
   useWorkspace,
   useWorkspaceState,
 } from "#lib/projects/workspace-context.ts";
 
-import dockStyles from "#components/ui/dock/dock.module.css";
-
-export const toolIcons: Record<ToolPanelId, LucideIcon> = {
-  chats: MessagesSquare,
-  agent: Sparkles,
-  search: Search,
-  outline: ListTree,
-  symbols: Omega,
-  git: GitBranch,
-  review: MessageSquareText,
-  project: Files,
-  settings: Settings,
-  problems: PanelBottom,
+export const toolIcons: Record<SidebarTool, IconSvgElement> = {
+  chats: BubbleChatIcon,
+  agent: SparklesIcon,
+  search: Search01Icon,
+  outline: ListTreeIcon,
+  symbols: OmegaIcon,
+  git: GitBranchIcon,
+  review: Comment01Icon,
+  project: Files01Icon,
 };
 
-type ToolMenuProps = { id: SidebarTool; side?: Side | "bottom" };
-
-export function ToolMenu(props: ToolMenuProps) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`Move ${toolPanels[props.id].title}`}
-        className={dockStyles.tabTool}
-      >
-        <ChevronDown size={14} aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <ToolMenuContent {...props} />
-    </DropdownMenu>
-  );
-}
-
-/** Where a panel can move, for its own menu and its icon's context menu. */
-export function ToolMenuContent({ id, side }: ToolMenuProps) {
+/** Moves a panel's icon along its sidebar, or to the other one. */
+export function ToolMenuContent({ id, side }: { id: SidebarTool; side: Side }) {
   const workspace = useWorkspace();
-  const panels = useWorkspaceState((state) =>
-    side && side !== "bottom" ? state.sidebars[side].panels : undefined,
-  );
-  const index = panels?.indexOf(id) ?? -1;
+  const panels = useWorkspaceState((state) => state.sidebars[side].panels);
+  const index = panels.indexOf(id);
+  const other = side === "left" ? "right" : "left";
   return (
     <DropdownMenuContent align="end" className="w-auto">
-      {side !== "left" && (
-        <DropdownMenuItem
-          value="left"
-          onSelect={() => workspace.moveTool(id, "left")}
-        >
-          Move to left sidebar
-        </DropdownMenuItem>
-      )}
-      {side && (
-        <DropdownMenuItem
-          value="center"
-          onSelect={() => workspace.moveTool(id, "center")}
-        >
-          Move to center
-        </DropdownMenuItem>
-      )}
-      {side !== "right" && (
-        <DropdownMenuItem
-          value="right"
-          onSelect={() => workspace.moveTool(id, "right")}
-        >
-          Move to right sidebar
-        </DropdownMenuItem>
-      )}
-      {id === "problems" && side !== "bottom" && (
-        <DropdownMenuItem
-          value="bottom"
-          onSelect={() => workspace.returnToBottom()}
-        >
-          Move to bottom
-        </DropdownMenuItem>
-      )}
-      {side && side !== "bottom" && panels && panels.length > 1 && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            value="earlier"
-            disabled={index === 0}
-            onSelect={() => workspace.moveTool(id, side, index - 1)}
-          >
-            Move earlier in footer
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            value="later"
-            disabled={index === panels.length - 1}
-            onSelect={() => workspace.moveTool(id, side, index + 1)}
-          >
-            Move later in footer
-          </DropdownMenuItem>
-        </>
-      )}
+      <DropdownMenuItem
+        value="side"
+        onSelect={() => workspace.moveTool(id, other)}
+      >
+        Move to {other} sidebar
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        value="earlier"
+        disabled={index === 0}
+        onSelect={() => workspace.moveTool(id, side, index - 1)}
+      >
+        Move earlier in footer
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        value="later"
+        disabled={index === panels.length - 1}
+        onSelect={() => workspace.moveTool(id, side, index + 1)}
+      >
+        Move later in footer
+      </DropdownMenuItem>
     </DropdownMenuContent>
   );
 }

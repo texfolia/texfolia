@@ -43,6 +43,17 @@
       border-color: var(--border);
       background-color: var(--background);
       color: var(--foreground);
+
+      /* Marks where typing and commands go, as every pane has an open tab. */
+      .group[data-active] &::before {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        top: 0;
+        z-index: 1;
+        height: 2px;
+        background-color: var(--primary);
+      }
     }
 
     & [data-slot="tabs-tab"] {
@@ -268,13 +279,6 @@
     border: 0;
     background-color: transparent;
     padding: 0 0.25rem;
-  }
-
-  .panelTools {
-    margin-inline-start: auto;
-    max-width: 100%;
-    min-width: 0;
-    overflow-x: auto;
   }
 
   .panelStack {

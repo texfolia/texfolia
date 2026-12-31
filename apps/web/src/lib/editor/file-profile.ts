@@ -27,7 +27,9 @@ export function fileProfile(path: string) {
       : imageType(path)
         ? "image"
         : language !== "text" ||
-            /\.(?:log|txt|aux|toc|out|bbl|blg)$/i.test(path)
+            /\.(?:log|txt|aux|toc|lof|lot|out|bbl|bcf|blg|fls|fdb_latexmk|nav|snm|run\.xml)$/i.test(
+              path,
+            )
           ? "text"
           : "download";
   return {

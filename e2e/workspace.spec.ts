@@ -366,15 +366,79 @@ test("panes split and close", async ({ page }) => {
     .filter({ has: page.getByRole("tab", { name: "draft.tex", exact: true }) })
     .getByRole("button", { name: "Split pane", exact: true })
     .click();
-  await page
-    .getByRole("menuitem", { name: "Split right", exact: true })
-    .click();
+  await page.getByRole("menuitem", { name: "Split right" }).click();
   await expect(groups).toHaveCount(before + 1);
   await page
     .getByRole("button", { name: "Close draft.tex", exact: true })
     .first()
     .click();
   await expect(page.getByLabel("Source for main.tex")).toBeVisible();
+});
+
+test("the file tree has the project at its root, and every file of the last build", async ({
+  page,
+}) => {
+  const editor = await createProject(page, "Rooted", article(sentence));
+  await compile(page);
+  const tree = fileTree(page);
+  const root = tree.getByRole("treeitem", { name: "Rooted", exact: true });
+  await expect(root).toHaveAttribute("aria-level", "1");
+  for (const name of ["main.pdf", "main.aux", "main.log"])
+    await expect(
+      tree.getByRole("treeitem", { name, exact: true }),
+    ).toBeVisible();
+
+  const pdf = page.getByRole("region", { name: "PDF pages" });
+  await expect(pdf).toBeVisible();
+  await editor.click();
+  await tree.getByRole("treeitem", { name: "main.log", exact: true }).click();
+  await expect(page.getByText(/This is pdfTeX/).first()).toBeVisible();
+  // It opens in the pane that the editor had, not in a new one.
+  await expect(pdf).toBeVisible();
+  await expect(editor).toBeHidden();
+
+  for (const [name, file] of [
+    ["Download PDF", /^main\.pdf$/],
+    ["Download ZIP", /\.zip$/],
+  ] as const) {
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name }).click();
+    expect((await download).suggestedFilename()).toMatch(file);
+  }
+});
+
+test("the file tree highlights one row, in line with its folder", async ({
+  page,
+}) => {
+  await createProject(page, "Tree");
+  await newFile(page, "notes.tex");
+  const tree = fileTree(page);
+  const row = (name: string) =>
+    tree
+      .getByRole("treeitem", { name, exact: true })
+      .locator('[data-slot="tree-label"]')
+      .first();
+  const selected = tree.locator('[data-slot="tree-label"][data-selected]');
+
+  await row("main.tex").click();
+  await expect(selected).toHaveText("main.tex");
+  // Opening a file from outside the tree moves the highlight.
+  await runCommand(page, /notes\.tex/);
+  await expect(selected).toHaveText("notes.tex");
+
+  const left = async (name: string) =>
+    (await row(name).locator("svg").boundingBox())!.x;
+  expect((await left("main.tex")) - (await left("Tree"))).toBe(20);
+
+  await row("main.tex").hover();
+  const line = await tree
+    .locator('[data-slot="tree-group"]')
+    .evaluate((group) => getComputedStyle(group, "::before").borderLeftColor);
+  await expect(row("main.tex")).toHaveCSS("background-color", line);
+
+  await row("Tree").click();
+  await expect(row("main.tex")).toBeHidden();
 });
 
 test("a panel or dialog that did not load can be tried again", async ({

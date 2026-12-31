@@ -20,11 +20,9 @@ See [AI usage](/billing/#ai-usage).
 ## Chats
 
 Chats are saved for you and the project, and are private unless you share
-them. In an organization's projects, the organization can let its owners and
-admins see the titles of your private chats on its usage page. A private chat
-says so while that's on. The
-history button at the bottom left opens your chat list, where you can start,
-rename, delete, and switch chats.
+them. In an organization's projects, owners and admins see what your private
+chats cost, but not their titles. The history button at the bottom left opens
+your chat list, where you can start, rename, delete, and switch chats.
 
 - Choose a model for each chat from the model picker. Set your default model in
   **Settings → AI**. If an organization doesn't allow the chat's model in its

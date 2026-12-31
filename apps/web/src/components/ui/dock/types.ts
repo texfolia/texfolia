@@ -67,12 +67,16 @@ export type OpenDockPanelOptions = {
 };
 
 export type DockOptions = {
+  /**
+   * Where a dragged panel can go outside the dock. A panel that has such places
+   * does not go in the dock.
+   */
   externalTargets?: (
     panel: DockPanel,
     source: HTMLElement,
   ) =>
     | {
-        move: (x: number, y: number) => boolean;
+        move: (x: number, y: number) => void;
         end: (commit: boolean) => void;
       }
     | undefined;

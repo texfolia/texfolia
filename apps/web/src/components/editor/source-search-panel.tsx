@@ -14,12 +14,17 @@ import {
   type Panel,
   runScopeHandlers,
 } from "@codemirror/view";
-import { ArrowDown, ArrowUp, X } from "lucide-react";
+import {
+  ArrowDown02Icon,
+  ArrowUp02Icon,
+  Cancel01Icon,
+} from "@hugeicons/core-free-icons";
 import type { KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
 import { Button } from "#components/ui/button.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { Input } from "#components/ui/input.tsx";
 
 const flags = [
@@ -72,30 +77,30 @@ function SearchPanel({
         />
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-xs"
           aria-label="Previous match"
           onClick={() => findPrevious(view)}
         >
-          <ArrowUp aria-hidden="true" />
+          <Icon icon={ArrowUp02Icon} />
         </Button>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-xs"
           aria-label="Next match"
           onClick={() => findNext(view)}
         >
-          <ArrowDown aria-hidden="true" />
+          <Icon icon={ArrowDown02Icon} />
         </Button>
         <Button variant="ghost" onClick={() => selectMatches(view)}>
           Select all
         </Button>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-xs"
           aria-label="Close find"
           onClick={() => closeSearchPanel(view)}
         >
-          <X aria-hidden="true" />
+          <Icon icon={Cancel01Icon} />
         </Button>
       </div>
       {!readOnly && (

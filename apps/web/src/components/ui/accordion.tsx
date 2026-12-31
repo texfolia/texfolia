@@ -1,30 +1,15 @@
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import {
-  Accordion as AccordionPrimitive,
-  AccordionHeader as AccordionHeaderPrimitive,
+  Accordion,
+  AccordionHeader,
   AccordionItem as AccordionItemPrimitive,
-  AccordionPanel as AccordionPanelPrimitive,
+  AccordionPanel,
   AccordionTrigger as AccordionTriggerPrimitive,
 } from "@ui-sdk/react/accordion";
 import { cn } from "cn";
-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import * as React from "react";
 
-function Accordion({
-  className,
-  collapsible = true,
-  ...props
-}: React.ComponentProps<typeof AccordionPrimitive>) {
-  return (
-    <AccordionPrimitive
-      collapsible={collapsible}
-      className={cn(
-        "flex w-full flex-col overflow-hidden rounded-md border",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+import { Icon } from "#components/ui/icon.tsx";
 
 function AccordionItem({
   className,
@@ -32,7 +17,7 @@ function AccordionItem({
 }: React.ComponentProps<typeof AccordionItemPrimitive>) {
   return (
     <AccordionItemPrimitive
-      className={cn("data-open:bg-muted/50 not-last:border-b", className)}
+      className={cn("border-b last:border-b-0", className)}
       {...props}
     />
   );
@@ -46,25 +31,22 @@ function AccordionTrigger({
   children?: React.ReactNode;
 }) {
   return (
-    <AccordionHeaderPrimitive className="flex">
+    <AccordionHeader className="flex">
       <AccordionTriggerPrimitive
         className={cn(
-          "group/accordion-trigger **:data-[slot=accordion-trigger-icon]:text-muted-foreground relative flex flex-1 items-start justify-between gap-6 border border-transparent p-2 text-left text-xs/relaxed font-medium transition-all outline-none hover:underline aria-disabled:pointer-events-none aria-disabled:opacity-50 **:data-[slot=accordion-trigger-icon]:ml-auto **:data-[slot=accordion-trigger-icon]:size-4",
+          "focus-visible:ring-ring flex flex-1 cursor-pointer items-start justify-between gap-4 rounded-md py-4 text-left text-sm font-medium outline-none focus-visible:ring-[3px] disabled:pointer-events-none disabled:opacity-64 aria-expanded:*:data-[slot=accordion-indicator]:rotate-180",
           className,
         )}
         {...props}
       >
         {children}
-        <ChevronDownIcon
-          data-slot="accordion-trigger-icon"
-          className="pointer-events-none shrink-0 group-aria-expanded/accordion-trigger:hidden"
-        />
-        <ChevronUpIcon
-          data-slot="accordion-trigger-icon"
-          className="pointer-events-none hidden shrink-0 group-aria-expanded/accordion-trigger:inline"
+        <Icon
+          icon={ArrowDown01Icon}
+          data-slot="accordion-indicator"
+          className="pointer-events-none size-4 shrink-0 translate-y-0.5 opacity-80 transition-transform duration-200 ease-out"
         />
       </AccordionTriggerPrimitive>
-    </AccordionHeaderPrimitive>
+    </AccordionHeader>
   );
 }
 
@@ -72,23 +54,16 @@ function AccordionContent({
   className,
   children,
   ...props
-}: Omit<React.ComponentProps<typeof AccordionPanelPrimitive>, "children"> & {
+}: Omit<React.ComponentProps<typeof AccordionPanel>, "children"> & {
   children?: React.ReactNode;
 }) {
   return (
-    <AccordionPanelPrimitive
-      className="data-open:animate-accordion-down data-closed:animate-accordion-up overflow-hidden px-2 text-xs/relaxed"
+    <AccordionPanel
+      className="text-muted-foreground h-(--accordion-panel-height) overflow-hidden text-sm transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0"
       {...props}
     >
-      <div
-        className={cn(
-          "[&_a]:hover:text-foreground h-(--accordion-panel-height) pt-0 pb-4 data-ending-style:h-0 data-starting-style:h-0 [&_a]:underline [&_a]:underline-offset-3 [&_p:not(:last-child)]:mb-4",
-          className,
-        )}
-      >
-        {children}
-      </div>
-    </AccordionPanelPrimitive>
+      <div className={cn("pt-0 pb-4", className)}>{children}</div>
+    </AccordionPanel>
   );
 }
 

@@ -47,7 +47,8 @@ Prepaid credit pays for what a workspace uses beyond its plan:
 | Storage      | $0.10 per GB for a month, prorated          |
 
 Buy $5 to $5,000 at a time in **Settings → Billing**. Turn on
-**Auto-refill** there to buy more when the balance gets low.
+**Auto-refill** there to buy more when the balance gets low. The same
+page lists the credit you bought and any refunds.
 
 Without credit, what goes beyond the plan is refused. Nothing is charged
 afterwards.

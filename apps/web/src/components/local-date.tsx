@@ -2,6 +2,12 @@ import { useHydrated } from "@tanstack/react-router";
 
 const formats = {
   day: { month: "short", day: "numeric", year: "numeric" },
+  minute: {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  },
   time: { dateStyle: "short", timeStyle: "medium" },
 } as const;
 

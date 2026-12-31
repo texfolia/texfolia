@@ -160,6 +160,7 @@ function useTextLayout({ fontSize, wrapLines }: Settings["editor"]) {
             '"JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
           lineHeight: "1.6",
           overflow: "auto",
+          overscrollBehavior: "none",
         },
       }),
       wrapLines ? EditorView.lineWrapping : [],

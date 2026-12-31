@@ -1,42 +1,29 @@
-import * as SheetPrimitive from "@ui-sdk/react/dialog";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import {
+  Dialog as Sheet,
+  DialogBackdrop,
+  DialogClose as SheetClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger as SheetTrigger,
+} from "@ui-sdk/react/dialog";
 import { cn } from "cn";
-import { XIcon } from "lucide-react";
 import * as React from "react";
 
+import { Icon } from "#components/ui/icon.tsx";
+
 import { Button } from "./button.tsx";
+import { backdropClass, headerClass, titleClass } from "./dialog.tsx";
 
-function Sheet({
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Dialog>) {
-  return <SheetPrimitive.Dialog {...props} />;
-}
-
-function SheetTrigger({
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.DialogTrigger>) {
-  return <SheetPrimitive.DialogTrigger {...props} />;
-}
-
-function SheetClose({
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.DialogClose>) {
-  return <SheetPrimitive.DialogClose {...props} />;
-}
-
-function SheetOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.DialogBackdrop>) {
-  return (
-    <SheetPrimitive.DialogBackdrop
-      className={cn(
-        "fixed inset-0 z-50 bg-black/80 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+const sideClass = {
+  bottom:
+    "inset-x-0 bottom-0 max-h-[calc(100%-3rem)] border-t data-ending-style:translate-y-8 data-starting-style:translate-y-8",
+  top: "inset-x-0 top-0 max-h-[calc(100%-3rem)] border-b data-ending-style:-translate-y-8 data-starting-style:-translate-y-8",
+  left: "inset-y-0 left-0 h-full w-[calc(100%-3rem)] max-w-md border-r data-ending-style:-translate-x-8 data-starting-style:-translate-x-8",
+  right:
+    "inset-y-0 right-0 h-full w-[calc(100%-3rem)] max-w-md border-l data-ending-style:translate-x-8 data-starting-style:translate-x-8",
+};
 
 function SheetContent({
   className,
@@ -44,42 +31,38 @@ function SheetContent({
   side = "right",
   showCloseButton = true,
   ...props
-}: Omit<
-  React.ComponentProps<typeof SheetPrimitive.DialogContent>,
-  "children"
-> & {
+}: Omit<React.ComponentProps<typeof DialogContent>, "children"> & {
   children?: React.ReactNode;
-} & {
-  side?: "top" | "right" | "bottom" | "left";
+  side?: keyof typeof sideClass;
   showCloseButton?: boolean;
 }) {
   return (
     <>
-      <SheetOverlay />
-      <SheetPrimitive.DialogContent
-        data-side={side}
+      <DialogBackdrop className={backdropClass} />
+      <DialogContent
         className={cn(
-          "bg-popover text-popover-foreground fixed z-50 flex flex-col bg-clip-padding text-xs/relaxed shadow-lg transition duration-200 ease-in-out data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=bottom]:data-ending-style:translate-y-[2.5rem] data-[side=bottom]:data-starting-style:translate-y-[2.5rem] data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=left]:data-ending-style:translate-x-[-2.5rem] data-[side=left]:data-starting-style:translate-x-[-2.5rem] data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=right]:data-ending-style:translate-x-[2.5rem] data-[side=right]:data-starting-style:translate-x-[2.5rem] data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=top]:data-ending-style:translate-y-[-2.5rem] data-[side=top]:data-starting-style:translate-y-[-2.5rem] data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm",
+          "bg-popover text-popover-foreground fixed z-50 flex min-h-0 min-w-0 flex-col shadow-lg/5 transition-[opacity,translate] duration-200 ease-out not-dark:bg-clip-padding data-ending-style:opacity-0 data-starting-style:opacity-0",
+          sideClass[side],
           className,
         )}
         {...props}
       >
         {children}
         {showCloseButton && (
-          <SheetPrimitive.DialogClose
+          <SheetClose
+            aria-label="Close"
             render={
               <Button
                 variant="ghost"
-                className="absolute top-4 right-4"
-                size="icon-sm"
+                size="icon"
+                className="absolute end-2 top-2"
               />
             }
           >
-            <XIcon />
-            <span className="sr-only">Close</span>
-          </SheetPrimitive.DialogClose>
+            <Icon icon={Cancel01Icon} />
+          </SheetClose>
         )}
-      </SheetPrimitive.DialogContent>
+      </DialogContent>
     </>
   );
 }
@@ -88,17 +71,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="sheet-header"
-      className={cn("flex flex-col gap-1.5 p-6", className)}
-      {...props}
-    />
-  );
-}
-
-function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sheet-footer"
-      className={cn("mt-auto flex flex-col gap-2 p-6", className)}
+      className={cn(headerClass, className)}
       {...props}
     />
   );
@@ -107,22 +80,17 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
 function SheetTitle({
   className,
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.DialogTitle>) {
-  return (
-    <SheetPrimitive.DialogTitle
-      className={cn("text-foreground text-sm font-medium", className)}
-      {...props}
-    />
-  );
+}: React.ComponentProps<typeof DialogTitle>) {
+  return <DialogTitle className={cn(titleClass, className)} {...props} />;
 }
 
 function SheetDescription({
   className,
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.DialogDescription>) {
+}: React.ComponentProps<typeof DialogDescription>) {
   return (
-    <SheetPrimitive.DialogDescription
-      className={cn("text-muted-foreground text-xs/relaxed", className)}
+    <DialogDescription
+      className={cn("text-muted-foreground text-sm", className)}
       {...props}
     />
   );
@@ -134,7 +102,6 @@ export {
   SheetClose,
   SheetContent,
   SheetHeader,
-  SheetFooter,
   SheetTitle,
   SheetDescription,
 };

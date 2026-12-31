@@ -71,7 +71,7 @@ export function ProjectSearchPanel() {
         </div>
         <Notice variant="error">{error}</Notice>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto p-2">
+      <div className="min-h-0 flex-1 overflow-auto overscroll-none p-2">
         {searched && pattern && <SearchResults pattern={pattern} />}
       </div>
     </section>

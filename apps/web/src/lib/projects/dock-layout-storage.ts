@@ -1,5 +1,3 @@
-import { removeDockPanel } from "#components/ui/dock/operations.ts";
-
 import {
   encodeDockLayout,
   isRecord,
@@ -12,9 +10,7 @@ import {
   isSidebarTool,
   maxSidebarSize,
   minSidebarSize,
-  reconcileSidebars,
   type Sidebar,
-  sidebarFor,
   type SidebarTool,
   type WorkspaceLayout,
 } from "./sidebar-layout.ts";
@@ -32,19 +28,13 @@ function readSidebar(
   value: unknown,
   fallback: Sidebar,
   seen: Set<SidebarTool>,
-  context: RestoreDockLayoutContext,
 ): Sidebar {
   const { panels, active, collapsed, size } = isRecord(value)
     ? value
     : fallback;
   const tools: SidebarTool[] = [];
   for (const id of Array.isArray(panels) ? panels : fallback.panels) {
-    if (
-      !isSidebarTool(id) ||
-      seen.has(id) ||
-      context.isToolPanelAllowed?.(id) === false
-    )
-      continue;
+    if (!isSidebarTool(id) || seen.has(id)) continue;
     seen.add(id);
     tools.push(id);
   }
@@ -78,25 +68,27 @@ export function restoreWorkspaceLayout(
   if (!isRecord(saved) || (saved.version !== 1 && saved.version !== 2))
     return null;
   const legacy = saved.version === 1;
-  const restored = restoreDockLayout(legacy ? saved : saved.dock, context);
-  if (!restored || (legacy && !restored.root)) return null;
-  const layout = legacy ? removeDockPanel(restored, "project") : restored;
+  const layout = restoreDockLayout(legacy ? saved : saved.dock, context);
+  if (!layout || (legacy && !layout.root)) return null;
   const defaults = defaultSidebars();
   const sides = isRecord(saved.sidebars) ? saved.sidebars : {};
   const seen = new Set<SidebarTool>();
-  const left = readSidebar(sides.left, defaults.left, seen, context);
-  const right = readSidebar(sides.right, defaults.right, seen, context);
-  const sidebars = reconcileSidebars({ left, right }, layout);
+  const left = readSidebar(sides.left, defaults.left, seen);
+  const right = readSidebar(sides.right, defaults.right, seen);
+  // Panels could once be tabs. Those go back to the sidebar they come from.
+  for (const [side, { panels }] of [
+    [left, defaults.left],
+    [right, defaults.right],
+  ] as const) {
+    side.panels.push(...panels.filter((id) => !seen.has(id)));
+    side.active ??= side.panels[0] ?? null;
+  }
   const bottom = isRecord(saved.bottom) ? saved.bottom : {};
-  const moved =
-    layout.panels.problems ||
-    sidebarFor(sidebars, "problems") ||
-    bottom.display === "moved";
   return {
     layout,
-    sidebars,
+    sidebars: { left, right },
     bottom: {
-      display: moved ? "moved" : bottom.display === "open" ? "open" : "closed",
+      open: bottom.open === true || bottom.display === "open",
       tab: bottom.tab === "output" ? "output" : "problems",
       size:
         typeof bottom.size === "number" &&

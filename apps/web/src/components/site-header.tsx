@@ -1,3 +1,10 @@
+import {
+  ArrowRight02Icon,
+  ArrowUpRight01Icon,
+  Cancel01Icon,
+  Menu01Icon,
+  UnfoldMoreIcon,
+} from "@hugeicons/core-free-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
@@ -9,15 +16,9 @@ import {
 } from "@ui-sdk/react/dialog";
 import { createNavigationMenuController } from "@ui-sdk/react/navigation-menu";
 import { cn } from "cn";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  ChevronsUpDown,
-  Menu,
-  X,
-} from "lucide-react";
 import { Fragment, useState, useSyncExternalStore } from "react";
 
+import { Icon } from "#components/ui/icon.tsx";
 import { viewerQuery } from "#lib/settings/viewer.functions.ts";
 
 import { LogoMark } from "./logo-mark.tsx";
@@ -275,10 +276,10 @@ export function Header() {
                   <NavigationMenuItem key={group.label} value={group.label}>
                     <NavigationMenuTrigger className="group">
                       <span>{group.label}</span>
-                      <ChevronsUpDown
+                      <Icon
+                        icon={UnfoldMoreIcon}
                         className="text-muted-foreground group-hover:text-foreground group-data-open:text-foreground size-3.5 shrink-0 transition-colors duration-150"
                         strokeWidth={1.75}
-                        aria-hidden="true"
                       />
                     </NavigationMenuTrigger>
                     <NavigationMenuContent keepMounted>
@@ -337,14 +338,14 @@ export function Header() {
                           >
                             <span>{group.footer.label}</span>
                             {group.footer.href.startsWith("https:") ? (
-                              <ArrowUpRight
+                              <Icon
+                                icon={ArrowUpRight01Icon}
                                 className="size-3.5"
-                                aria-hidden="true"
                               />
                             ) : (
-                              <ArrowRight
+                              <Icon
+                                icon={ArrowRight02Icon}
                                 className="size-3.5"
-                                aria-hidden="true"
                               />
                             )}
                           </NavigationMenuLink>
@@ -382,11 +383,7 @@ export function Header() {
                 aria-label="Navigation menu"
                 className="text-foreground hover:bg-accent inline-flex size-9 items-center justify-center rounded-md border-0 bg-transparent transition-colors duration-140 sm:hidden"
               >
-                <Menu
-                  className="size-5"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
+                <Icon icon={Menu01Icon} className="size-5" strokeWidth={1.75} />
               </DialogTrigger>
               <DialogContent className="bg-background text-foreground fixed inset-0 z-60 m-0 flex h-dvh max-h-none w-screen max-w-none flex-col overflow-hidden rounded-none border-0 p-0 shadow-none transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] data-ending-style:-translate-y-1.5 data-ending-style:opacity-0 data-starting-style:-translate-y-1.5 data-starting-style:opacity-0 motion-reduce:transition-none">
                 <DialogTitle className="sr-only">Navigation menu</DialogTitle>
@@ -403,10 +400,10 @@ export function Header() {
                     aria-label="Close navigation"
                     className="text-foreground hover:bg-accent inline-flex size-9 items-center justify-center rounded-md border-0 bg-transparent transition-colors duration-140"
                   >
-                    <X
+                    <Icon
+                      icon={Cancel01Icon}
                       className="size-5"
                       strokeWidth={1.75}
-                      aria-hidden="true"
                     />
                   </DialogClose>
                 </div>
@@ -431,10 +428,10 @@ export function Header() {
                             >
                               <span>{item.title}</span>
                               {item.href.startsWith("https:") && (
-                                <ArrowUpRight
+                                <Icon
+                                  icon={ArrowUpRight01Icon}
                                   className="text-muted-foreground size-4"
                                   strokeWidth={1.75}
-                                  aria-hidden="true"
                                 />
                               )}
                             </PathLink>

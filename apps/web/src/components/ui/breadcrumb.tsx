@@ -1,11 +1,16 @@
 import {
+  ArrowRight01Icon,
+  MoreHorizontalIcon,
+} from "@hugeicons/core-free-icons";
+import {
   mergeProps,
   renderElement,
   type RenderProp,
 } from "@ui-sdk/react/primitive";
 import { cn } from "cn";
-import { ChevronRightIcon, MoreHorizontalIcon } from "lucide-react";
 import * as React from "react";
+
+import { Icon } from "#components/ui/icon.tsx";
 
 function Breadcrumb({ className, ...props }: React.ComponentProps<"nav">) {
   return (
@@ -23,7 +28,7 @@ function BreadcrumbList({ className, ...props }: React.ComponentProps<"ol">) {
     <ol
       data-slot="breadcrumb-list"
       className={cn(
-        "text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs/relaxed wrap-break-word",
+        "text-muted-foreground flex flex-wrap items-center gap-1.5 text-sm wrap-break-word sm:gap-2.5",
         className,
       )}
       {...props}
@@ -35,7 +40,7 @@ function BreadcrumbItem({ className, ...props }: React.ComponentProps<"li">) {
   return (
     <li
       data-slot="breadcrumb-item"
-      className={cn("inline-flex items-center gap-1", className)}
+      className={cn("inline-flex items-center gap-1.5", className)}
       {...props}
     />
   );
@@ -82,10 +87,10 @@ function BreadcrumbSeparator({
       data-slot="breadcrumb-separator"
       role="presentation"
       aria-hidden="true"
-      className={cn("[&>svg]:size-3.5", className)}
+      className={cn("opacity-80 [&>svg]:size-4", className)}
       {...props}
     >
-      {children ?? <ChevronRightIcon />}
+      {children ?? <Icon icon={ArrowRight01Icon} className="rtl:rotate-180" />}
     </li>
   );
 }
@@ -105,7 +110,7 @@ function BreadcrumbEllipsis({
       )}
       {...props}
     >
-      <MoreHorizontalIcon />
+      <Icon icon={MoreHorizontalIcon} />
       <span className="sr-only">More</span>
     </span>
   );

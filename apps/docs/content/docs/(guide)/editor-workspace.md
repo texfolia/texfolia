@@ -18,7 +18,8 @@ else.
   the visual editor.
 - The box with the project's name opens the
   [command palette](#command-palette).
-- **Save**, **Share** and **Compile** are at the top right.
+- **Export** (the download icon), **Share** and **Compile** are at the top right.
+  **Export** downloads the last PDF, or the whole project as a ZIP.
 
 ## Sidebars
 
@@ -35,8 +36,17 @@ it. These start in the left sidebar:
 | Review  | Comments and suggested edits                                              | Mod+Shift+R |
 
 **Chats** (**Mod+Shift+H**) and **Agent** (**Mod+Shift+A**) start in the right
-sidebar. To move a panel to the other sidebar or to the center, drag its icon or
-right-click it.
+sidebar. To move a panel to the other sidebar, drag its icon or right-click it.
+
+## Tabs and panes
+
+Files, PDFs, previews and changes open in tabs. A line along the top marks the
+active tab, and what you open next opens in its pane.
+
+- **New** (the plus icon) creates a file or folder, opens a file, or searches.
+- **Split pane** adds an empty pane on the right (**Mod+\\**), on the left
+  (**Mod+Alt+\\**), above (**Mod+Alt+Shift+\\**) or below (**Mod+Shift+\\**).
+- Drag a tab to another pane, or to a pane's edge to split it.
 
 ## Editor toolbar
 
@@ -62,8 +72,10 @@ you open replaces it. Double-click the file or its tab to keep it.
 - Drag a file onto a folder to move it.
 - The workspace plan sets file and project storage limits. See
   [Plans and billing](/billing/).
-- The `out` folder holds the files your last build generated, such as the PDF.
-  You can open and download them, but not edit them.
+- The project's name is the top folder. Right-click it to add or upload files
+  there.
+- The **output** folder holds every file your last build made, such as the PDF
+  and the log. You can open and download them, but not edit them.
 - Point at a tab to show its close button. Closing a tab never loses edits.
 
 ## Command palette
@@ -118,9 +130,12 @@ for themselves.
 zoom controls, and a grid that shows transparency. SVG files open as source;
 choose **Open image preview** to see the image beside it.
 
-**PDFs** scroll through every page. Zoom with fit to width, fit to page, presets,
-or Mod + scroll. **Find in PDF** (**Mod+F** in the PDF) ignores case, line breaks,
+**PDFs** scroll through every page. Pinch or Mod + scroll to zoom, or select the
+percentage to fit the width or the page. **Find in PDF** (**Mod+F** in the PDF) ignores case, line breaks,
 and hyphenation. Protected PDFs ask for their password.
+
+In a dark theme, PDF pages are dark too. Pictures keep their colors, and the PDF
+you download doesn't change. Select **Dark pages** above the PDF to switch.
 
 When a build finishes, the new PDF replaces the old one without moving your page,
 scroll position, zoom, or rotation.

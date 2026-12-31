@@ -1,7 +1,8 @@
+import { Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { useQuery } from "@tanstack/react-query";
-import { Check, X } from "lucide-react";
 
 import { Button } from "#components/ui/button.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { approvalChange } from "#lib/projects/agent-approval.ts";
 import { readProjectSources } from "#lib/projects/files.functions.ts";
 import { useProject, useWorkspace } from "#lib/projects/workspace-context.ts";
@@ -62,7 +63,7 @@ export function AgentApproval({
             disabled={disabled || current.isLoading}
             onClick={() => onDecide(true)}
           >
-            <Check aria-hidden="true" />
+            <Icon icon={Tick02Icon} />
             <span>Approve</span>
           </Button>
           <Button
@@ -72,7 +73,7 @@ export function AgentApproval({
             disabled={disabled}
             onClick={() => onDecide(false)}
           >
-            <X aria-hidden="true" />
+            <Icon icon={Cancel01Icon} />
             <span>Reject</span>
           </Button>
         </div>
@@ -89,7 +90,7 @@ export function AgentApproval({
         change.passages.map((passage, index) => (
           <pre
             key={index}
-            className="bg-background **:data-[change=added]:bg-success/18 **:data-[change=removed]:bg-destructive/18 mt-2 max-h-64 overflow-auto rounded-md border px-2 py-1.5 font-mono leading-normal wrap-anywhere whitespace-pre-wrap **:data-[change=removed]:line-through [&>[data-change=removed]:first-child:has(+[data-change=added]:last-child)]:block"
+            className="bg-background **:data-[change=added]:bg-success/18 **:data-[change=removed]:bg-destructive/18 mt-2 max-h-64 overflow-auto overscroll-none rounded-md border px-2 py-1.5 font-mono leading-normal wrap-anywhere whitespace-pre-wrap **:data-[change=removed]:line-through [&>[data-change=removed]:first-child:has(+[data-change=added]:last-child)]:block"
           >
             {passage.map(({ added, removed, value }, index) => (
               <span

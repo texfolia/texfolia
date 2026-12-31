@@ -103,19 +103,80 @@ test("preferences, profile and usage limits persist", async ({ page }) => {
 
   await page.getByRole("link", { name: "Usage", exact: true }).click();
   const limits = [
-    ["Monthly AI usage (USD)", "15.25"],
-    ["Monthly compile time (seconds)", "7200"],
-    ["Storage usage (bytes)", "1073741824"],
+    ["AI per month", "15.25"],
+    ["Compile time per month", "2.5"],
+    ["Storage", "0.5"],
   ] as const;
   for (const [label, value] of limits)
-    await page.getByLabel(label, { exact: true }).fill(value);
+    await page.getByRole("spinbutton", { name: label }).fill(value);
   await page.getByRole("button", { name: "Save limits", exact: true }).click();
-  await expect(
-    page.getByText("Usage settings saved.", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Limits saved.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Compile time/ })).toContainText(
+    "of 2 hr 30 min",
+  );
   await page.reload();
   for (const [label, value] of limits)
-    await expect(page.getByLabel(label, { exact: true })).toHaveValue(value);
+    await expect(page.getByRole("spinbutton", { name: label })).toHaveValue(
+      value,
+    );
+});
+
+test("each usage meter opens what used it", async ({ page }) => {
+  await page.goto("/settings/usage", { waitUntil: "networkidle" });
+  const ai = page.getByRole("tab", { name: /^AI/ });
+  await expect(ai).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("link", { name: "Add credit" })).toBeVisible();
+
+  await ai.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: /^Compile time/ })).toBeFocused();
+  await page.getByRole("tab", { name: /^Storage/ }).click();
+  await expect(page).toHaveURL(/meter=storage/);
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Export CSV" }).click();
+  expect((await download).suggestedFilename()).toMatch(
+    /^texfolia-usage-\d{4}-\d{2}\.csv$/,
+  );
+});
+
+test("settings have their own sidebar, which leads back to the projects", async ({
+  page,
+}) => {
+  await page.goto("/projects", { waitUntil: "networkidle" });
+  const projects = page.getByRole("navigation", {
+    name: "Projects",
+    exact: true,
+  });
+  const settings = page.getByRole("navigation", {
+    name: "Settings",
+    exact: true,
+  });
+  await projects.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(settings).toBeVisible();
+  await expect(projects).toHaveCount(0);
+  await expect(
+    settings.getByRole("link", { name: "Account", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await settings.getByLabel("Search settings").fill("vim");
+  await expect(settings.getByRole("link")).toHaveText([
+    "Back to projects",
+    "Editor",
+  ]);
+  await settings.getByRole("link", { name: "Editor" }).click();
+  await expect(page.getByRole("heading", { name: "Editor" })).toBeVisible();
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.getByRole("button", { name: "Open settings navigation" }).click();
+  const drawer = page.getByRole("dialog", { name: "Settings navigation" });
+  await drawer.getByRole("link", { name: "Billing", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page).toHaveURL(/\/settings\/billing/);
+
+  await page.getByRole("button", { name: "Open settings navigation" }).click();
+  await drawer.getByRole("link", { name: "Back to projects" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Projects", exact: true }),
+  ).toBeVisible();
 });
 
 test("a new organization opens its billing and can add and delete teams", async ({

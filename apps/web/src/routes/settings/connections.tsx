@@ -20,7 +20,7 @@ import {
   revokeClient,
 } from "#lib/settings/connections.functions.ts";
 
-export const Route = createFileRoute("/_app/settings/connections")({
+export const Route = createFileRoute("/settings/connections")({
   validateSearch: v.object({
     error: v.optional(v.fallback(v.string(), "unknown")),
   }),
@@ -155,8 +155,8 @@ function ConnectionsPage() {
                 detail={<span className="font-mono">{scopes}</span>}
               >
                 <Button
-                  variant="destructive"
-                  size="xs"
+                  variant="destructive-outline"
+                  size="sm"
                   aria-label={`Revoke ${name}`}
                   loading={revoke.isPending && revoke.variables === clientId}
                   onClick={() => revoke.mutate(clientId)}

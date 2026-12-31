@@ -1,5 +1,5 @@
+import { Tick02Icon } from "@hugeicons/core-free-icons";
 import { createFileRoute } from "@tanstack/react-router";
-import { Check } from "lucide-react";
 
 import { PathLink } from "#components/path-link.tsx";
 import {
@@ -8,7 +8,6 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "#components/ui/accordion.tsx";
-import {} from "#components/ui/accordion.tsx";
 import { Button } from "#components/ui/button.tsx";
 import {
   Card,
@@ -17,6 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from "#components/ui/card.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { planList } from "#lib/billing/plan-list.ts";
 import {
   aiMarkupPercent,
@@ -74,7 +74,7 @@ function PricingPage() {
             {planList.map((plan) => (
               <Card
                 key={plan.name}
-                className={plan.featured ? "ring-primary" : undefined}
+                className={plan.featured ? "border-primary" : undefined}
               >
                 <CardHeader>
                   <CardTitle>
@@ -93,9 +93,9 @@ function PricingPage() {
                   <ul className="text-muted-foreground mt-4 flex list-none flex-col gap-2 p-0 text-[0.8125rem]">
                     {plan.features.map((feat) => (
                       <li key={feat} className="flex items-start gap-2">
-                        <Check
+                        <Icon
+                          icon={Tick02Icon}
                           className="text-foreground mt-0.5 size-4 shrink-0"
-                          aria-hidden="true"
                         />
                         <span>{feat}</span>
                       </li>

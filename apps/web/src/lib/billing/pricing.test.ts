@@ -21,4 +21,7 @@ test("formats money and compile time", () => {
   expect(formatCompileDuration(0)).toBe("0 min");
   expect(formatCompileDuration(480)).toBe("8 min");
   expect(formatCompileDuration(3600)).toBe("1 hr");
+  expect(formatCompileDuration(4)).toBe("4 sec");
+  expect(formatCompileDuration(7500)).toBe("2 hr 5 min");
+  expect(formatUsdFromNanos(3_000_000)).toBe("<$0.01");
 });

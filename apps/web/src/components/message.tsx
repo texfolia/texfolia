@@ -1,19 +1,21 @@
-import { cn } from "cn";
 import {
-  CircleAlertIcon,
-  CircleCheckIcon,
-  InfoIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+  Alert02Icon,
+  AlertCircleIcon,
+  CheckmarkCircle02Icon,
+  InformationCircleIcon,
+} from "@hugeicons/core-free-icons";
+import { cn } from "cn";
 import type { ReactNode } from "react";
+
+import { Icon } from "#components/ui/icon.tsx";
 
 import { Alert, AlertDescription } from "./ui/alert.tsx";
 
 const kinds = {
-  info: { Icon: InfoIcon, className: "text-muted-foreground" },
-  success: { Icon: CircleCheckIcon, className: "text-success" },
-  warning: { Icon: TriangleAlertIcon, className: "text-warning" },
-  error: { Icon: CircleAlertIcon, className: "text-destructive" },
+  info: { icon: InformationCircleIcon, className: "text-muted-foreground" },
+  success: { icon: CheckmarkCircle02Icon, className: "text-success" },
+  warning: { icon: Alert02Icon, className: "text-warning" },
+  error: { icon: AlertCircleIcon, className: "text-destructive" },
 };
 
 const isUrgent = (variant: keyof typeof kinds) =>
@@ -30,13 +32,13 @@ export function Message({
   children: ReactNode;
 }) {
   if (!children) return null;
-  const { Icon, className: tone } = kinds[variant];
+  const { icon, className: tone } = kinds[variant];
   return (
     <p
       role={isUrgent(variant) ? "alert" : "status"}
       className={cn("flex min-w-0 gap-1.5 text-xs/relaxed", tone, className)}
     >
-      <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+      <Icon icon={icon} className="mt-0.5 size-3.5 shrink-0" />
       <span className="min-w-0">{children}</span>
     </p>
   );
@@ -60,13 +62,10 @@ export function Notice({
   children: ReactNode;
 }) {
   if (!children) return null;
-  const { Icon, className } = kinds[variant];
+  const { icon } = kinds[variant];
   return (
-    <Alert
-      role={isUrgent(variant) ? "alert" : "status"}
-      variant={variant === "error" ? "destructive" : "default"}
-    >
-      <Icon className={className} aria-hidden="true" />
+    <Alert role={isUrgent(variant) ? "alert" : "status"} variant={variant}>
+      <Icon icon={icon} />
       <AlertDescription>{children}</AlertDescription>
     </Alert>
   );

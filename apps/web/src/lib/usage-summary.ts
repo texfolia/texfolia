@@ -4,7 +4,8 @@ import {
   formatUsdFromNanos,
 } from "#lib/billing/pricing.ts";
 
-export type UsageMeterId = "storage" | "ai" | "compile";
+export const usageMeterIds = ["ai", "compile", "storage"] as const;
+export type UsageMeterId = (typeof usageMeterIds)[number];
 
 export interface UsageMeterSummary {
   id: UsageMeterId;
@@ -38,31 +39,31 @@ export function buildUsageMeters(input: {
 
   return [
     {
-      id: "storage",
-      label: "Storage",
-      usedLabel: storageUsed,
-      limitLabel: storageLimit,
-      detail: `${storageUsed} of ${storageLimit}`,
-      percent: clampPercent(input.storageBytes, limits.storageBytes),
-      href: "/settings/usage",
-    },
-    {
       id: "ai",
       label: "AI",
       usedLabel: aiUsed,
       limitLabel: aiLimit,
       detail: `${aiUsed} of ${aiLimit}`,
       percent: clampPercent(input.aiSpentNanos, limits.aiNanos),
-      href: "/settings/ai",
+      href: "/settings/usage?meter=ai",
     },
     {
       id: "compile",
-      label: "Compile",
+      label: "Compile time",
       usedLabel: compileUsed,
       limitLabel: compileLimit,
       detail: `${compileUsed} of ${compileLimit}`,
       percent: clampPercent(input.compileSeconds, limits.compileSeconds),
-      href: "/settings/preferences?section=compile",
+      href: "/settings/usage?meter=compile",
+    },
+    {
+      id: "storage",
+      label: "Storage",
+      usedLabel: storageUsed,
+      limitLabel: storageLimit,
+      detail: `${storageUsed} of ${storageLimit}`,
+      percent: clampPercent(input.storageBytes, limits.storageBytes),
+      href: "/settings/usage?meter=storage",
     },
   ];
 }

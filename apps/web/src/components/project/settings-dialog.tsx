@@ -1,6 +1,12 @@
+import {
+  FolderCogIcon,
+  PaintBoardIcon,
+  PlayIcon,
+  SourceCodeIcon,
+  SpellCheckIcon,
+} from "@hugeicons/core-free-icons";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CodeXml, FolderCog, Palette, Play, SpellCheck } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import { Message } from "#components/message.tsx";
@@ -16,6 +22,7 @@ import {
   DialogTitle,
 } from "#components/ui/dialog.tsx";
 import { Field, FieldLabel } from "#components/ui/field.tsx";
+import { Icon } from "#components/ui/icon.tsx";
 import { Input } from "#components/ui/input.tsx";
 import {
   Tabs,
@@ -32,11 +39,11 @@ import { changeProjectConfig } from "#lib/projects/workspace.functions.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 
 const tabs = [
-  { value: "project", label: "Project", Icon: FolderCog },
-  { value: "editor", label: "Editor", Icon: CodeXml },
-  { value: "appearance", label: "Appearance", Icon: Palette },
-  { value: "compile", label: "Compile", Icon: Play },
-  { value: "spelling", label: "Spelling", Icon: SpellCheck },
+  { value: "project", label: "Project", icon: FolderCogIcon },
+  { value: "editor", label: "Editor", icon: SourceCodeIcon },
+  { value: "appearance", label: "Appearance", icon: PaintBoardIcon },
+  { value: "compile", label: "Compile", icon: PlayIcon },
+  { value: "spelling", label: "Spelling", icon: SpellCheckIcon },
 ] as const;
 
 const engineOptions = optionsOf({
@@ -54,31 +61,33 @@ export function ProjectSettingsDialog() {
       open={open}
       onOpenChange={(next) => workspace.update({ settingsDialogOpen: next })}
     >
-      <DialogContent className="bg-sidebar h-160 gap-0 p-0 sm:max-w-[60rem]">
+      <DialogContent className="bg-sidebar h-160 max-w-[60rem]">
         <Tabs
           defaultValue="editor"
           orientation={compact ? "horizontal" : "vertical"}
           className="min-h-0 flex-1 gap-0"
         >
           <div className="flex shrink-0 flex-col gap-2 p-2 md:w-52">
-            <DialogTitle className="px-2 pt-2 pb-1">Settings</DialogTitle>
+            <DialogTitle className="px-2 pt-2 pb-1 text-base">
+              Settings
+            </DialogTitle>
             <DialogDescription className="sr-only">
               Project, editor, appearance, compile and spelling settings.
             </DialogDescription>
             <TabsList className="w-full justify-start gap-0.5 overflow-x-auto bg-transparent p-0">
-              {tabs.map(({ value, label, Icon }) => (
+              {tabs.map(({ value, label, icon }) => (
                 <TabsTrigger
                   key={value}
                   value={value}
-                  className="text-sidebar-foreground hover:bg-sidebar-accent aria-selected:bg-sidebar-accent h-8 flex-none justify-start gap-2 border-0 px-2 font-normal shadow-none! aria-selected:font-medium"
+                  className="text-sidebar-foreground hover:bg-sidebar-accent aria-selected:bg-sidebar-accent grow-0 justify-start gap-2 px-2 font-normal aria-selected:font-medium sm:h-8"
                 >
-                  <Icon aria-hidden="true" />
+                  <Icon icon={icon} />
                   {label}
                 </TabsTrigger>
               ))}
             </TabsList>
           </div>
-          <div className="bg-background m-2 min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg border p-6 max-md:mt-0 md:ms-0">
+          <div className="bg-background m-2 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-none rounded-lg border p-6 max-md:mt-0 md:ms-0">
             <TabsContent value="project">
               <ProjectSettings />
             </TabsContent>

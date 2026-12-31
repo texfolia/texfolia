@@ -4,7 +4,7 @@ import * as v from "valibot";
 import { preferenceSections } from "#components/settings/preference-sections.ts";
 import { PreferencesSettings } from "#components/settings/preferences-settings.tsx";
 
-export const Route = createFileRoute("/_app/settings/preferences")({
+export const Route = createFileRoute("/settings/preferences")({
   validateSearch: v.object({
     section: v.optional(
       v.fallback(v.picklist(["compile", "spelling"]), "compile"),

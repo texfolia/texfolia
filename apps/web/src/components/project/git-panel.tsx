@@ -1,4 +1,23 @@
 import {
+  Alert02Icon,
+  ArrowDown01Icon,
+  ArrowDown02Icon,
+  ArrowRight01Icon,
+  ArrowUp02Icon,
+  Clock01Icon,
+  FileDiffIcon,
+  GitBranchIcon,
+  MoreVerticalIcon,
+  PlusSignIcon,
+  RefreshIcon,
+  SparklesIcon,
+  SquareDotIcon,
+  SquareMinusIcon,
+  SquarePlusIcon,
+  Tick02Icon,
+  UnfoldMoreIcon,
+} from "@hugeicons/core-free-icons";
+import {
   useMutation,
   useMutationState,
   useQuery,
@@ -12,28 +31,10 @@ import {
 } from "@ui-sdk/react/collapsible";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { cn } from "cn";
-import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  ChevronsUpDown,
-  EllipsisVertical,
-  FileDiff,
-  GitBranch,
-  History as HistoryIcon,
-  Plus,
-  RefreshCw,
-  Sparkles,
-  SquareDot,
-  SquareMinus,
-  SquarePlus,
-  TriangleAlert,
-} from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 
 import { ConfirmDialog } from "#components/confirm-dialog.tsx";
+import { Loading } from "#components/loading.tsx";
 import { Badge } from "#components/ui/badge.tsx";
 import { Button } from "#components/ui/button.tsx";
 import { Checkbox } from "#components/ui/checkbox.tsx";
@@ -50,9 +51,9 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogPanel,
   DialogTitle,
 } from "#components/ui/dialog.tsx";
-import {} from "#components/ui/dialog.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,6 +62,7 @@ import {
   DropdownMenuTrigger,
 } from "#components/ui/dropdown-menu.tsx";
 import { Field, FieldLabel } from "#components/ui/field.tsx";
+import { Icon, type IconSvgElement } from "#components/ui/icon.tsx";
 import { Input } from "#components/ui/input.tsx";
 import {
   Popover,
@@ -188,18 +190,11 @@ export function GitPanel() {
             running={running}
             run={run}
           />
-          <div className="min-h-0 flex-1 overflow-y-auto py-1">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-none py-1">
             {status ? (
               <ChangeList status={status} run={run} />
             ) : (
-              query.isPending && (
-                <p
-                  className="text-muted-foreground px-3 py-2 text-xs"
-                  role="status"
-                >
-                  Loading changes…
-                </p>
-              )
+              query.isPending && <Loading className="px-3" />
             )}
           </div>
           {/* Above the controls, so that an answer does not move them. */}
@@ -233,13 +228,16 @@ export function GitPanel() {
                 title="Show history"
                 onClick={() => setTab("history")}
               >
-                <HistoryIcon aria-hidden="true" />
+                <Icon icon={Clock01Icon} />
               </Button>
             </div>
           )}
         </TabsContent>
 
-        <TabsContent value="history" className="min-h-0 overflow-y-auto">
+        <TabsContent
+          value="history"
+          className="min-h-0 overflow-y-auto overscroll-none"
+        >
           <History commits={commits} />
         </TabsContent>
       </Tabs>
@@ -260,7 +258,7 @@ function GitTab({
     <TabsTrigger
       value={value}
       className={cn(
-        "border-b-border aria-selected:bg-background h-full rounded-none border-0 border-e border-b border-e-transparent text-[0.8125rem] font-normal shadow-none! aria-selected:border-b-transparent",
+        "border-b-border aria-selected:bg-background h-full rounded-none border-0 border-e border-b border-e-transparent font-normal aria-selected:border-b-transparent sm:h-full sm:text-[0.8125rem]",
         className,
       )}
     >
@@ -307,7 +305,7 @@ function SplitButton({
           className="rounded-s-none border-s-0"
           render={<Button variant="outline" size="icon-xs" />}
         >
-          <ChevronDown aria-hidden="true" />
+          <Icon icon={ArrowDown01Icon} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">{children}</DropdownMenuContent>
       </DropdownMenu>
@@ -345,7 +343,7 @@ function ChangesHeader({
         disabled={changes.length === 0}
         onClick={() => workspace.openDiff()}
       >
-        <FileDiff aria-hidden="true" />
+        <Icon icon={FileDiffIcon} />
         View Diff
       </Button>
       <span className="flex-1" />
@@ -354,7 +352,7 @@ function ChangesHeader({
           aria-label="Git options"
           render={<Button variant="ghost" size="icon-xs" />}
         >
-          <EllipsisVertical aria-hidden="true" />
+          <Icon icon={MoreVerticalIcon} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem
@@ -563,8 +561,8 @@ function ChangeSection({
     <Collapsible defaultOpen>
       <div className="flex h-7 items-center gap-2 ps-1.5 pe-3">
         <CollapsibleTrigger className="group/section text-muted-foreground focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-1 rounded-sm text-xs outline-none focus-visible:ring-2">
-          <ChevronRight
-            aria-hidden="true"
+          <Icon
+            icon={ArrowRight01Icon}
             className="size-3.5 transition-transform group-aria-expanded/section:rotate-90"
           />
           {title}
@@ -630,21 +628,19 @@ function ChangeSection({
   );
 }
 
-const statusIcons: Record<
-  string,
-  { Icon: typeof SquareDot; className: string }
-> = {
-  added: { Icon: SquarePlus, className: "text-success" },
-  modified: { Icon: SquareDot, className: "text-warning" },
-  deleted: { Icon: SquareMinus, className: "text-destructive" },
-  conflicted: { Icon: TriangleAlert, className: "text-warning" },
-};
+const statusIcons: Record<string, { icon: IconSvgElement; className: string }> =
+  {
+    added: { icon: SquarePlusIcon, className: "text-success" },
+    modified: { icon: SquareDotIcon, className: "text-warning" },
+    deleted: { icon: SquareMinusIcon, className: "text-destructive" },
+    conflicted: { icon: Alert02Icon, className: "text-warning" },
+  };
 
 function StatusIcon({ status }: { status: string }) {
-  const { Icon, className } = statusIcons[status] ?? statusIcons.modified!;
+  const { icon, className } = statusIcons[status] ?? statusIcons.modified!;
   return (
     <>
-      <Icon aria-hidden="true" className={cn("size-3.5 shrink-0", className)} />
+      <Icon icon={icon} className={cn("size-3.5 shrink-0", className)} />
       <span className="sr-only">{status}</span>
     </>
   );
@@ -693,26 +689,26 @@ function RemoteButton({
 }: GitActions & { status: GitStatus }) {
   const count = (of?: number) => (of ? ` (${of})` : "");
   const next = !sync
-    ? { action: "push" as const, label: "Publish", Icon: ArrowUp }
+    ? { action: "push" as const, label: "Publish", icon: ArrowUp02Icon }
     : sync.behind
       ? {
           action: "pull" as const,
           label: `Pull${count(sync.behind)}`,
-          Icon: ArrowDown,
+          icon: ArrowDown02Icon,
         }
       : sync.ahead
         ? {
             action: "push" as const,
             label: `Push${count(sync.ahead)}`,
-            Icon: ArrowUp,
+            icon: ArrowUp02Icon,
           }
-        : { action: "fetch" as const, label: "Fetch", Icon: RefreshCw };
+        : { action: "fetch" as const, label: "Fetch", icon: RefreshIcon };
   const action = running?.action;
   return (
     <SplitButton
       label={next.label}
       menuLabel={`Actions for ${remoteUrl}`}
-      icon={<next.Icon aria-hidden="true" />}
+      icon={<Icon icon={next.icon} />}
       disabled={Boolean(running)}
       loading={action === "fetch" || action === "pull" || action === "push"}
       onClick={() => run({ action: next.action })}
@@ -778,12 +774,9 @@ function BranchPicker({
           className="min-w-0 shrink disabled:opacity-100"
           render={<Button variant="ghost" size="xs" loading={busy} />}
         >
-          <GitBranch aria-hidden="true" />
+          <Icon icon={GitBranchIcon} />
           <span className="truncate">{branch}</span>
-          <ChevronsUpDown
-            aria-hidden="true"
-            className="text-muted-foreground"
-          />
+          <Icon icon={UnfoldMoreIcon} className="text-muted-foreground" />
         </PopoverTrigger>
         <PopoverContent
           aria-label="Switch branch"
@@ -814,12 +807,12 @@ function BranchPicker({
                       : choose({ action: "switchBranch", branch: name })
                   }
                 >
-                  <GitBranch aria-hidden="true" />
+                  <Icon icon={GitBranchIcon} />
                   <span className="min-w-0 flex-1 truncate">{name}</span>
                   {name === branch && (
                     <>
                       <span className="sr-only">(current)</span>
-                      <Check aria-hidden="true" />
+                      <Icon icon={Tick02Icon} />
                     </>
                   )}
                 </CommandItem>
@@ -833,7 +826,7 @@ function BranchPicker({
                     choose({ action: "switchBranch", branch: name })
                   }
                 >
-                  <GitBranch aria-hidden="true" />
+                  <Icon icon={GitBranchIcon} />
                   <span className="text-muted-foreground min-w-0 flex-1 truncate">
                     origin/{name}
                   </span>
@@ -847,7 +840,7 @@ function BranchPicker({
                     choose({ action: "createBranch", branch: typed })
                   }
                 >
-                  <Plus aria-hidden="true" />
+                  <Icon icon={PlusSignIcon} />
                   <span className="min-w-0 flex-1 truncate">
                     Create branch “{typed}”
                   </span>
@@ -951,7 +944,7 @@ function CommitForm({
           disabled={Boolean(running) || changes.length === 0}
           onClick={suggest}
         >
-          <Sparkles aria-hidden="true" />
+          <Icon icon={SparklesIcon} />
         </Button>
         <Button
           type="submit"
@@ -1016,7 +1009,7 @@ function LinkDialog({
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Link a repository</DialogTitle>
           <DialogDescription>
@@ -1024,29 +1017,27 @@ function LinkDialog({
             <Link to="/settings/connections">connect its Git provider</Link>.
           </DialogDescription>
         </DialogHeader>
-        <form id="link-repository" onSubmit={link}>
-          <Field>
-            <FieldLabel>Remote repository URL</FieldLabel>
-            <Input
-              name="url"
-              type="url"
-              required
-              placeholder="https://github.com/org/repo.git"
-            />
-          </Field>
+        <form className="contents" onSubmit={link}>
+          <DialogPanel>
+            <Field>
+              <FieldLabel>Remote repository URL</FieldLabel>
+              <Input
+                name="url"
+                type="url"
+                required
+                placeholder="https://github.com/org/repo.git"
+              />
+            </Field>
+          </DialogPanel>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={Boolean(running)}>
+              Link repository
+            </Button>
+          </DialogFooter>
         </form>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="link-repository"
-            disabled={Boolean(running)}
-          >
-            Link repository
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

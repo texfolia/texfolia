@@ -6,8 +6,9 @@ import type { SyncTex } from "@texfolia/synctex";
 import type { EditorDiagnostic } from "#components/editor/code-editor.tsx";
 import { startDockPanelDrag } from "#components/ui/dock/dock-primitive.ts";
 import {
+  findDockEmpty,
+  findDockGroup,
   findDockGroupByPanel,
-  listDockGroups,
 } from "#components/ui/dock/layout.ts";
 import {
   addDockPanel,
@@ -15,9 +16,11 @@ import {
   previewDockPanel,
   removeDockPanel,
   setDockPanelTitle,
+  splitDockPanel,
 } from "#components/ui/dock/operations.ts";
 import type {
   DockLayout,
+  DockSplitDirection,
   OpenDockPanelOptions,
 } from "#components/ui/dock/types.ts";
 import type { CollabSession } from "#lib/editor/collab-session.ts";
@@ -38,7 +41,6 @@ import {
   defaultProjectDockLayout,
   diffPanel,
   filePanel,
-  isToolPanelId,
   outputPanel,
   previewPanel,
   toolPanel,
@@ -49,9 +51,7 @@ import {
   type BottomPanel,
   defaultBottom,
   defaultSidebars,
-  moveToBottom,
   moveTool,
-  reconcileSidebars,
   resizeSidebar,
   type Side,
   sidebarFor,
@@ -77,16 +77,12 @@ export type DraftReview = TextAnchor & {
   nodeId: string;
 };
 
+/** Fills a pane that waits for a document before it adds to the active one. */
 function documentTarget(layout: DockLayout): OpenDockPanelOptions {
-  const groups = listDockGroups(layout.root);
-  const active = groups.find((g) => g.id === layout.activeGroupId);
-  if (active?.tabs.some((id) => !isToolPanelId(id))) {
-    return { groupId: active.id, position: "center" };
-  }
-  const docGroup = groups.find((g) => g.tabs.some((id) => !isToolPanelId(id)));
-  if (docGroup) return { groupId: docGroup.id, position: "center" };
-  if (groups[0]) return { groupId: groups[0].id, position: "left" };
-  return { position: "center" };
+  const groupId = layout.activeGroupId ?? undefined;
+  return findDockEmpty(layout.root)
+    ? { position: "center" }
+    : { groupId, position: "center" };
 }
 
 export type Cursor = { line: number; col: number; selected: number };
@@ -94,7 +90,8 @@ export type Cursor = { line: number; col: number; selected: number };
 interface WorkspaceState extends WorkspaceLayout {
   compact: boolean;
   mobilePage: MobilePage;
-  commandPaletteOpen: boolean;
+  /** The palette lists commands and files, or only files. */
+  palette: "all" | "files" | null;
   shareDialogOpen: boolean;
   settingsDialogOpen: boolean;
   createEntryRequest: {
@@ -104,7 +101,7 @@ interface WorkspaceState extends WorkspaceLayout {
   } | null;
   /** What commands can do in each open editor. */
   actionsByFile: Record<string, EditorActions | null>;
-  /** The file that was active before a tool panel took focus. */
+  /** The file that was active before another kind of tab took focus. */
   lastFileId: string | null;
   /** Where the cursor is in each file that has been opened. */
   cursorByFile: Record<string, Cursor | undefined>;
@@ -155,6 +152,21 @@ export function mainNodeOf({ nodes, mainFile }: ProjectWorkspace) {
 
 export function pdfPathOf({ mainFile }: ProjectWorkspace) {
   return mainFile.replace(/\.tex$/i, ".pdf");
+}
+
+/** The files that the last good build made, with its PDF first. */
+export function outputPathsOf(project: ProjectWorkspace) {
+  const { preview } = project.builds;
+  if (!preview) return [];
+  const pdf = pdfPathOf(project);
+  return [pdf, ...preview.outputs.filter((path) => path !== pdf).toSorted()];
+}
+
+export function outputUrlOf(project: ProjectWorkspace, path: string) {
+  const { preview } = project.builds;
+  return path === pdfPathOf(project)
+    ? preview?.pdfUrl
+    : `${preview?.outputsUrl}/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 export function activeFileId({ layout }: Pick<WorkspaceState, "layout">) {
@@ -250,16 +262,13 @@ export class ProjectWorkspaceState {
           filesById: new Map(
             fileRefs(this.project).map((file) => [file.id, file]),
           ),
-          outputPaths: new Set(
-            this.project.builds.preview ? [pdfPathOf(this.project)] : [],
-          ),
-          isToolPanelAllowed: (id) => id !== "settings",
+          outputPaths: new Set(outputPathsOf(this.project)),
         },
         () => defaultLayout(this.project),
       ),
       compact: this.#compactQuery?.matches ?? false,
       mobilePage: "editor",
-      commandPaletteOpen: false,
+      palette: null,
       shareDialogOpen: false,
       settingsDialogOpen: false,
       createEntryRequest: null,
@@ -442,7 +451,7 @@ export class ProjectWorkspaceState {
     await this.#fetchTexts(changed);
   }
 
-  /** The file being edited. A focused tool panel, such as Symbols, keeps it. */
+  /** The file being edited. Another kind of tab, such as a PDF, keeps it. */
   get currentFileId() {
     const { state } = this;
     return (
@@ -473,17 +482,24 @@ export class ProjectWorkspaceState {
   }
 
   setLayout(layout: DockLayout) {
-    this.#commitLayout({
-      layout,
-      sidebars: reconcileSidebars(this.state.sidebars, layout),
-      bottom: layout.panels.problems
-        ? { ...this.state.bottom, display: "moved" }
-        : this.state.bottom,
-    });
+    const { sidebars, bottom } = this.state;
+    this.#commitLayout({ layout, sidebars, bottom });
   }
 
-  moveTool(id: SidebarTool, target: Side | "center", index?: number) {
-    this.#commitLayout(moveTool(this.state, id, target, index));
+  /** Moves the tab that shows to a new pane beside its own. */
+  splitPane(direction: DockSplitDirection) {
+    const { layout } = this.state;
+    if (layout.activePanelId)
+      this.setLayout(splitDockPanel(layout, layout.activePanelId, direction));
+  }
+
+  moveTool(id: SidebarTool, target: Side, index?: number) {
+    const { layout, sidebars, bottom } = this.state;
+    this.#commitLayout({
+      layout,
+      sidebars: moveTool(sidebars, id, target, index),
+      bottom,
+    });
   }
 
   selectSidebar(side: Side, id: SidebarTool | null) {
@@ -520,35 +536,22 @@ export class ProjectWorkspaceState {
     this.#commitLayout({ layout, sidebars, bottom: { ...bottom, ...changes } });
   }
 
-  returnToBottom() {
-    this.#commitLayout(moveToBottom(this.state));
-  }
-
   openBottomPanel(tab = this.state.bottom.tab) {
     if (this.state.compact) {
       this.update({
         mobilePage: "problems",
         bottom: { ...this.state.bottom, tab },
       });
-    } else if (this.state.bottom.display === "moved") {
-      this.updateBottom({ tab });
-      this.openToolPanel("problems");
-    } else this.updateBottom({ display: "open", tab });
+    } else this.updateBottom({ open: true, tab });
   }
 
-  openToolPanel(id: ToolPanelId, groupId?: string) {
-    if (id === "settings") return;
-    const { compact, layout, sidebars } = this.state;
-    if (compact) {
-      this.update({ mobilePage: id === "project" ? "files" : id });
-      return;
-    }
-    const side = sidebarFor(sidebars, id);
-    if (!groupId && side) this.selectSidebar(side, id);
-    else this.setLayout(addDockPanel(layout, toolPanel(id), { groupId }));
+  openToolPanel(id: SidebarTool) {
+    const { compact, sidebars } = this.state;
+    if (compact) this.update({ mobilePage: id === "project" ? "files" : id });
+    else this.selectSidebar(sidebarFor(sidebars, id), id);
   }
 
-  dragToolPanel(id: ToolPanelId, event: PointerEvent, el: HTMLElement) {
+  dragToolPanel(id: SidebarTool, event: PointerEvent, el: HTMLElement) {
     startDockPanelDrag(el, toolPanel(id), event);
   }
 
@@ -605,24 +608,28 @@ export class ProjectWorkspaceState {
   }
 
   openOutput(path: string, keep = false) {
-    const panel = outputPanel(path);
-    const docTarget = documentTarget(this.state.layout);
-    const options: OpenDockPanelOptions = {
-      groupId: docTarget.groupId,
-      position: "right",
-      size: 46,
-    };
-    const existing = findDockGroupByPanel(this.state.layout.root, panel.id);
-    if (existing) {
-      this.setLayout(
-        addDockPanel(this.state.layout, panel, { groupId: existing.id }),
-      );
-      return;
-    }
-    const next = keep
-      ? addDockPanel(this.state.layout, panel, options)
-      : previewDockPanel(this.state.layout, panel, options);
-    this.setLayout(next);
+    const { layout } = this.state;
+    if (path === pdfPathOf(this.project)) return this.showPdf(true);
+    const open = keep ? addDockPanel : previewDockPanel;
+    this.setLayout(open(layout, outputPanel(path), documentTarget(layout)));
+  }
+
+  /** Shows the PDF beside its source, which stays the active pane unless `focus` is set. */
+  showPdf(focus = false) {
+    const { layout } = this.state;
+    const { activeGroupId, activePanelId } = layout;
+    const next = addDockPanel(
+      layout,
+      outputPanel(pdfPathOf(this.project)),
+      findDockEmpty(layout.root)
+        ? {}
+        : { groupId: activeGroupId ?? undefined, position: "right", size: 46 },
+    );
+    const keepsActive =
+      !focus && findDockGroup(next.root, activeGroupId ?? "") !== undefined;
+    this.setLayout(
+      keepsActive ? { ...next, activeGroupId, activePanelId } : next,
+    );
   }
 
   dragOutput(path: string, event: PointerEvent, el: HTMLElement) {
@@ -637,19 +644,8 @@ export class ProjectWorkspaceState {
 
   /** Closes the panel if it shows `tab`, and opens it there otherwise. */
   toggleBottomPanel(tab = this.state.bottom.tab) {
-    const { layout, sidebars, bottom } = this.state;
-    const side = sidebarFor(sidebars, "problems");
-    if (tab !== bottom.tab) this.openBottomPanel(tab);
-    else if (bottom.display === "open")
-      this.updateBottom({ display: "closed" });
-    else if (
-      side &&
-      !sidebars[side].collapsed &&
-      sidebars[side].active === "problems"
-    )
-      this.selectSidebar(side, null);
-    else if (layout.activePanelId === "problems")
-      this.setLayout(removeDockPanel(layout, "problems"));
+    const { bottom } = this.state;
+    if (bottom.open && tab === bottom.tab) this.updateBottom({ open: false });
     else this.openBottomPanel(tab);
   }
 

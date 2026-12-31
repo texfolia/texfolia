@@ -700,6 +700,8 @@ describe.skipIf(!runDbTests)("project storage", () => {
       preview: {
         pdfUrl: `/api/pdf/${id}/${jobs[0]!.id}`,
         synctexUrl: undefined,
+        outputsUrl: `/api/outputs/${id}/${jobs[0]!.id}`,
+        outputs: [],
       },
       finishedId: jobs.at(-1)!.id,
     });
