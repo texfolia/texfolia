@@ -3,7 +3,7 @@ import { cn } from "cn";
 /**
  * Three leaves, 30 degrees apart, each over the next. A leaf is where two
  * circles of radius 10.5 overlap, and the gap adds 1.5 to that radius. The
- * favicons repeat it.
+ * logo SVGs repeat it.
  */
 export function LogoMark({ className }: { className?: string }) {
   return (

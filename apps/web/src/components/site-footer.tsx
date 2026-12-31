@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { LogoMark } from "./logo-mark.tsx";
+import { Logo } from "./logo.tsx";
 import { PathLink } from "./path-link.tsx";
 
 const footerColumns = [
@@ -66,12 +66,8 @@ export function Footer() {
       <div className="mx-auto max-w-6xl px-5">
         <div className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[1.5fr_repeat(4,minmax(0,1fr))] lg:py-16">
           <div className="flex flex-col items-start gap-3 sm:col-span-2 lg:col-span-1">
-            <Link
-              to="/"
-              className="text-foreground inline-flex items-center gap-2 text-[0.9375rem] font-semibold tracking-tight"
-            >
-              <LogoMark className="size-5" />
-              <span>Texfolia</span>
+            <Link to="/" className="text-foreground inline-flex items-center">
+              <Logo />
             </Link>
             <span className="text-muted-foreground text-xs">
               © {new Date().getFullYear()} Texfolia
