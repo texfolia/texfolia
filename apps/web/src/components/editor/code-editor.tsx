@@ -149,6 +149,12 @@ const compartments = {
 /** The columns beside the text, in order, and the space that they take. */
 const gutters = [lineNumbers(), foldGutter(), lintGutter()];
 
+/**
+ * CodeMirror's keys for indenting, jumping to a bracket and going to a line,
+ * which are the workspace's for splitting left or down and suggesting.
+ */
+const workspaceKeys = new Set(["Mod-Alt-\\", "Shift-Mod-\\", "Mod-Alt-g"]);
+
 /** The person's own font size and wrapping. */
 function useTextLayout({ fontSize, wrapLines }: Settings["editor"]) {
   return useMemo(
@@ -364,15 +370,17 @@ export function CodeEditor(props: CodeEditorProps) {
             },
           }),
           isLatex ? keymap.of(latexKeymap) : [],
-          keymap.of([
-            ...closeBracketsKeymap,
-            ...yUndoManagerKeymap,
-            ...searchKeymap,
-            ...foldKeymap,
-            ...completionKeymap,
-            ...defaultKeymap,
-            indentWithTab,
-          ]),
+          keymap.of(
+            [
+              ...closeBracketsKeymap,
+              ...yUndoManagerKeymap,
+              ...searchKeymap,
+              ...foldKeymap,
+              ...completionKeymap,
+              ...defaultKeymap,
+              indentWithTab,
+            ].filter(({ key }) => !key || !workspaceKeys.has(key)),
+          ),
           yCollab(ytext, awareness, { undoManager }),
           compartments.label.of([]),
           compartments.readOnly.of([]),
