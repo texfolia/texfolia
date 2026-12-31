@@ -21,7 +21,7 @@ import { Fragment, useState, useSyncExternalStore } from "react";
 import { Icon } from "#components/ui/icon.tsx";
 import { viewerQuery } from "#lib/settings/viewer.functions.ts";
 
-import { LogoMark } from "./logo-mark.tsx";
+import { Logo } from "./logo.tsx";
 import { PathLink } from "./path-link.tsx";
 import { Button } from "./ui/button.tsx";
 import {
@@ -263,10 +263,9 @@ export function Header() {
           <div className="flex justify-self-start">
             <Link
               to="/"
-              className="text-foreground inline-flex items-center gap-2 text-[0.9375rem] font-medium tracking-[-0.02em] no-underline transition-opacity duration-150 hover:opacity-85"
+              className="text-foreground inline-flex items-center no-underline transition-opacity duration-150 hover:opacity-85"
             >
-              <LogoMark className="size-5" />
-              <span>Texfolia</span>
+              <Logo />
             </Link>
           </div>
           <div className="hidden justify-self-center sm:flex">
@@ -389,12 +388,11 @@ export function Header() {
                 <DialogTitle className="sr-only">Navigation menu</DialogTitle>
                 <div className="border-border flex h-14 shrink-0 items-center justify-between border-b px-4">
                   <Link
-                    className="text-foreground inline-flex items-center gap-2 text-[0.9375rem] font-medium tracking-[-0.02em] no-underline"
+                    className="text-foreground inline-flex items-center no-underline"
                     to="/"
                     onClick={() => setMobileOpen(false)}
                   >
-                    <LogoMark className="size-5" />
-                    <span>Texfolia</span>
+                    <Logo />
                   </Link>
                   <DialogClose
                     aria-label="Close navigation"
