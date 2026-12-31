@@ -1,5 +1,5 @@
 // Writes the JSON Schema of a diagnostic.
-// `bun run schemas` regenerates them; a test checks they are current.
+// `bun run generate:diagnostic-schema` regenerates it; a test checks it is current.
 import { jsonSchemas } from "../src/json-schema";
 
 for (const [name, schema] of Object.entries(jsonSchemas))

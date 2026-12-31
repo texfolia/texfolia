@@ -41,8 +41,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "generate:diagnostic-schema": "bun run scripts/generate-diagnostic-schema.ts && bun fmt schemas/diagnostic.schema.json",
     "lint": "bun lint",
-    "schemas": "bun run scripts/schemas.ts",
     "test": "bun test --conditions=@texfolia/source",
     "typecheck": "bun check"
   },

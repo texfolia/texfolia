@@ -168,6 +168,7 @@ test("a pane splits in every direction without restarting the editor", async ({
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("Undo this change");
   await expect(editor).toContainText("Undo this change");
+  const typed = await editor.innerText();
 
   const middle = async (locator: Locator) => {
     const box = (await locator.boundingBox())!;
@@ -179,13 +180,15 @@ test("a pane splits in every direction without restarting the editor", async ({
     ["up", "ControlOrMeta+Alt+Shift+Backslash", "y", -1],
     ["down", "ControlOrMeta+Shift+Backslash", "y", 1],
   ] as const) {
-    await editor.click();
+    // The source editor would indent this line if it took the shortcut too.
+    await editor.getByText("Start writing your document here.").click();
     await page.keyboard.press(key);
     await expect(empty, direction).toBeVisible();
     const [pane, text] = [await middle(empty), await middle(editor)];
     expect(Math.sign(pane[axis] - text[axis]), direction).toBe(sign);
     await dock.getByRole("button", { name: "Close empty pane" }).click();
     await expect(empty).toHaveCount(0);
+    expect(await editor.innerText(), direction).toBe(typed);
   }
 
   await editor.focus();

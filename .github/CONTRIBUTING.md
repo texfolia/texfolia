@@ -34,8 +34,8 @@ shows how to run its tests in Docker on other hosts.
 
 `bun run build` includes the production Worker. The [browser tests](../README.md#browser-tests)
 use a separate preview build with local bindings. CI also runs the
-[compiler integration tests](../apps/compiler/README.md) and
-[LaTeX binding checks](../scripts/latex-core/README.md) when their inputs change.
+[compiler integration tests](../apps/compiler/README.md) and `bun run build:wasm` when
+their inputs change.
 
 Commit messages follow
 [Conventional Commits](https://www.conventionalcommits.org), such as

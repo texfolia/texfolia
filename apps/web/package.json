@@ -11,7 +11,7 @@
     "build": "cf build",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:push": "bun scripts/check-local-database.ts && drizzle-kit push --force",
+    "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "deploy": "cf deploy",
     "dev": "vite dev",

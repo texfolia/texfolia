@@ -1,6 +1,6 @@
 // Writes every lint rule into texfolia.schema.json's `[lint.rules]`, so
 // editors complete rule codes and show what each rule checks.
-// `bun run schema:rules` rewrites it; a test checks it is current.
+// `bun run generate:rules-schema` rewrites it; a test checks it is current.
 import { ruleSchemaProperties } from "../src/schema-rules";
 
 const url = new URL(
