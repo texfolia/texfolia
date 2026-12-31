@@ -92,6 +92,41 @@ test("edits made while disconnected merge after reconnecting", async ({
   }
 });
 
+test("a file that is closed and opened again has later edits, and can be undone", async ({
+  page,
+  context,
+}) => {
+  const editor = await createProject(page, "Reopened", article(sentence));
+  const peer = await openTab(context, page);
+  const peerLine = peer
+    .getByLabel("Source for main.tex")
+    .locator(".cm-line")
+    .nth(2);
+  await expect(peerLine).toContainText(sentence);
+  const line = editor.locator(".cm-line").nth(2);
+  await line.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Written before.");
+  await page.getByRole("button", { name: "Close main.tex" }).click();
+  await expect(editor).toHaveCount(0);
+
+  await expect(peerLine).toContainText("Written before.");
+  await peerLine.click();
+  await peer.keyboard.press("Home");
+  await peer.keyboard.type("Written meanwhile. ");
+
+  await page.getByRole("button", { name: "Open main.tex" }).click();
+  // The other tab's caret sits between these.
+  await expect(line).toContainText("Written meanwhile.");
+  await expect(line).toContainText(`${sentence} Written before.`);
+  await line.click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(line).not.toContainText("Written before.");
+  await expect(line).toContainText("Written meanwhile.");
+  await expect(line).toContainText(sentence);
+  await expect(peerLine).not.toContainText("Written before.");
+});
+
 test("a compiled PDF reaches other tabs and links to its source both ways", async ({
   page,
   context,

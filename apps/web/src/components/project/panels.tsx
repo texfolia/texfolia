@@ -96,8 +96,22 @@ function DocumentPanel({ id }: { id: string }) {
     return <SourcePreview nodeId={id.replace(/^preview:/, "")} />;
   if (component === "diff")
     return <ProjectDiffPanel path={String(params?.path ?? "")} />;
-  if (component === "editor") return <ProjectEditor nodeId={id} />;
+  if (component === "editor") return <EditorPanel nodeId={id} />;
   return null;
+}
+
+/**
+ * A file's editor, which stays once it has opened. Those behind other tabs open
+ * one after another, so that they do not hold up the files that show.
+ */
+function EditorPanel({ nodeId }: { nodeId: string }) {
+  const workspace = useWorkspace();
+  const [opened, setOpened] = useState(false);
+  const opens = useWorkspaceState(
+    (state) => opened || workspace.mayOpenEditor(nodeId, state),
+  );
+  if (opens && !opened) setOpened(true);
+  return opens && <ProjectEditor nodeId={nodeId} />;
 }
 
 function SourcePreview({ nodeId }: { nodeId: string }) {
