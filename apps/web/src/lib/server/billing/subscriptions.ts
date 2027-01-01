@@ -2,33 +2,69 @@ import { APIError } from "better-auth/api";
 import { and, count, desc, eq, gt, notInArray, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 
+import type { BillingInterval } from "#lib/billing/pricing.ts";
 import { RequestError } from "#lib/request-error.ts";
 import { ENDED_STATUSES, isEntitled } from "#lib/server/billing/ledger.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { invitation, member, subscription } from "#lib/server/db/schema.ts";
 
-/** An organization's Team subscription, even while its payment is overdue. */
-async function findTeamSubscription(
+/** An organization's paid plan, even while its payment is overdue. */
+async function findPlan(
   db: Db | Transaction,
+  stripe: Stripe,
   organizationId: string,
 ) {
   const [row] = await db
     .select({
       id: subscription.id,
+      plan: subscription.plan,
       stripeSubscriptionId: subscription.stripeSubscriptionId,
     })
     .from(subscription)
     .where(
       and(
         eq(subscription.referenceId, organizationId),
-        eq(subscription.plan, "team"),
         notInArray(subscription.status, ENDED_STATUSES),
       ),
     )
     .orderBy(desc(subscription.periodEnd))
     .limit(1);
-  const { id, stripeSubscriptionId } = row ?? {};
-  return id && stripeSubscriptionId ? { id, stripeSubscriptionId } : undefined;
+  if (!row?.stripeSubscriptionId) return;
+  const remote = await stripe.subscriptions.retrieve(row.stripeSubscriptionId);
+  return { id: row.id, isTeam: row.plan === "team", remote };
+}
+
+const hasEnded = ({ status }: Stripe.Subscription) =>
+  ENDED_STATUSES.includes(status);
+
+/**
+ * Makes one change at a time to an organization's plan, so that two people who
+ * join pay for two seats, and a new interval keeps them. `change` returns the
+ * subscription as it then is, which the database copies. Nothing is changed or
+ * returned where there is no plan.
+ */
+function changePlan<T extends { remote: Stripe.Subscription }>(
+  db: Db,
+  stripe: Stripe,
+  organizationId: string,
+  change: (
+    plan: { isTeam: boolean; remote: Stripe.Subscription },
+    tx: Transaction,
+  ) => Promise<T>,
+) {
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`subscription:${organizationId}`}, 0))`,
+    );
+    const plan = await findPlan(tx, stripe, organizationId);
+    if (!plan) return;
+    const changed = hasEnded(plan.remote) ? undefined : await change(plan, tx);
+    await tx
+      .update(subscription)
+      .set(stateOf(changed?.remote ?? plan.remote))
+      .where(eq(subscription.id, plan.id));
+    return changed;
+  });
 }
 
 async function countMembers(db: Db | Transaction, organizationId: string) {
@@ -95,6 +131,70 @@ function assertPaid({ status }: Stripe.Subscription) {
     );
 }
 
+/** Lets a subscription renew as it is. */
+async function releaseSchedule(stripe: Stripe, remote: Stripe.Subscription) {
+  if (remote.schedule)
+    await stripe.subscriptionSchedules.release(idOf(remote.schedule));
+  return { ...remote, schedule: null };
+}
+
+/**
+ * Has an annual plan renew as a monthly one, for the seats that renew. Without
+ * a `monthlyPriceId`, it only corrects the seats of a switch already scheduled.
+ */
+async function scheduleMonthly(
+  stripe: Stripe,
+  remote: Stripe.Subscription,
+  monthlyPriceId?: string,
+): Promise<Stripe.Subscription> {
+  const schedule = remote.schedule
+    ? await stripe.subscriptionSchedules.retrieve(idOf(remote.schedule))
+    : await stripe.subscriptionSchedules.create({
+        from_subscription: remote.id,
+      });
+  const scheduled = { ...remote, schedule: schedule.id };
+  const next = schedule.phases.at(-1)?.items[0];
+  const price = monthlyPriceId ?? (next && idOf(next.price));
+  const { item, renewing: quantity } = seatsOf(remote);
+  if (!price || !schedule.current_phase)
+    throw new Error(`Schedule ${schedule.id} has no phase to change.`);
+  if (next?.quantity === quantity && idOf(next.price) === price)
+    return scheduled;
+
+  // Stripe keeps only the settings that each phase repeats.
+  const settings = {
+    automatic_tax: { enabled: remote.automatic_tax.enabled },
+    ...(remote.default_payment_method && {
+      default_payment_method: idOf(remote.default_payment_method),
+    }),
+  };
+  try {
+    await stripe.subscriptionSchedules.update(schedule.id, {
+      end_behavior: "release",
+      proration_behavior: "none",
+      phases: [
+        {
+          ...settings,
+          items: [{ price: item.price.id, quantity }],
+          start_date: schedule.current_phase.start_date,
+          end_date: item.current_period_end,
+        },
+        {
+          ...settings,
+          items: [{ price, quantity }],
+          start_date: item.current_period_end,
+          proration_behavior: "none",
+        },
+      ],
+    });
+  } catch (cause) {
+    // A schedule without the monthly phase would look like a switch.
+    if (!remote.schedule) await releaseSchedule(stripe, scheduled);
+    throw cause;
+  }
+  return scheduled;
+}
+
 /**
  * Makes an organization pay for a seat for each member, and for `joining`
  * more. A new seat is charged now, or this throws. Seats that are paid for are
@@ -106,25 +206,14 @@ export async function syncSeats(
   organizationId: string,
   joining = 0,
 ) {
-  await db.transaction(async (tx) => {
-    // One change at a time, so that two people who join pay for two seats.
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`seats:${organizationId}`}, 0))`,
-    );
-    const team = await findTeamSubscription(tx, organizationId);
-    if (!team) return;
-    let remote = await stripe.subscriptions.retrieve(team.stripeSubscriptionId);
-    const save = () =>
-      tx
-        .update(subscription)
-        .set(stateOf(remote))
-        .where(eq(subscription.id, team.id));
-    if (!isEntitled(remote.status)) {
-      if (joining && !ENDED_STATUSES.includes(remote.status))
-        assertPaid(remote);
-      await save();
-      return;
-    }
+  await changePlan(db, stripe, organizationId, async (plan, tx) => {
+    let { remote } = plan;
+    // Once the plan is monthly, its schedule has nothing left to do.
+    if (!seatsOf(remote).isAnnual)
+      remote = await releaseSchedule(stripe, remote);
+    if (!plan.isTeam) return { remote };
+    if (joining) assertPaid(remote);
+    if (!isEntitled(remote.status)) return { remote };
 
     const members = await countMembers(tx, organizationId);
     const needed = Math.max(1, members + joining);
@@ -162,9 +251,90 @@ export async function syncSeats(
           payment_behavior: "error_if_incomplete",
         });
     }
-
-    await save();
+    if (remote.schedule) remote = await scheduleMonthly(stripe, remote);
+    return { remote };
   });
+}
+
+/**
+ * Changes how often an organization pays. Annual starts and is charged now,
+ * less what is left of the month. Monthly starts when the year ends, and
+ * choosing annual again before then keeps it. Returns the address of an
+ * invoice to pay, if the change waits for that.
+ */
+export async function setBillingInterval(
+  db: Db,
+  stripe: Stripe,
+  organizationId: string,
+  interval: BillingInterval,
+  priceId: string,
+): Promise<{ payUrl?: string }> {
+  const changed = await changePlan(
+    db,
+    stripe,
+    organizationId,
+    async ({ remote }) => {
+      assertPaid(remote);
+      if (isEnding(remote))
+        throw new RequestError(
+          409,
+          "This plan is cancelled. Resume it before you change how it is billed.",
+        );
+      const { item, isAnnual, renewing } = seatsOf(remote);
+      if (interval === "month")
+        return {
+          remote: isAnnual
+            ? await scheduleMonthly(stripe, remote, priceId)
+            : remote,
+        };
+      const current = await releaseSchedule(stripe, remote);
+      if (isAnnual) return { remote: current };
+
+      const updated = await stripe.subscriptions.update(remote.id, {
+        items: [{ id: item.id, price: priceId, quantity: renewing }],
+        billing_cycle_anchor: { type: "now" },
+        proration_behavior: "always_invoice",
+        // The bank may ask to confirm the payment, which the invoice's page does.
+        payment_behavior: "pending_if_incomplete",
+        expand: ["latest_invoice"],
+      });
+      if (!updated.pending_update) return { remote: updated };
+      const invoice = updated.latest_invoice;
+      const url = typeof invoice === "object" && invoice?.hosted_invoice_url;
+      if (url) return { remote: updated, payUrl: url };
+      throw new RequestError(
+        402,
+        "The payment failed. Update your card, then try again.",
+      );
+    },
+  );
+  if (!changed) throw noPlan();
+  return changed.payUrl ? { payUrl: changed.payUrl } : {};
+}
+
+const noPlan = () => new RequestError(409, "There is no paid plan to change.");
+
+/** What moving from monthly to annual charges now, with tax, in cents. */
+export async function previewAnnual(
+  db: Db,
+  stripe: Stripe,
+  organizationId: string,
+  annualPriceId: string,
+) {
+  const plan = await findPlan(db, stripe, organizationId);
+  if (!plan || hasEnded(plan.remote)) throw noPlan();
+  assertPaid(plan.remote);
+  const { item, renewing } = seatsOf(plan.remote);
+  const invoice = await stripe.invoices.createPreview({
+    subscription: plan.remote.id,
+    automatic_tax: { enabled: plan.remote.automatic_tax.enabled },
+    subscription_details: {
+      items: [{ id: item.id, price: annualPriceId, quantity: renewing }],
+      billing_cycle_anchor: { type: "now" },
+      proration_behavior: "always_invoice",
+    },
+  });
+  return invoice.amount_due;
 }
 
 const isUnpaid = (cause: unknown) =>
@@ -217,10 +387,9 @@ export async function previewSeat(
   stripe: Stripe,
   organizationId: string,
 ) {
-  const team = await findTeamSubscription(db, organizationId);
-  if (!team) return;
-  const remote = await stripe.subscriptions.retrieve(team.stripeSubscriptionId);
-  if (ENDED_STATUSES.includes(remote.status)) return;
+  const plan = await findPlan(db, stripe, organizationId);
+  if (!plan?.isTeam || hasEnded(plan.remote)) return;
+  const { remote } = plan;
   assertPaid(remote);
 
   const members = await countMembers(db, organizationId);

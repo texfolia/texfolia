@@ -14,6 +14,19 @@ export const Route = createFileRoute("/_site/terms")({
         You retain full ownership of all LaTeX manuscripts, figures, and
         compiled PDFs you create on Texfolia.
       </p>
+      <h2>Payment</h2>
+      <p>
+        Paid plans are billed in advance, each month or each year, and renew
+        until you cancel them. You can cancel at any time in Settings → Billing.
+        Cancelled plans are not refunded, and you keep access until the month or
+        year that you paid for ends. If a renewal payment fails, the limits of
+        the Free plan apply until it is paid.
+      </p>
+      <p>
+        A seat added to a Team plan is charged right away for the rest of the
+        period. On an annual plan, a seat that someone leaves is not credited.
+        It stays yours, and someone else can take it, until the plan renews.
+      </p>
       <h2>Availability</h2>
       <p>
         We aim for high availability across our edge and compilation

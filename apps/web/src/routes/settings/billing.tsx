@@ -9,6 +9,7 @@ import * as v from "valibot";
 
 import { LocalDate } from "#components/local-date.tsx";
 import { Message, Notice } from "#components/message.tsx";
+import { PlanSection } from "#components/settings/plan-section.tsx";
 import {
   scopeLinkClass,
   ScopeLinks,
@@ -21,37 +22,35 @@ import { Field, FieldLabel } from "#components/ui/field.tsx";
 import { Input } from "#components/ui/input.tsx";
 import { Switch } from "#components/ui/switch.tsx";
 import {
+  type Billing,
   billingQuery,
   buyCredit,
-  openStripe,
   saveAutoRefill,
-  syncSeats,
 } from "#lib/billing/billing.functions.ts";
-import { formatUsdFromNanos, topUpUsd } from "#lib/billing/pricing.ts";
+import {
+  type BillingInterval,
+  billingIntervals,
+  formatUsdFromNanos,
+  topUpUsd,
+} from "#lib/billing/pricing.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 
 export const Route = createFileRoute("/settings/billing")({
   validateSearch: v.object({
     organizationId: v.optional(v.fallback(v.string(), "")),
+    interval: v.optional(v.fallback(v.picklist(billingIntervals), "year")),
   }),
-  loaderDeps: ({ search }) => search,
+  loaderDeps: ({ search: { organizationId } }) => ({ organizationId }),
   loader: ({ context: { queryClient }, deps }) =>
     queryClient.ensureQueryData(billingQuery(deps.organizationId)),
   head: () => ({ meta: [{ title: "Billing | Texfolia" }] }),
   component: BillingPage,
 });
 
-type Billing = NonNullable<
-  Awaited<ReturnType<NonNullable<ReturnType<typeof billingQuery>["queryFn"]>>>
->;
-
-/** What Stripe calls a subscription that never started or is over. */
-const endedStatuses = ["canceled", "incomplete", "incomplete_expired"];
-
 const goTo = (url: string) => window.location.assign(url);
 
 function BillingPage() {
-  const { organizationId } = Route.useSearch();
+  const { organizationId, interval = "year" } = Route.useSearch();
   const billing = useSuspenseQuery(billingQuery(organizationId)).data;
   if (!billing)
     return (
@@ -63,26 +62,24 @@ function BillingPage() {
       </SettingsPage>
     );
   // The forms start from the saved values of one organization.
-  return <BillingDetails key={billing.organization.id} billing={billing} />;
+  return (
+    <BillingDetails
+      key={billing.organization.id}
+      billing={billing}
+      interval={interval}
+    />
+  );
 }
 
-function BillingDetails({ billing }: { billing: Billing }) {
+function BillingDetails({
+  billing,
+  interval,
+}: {
+  billing: Billing;
+  interval: BillingInterval;
+}) {
   const { organization, organizations } = billing;
   const { id: organizationId, isPersonal, memberCount } = organization;
-  const isSubscribed =
-    billing.plan !== "free" && !endedStatuses.includes(billing.status);
-  const queryClient = useQueryClient();
-  const stripe = useMutation({
-    mutationFn: (page: "checkout" | "portal") =>
-      openStripe({ data: { organizationId, page } }),
-    onSuccess: goTo,
-  });
-  const sync = useMutation({
-    mutationFn: () => syncSeats({ data: organizationId }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["billing"] }),
-  });
-  const failure = stripe.error ?? sync.error;
-
   return (
     <SettingsPage
       title={`Billing — ${organization.name}`}
@@ -98,7 +95,7 @@ function BillingDetails({ billing }: { billing: Billing }) {
               <Link
                 key={id}
                 to="/settings/billing"
-                search={{ organizationId: id }}
+                search={(search) => ({ ...search, organizationId: id })}
                 className={scopeLinkClass}
                 data-current={id === organizationId ? "" : undefined}
               >
@@ -114,11 +111,11 @@ function BillingDetails({ billing }: { billing: Billing }) {
           label="Current plan"
           value={
             <span className="capitalize">
-              {isSubscribed ? billing.plan : "free"}
+              {billing.isSubscribed ? billing.plan : "free"}
             </span>
           }
           detail={`Status: ${billing.status}${
-            billing.cancelAtPeriodEnd ? " (cancels at period end)" : ""
+            billing.isEnding ? " (cancels at period end)" : ""
           }`}
         />
         <Stat
@@ -141,51 +138,7 @@ function BillingDetails({ billing }: { billing: Billing }) {
         <Notice variant="info">Billing is not available here.</Notice>
       ) : (
         <>
-          <SettingsSection title="Subscription">
-            <div className="flex flex-wrap items-start gap-2">
-              {!isSubscribed && (
-                <Button
-                  loading={stripe.isPending && stripe.variables === "checkout"}
-                  onClick={() => stripe.mutate("checkout")}
-                >
-                  {isPersonal ? "Choose Pro" : "Choose Team"}
-                </Button>
-              )}
-              {billing.isCustomer && (
-                <Button
-                  variant={isSubscribed ? "default" : "outline"}
-                  loading={stripe.isPending && stripe.variables === "portal"}
-                  onClick={() => stripe.mutate("portal")}
-                >
-                  {!isSubscribed
-                    ? "View past invoices"
-                    : billing.cancelAtPeriodEnd
-                      ? "Resume subscription"
-                      : "Manage subscription"}
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                render={<Link to="/pricing">Compare plans</Link>}
-              />
-              {isSubscribed && !isPersonal && (
-                <Button
-                  variant="outline"
-                  loading={sync.isPending}
-                  onClick={() => sync.mutate()}
-                >
-                  Sync Team seats
-                </Button>
-              )}
-              <Message variant="error" className="basis-48">
-                {failure &&
-                  requestErrorMessage(
-                    failure,
-                    "Billing is unavailable. Try again.",
-                  )}
-              </Message>
-            </div>
-          </SettingsSection>
+          <PlanSection billing={billing} initialInterval={interval} />
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <CreditForm organizationId={organizationId} />

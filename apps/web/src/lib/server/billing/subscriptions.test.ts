@@ -15,27 +15,43 @@ import {
 } from "../db/schema";
 import { DATABASE_URL, runDbTests } from "../db/testing";
 import { getOrganizationPlan } from "./ledger";
-import { paySeatToJoin, previewSeat, syncSeats } from "./subscriptions";
+import { assertNoPlan } from "./stripe";
+import {
+  paySeatToJoin,
+  previewSeat,
+  setBillingInterval,
+  syncSeats,
+} from "./subscriptions";
 
-const year = 365 * 24 * 60 * 60;
-const month = 30 * 24 * 60 * 60;
+const lengths = { month: 30 * 24 * 60 * 60, year: 365 * 24 * 60 * 60 };
+
+type Interval = "month" | "year";
+type Phase = {
+  start_date: number;
+  end_date?: number;
+  items: { price: string; quantity: number }[];
+};
 
 /** A Stripe account with one subscription. It counts seats, not cents. */
 class FakeStripe {
-  declines = false;
-  charged: number[] = [];
+  payment: "succeeds" | "is declined" | "needs the customer" = "succeeds";
+  charged: [seats: number, interval: Interval][] = [];
   credited: number[] = [];
+  schedule?: { id: string; phases: Phase[] };
   remote;
 
-  constructor(interval: "month" | "year", quantity: number) {
+  constructor(interval: Interval, quantity: number) {
     const now = Math.floor(Date.now() / 1000);
     this.remote = {
       id: `sub_${crypto.randomUUID()}`,
       status: "active",
       cancel_at_period_end: false,
       cancel_at: null,
-      schedule: null,
+      schedule: null as string | null,
+      pending_update: null as object | null,
+      latest_invoice: { hosted_invoice_url: "https://invoice.stripe.com/1" },
       automatic_tax: { enabled: true },
+      default_payment_method: "pm_card",
       metadata: {} as Record<string, string>,
       items: {
         data: [
@@ -44,7 +60,7 @@ class FakeStripe {
             quantity,
             price: { id: `price_${interval}`, recurring: { interval } },
             current_period_start: now,
-            current_period_end: now + (interval === "year" ? year : month),
+            current_period_end: now + lengths[interval],
           },
         ],
       },
@@ -55,12 +71,60 @@ class FakeStripe {
     return this.remote.items.data[0]!;
   }
 
+  #setPrice(id: string) {
+    const interval = id === "price_year" ? "year" : "month";
+    this.item.price = { id, recurring: { interval } };
+  }
+
   /** Starts the next period, which bills every seat that renews. */
   renew() {
-    const { current_period_start: start, current_period_end: end } = this.item;
-    this.item.current_period_start = end;
-    this.item.current_period_end = end + (end - start);
-    this.charged.push(this.item.quantity);
+    const start = this.item.current_period_end;
+    const next = this.schedule?.phases.find(
+      ({ start_date }) => start_date === start,
+    )?.items[0];
+    if (next) {
+      this.#setPrice(next.price);
+      this.item.quantity = next.quantity;
+    }
+    const { interval } = this.item.price.recurring;
+    this.item.current_period_start = start;
+    this.item.current_period_end = start + lengths[interval];
+    this.charged.push([this.item.quantity, interval]);
+  }
+
+  #update(params: Stripe.SubscriptionUpdateParams) {
+    const change = params.items![0]!;
+    const quantity = change.quantity ?? this.item.quantity;
+    const added = quantity - this.item.quantity;
+    if (params.proration_behavior === "always_invoice") {
+      if (this.payment !== "succeeds") {
+        if (params.payment_behavior === "pending_if_incomplete")
+          return structuredClone({ ...this.remote, pending_update: {} });
+        throw Object.assign(new Error("Your card was declined."), {
+          statusCode: 402,
+        });
+      }
+      if (!change.price)
+        this.charged.push([added, this.item.price.recurring.interval]);
+    }
+    if (params.proration_behavior === "create_prorations")
+      this.credited.push(-added);
+    this.item.quantity = quantity;
+    if (change.price) {
+      this.credited.push(quantity);
+      this.#setPrice(change.price);
+      // Without this, Stripe may keep the day that the month ends.
+      if (params.billing_cycle_anchor?.type === "now") {
+        const { interval } = this.item.price.recurring;
+        const now = this.item.current_period_start + 60;
+        this.item.current_period_start = now;
+        this.item.current_period_end = now + lengths[interval];
+        this.charged.push([quantity, interval]);
+      }
+    }
+    for (const [key, value] of Object.entries(params.metadata || {}))
+      this.remote.metadata[key] = String(value);
+    return structuredClone(this.remote);
   }
 
   client = {
@@ -69,21 +133,33 @@ class FakeStripe {
       update: async (_id: string, params: Stripe.SubscriptionUpdateParams) => {
         // Long enough for another request to read the quantity meanwhile.
         await Bun.sleep(20);
-        const quantity = params.items?.[0]?.quantity ?? this.item.quantity;
-        const added = quantity - this.item.quantity;
-        if (params.proration_behavior === "always_invoice") {
-          if (this.declines)
-            throw Object.assign(new Error("Your card was declined."), {
-              statusCode: 402,
-            });
-          this.charged.push(added);
-        }
-        if (params.proration_behavior === "create_prorations")
-          this.credited.push(-added);
-        this.item.quantity = quantity;
-        for (const [key, value] of Object.entries(params.metadata || {}))
-          this.remote.metadata[key] = String(value);
-        return structuredClone(this.remote);
+        return this.#update(params);
+      },
+    },
+    subscriptionSchedules: {
+      create: async () => {
+        const { current_period_start, current_period_end, quantity, price } =
+          this.item;
+        this.remote.schedule = "sub_sched";
+        this.schedule = {
+          id: "sub_sched",
+          phases: [
+            {
+              start_date: current_period_start,
+              end_date: current_period_end,
+              items: [{ price: price.id, quantity }],
+            },
+          ],
+        };
+        return this.#schedule();
+      },
+      retrieve: async () => this.#schedule(),
+      update: async (_id: string, { phases }: { phases: Phase[] }) => {
+        this.schedule!.phases = phases;
+      },
+      release: async () => {
+        this.remote.schedule = null;
+        this.schedule = undefined;
       },
     },
     invoices: {
@@ -106,9 +182,14 @@ class FakeStripe {
       },
     },
   } as unknown as Stripe;
+
+  #schedule() {
+    const { phases } = this.schedule!;
+    return structuredClone({ ...this.schedule, current_phase: phases[0] });
+  }
 }
 
-describe.skipIf(!runDbTests)("Team seats", () => {
+describe.skipIf(!runDbTests)("Team subscriptions", () => {
   let db: Db;
   let organizationId: string;
   const people: string[] = [];
@@ -133,7 +214,7 @@ describe.skipIf(!runDbTests)("Team seats", () => {
     await db.delete(user).where(eq(user.id, id));
   }
 
-  async function subscribe(interval: "month" | "year", seats: number) {
+  async function subscribe(interval: Interval, seats: number) {
     for (let i = 0; i < seats; i++) await join();
     const stripe = new FakeStripe(interval, seats);
     await db.insert(subscription).values({
@@ -184,18 +265,18 @@ describe.skipIf(!runDbTests)("Team seats", () => {
     test(`a new member pays for a seat once, before joining (${interval})`, async () => {
       const stripe = await subscribe(interval, 2);
       await pay(stripe);
-      expect(stripe.charged).toEqual([1]);
+      expect(stripe.charged).toEqual([[1, interval]]);
       // Accepting again after a failure does not pay twice.
       await pay(stripe);
       await join();
       await sync(stripe);
-      expect(stripe.charged).toEqual([1]);
+      expect(stripe.charged).toEqual([[1, interval]]);
       expect(await seats()).toEqual({ renewing: 3, paid: 3 });
     });
 
   test("a declined card refuses the new member and changes nothing", async () => {
     const stripe = await subscribe("year", 2);
-    stripe.declines = true;
+    stripe.payment = "is declined";
     await expect(pay(stripe)).rejects.toMatchObject({
       status: "PAYMENT_REQUIRED",
     });
@@ -222,7 +303,7 @@ describe.skipIf(!runDbTests)("Team seats", () => {
 
     stripe.renew();
     await sync(stripe);
-    expect(stripe.charged).toEqual([3]);
+    expect(stripe.charged).toEqual([[3, "year"]]);
     expect(await seats()).toEqual({ renewing: 3, paid: 3 });
   });
 
@@ -233,7 +314,7 @@ describe.skipIf(!runDbTests)("Team seats", () => {
     await join();
     await join();
     await sync(stripe);
-    expect(stripe.charged).toEqual([1]);
+    expect(stripe.charged).toEqual([[1, "year"]]);
     expect(await seats()).toEqual({ renewing: 4, paid: 4 });
   });
 
@@ -249,7 +330,7 @@ describe.skipIf(!runDbTests)("Team seats", () => {
     } finally {
       await other.$client.end();
     }
-    expect(stripe.charged).toEqual([1]);
+    expect(stripe.charged).toEqual([[1, "month"]]);
   });
 
   test("a monthly seat is credited when its member leaves", async () => {
@@ -313,5 +394,121 @@ describe.skipIf(!runDbTests)("Team seats", () => {
     expect(
       await previewSeat(db, stripe.client, organizationId),
     ).toBeUndefined();
+  });
+
+  const choose = ({ client }: FakeStripe, interval: Interval) =>
+    setBillingInterval(
+      db,
+      client,
+      organizationId,
+      interval,
+      `price_${interval}`,
+    );
+  const period = async () => {
+    const [row] = await db
+      .select({
+        interval: subscription.billingInterval,
+        end: subscription.periodEnd,
+        schedule: subscription.stripeScheduleId,
+      })
+      .from(subscription)
+      .where(eq(subscription.referenceId, organizationId));
+    return row;
+  };
+
+  test("annual starts now and credits the month", async () => {
+    const stripe = await subscribe("month", 3);
+    expect(await choose(stripe, "year")).toEqual({});
+    expect(stripe.charged).toEqual([[3, "year"]]);
+    expect(stripe.credited).toEqual([3]);
+    expect(await period()).toEqual({
+      interval: "year",
+      end: new Date(stripe.item.current_period_end * 1000),
+      schedule: null,
+    });
+    await choose(stripe, "year");
+    expect(stripe.charged).toHaveLength(1);
+  });
+
+  test("a payment that the customer has to confirm leaves the plan monthly until then", async () => {
+    const stripe = await subscribe("month", 1);
+    stripe.payment = "needs the customer";
+    expect(await choose(stripe, "year")).toEqual({
+      payUrl: "https://invoice.stripe.com/1",
+    });
+    expect(stripe.charged).toEqual([]);
+    expect((await period())?.interval).not.toBe("year");
+  });
+
+  test("monthly starts when the year ends, with the seats of that day", async () => {
+    const stripe = await subscribe("year", 3);
+    await choose(stripe, "month");
+    expect((await period())?.schedule).toBe("sub_sched");
+    expect(stripe.charged).toEqual([]);
+
+    await leave();
+    await sync(stripe);
+    expect(await seats()).toEqual({ renewing: 2, paid: 3 });
+
+    stripe.renew();
+    await sync(stripe);
+    expect(stripe.charged).toEqual([[2, "month"]]);
+    expect(stripe.credited).toEqual([]);
+    expect(await seats()).toEqual({ renewing: 2, paid: 2 });
+    expect((await period())?.schedule).toBeNull();
+  });
+
+  test("a switch to monthly that fails halfway leaves the plan annual", async () => {
+    const stripe = await subscribe("year", 2);
+    stripe.client.subscriptionSchedules.update = () =>
+      Promise.reject(new Error("Stripe is down."));
+    await expect(choose(stripe, "month")).rejects.toThrow("Stripe is down.");
+    expect(stripe.remote.schedule).toBeNull();
+  });
+
+  test("choosing annual again keeps it", async () => {
+    const stripe = await subscribe("year", 2);
+    await choose(stripe, "month");
+    await choose(stripe, "year");
+    expect((await period())?.schedule).toBeNull();
+    stripe.renew();
+    expect(stripe.charged).toEqual([[2, "year"]]);
+  });
+
+  test("a cancelled plan has to be resumed before its interval changes", async () => {
+    const stripe = await subscribe("month", 1);
+    stripe.remote.cancel_at_period_end = true;
+    await expect(choose(stripe, "year")).rejects.toMatchObject({ status: 409 });
+    expect(stripe.charged).toEqual([]);
+  });
+
+  test("only one checkout can be open, and none where there is a plan", async () => {
+    await db
+      .update(organization)
+      .set({ stripeCustomerId: organizationId })
+      .where(eq(organization.id, organizationId));
+    const plans = [{ status: "canceled" }];
+    const expired: string[] = [];
+    const stripe = {
+      subscriptions: { list: async () => ({ data: plans }) },
+      checkout: {
+        sessions: {
+          list: async () => ({
+            data: [
+              { id: "plan", mode: "subscription" },
+              { id: "credit", mode: "payment" },
+            ],
+          }),
+          expire: async (id: string) => expired.push(id),
+        },
+      },
+    } as unknown as Stripe;
+    await assertNoPlan(db, stripe, organizationId);
+    expect(expired).toEqual(["plan"]);
+
+    plans.push({ status: "past_due" });
+    await expect(
+      assertNoPlan(db, stripe, organizationId),
+    ).rejects.toMatchObject({ status: 409 });
   });
 });
