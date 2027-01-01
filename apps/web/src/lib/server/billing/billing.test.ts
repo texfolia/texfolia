@@ -44,14 +44,10 @@ import {
   TOP_UP_METADATA_KEY,
 } from "./ledger";
 import { accountForStorage } from "./storage";
-import {
-  handleStripeCreditEvent,
-  runAutoRefillIfDue,
-  syncOrganizationSeats,
-} from "./stripe";
+import { handleStripeCreditEvent, runAutoRefillIfDue } from "./stripe";
 
 describe.skipIf(!runDbTests)(
-  "Stripe billing, org credit ledger, compile settlement, and seat sync",
+  "Stripe billing, org credit ledger, and compile settlement",
   () => {
     let db: Db;
     let concurrentDb: Db;
@@ -168,77 +164,6 @@ describe.skipIf(!runDbTests)(
           ]),
         );
       await Promise.all([db.$client.end(), concurrentDb.$client.end()]);
-    });
-
-    test("syncs organization Team subscription seats to member count", async () => {
-      const stripeSubId = `sub_team_${crypto.randomUUID().slice(0, 8)}`;
-      await db.insert(subscription).values({
-        id: crypto.randomUUID(),
-        plan: "team",
-        referenceId: teamOrgId,
-        stripeCustomerId: "cus_org_team",
-        stripeSubscriptionId: stripeSubId,
-        status: "active",
-        seats: 1,
-        cancelAtPeriodEnd: false,
-      });
-
-      let stripeQuantity = 1;
-      let updateCalls = 0;
-      const mockStripe = {
-        subscriptions: {
-          async retrieve() {
-            return {
-              id: stripeSubId,
-              status: "active",
-              items: {
-                data: [
-                  {
-                    id: "si_team_1",
-                    quantity: stripeQuantity,
-                    price: { id: "price_team_test" },
-                  },
-                ],
-              },
-            };
-          },
-          async update(_id: string, params: Stripe.SubscriptionUpdateParams) {
-            updateCalls++;
-            stripeQuantity = params.items?.[0]?.quantity ?? stripeQuantity;
-            return {
-              id: stripeSubId,
-              items: {
-                data: [
-                  {
-                    id: "si_team_1",
-                    quantity: stripeQuantity,
-                    price: { id: "price_team_test" },
-                  },
-                ],
-              },
-            };
-          },
-        },
-      };
-
-      const repair = await syncOrganizationSeats(
-        db,
-        mockStripe,
-        teamOrgId,
-        "price_team_test",
-      );
-      expect(repair).toEqual({ members: 3, outcome: "repaired" });
-      expect(updateCalls).toBe(1);
-      expect(stripeQuantity).toBe(3);
-
-      const secondCheck = await syncOrganizationSeats(
-        db,
-        mockStripe,
-        teamOrgId,
-        "price_team_test",
-      );
-      expect(secondCheck).toEqual({ members: 3, outcome: "in_sync" });
-      expect(updateCalls).toBe(1);
     });
 
     test("settles prepaid top-up, incremental partial refunds, auto-refill, and failed auto-refill", async () => {

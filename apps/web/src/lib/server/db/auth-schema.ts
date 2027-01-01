@@ -396,7 +396,10 @@ export const subscription = pgTable("subscription", {
   cancelAt: timestamp("cancel_at"),
   canceledAt: timestamp("canceled_at"),
   endedAt: timestamp("ended_at"),
+  /** The seats that renew. */
   seats: integer("seats"),
+  /** The seats paid for in this period, where that can differ from `seats`. */
+  paidSeats: integer("paid_seats"),
   billingInterval: text("billing_interval"),
   stripeScheduleId: text("stripe_schedule_id"),
 });

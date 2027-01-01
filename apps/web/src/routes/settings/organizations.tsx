@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import { ConfirmDialog } from "#components/confirm-dialog.tsx";
+import { LocalDate } from "#components/local-date.tsx";
 import { Message } from "#components/message.tsx";
 import { OptionSelect, optionsOf } from "#components/option-select.tsx";
 import {
@@ -39,6 +40,9 @@ import { Field, FieldLabel } from "#components/ui/field.tsx";
 import { Icon } from "#components/ui/icon.tsx";
 import { Input } from "#components/ui/input.tsx";
 import { authClient, authData } from "#lib/auth-client.ts";
+import { quoteSeat } from "#lib/billing/billing.functions.ts";
+import { formatPrice } from "#lib/billing/pricing.ts";
+import { requestErrorMessage } from "#lib/request-error.ts";
 import {
   type OrganizationDetails,
   organizationsQuery,
@@ -230,6 +234,7 @@ function Organization({
         <div className="flex flex-col gap-5">
           {inviting && (
             <InviteForm
+              organizationId={organizationId}
               onInvite={(invite) =>
                 onChange(
                   () =>
@@ -413,19 +418,34 @@ function Member({
   );
 }
 
+type Invite = { email: string; role: Role };
+
 function InviteForm({
+  organizationId,
   onInvite,
 }: {
-  onInvite: (invite: { email: string; role: Role }) => void;
+  organizationId: string;
+  onInvite: (invite: Invite) => void;
 }) {
   const [role, setRole] = useState<Role>("member");
+  const [isAsking, setIsAsking] = useState(false);
+  // What a member costs is shown first, where the plan charges for members.
+  const quote = useMutation({
+    mutationFn: async (invite: Invite) => ({
+      invite,
+      seat: await quoteSeat({ data: organizationId }),
+    }),
+    onSuccess: ({ invite, seat }) =>
+      seat ? setIsAsking(true) : onInvite(invite),
+  });
+  const { invite, seat } = quote.data ?? {};
   return (
     <form
       className="flex flex-wrap items-end gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
-        onInvite({ email: String(form.get("email")).trim(), role });
+        quote.mutate({ email: String(form.get("email")).trim(), role });
       }}
     >
       <Input
@@ -442,8 +462,50 @@ function InviteForm({
         value={role}
         onValueChange={setRole}
       />
-      <Button type="submit">Send invite</Button>
+      <Button type="submit" loading={quote.isPending}>
+        Send invite
+      </Button>
+      <Message variant="error" className="basis-full">
+        {quote.error &&
+          requestErrorMessage(
+            quote.error,
+            "Could not work out what this seat costs. Try again.",
+          )}
+      </Message>
+      {invite && seat && (
+        <ConfirmDialog
+          open={isAsking}
+          onOpenChange={setIsAsking}
+          title={`Invite ${invite.email}?`}
+          description={<SeatCost seat={seat} />}
+          action="Send invite"
+          variant="default"
+          onConfirm={() => onInvite(invite)}
+        />
+      )}
     </form>
+  );
+}
+
+function SeatCost({
+  seat: { dueCents, periodEnd, isEnding },
+}: {
+  seat: NonNullable<Awaited<ReturnType<typeof quoteSeat>>>;
+}) {
+  const end = <LocalDate value={periodEnd} />;
+  return dueCents > 0 ? (
+    <>
+      They need a new seat. Your card is charged when they accept:{" "}
+      {formatPrice(dueCents / 100)} if that is today, for the time until {end}.
+      {isEnding
+        ? "Your plan ends then."
+        : "The seat then renews with your plan."}
+    </>
+  ) : (
+    <>
+      They take a seat that is already paid for until {end}.{" "}
+      {isEnding ? "Your plan ends then." : "It then renews with your plan."}
+    </>
   );
 }
 

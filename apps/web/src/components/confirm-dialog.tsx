@@ -11,13 +11,14 @@ import {
   AlertDialogTitle,
 } from "./ui/alert-dialog.tsx";
 
-/** Asks before an action that cannot be undone. */
+/** Asks before an action that cannot be undone, or that costs something. */
 export function ConfirmDialog({
   open,
   onOpenChange,
   title,
   description,
   action,
+  variant = "destructive",
   onConfirm,
 }: {
   open: boolean;
@@ -26,6 +27,7 @@ export function ConfirmDialog({
   description: ReactNode;
   /** What the button that confirms says. */
   action: string;
+  variant?: "default" | "destructive";
   onConfirm: () => void;
 }) {
   return (
@@ -38,7 +40,7 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            variant="destructive"
+            variant={variant}
             data-agent-confirm={action}
             onClick={() => {
               onOpenChange(false);

@@ -127,7 +127,7 @@ function BillingDetails({ billing }: { billing: Billing }) {
           detail={
             isPersonal
               ? "Personal workspace"
-              : `${memberCount} org ${memberCount === 1 ? "member" : "members"}`
+              : `${memberCount} ${memberCount === 1 ? "member" : "members"}`
           }
         />
         <Stat
