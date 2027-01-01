@@ -135,6 +135,29 @@ export async function listProjectNodes(
   return buildNodePaths(rows);
 }
 
+/** Finds text files by id, without reading the rest of the tree. */
+export function findTextNodes(
+  db: Db | Transaction,
+  projectId: string,
+  nodeIds: string[],
+) {
+  return db
+    .select({
+      id: projectNode.id,
+      objectKey: projectNode.objectKey,
+      draft: projectNode.draft,
+    })
+    .from(projectNode)
+    .where(
+      and(
+        inArray(projectNode.id, nodeIds),
+        eq(projectNode.projectId, projectId),
+        eq(projectNode.kind, "text"),
+        isNull(projectNode.deletedAt),
+      ),
+    );
+}
+
 /** A file points at a source object that storage does not have. */
 export class MissingSourceObject extends Error {
   constructor(readonly objectKey: string) {

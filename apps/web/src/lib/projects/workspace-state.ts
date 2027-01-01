@@ -141,6 +141,7 @@ interface SourceText {
 
 /** Enough to stay well inside a Worker's memory in one request. */
 const maxSourcesPerRequest = 50;
+const maxSourceRequests = 3;
 
 export function mainNodeOf({ nodes, mainFile }: ProjectWorkspace) {
   return (
@@ -360,9 +361,9 @@ export class ProjectWorkspaceState {
     return this.texts.state[id]?.text ?? "";
   }
 
-  /** Loads the text of files that have not been read yet. */
-  async loadMissingTexts() {
-    const missing = this.project.nodes.flatMap(({ id, kind }) =>
+  /** Loads the text of those files that have not been read yet. */
+  async loadMissingTexts(nodes: readonly WorkspaceNode[]) {
+    const missing = nodes.flatMap(({ id, kind }) =>
       kind === "text" && !this.texts.state[id] && !this.#requested.has(id)
         ? [id]
         : [],
@@ -376,20 +377,23 @@ export class ProjectWorkspaceState {
   }
 
   async #fetchTexts(nodeIds: string[]) {
-    for (let from = 0; from < nodeIds.length; from += maxSourcesPerRequest) {
-      const sources = await readProjectSources({
-        data: {
-          projectId: this.projectId,
-          nodeIds: nodeIds.slice(from, from + maxSourcesPerRequest),
-        },
-      });
-      this.texts.setState((texts) => {
-        const next = { ...texts };
-        for (const { nodeId, text } of sources)
-          if (!next[nodeId]?.open) next[nodeId] = { text, open: false };
-        return next;
-      });
-    }
+    const batches: string[][] = [];
+    for (let from = 0; from < nodeIds.length; from += maxSourcesPerRequest)
+      batches.push(nodeIds.slice(from, from + maxSourcesPerRequest));
+    const readBatches = async () => {
+      for (let batch; (batch = batches.shift());) {
+        const sources = await readProjectSources({
+          data: { projectId: this.projectId, nodeIds: batch },
+        });
+        this.texts.setState((texts) => {
+          const next = { ...texts };
+          for (const { nodeId, text } of sources)
+            if (!next[nodeId]?.open) next[nodeId] = { text, open: false };
+          return next;
+        });
+      }
+    };
+    await Promise.all(Array.from({ length: maxSourceRequests }, readBatches));
   }
 
   edit(nodeId: string, text: string, isLocal: boolean) {

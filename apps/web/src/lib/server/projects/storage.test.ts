@@ -168,6 +168,7 @@ const {
   addProjectFiles,
   createProjectNode,
   deleteProjectNode,
+  findTextNodes,
   listProjectNodes,
   MissingSourceObject,
   renameOrMoveProjectNode,
@@ -622,6 +623,27 @@ describe.skipIf(!runDbTests)("project storage", () => {
         (execute as (input: object) => Promise<unknown>)(input),
       ).rejects.toThrow(taken.message);
     }
+  });
+
+  test("only a project's own text files that still exist are read", async () => {
+    const { id, node } = await create("Mine");
+    const other = await create("Theirs");
+    const folder = await createProjectNode(db, s3, id, {
+      name: "chapters",
+      kind: "folder",
+    });
+    const deleted = await createProjectNode(db, s3, id, { name: "old.tex" });
+    await deleteProjectNode(db, id, deleted);
+    await createProjectNode(db, s3, id, { name: "not-asked-for.tex" });
+
+    const found = await findTextNodes(db, id, [
+      node.id,
+      other.node.id,
+      folder,
+      deleted,
+    ]);
+    expect(found.map((text) => text.id)).toEqual([node.id]);
+    expect(await findTextNodes(db, id, [])).toEqual([]);
   });
 
   test("a missing object is an error, not an empty file", async () => {

@@ -60,13 +60,32 @@ export function useProjectAnalysis(workspace: ProjectWorkspaceState) {
       if (text !== undefined) void readConfig(text);
     };
 
+    /** Reads the files that show first, then the others that analysis needs. */
+    const load = async () => {
+      const { nodes } = workspace.project;
+      const { panels } = workspace.state.layout;
+      try {
+        await workspace.loadMissingTexts(
+          nodes.filter(
+            ({ id, path }) =>
+              Object.hasOwn(panels, id) || path === CONFIG_FILENAME,
+          ),
+        );
+        await workspace.loadMissingTexts(
+          nodes.filter(({ path }) => indexed.test(path)),
+        );
+      } catch {
+        // The next change to the project, or reconnecting to it, tries again.
+      }
+    };
+
     update();
     const texts = workspace.texts.subscribe(update);
     const project = workspace.onProjectChange(() => {
       update();
-      void workspace.loadMissingTexts().catch(() => {});
+      void load();
     });
-    void workspace.loadMissingTexts().catch(() => {});
+    void load();
     return () => {
       configText = undefined;
       texts.unsubscribe();

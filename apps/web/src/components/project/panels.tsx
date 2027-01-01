@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { isToolPanelId } from "#lib/projects/dock-layout.ts";
 import { isSidebarTool } from "#lib/projects/sidebar-layout.ts";
 import {
+  useMissingTexts,
   useProject,
   useWorkspace,
   useWorkspaceState,
@@ -101,8 +102,12 @@ function DocumentPanel({ id }: { id: string }) {
 
 function SourcePreview({ nodeId }: { nodeId: string }) {
   const { projectId, texts } = useWorkspace();
-  const node = useProject(({ nodes }) => nodes.find(({ id }) => id === nodeId));
+  const nodes = useProject(({ nodes }) =>
+    nodes.filter(({ id }) => id === nodeId),
+  );
+  const [node] = nodes;
   const content = useSelector(texts, (known) => known[nodeId]?.text);
+  useMissingTexts(nodes);
   if (!node) return null;
   return (
     <FilePreview

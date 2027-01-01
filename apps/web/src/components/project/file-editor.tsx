@@ -25,6 +25,7 @@ import {
 } from "#lib/projects/build.ts";
 import { resolveDraft } from "#lib/projects/files.functions.ts";
 import {
+  useMissingTexts,
   useProject,
   useWorkspace,
   useWorkspaceState,
@@ -44,13 +45,17 @@ import { FilePreview } from "./file-preview.tsx";
 
 export function ProjectEditor({ nodeId }: { nodeId: string }) {
   const { projectId, texts } = useWorkspace();
-  const node = useProject(({ nodes }) => nodes.find(({ id }) => id === nodeId));
+  const nodes = useProject(({ nodes }) =>
+    nodes.filter(({ id }) => id === nodeId),
+  );
+  const [node] = nodes;
   const canWrite = useProject((project) => project.canWrite);
   // While the file is open its editor shows the text, so typing stays out of here.
   const content = useSelector(texts, (known) => {
     const source = known[nodeId];
     return source?.open ? "" : source?.text;
   });
+  useMissingTexts(nodes);
 
   if (!node) return null;
   const toolbar = (
