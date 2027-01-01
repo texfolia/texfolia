@@ -148,7 +148,7 @@ test("the footer has one set of legal links", async ({ page }) => {
       column.getByRole("link", { name: link, exact: true }),
     ).toBeVisible();
   }
-  for (const name of ["Privacy", "Terms"]) {
+  for (const name of ["Privacy", "Security", "Terms"]) {
     await expect(footer.getByRole("link", { name, exact: true })).toHaveCount(
       1,
     );
