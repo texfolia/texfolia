@@ -62,9 +62,9 @@ export const annualSavingPercent = Math.round(
 export const monthlyUsd = (id: PlanId, interval: BillingInterval) =>
   interval === "year" ? plans[id].usd.year / 12 : plans[id].usd.month;
 
-/** What a plan's price is for: `/month`, or `/seat/month`. */
+/** What a plan's price is for: `/month`, or `/user/month`. */
 export const priceUnit = (id: PlanId) =>
-  plans[id].perMember ? "/seat/month" : "/month";
+  plans[id].perMember ? "/user/month" : "/month";
 
 /** What a workspace with `seats` paid seats can use before prepaid credit. */
 export function includedUsage(id: PlanId, seats: number) {
