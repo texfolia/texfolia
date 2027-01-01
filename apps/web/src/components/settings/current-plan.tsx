@@ -17,10 +17,12 @@ import {
   syncSeats,
 } from "#lib/billing/billing.functions.ts";
 import {
+  annualSavingPercent,
   type BillingInterval,
   formatPrice,
-  monthsFree,
+  monthlyUsd,
   plans,
+  priceUnit,
 } from "#lib/billing/pricing.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 
@@ -30,7 +32,8 @@ const goTo = (url: string) => window.location.assign(url);
 export function CurrentPlan({ billing }: { billing: Billing }) {
   const { isEntitled, isEnding, becomesMonthly, seats } = billing;
   const { id: organizationId, isPersonal, memberCount } = billing.organization;
-  const plan = plans[isPersonal ? "pro" : "team"];
+  const planId = isPersonal ? "pro" : "team";
+  const plan = plans[planId];
   const isAnnual = billing.interval === "year";
   const [asking, setAsking] = useState<BillingInterval>();
   const queryClient = useQueryClient();
@@ -57,7 +60,9 @@ export function CurrentPlan({ billing }: { billing: Billing }) {
   const failure = portal.error ?? sync.error ?? quote.error ?? change.error;
 
   const price = (interval: BillingInterval) =>
-    `${formatPrice(plan.usd[interval])}${plan.perMember ? " per member" : ""} a ${interval}`;
+    formatPrice(monthlyUsd(planId, interval)) +
+    priceUnit(planId) +
+    (interval === "year" ? ", billed annually" : "");
   const periodEnd = billing.periodEnd && (
     <LocalDate value={billing.periodEnd} />
   );
@@ -101,7 +106,7 @@ export function CurrentPlan({ billing }: { billing: Billing }) {
           title={isAnnual ? "Billed annually" : "Billed monthly"}
           detail={
             !isAnnual ? (
-              `${monthsFree} months free with annual`
+              `Save ${annualSavingPercent}% with annual`
             ) : becomesMonthly ? (
               <>
                 Switches to monthly on {periodEnd}. To cancel instead, keep

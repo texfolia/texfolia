@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
 
 import {
+  annualSavingPercent,
   formatCompileDuration,
   formatPrice,
   formatStorageBytes,
   formatUsdFromNanos,
+  monthlyUsd,
+  plans,
 } from "./pricing.ts";
 
 test("formats storage across units", () => {
@@ -24,4 +27,12 @@ test("formats money and compile time", () => {
   expect(formatCompileDuration(4)).toBe("4 sec");
   expect(formatCompileDuration(7500)).toBe("2 hr 5 min");
   expect(formatUsdFromNanos(3_000_000)).toBe("<$0.01");
+});
+
+test("a year saves the same on each paid plan, and comes to whole dollars a month", () => {
+  for (const id of ["pro", "team"] as const) {
+    const { month, year } = plans[id].usd;
+    expect(100 - (100 * year) / (12 * month)).toBe(annualSavingPercent);
+    expect(Number.isInteger(monthlyUsd(id, "year"))).toBe(true);
+  }
 });

@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { IntervalControl } from "#components/interval-control.tsx";
+import { IntervalSwitch } from "#components/interval-switch.tsx";
 import { Message } from "#components/message.tsx";
 import {
   SettingsRow,
@@ -16,8 +16,10 @@ import {
   formatPrice,
   formatStorageBytes,
   includedUsage,
+  monthlyUsd,
   nanosPerUsd,
   plans,
+  priceUnit,
 } from "#lib/billing/pricing.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 
@@ -68,20 +70,18 @@ export function PlanOffer({
           <div>
             <h3 className="text-base font-medium">{name}</h3>
             <p className="mt-2 text-4xl font-medium tracking-[-0.04em] tabular-nums">
-              {formatPrice(usd[interval] * seats)}
-              <span className="text-muted-foreground ml-1.5 text-base font-normal tracking-normal">
-                a {interval}
+              {formatPrice(monthlyUsd(planId, interval))}
+              <span className="text-muted-foreground ml-1 text-base font-normal tracking-normal">
+                {priceUnit(planId)}
               </span>
             </p>
             <p className="text-muted-foreground mt-2 text-sm tabular-nums">
-              {!perMember
-                ? "Before tax"
-                : memberCount === 1
-                  ? `${formatPrice(usd[interval])} per member, before tax`
-                  : `${memberCount} members at ${formatPrice(usd[interval])} each, before tax`}
+              {perMember && `${seats} ${seats === 1 ? "seat" : "seats"}, `}
+              {formatPrice(usd[interval] * seats)} billed{" "}
+              {interval === "year" ? "annually" : "monthly"}, before tax
             </p>
           </div>
-          <IntervalControl value={interval} onValueChange={chooseInterval} />
+          <IntervalSwitch value={interval} onValueChange={chooseInterval} />
         </div>
 
         <dl className="mt-6 grid gap-4 border-y py-4 text-sm sm:grid-cols-3">

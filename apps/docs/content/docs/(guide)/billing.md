@@ -8,7 +8,7 @@ Prices are in US dollars, before tax.
 |                      | Free   | Pro   | Team             |
 | -------------------- | ------ | ----- | ---------------- |
 | Price a month        | $0     | $15   | $20 per member   |
-| Price a year         | $0     | $150  | $200 per member  |
+| Price a year         | $0     | $144  | $192 per member  |
 | Storage              | 500 MB | 10 GB | 10 GB per member |
 | Compile time a month | 1 hr   | 10 hr | 10 hr per member |
 | AI credit a month    | None   | $5    | $5 per member    |
@@ -33,7 +33,7 @@ the Stripe customer portal linked there.
 ## Team
 
 Team is for an [organization](/organizations/). It costs $20 per
-member a month or $200 per member a year, with no base fee. Every member is a seat, including owners and
+member a month or $192 per member a year, with no base fee. Every member is a seat, including owners and
 admins. Pending invitations don't count.
 
 Open **Settings → Billing**, pick the organization, then choose Team. Only
@@ -55,7 +55,8 @@ separately.
 
 ## Monthly and annual billing
 
-An annual plan is paid up front and costs as much as ten months of a monthly one.
+An annual plan is paid up front and costs 20% less. It comes to $12 a month for
+Pro and $16 per member a month for Team.
 Choose how you pay when you choose the plan. **Settings → Billing** shows which
 one you have and when it renews.
 
