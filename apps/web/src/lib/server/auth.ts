@@ -118,6 +118,8 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
         },
       },
     },
+    // The tokens can push to people's repositories.
+    account: { encryptOAuthTokens: true },
     session: {
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
