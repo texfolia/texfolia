@@ -9,7 +9,6 @@ import { ProjectFilesPanel } from "./files-panel.tsx";
 import { ProjectOutlinePanel } from "./outline-panel.tsx";
 import { ProjectBottomPanel } from "./problems-panel.tsx";
 import { ProjectSearchPanel } from "./search-panel.tsx";
-import { ProjectSymbolsPanel } from "./symbols-panel.tsx";
 import { ProjectThreadsPanel } from "./threads-panel.tsx";
 
 const AgentPanel = lazyPart(() =>
@@ -22,6 +21,9 @@ const ReviewPanel = lazyPart(() =>
   import("./review-panel.tsx").then((panel) => panel.ReviewPanel),
 );
 
+const SymbolsPanel = lazyPart(() =>
+  import("./symbols-panel.tsx").then((panel) => panel.ProjectSymbolsPanel),
+);
 const DiffPanel = lazyPart(() =>
   import("./diff-panel.tsx").then((panel) => panel.DiffPanel),
 );
@@ -31,6 +33,7 @@ export function preloadToolPanel(id: ToolPanelId) {
   if (id === "agent") AgentPanel.preload();
   if (id === "git") GitPanel.preload();
   if (id === "review") ReviewPanel.preload();
+  if (id === "symbols") SymbolsPanel.preload();
 }
 
 /** Settings open in a dialog instead of a panel. */
@@ -39,7 +42,7 @@ const panels: Record<Exclude<ToolPanelId, "settings">, ComponentType> = {
   problems: ProjectBottomPanel,
   search: ProjectSearchPanel,
   outline: ProjectOutlinePanel,
-  symbols: ProjectSymbolsPanel,
+  symbols: SymbolsPanel,
   chats: ProjectThreadsPanel,
   agent: SelectedAgentThread,
   review: ReviewPanel,

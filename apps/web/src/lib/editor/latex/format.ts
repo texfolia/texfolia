@@ -1,5 +1,4 @@
 import type { EditorState, TransactionSpec } from "@codemirror/state";
-import { formatEdits } from "@texfolia/fmt";
 
 /**
  * Replaces only what the formatter changes, so that collaborators' cursors and
@@ -10,6 +9,7 @@ export async function formatDocument(view: {
   dispatch(spec: TransactionSpec): void;
 }) {
   const { doc } = view.state;
+  const { formatEdits } = await import("@texfolia/fmt");
   const { edits } = await formatEdits(doc.toString());
   // Someone may have typed while the formatter was loading.
   if (view.state.doc !== doc || !edits.length) return;
