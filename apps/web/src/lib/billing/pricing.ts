@@ -53,6 +53,8 @@ export type PaidPlanId = Exclude<PlanId, "free">;
 /** How often a plan is paid, as Stripe names it. */
 export const billingIntervals = ["month", "year"] as const;
 export type BillingInterval = (typeof billingIntervals)[number];
+/** What a year of any paid plan gives away. */
+export const monthsFree = 12 - plans.pro.usd.year / plans.pro.usd.month;
 
 /** What a workspace with `seats` paid seats can use before prepaid credit. */
 export function includedUsage(id: PlanId, seats: number) {
