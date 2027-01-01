@@ -9,7 +9,10 @@ export const hour = 60 * 60;
 /** Money is counted in billionths of a US dollar. */
 export const nanosPerUsd = 1_000_000_000;
 
-/** A month's price, and what it includes for the whole workspace. */
+/**
+ * A month's price, and what it includes. Both are for each member where
+ * `perMember` is set, and the whole workspace shares what is included.
+ */
 export const plans = {
   free: {
     name: "Free",
@@ -36,8 +39,8 @@ export const plans = {
     monthlyUsd: 20,
     perMember: true,
     included: {
-      storageBytes: 50 * gibibyte,
-      compileSeconds: 30 * hour,
+      storageBytes: 10 * gibibyte,
+      compileSeconds: 10 * hour,
       aiNanos: 5 * nanosPerUsd,
     },
   },
@@ -45,6 +48,17 @@ export const plans = {
 
 export type PlanId = keyof typeof plans;
 export type PaidPlanId = Exclude<PlanId, "free">;
+
+/** What a workspace with `seats` paid seats can use before prepaid credit. */
+export function includedUsage(id: PlanId, seats: number) {
+  const { perMember, included } = plans[id];
+  const shares = perMember ? seats : 1;
+  return {
+    storageBytes: included.storageBytes * shares,
+    compileSeconds: included.compileSeconds * shares,
+    aiNanos: included.aiNanos * shares,
+  };
+}
 
 /** What use beyond a plan costs, paid from prepaid credit. */
 export const storageNanosPerGbMonth = 100_000_000n;

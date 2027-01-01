@@ -4,8 +4,8 @@ import * as v from "valibot";
 import {
   type AgentTokenRates,
   compileNanosPerHour,
+  includedUsage,
   type PlanId,
-  plans,
 } from "#lib/billing/pricing.ts";
 import type { RefillClient } from "#lib/server/billing/stripe.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
@@ -101,12 +101,13 @@ export function compileOverageNanos(overageSeconds: number): bigint {
   return (BigInt(overageSeconds) * compileNanosPerHour + 3599n) / 3600n;
 }
 
+/** The plan an organization has now, and what it includes each month. */
 export async function getOrganizationPlan(
   db: Db | Transaction,
   organizationId: string,
-): Promise<PlanId> {
-  const subs = await db
-    .select({ plan: subscription.plan, status: subscription.status })
+) {
+  const [active] = await db
+    .select({ plan: subscription.plan, seats: subscription.seats })
     .from(subscription)
     .where(
       and(
@@ -117,10 +118,9 @@ export async function getOrganizationPlan(
     .orderBy(desc(subscription.periodEnd))
     .limit(1);
 
-  const [active] = subs;
-  return active?.plan === "team" || active?.plan === "pro"
-    ? active.plan
-    : "free";
+  const id: PlanId =
+    active?.plan === "team" || active?.plan === "pro" ? active.plan : "free";
+  return { id, included: includedUsage(id, active?.seats ?? 1) };
 }
 
 /**
@@ -302,7 +302,6 @@ export async function reserveCompileBudget(
     const now = new Date();
     const periodStart = startOfCurrentBillingMonth(now);
     const plan = await getOrganizationPlan(tx, opts.organizationId);
-    const includedLimitSeconds = plans[plan].included.compileSeconds;
     const { used, included } = await getMonthCompileSecondsUsed(
       tx,
       opts.organizationId,
@@ -320,7 +319,10 @@ export async function reserveCompileBudget(
         error: "Organization compile limit reached.",
       };
     }
-    const remainingIncluded = Math.max(0, includedLimitSeconds - included);
+    const remainingIncluded = Math.max(
+      0,
+      plan.included.compileSeconds - included,
+    );
     const expectedIncluded = Math.min(maxSeconds, remainingIncluded);
     const expectedOverage = Math.max(0, maxSeconds - expectedIncluded);
     const reservedNanos = compileOverageNanos(expectedOverage);
@@ -368,7 +370,7 @@ export async function reserveCompileBudget(
     return {
       ok: true,
       reservationId: opts.reservationId,
-      plan,
+      plan: plan.id,
       reservedNanos,
     };
   });
@@ -606,8 +608,7 @@ export async function reserveAgentBudget(
     )
       return { ok: false, error: "Organization AI limit reached." };
     const included =
-      BigInt(plans[plan].included.aiNanos) -
-      BigInt(accountUsage?.included ?? 0);
+      BigInt(plan.included.aiNanos) - BigInt(accountUsage?.included ?? 0);
     const overage = opts.maximumNanos - (included > 0n ? included : 0n);
     const reserved = overage > 0n ? overage : 0n;
     if (reserved > 0n) {

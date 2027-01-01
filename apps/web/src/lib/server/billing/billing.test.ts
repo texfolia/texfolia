@@ -6,6 +6,9 @@ import type Stripe from "stripe";
 import {
   agentCostNanos,
   bytesPerGb,
+  gibibyte,
+  hour,
+  nanosPerUsd,
   plans,
   storageNanosPerGbMonth,
 } from "#lib/billing/pricing.ts";
@@ -24,6 +27,7 @@ import {
 import { DATABASE_URL, runDbTests } from "../db/testing";
 import {
   getAvailablePrepaidBalanceNanos,
+  getOrganizationPlan,
   getPrepaidBalanceNanos,
   lockOrganizationWallet,
   NANOS_PER_CENT,
@@ -690,6 +694,68 @@ describe.skipIf(!runDbTests)(
           });
         }
         expect(await getPrepaidBalanceNanos(db, organizationId)).toBe(0n);
+      } finally {
+        await db
+          .delete(subscription)
+          .where(eq(subscription.referenceId, organizationId));
+        await db
+          .delete(organization)
+          .where(eq(organization.id, organizationId));
+      }
+    });
+
+    test("a Team shares what each of its seats includes, and has Free's while payment is overdue", async () => {
+      const organizationId = crypto.randomUUID();
+      await db.insert(organization).values({
+        id: organizationId,
+        name: "Pooled allowance test",
+        slug: organizationId,
+        createdAt: new Date(),
+      });
+      const allowed = async () => {
+        const { included } = await getOrganizationPlan(db, organizationId);
+        return included;
+      };
+      const change = (values: Partial<typeof subscription.$inferInsert>) =>
+        db
+          .update(subscription)
+          .set(values)
+          .where(eq(subscription.referenceId, organizationId));
+      try {
+        await db.insert(subscription).values({
+          id: crypto.randomUUID(),
+          plan: "team",
+          referenceId: organizationId,
+          status: "active",
+          seats: 3,
+        });
+        expect(await allowed()).toEqual({
+          storageBytes: 30 * gibibyte,
+          compileSeconds: 30 * hour,
+          aiNanos: 15 * nanosPerUsd,
+        });
+
+        const reserve = () =>
+          reserveCompileBudget(db, {
+            reservationId: crypto.randomUUID(),
+            organizationId,
+            maxDurationMs: 60_000,
+          });
+        await db.insert(creditEntry).values({
+          id: crypto.randomUUID(),
+          accountId: organizationId,
+          kind: "usage",
+          meter: "compile",
+          periodStart: startOfCurrentBillingMonth(),
+          units: BigInt(30 * hour - 60),
+          includedUnits: BigInt(30 * hour - 60),
+          quotedNanos: 0n,
+        });
+        expect(await reserve()).toMatchObject({ ok: true, reservedNanos: 0n });
+        expect(await reserve()).toMatchObject({ ok: false, status: 402 });
+
+        await change({ status: "past_due" });
+        expect(await allowed()).toEqual(plans.free.included);
       } finally {
         await db
           .delete(subscription)

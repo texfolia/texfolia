@@ -3,15 +3,21 @@ title: Plans and billing
 description: Free, Pro, and Team plans, prepaid credit, AI usage, and limits.
 ---
 
-Prices are in US dollars, per month, before tax. What a plan includes is shared
-by everyone in the workspace.
+Prices are in US dollars, per month, before tax.
 
-| Each month   | Free   | Pro   | Team           |
-| ------------ | ------ | ----- | -------------- |
-| Price        | $0     | $15   | $20 per member |
-| Storage      | 500 MB | 10 GB | 50 GB          |
-| Compile time | 1 hr   | 10 hr | 30 hr          |
-| AI credit    | None   | $5    | $5             |
+| Each month   | Free   | Pro   | Team             |
+| ------------ | ------ | ----- | ---------------- |
+| Price        | $0     | $15   | $20 per member   |
+| Storage      | 500 MB | 10 GB | 10 GB per member |
+| Compile time | 1 hr   | 10 hr | 10 hr per member |
+| AI credit    | None   | $5    | $5 per member    |
+
+On Team, what each member's seat includes goes into one pool that the whole
+workspace shares. Five members share 50 GB, 50 hours, and $25 of AI credit, and
+any of them can use more than their own part.
+
+Compile time and AI credit start again each calendar month, in UTC. What you
+don't use doesn't carry over.
 
 Every plan has live editing, GitHub and GitLab, and the
 [agent](/ai-assistant/). On Free, the agent runs on

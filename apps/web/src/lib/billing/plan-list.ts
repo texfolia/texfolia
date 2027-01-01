@@ -10,15 +10,16 @@ import {
 function describePlan(id: PlanId) {
   const { name, monthlyUsd, perMember, included } = plans[id];
   const { storageBytes, compileSeconds, aiNanos } = included;
+  const each = perMember ? " per member" : "";
   return {
     name,
     price: formatPrice(monthlyUsd),
     unit: monthlyUsd ? `/ ${perMember ? "user / " : ""}month` : "",
     features: [
-      `${formatStorageBytes(storageBytes)} of storage`,
-      `${formatCompileDuration(compileSeconds)} of compile time per month`,
+      `${formatStorageBytes(storageBytes)} of storage${each}`,
+      `${formatCompileDuration(compileSeconds)} of compile time${each} per month`,
       aiNanos
-        ? `AI agent, with ${formatPrice(aiNanos / nanosPerUsd)} of credit per month`
+        ? `AI agent, with ${formatPrice(aiNanos / nanosPerUsd)} of credit${each} per month`
         : "AI agent, with prepaid credit",
     ],
   };
