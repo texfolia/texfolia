@@ -4,6 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { Store, useSelector } from "@tanstack/react-store";
 import { initLint } from "@texfolia/lint";
 import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 
@@ -13,12 +14,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "#components/ui/segmented-control.tsx";
-import {
-  type CollabSession,
-  type CollabSessionOptions,
-  createCollabSession,
-  cursorOf,
-} from "#lib/editor/collab-session.ts";
+import { type CollabSession, cursorOf } from "#lib/editor/collab-session.ts";
 import { loadMathRenderer } from "#lib/editor/math/renderer.ts";
 import { visualModeFor } from "#lib/editor/rich-text/visual-mode.ts";
 
@@ -92,37 +88,28 @@ interface EditorProps extends Omit<
   CodeEditorProps,
   "ref" | "session" | "initialSelection" | "openedAt"
 > {
-  projectId: string;
-  nodeId: string;
+  /** The file's live document, once there is a connection to it. */
+  session: CollabSession | undefined;
   /** Shows until the live document has loaded. */
   content: string;
-  clientId: string;
-  userId: string;
-  userName: string;
   breadcrumbs: ReactNode;
   /** The tab whose cursor stays in view. */
   followingId: string | null;
   /** Called when this person moves in the file themselves. */
   onTakeOver: () => void;
   resolveImage: (path: string) => string | undefined;
-  onChange: NonNullable<CollabSessionOptions["onTextChange"]>;
   onResolveDraft: (keep: "draft" | "saved") => void;
-  onOpen: (session: CollabSession) => void;
-  /** Takes over the session, which may still have edits to deliver. */
-  onClose: (session: CollabSession) => void;
-  onPendingChange: (pending: boolean) => void;
 }
+
+const connecting = new Store({ ready: false, conflicted: false });
 
 /** A file's live document, edited as source or visually. */
 export function Editor(props: EditorProps) {
-  const { projectId, nodeId, content, resolveImage } = props;
-  const { clientId, userId, userName, followingId, onTakeOver } = props;
-  const { onChange, onResolveDraft, breadcrumbs } = props;
-  const { onOpen, onClose, onPendingChange, ...source } = props;
+  const { session, content, resolveImage, breadcrumbs } = props;
+  const { followingId, onTakeOver, onResolveDraft, ...source } = props;
   const { filename, readOnly } = source;
 
-  const [session, setSession] = useState<CollabSession>();
-  const [draftConflict, setDraftConflict] = useState(false);
+  const { ready, conflicted } = useSelector(session?.status ?? connecting);
   const [mode, setMode] = useState<"source" | "visual">("source");
   const [initialSelection, setInitialSelection] =
     useState<CodeEditorProps["initialSelection"]>();
@@ -136,30 +123,6 @@ export function Editor(props: EditorProps) {
     ...parserQuery,
     enabled: isVisual && visualMode === "latex",
   });
-
-  const latest = useRef({ onChange, onPendingChange });
-  useEffect(() => {
-    latest.current = { onChange, onPendingChange };
-  });
-
-  useEffect(() => {
-    const opened = createCollabSession({
-      projectId,
-      nodeId,
-      clientId,
-      userId,
-      userName,
-      onReady: () => setSession(opened),
-      onDraftConflict: setDraftConflict,
-      onTextChange: (...change) => latest.current.onChange(...change),
-      onPendingChange: (pending) => latest.current.onPendingChange(pending),
-    });
-    onOpen(opened);
-    return () => {
-      setSession(undefined);
-      onClose(opened);
-    };
-  }, [projectId, nodeId, clientId, userId, userName, onOpen, onClose]);
 
   useEffect(() => {
     if (!session || !followingId) return;
@@ -201,7 +164,7 @@ export function Editor(props: EditorProps) {
           </SegmentedControl>
         )}
       </EditorToolbar>
-      {draftConflict && (
+      {conflicted && (
         <div
           className="text-foreground flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 text-sm"
           role="alert"
@@ -229,7 +192,7 @@ export function Editor(props: EditorProps) {
         onTouchMoveCapture={onTakeOver}
         onWheelCapture={onTakeOver}
       >
-        {!session ? (
+        {!session || !ready ? (
           <div className="h-full min-h-0" aria-busy="true">
             <OpeningText
               filename={filename}

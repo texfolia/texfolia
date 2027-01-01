@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
-import { createContext, use, useEffect } from "react";
+import { createContext, use, useEffect, useState } from "react";
 
 import {
   activeFileId,
@@ -47,6 +47,19 @@ export function useMissingTexts(nodes: readonly WorkspaceNode[]) {
     // The next change to the project, or reconnecting to it, tries again.
     void workspace.loadMissingTexts(nodes).catch(() => {});
   }, [workspace, nodes]);
+}
+
+/** The live document of a file, for the one editor that shows it. */
+export function useDocumentSession(nodeId: string, canWrite: boolean) {
+  const { documents } = useWorkspace();
+  const [session, setSession] = useState(() =>
+    documents.find(nodeId, canWrite),
+  );
+  useEffect(() => {
+    setSession(documents.open(nodeId, canWrite));
+    return () => documents.release(nodeId);
+  }, [documents, nodeId, canWrite]);
+  return session;
 }
 
 /** The file whose editor is active, unless a tool panel or a PDF is. */

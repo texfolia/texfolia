@@ -21,9 +21,7 @@ export function saveProject(workspace: ProjectWorkspaceState) {
 
 async function flushSessions(workspace: ProjectWorkspaceState) {
   try {
-    await Promise.all(
-      [...workspace.sessions].map((session) => session.flush()),
-    );
+    await workspace.documents.flush();
     workspace.update({ statusText: "Saved" });
     return true;
   } catch (cause) {

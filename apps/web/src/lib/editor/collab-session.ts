@@ -1,3 +1,4 @@
+import { Store } from "@tanstack/react-store";
 import YProvider from "y-partyserver/provider";
 import * as Y from "yjs";
 
@@ -8,11 +9,9 @@ import { ACCESS_REVOKED } from "./protocol.ts";
 /** Edits are confirmed once typing pauses for this long. */
 const CONFIRM_AFTER_MS = 500;
 
-export interface CollabSessionOptions {
+interface CollabSessionOptions {
   projectId: string;
   nodeId: string;
-  onReady?: () => void;
-  onDraftConflict?: (conflicted: boolean) => void;
   /** Names this tab, so that others can follow its cursor. */
   clientId: string;
   userId: string;
@@ -27,7 +26,17 @@ export interface CollabSessionOptions {
   onPendingChange?: (pending: boolean) => void;
 }
 
+interface SessionStatus {
+  /** The document has loaded. It stays so while the connection is lost. */
+  ready: boolean;
+  /** The file's saved revision changed while it had unsaved edits. */
+  conflicted: boolean;
+  /** The server let go of this document for good. */
+  revoked: boolean;
+}
+
 export interface CollabSession {
+  status: Store<SessionStatus>;
   doc: Y.Doc;
   ytext: Y.Text;
   undoManager: Y.UndoManager;
@@ -69,7 +78,13 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
   const doc = new Y.Doc();
   const ytext = doc.getText("content");
   const undoManager = new Y.UndoManager(ytext);
-  let loaded = false;
+  const status = new Store<SessionStatus>({
+    ready: false,
+    conflicted: false,
+    revoked: false,
+  });
+  const update = (changes: Partial<SessionStatus>) =>
+    status.setState((state) => ({ ...state, ...changes }));
   let closing = false;
 
   const provider = new YProvider(window.location.host, opts.nodeId, doc, {
@@ -132,7 +147,7 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
       edits++;
       confirmSoon();
     }
-    if (loaded && !closing)
+    if (status.state.ready && !closing)
       opts.onTextChange?.(ytext, transaction.local, textChanges(event));
   };
   ytext.observe(handleYTextChange);
@@ -145,8 +160,8 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
 
   provider.on("custom-message", (message: string) => {
     const [kind, id = ""] = message.split(":");
-    if (kind === "draft-conflict") opts.onDraftConflict?.(true);
-    if (kind === "draft-settled") opts.onDraftConflict?.(false);
+    if (kind === "draft-conflict") update({ conflicted: true });
+    if (kind === "draft-settled") update({ conflicted: false });
     if (kind === "ready") {
       accepting = true;
       ready.resolve();
@@ -163,17 +178,18 @@ export function createCollabSession(opts: CollabSessionOptions): CollabSession {
       provider.shouldConnect = false;
       ready.reject(new Error("You can no longer edit this file."));
       ready.promise.catch(() => {});
+      update({ revoked: true });
     }
   });
   provider.on("sync", (synced: boolean) => {
-    if (!synced || loaded) return;
-    loaded = true;
+    if (!synced || status.state.ready) return;
     opts.onTextChange?.(ytext, false);
-    opts.onReady?.();
+    update({ ready: true });
   });
   void provider.connect();
 
   return {
+    status,
     doc,
     ytext,
     undoManager,

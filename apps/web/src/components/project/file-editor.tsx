@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
-import { Fragment, useCallback, useMemo } from "react";
+import { Fragment, useMemo } from "react";
 
 import {
   Editor,
@@ -15,16 +15,12 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "#components/ui/breadcrumb.tsx";
-import type { CollabSession } from "#lib/editor/collab-session.ts";
 import { headingsAt } from "#lib/editor/latex/analysis/outline.ts";
 import { contextAt } from "#lib/projects/agent-context.ts";
-import {
-  compileWhenIdle,
-  saveProject,
-  showSourceInPdf,
-} from "#lib/projects/build.ts";
+import { saveProject, showSourceInPdf } from "#lib/projects/build.ts";
 import { resolveDraft } from "#lib/projects/files.functions.ts";
 import {
+  useDocumentSession,
   useMissingTexts,
   useProject,
   useWorkspace,
@@ -106,8 +102,9 @@ function FileEditor({
 }) {
   const workspace = useWorkspace();
   const queryClient = useQueryClient();
-  const { projectId, clientId, userId, userName } = workspace;
+  const { projectId } = workspace;
   const { id: nodeId, path } = node;
+  const session = useDocumentSession(nodeId, !readOnly);
   const settings = useSettings();
   const config = useWorkspaceState((state) => state.config);
   const reveal = useWorkspaceState((state) =>
@@ -132,15 +129,6 @@ function FileEditor({
   const spelling = useMemo(
     () => config && { language, grammar, ...config.spelling },
     [config, language, grammar],
-  );
-
-  const open = useCallback(
-    (session: CollabSession) => void workspace.sessions.add(session),
-    [workspace],
-  );
-  const close = useCallback(
-    (session: CollabSession) => void workspace.release(nodeId, session),
-    [workspace, nodeId],
   );
 
   async function addWord(word: string) {
@@ -173,14 +161,10 @@ function FileEditor({
 
   return (
     <Editor
-      projectId={projectId}
-      nodeId={nodeId}
+      session={session}
       filename={path}
       content={content}
       readOnly={readOnly}
-      clientId={clientId}
-      userId={userId}
-      userName={userName}
       settings={settings.editor}
       lintRules={config?.lint?.rules}
       spelling={spelling ?? null}
@@ -191,15 +175,6 @@ function FileEditor({
       resolveImage={(image) => imageUrl(workspace, path, image)}
       resolveAnnotations={resolveAnnotations}
       reveal={reveal}
-      onOpen={open}
-      onClose={close}
-      onChange={(text, isLocal, changes) => {
-        workspace.edit(nodeId, text, isLocal, changes);
-        if (!isLocal) return;
-        workspace.stopFollowing();
-        compileWhenIdle(workspace);
-      }}
-      onPendingChange={(pending) => workspace.setUnsaved(nodeId, pending)}
       followingId={followingId}
       onTakeOver={() => workspace.stopFollowing()}
       onResolveDraft={(keep) => void settleDraft(keep)}

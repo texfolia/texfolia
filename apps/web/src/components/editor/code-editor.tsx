@@ -255,7 +255,10 @@ function useCompartment(
   extension: Extension,
 ) {
   useLayoutEffect(() => {
-    view.current?.dispatch({ effects: compartment.reconfigure(extension) });
+    const { current } = view;
+    // A new editor has it already, and each update lays out the page again.
+    if (current && compartment.get(current.state) !== extension)
+      current.dispatch({ effects: compartment.reconfigure(extension) });
   }, [view, compartment, extension]);
 }
 
@@ -302,6 +305,116 @@ export function CodeEditor(props: CodeEditorProps) {
   const analyzed = useRef<Text>(null);
   const words = useMemo(() => new Set(dictionary), [dictionary]);
   const { language, spelling: hasProse } = fileProfile(filename);
+
+  const { lintDelay } = settings;
+  const previews = settings.equationPreview && language === "latex";
+  const extensions = {
+    theme: useMemo(() => editorTheme(theme), [theme]),
+    readOnly: useMemo(
+      () => [
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly),
+      ],
+      [readOnly],
+    ),
+    preferences: useTextLayout(settings),
+    label: useMemo(
+      () =>
+        EditorView.contentAttributes.of({
+          "aria-label": `Source for ${filename}`,
+        }),
+      [filename],
+    ),
+    lint: useMemo(
+      () =>
+        linter(
+          async ({ state }) => {
+            const { doc } = state;
+            const { lintRules, problems, onDiagnostics } = latest.current;
+            const own =
+              language === "latex"
+                ? await lintSource(doc.toString(), lintRules).catch(() => [])
+                : [];
+            if (view.current?.state.doc !== doc) return [];
+            const editable = !state.readOnly;
+            const found = [
+              ...own.map((issue) => toEditorDiagnostic(doc, issue, editable)),
+              ...problems.map((issue) =>
+                // A fix found in older text could land in the wrong place.
+                toEditorDiagnostic(
+                  doc,
+                  issue,
+                  editable && analyzed.current === doc,
+                ),
+              ),
+            ];
+            onDiagnostics(
+              found.map((diagnostic) => ({
+                from: diagnostic.from,
+                to: diagnostic.to,
+                line: doc.lineAt(diagnostic.from).number,
+                ...problemOf(diagnostic),
+              })),
+            );
+            if (!editable) return found;
+            return found.map((diagnostic) => ({
+              ...diagnostic,
+              actions: [
+                ...(diagnostic.actions ?? []),
+                {
+                  name: "Fix with AI",
+                  apply({ state }, from, to) {
+                    latest.current.onAskAgent(
+                      linesAround(state.doc.toString(), from, to),
+                      problemOf(diagnostic),
+                    );
+                  },
+                },
+              ],
+            }));
+          },
+          {
+            delay: lintDelay,
+            needsRefresh: ({ transactions }) =>
+              transactions.some(({ effects }) =>
+                effects.some((effect) => effect.is(lintInputsChanged)),
+              ),
+          },
+        ),
+      [language, lintDelay],
+    ),
+    spelling: useMemo(
+      () =>
+        spelling && spelling.language !== "off" && hasProse
+          ? spellcheck({
+              language: spelling.language,
+              grammar: spelling.grammar,
+              checker: browserProseChecker(),
+              delay: lintDelay,
+              // Lowercase entries also accept capitalized and uppercase forms.
+              isKnown: (word) =>
+                latest.current.words.has(word) ||
+                latest.current.words.has(word.toLowerCase()),
+              addWord: readOnly
+                ? undefined
+                : (word) => latest.current.onAddWord(word),
+              onError: (message) => latest.current.onNotice(message),
+            })
+          : [],
+      [spelling, hasProse, lintDelay, readOnly],
+    ),
+    preview: useMemo(
+      () =>
+        previews
+          ? mathPreview({
+              getMacros: cachedLatexMacros(
+                () => view.current?.state.doc.toString() ?? "",
+              ),
+            })
+          : [],
+      [previews],
+    ),
+  };
 
   // Everything here runs before the browser paints, so that no frame shows the
   // editor empty or without its settings.
@@ -355,10 +468,10 @@ export function CodeEditor(props: CodeEditorProps) {
           bracketMatching(),
           closeBrackets(),
           search({ createPanel: createSourceSearchPanel }),
-          compartments.theme.of([]),
-          compartments.lint.of([]),
-          compartments.spelling.of([]),
-          compartments.preview.of([]),
+          compartments.theme.of(extensions.theme),
+          compartments.lint.of(extensions.lint),
+          compartments.spelling.of(extensions.spelling),
+          compartments.preview.of(extensions.preview),
           keymapHistory.of({
             undo: () => {
               undoManager.undo();
@@ -382,10 +495,10 @@ export function CodeEditor(props: CodeEditorProps) {
             ].filter(({ key }) => !key || !workspaceKeys.has(key)),
           ),
           yCollab(ytext, awareness, { undoManager }),
-          compartments.label.of([]),
-          compartments.readOnly.of([]),
+          compartments.label.of(extensions.label),
+          compartments.readOnly.of(extensions.readOnly),
           compartments.vim.of([]),
-          compartments.preferences.of([]),
+          compartments.preferences.of(extensions.preferences),
           isLatex
             ? [
                 latex(),
@@ -456,37 +569,13 @@ export function CodeEditor(props: CodeEditorProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
-  useCompartment(
-    view,
-    compartments.theme,
-    useMemo(() => editorTheme(theme), [theme]),
-  );
-
-  useCompartment(
-    view,
-    compartments.readOnly,
-    useMemo(
-      () => [
-        EditorState.readOnly.of(readOnly),
-        EditorView.editable.of(!readOnly),
-      ],
-      [readOnly],
-    ),
-  );
-
-  useCompartment(view, compartments.preferences, useTextLayout(settings));
-
-  useCompartment(
-    view,
-    compartments.label,
-    useMemo(
-      () =>
-        EditorView.contentAttributes.of({
-          "aria-label": `Source for ${filename}`,
-        }),
-      [filename],
-    ),
-  );
+  useCompartment(view, compartments.theme, extensions.theme);
+  useCompartment(view, compartments.readOnly, extensions.readOnly);
+  useCompartment(view, compartments.preferences, extensions.preferences);
+  useCompartment(view, compartments.label, extensions.label);
+  useCompartment(view, compartments.lint, extensions.lint);
+  useCompartment(view, compartments.spelling, extensions.spelling);
+  useCompartment(view, compartments.preview, extensions.preview);
 
   const vim = settings.keymap === "vim";
   useLayoutEffect(() => {
@@ -503,112 +592,6 @@ export function CodeEditor(props: CodeEditorProps) {
       view.current?.dispatch({ effects: compartments.vim.reconfigure([]) });
     };
   }, [session, vim]);
-
-  const { lintDelay } = settings;
-  useCompartment(
-    view,
-    compartments.lint,
-    useMemo(
-      () =>
-        linter(
-          async ({ state }) => {
-            const { doc } = state;
-            const { lintRules, problems, onDiagnostics } = latest.current;
-            const own =
-              language === "latex"
-                ? await lintSource(doc.toString(), lintRules).catch(() => [])
-                : [];
-            if (view.current?.state.doc !== doc) return [];
-            const editable = !state.readOnly;
-            const found = [
-              ...own.map((issue) => toEditorDiagnostic(doc, issue, editable)),
-              ...problems.map((issue) =>
-                // A fix found in older text could land in the wrong place.
-                toEditorDiagnostic(
-                  doc,
-                  issue,
-                  editable && analyzed.current === doc,
-                ),
-              ),
-            ];
-            onDiagnostics(
-              found.map((diagnostic) => ({
-                from: diagnostic.from,
-                to: diagnostic.to,
-                line: doc.lineAt(diagnostic.from).number,
-                ...problemOf(diagnostic),
-              })),
-            );
-            if (!editable) return found;
-            return found.map((diagnostic) => ({
-              ...diagnostic,
-              actions: [
-                ...(diagnostic.actions ?? []),
-                {
-                  name: "Fix with AI",
-                  apply({ state }, from, to) {
-                    latest.current.onAskAgent(
-                      linesAround(state.doc.toString(), from, to),
-                      problemOf(diagnostic),
-                    );
-                  },
-                },
-              ],
-            }));
-          },
-          {
-            delay: lintDelay,
-            needsRefresh: ({ transactions }) =>
-              transactions.some(({ effects }) =>
-                effects.some((effect) => effect.is(lintInputsChanged)),
-              ),
-          },
-        ),
-      [language, lintDelay],
-    ),
-  );
-
-  useCompartment(
-    view,
-    compartments.spelling,
-    useMemo(
-      () =>
-        spelling && spelling.language !== "off" && hasProse
-          ? spellcheck({
-              language: spelling.language,
-              grammar: spelling.grammar,
-              checker: browserProseChecker(),
-              delay: lintDelay,
-              // Lowercase entries also accept capitalized and uppercase forms.
-              isKnown: (word) =>
-                latest.current.words.has(word) ||
-                latest.current.words.has(word.toLowerCase()),
-              addWord: readOnly
-                ? undefined
-                : (word) => latest.current.onAddWord(word),
-              onError: (message) => latest.current.onNotice(message),
-            })
-          : [],
-      [spelling, hasProse, lintDelay, readOnly],
-    ),
-  );
-
-  const previews = settings.equationPreview && language === "latex";
-  useCompartment(
-    view,
-    compartments.preview,
-    useMemo(
-      () =>
-        previews
-          ? mathPreview({
-              getMacros: cachedLatexMacros(
-                () => view.current?.state.doc.toString() ?? "",
-              ),
-            })
-          : [],
-      [previews],
-    ),
-  );
 
   useLayoutEffect(() => {
     view.current?.dispatch({ effects: personalDictionaryChanged.of() });

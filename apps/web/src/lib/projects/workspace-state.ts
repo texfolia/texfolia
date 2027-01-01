@@ -9,6 +9,7 @@ import {
   findDockEmpty,
   findDockGroup,
   findDockGroupByPanel,
+  listDockGroups,
 } from "#components/ui/dock/layout.ts";
 import {
   addDockPanel,
@@ -23,7 +24,7 @@ import type {
   DockSplitDirection,
   OpenDockPanelOptions,
 } from "#components/ui/dock/types.ts";
-import type { CollabSession } from "#lib/editor/collab-session.ts";
+import { createCollabSession } from "#lib/editor/collab-session.ts";
 import {
   emptyAnalysis,
   type LatexAnalysis,
@@ -37,6 +38,7 @@ import { createAnchor, type TextAnchor } from "#lib/review/anchor.ts";
 import { viewerQuery } from "#lib/settings/viewer.functions.ts";
 
 import { type AgentContext, contextLabel } from "./agent-context.ts";
+import { compileWhenIdle } from "./build.ts";
 import { createDockLayoutPersistence } from "./dock-layout-storage.ts";
 import {
   defaultProjectDockLayout,
@@ -47,6 +49,7 @@ import {
   toolPanel,
   type ToolPanelId,
 } from "./dock-layout.ts";
+import { DocumentSessions } from "./document-sessions.ts";
 import { readProjectSources } from "./files.functions.ts";
 import {
   type BottomPanel,
@@ -146,6 +149,8 @@ type TextListener = (nodeId: string, changes?: readonly TextDelta[]) => void;
 /** Enough to stay well inside a Worker's memory in one request. */
 const maxSourcesPerRequest = 50;
 const maxSourceRequests = 3;
+/** Closed files that stay connected, for when someone goes back to them. */
+const keptDocuments = 5;
 
 export function mainNodeOf({ nodes, mainFile }: ProjectWorkspace) {
   return (
@@ -235,8 +240,19 @@ export class ProjectWorkspaceState {
     outline: OutlineEntry[];
   }>({ analysis: emptyAnalysis, outline: [] });
 
-  /** Documents that are open here, connected to their live text. */
-  readonly sessions = new Set<CollabSession>();
+  readonly documents = new DocumentSessions({
+    connect: (nodeId) =>
+      createCollabSession({
+        projectId: this.projectId,
+        nodeId,
+        clientId: this.clientId,
+        userId: this.userId,
+        userName: this.userName,
+        onTextChange: (...change) => this.#edited(nodeId, ...change),
+        onPendingChange: (pending) => this.#setUnsaved(nodeId, pending),
+      }),
+    onClose: (nodeId) => void this.#documentClosed(nodeId),
+  });
   pendingSave: Promise<boolean> | null = null;
   editedSinceBuild = false;
   idleCompile: ReturnType<typeof setTimeout> | undefined;
@@ -337,6 +353,7 @@ export class ProjectWorkspaceState {
   /** Follows the window until the function that it returns is called. */
   connectWindow() {
     this.selectAgentThread(this.state.agentThreadId);
+    this.documents.keep(keptDocuments);
 
     const query = this.#compactQuery;
     if (!query) return;
@@ -348,6 +365,7 @@ export class ProjectWorkspaceState {
 
     return () => {
       clearTimeout(this.idleCompile);
+      this.documents.keep(0);
       query.removeEventListener("change", syncCompact);
       window.removeEventListener("pagehide", onPageHide);
       this.#persistence.dispose();
@@ -413,7 +431,7 @@ export class ProjectWorkspaceState {
   }
 
   /** Takes over a live document's text, which is read only when it is needed. */
-  edit(
+  #edited(
     nodeId: string,
     live: { toString(): string },
     isLocal: boolean,
@@ -428,7 +446,10 @@ export class ProjectWorkspaceState {
     };
     this.texts.setState((texts) => ({ ...texts, [nodeId]: source }));
     this.#textChanged(nodeId, changes);
-    if (isLocal) this.editedSinceBuild = true;
+    if (!isLocal) return;
+    this.editedSinceBuild = true;
+    this.stopFollowing();
+    compileWhenIdle(this);
   }
 
   setCursor(nodeId: string, cursor: Cursor) {
@@ -437,7 +458,7 @@ export class ProjectWorkspaceState {
     });
   }
 
-  setUnsaved(nodeId: string, isUnsaved: boolean) {
+  #setUnsaved(nodeId: string, isUnsaved: boolean) {
     if (this.state.unsaved.has(nodeId) === isUnsaved) return;
     const unsaved = new Set(this.state.unsaved);
     if (isUnsaved) unsaved.add(nodeId);
@@ -445,13 +466,9 @@ export class ProjectWorkspaceState {
     this.update({ unsaved });
   }
 
-  /** Follows the server's copy of a file again once its editor has closed. */
-  async release(nodeId: string, session: CollabSession) {
-    await session.close();
-    this.sessions.delete(session);
-    if ([...this.sessions].some(({ provider }) => provider.roomname === nodeId))
-      return;
-    this.setUnsaved(nodeId, false);
+  /** Follows the server's copy of a file again, now that nothing is live here. */
+  async #documentClosed(nodeId: string) {
+    this.#setUnsaved(nodeId, false);
     this.texts.setState((texts) => {
       const known = texts[nodeId];
       return known ? { ...texts, [nodeId]: { ...known, open: false } } : texts;
@@ -495,6 +512,20 @@ export class ProjectWorkspaceState {
   /** What commands do to the file being edited. */
   get editorActions(): EditorActions | null {
     return this.state.actionsByFile[this.currentFileId ?? ""] ?? null;
+  }
+
+  /** Whether a tab shows, or every text file before it has its editor. */
+  mayOpenEditor(nodeId: string, { layout, actionsByFile }: WorkspaceState) {
+    const groups = listDockGroups(layout.root);
+    if (groups.some(({ activeTab }) => activeTab === nodeId)) return true;
+    const waiting = [
+      ...groups.map(({ activeTab }) => activeTab),
+      ...groups.flatMap(({ tabs }) => tabs),
+    ].find(
+      (id) =>
+        id !== null && !(id in actionsByFile) && this.node(id)?.kind === "text",
+    );
+    return waiting === undefined || waiting === nodeId;
   }
 
   registerEditorActions(nodeId: string, actions: EditorActions | null) {
