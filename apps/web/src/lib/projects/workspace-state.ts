@@ -27,6 +27,7 @@ import type { CollabSession } from "#lib/editor/collab-session.ts";
 import {
   emptyAnalysis,
   type LatexAnalysis,
+  type TextDelta,
 } from "#lib/editor/latex/analysis/analysis.ts";
 import type { OutlineEntry } from "#lib/editor/latex/analysis/outline.ts";
 import type { Person } from "#lib/editor/protocol.ts";
@@ -134,10 +135,13 @@ interface WorkspaceState extends WorkspaceLayout {
 }
 
 /** The newest text of a file, from its live document while it is open here. */
-interface SourceText {
-  text: string;
+export interface SourceText {
+  readonly text: string;
   open: boolean;
 }
+
+/** Hears that a file's text changed. Without `changes`, all of it can be new. */
+type TextListener = (nodeId: string, changes?: readonly TextDelta[]) => void;
 
 /** Enough to stay well inside a Worker's memory in one request. */
 const maxSourcesPerRequest = 50;
@@ -243,6 +247,7 @@ export class ProjectWorkspaceState {
   readonly #persistence: ReturnType<typeof createDockLayoutPersistence>;
   readonly #compactQuery = globalThis.window?.matchMedia("(width < 48rem)");
   readonly #requested = new Set<string>();
+  readonly #textListeners = new Set<TextListener>();
   #revealSeq = 0;
 
   constructor(options: WorkspaceOptions) {
@@ -391,18 +396,38 @@ export class ProjectWorkspaceState {
             if (!next[nodeId]?.open) next[nodeId] = { text, open: false };
           return next;
         });
+        for (const { nodeId } of sources) this.#textChanged(nodeId);
       }
     };
     await Promise.all(Array.from({ length: maxSourceRequests }, readBatches));
   }
 
-  edit(nodeId: string, text: string, isLocal: boolean) {
-    const known = this.texts.state[nodeId];
-    if (known?.open && known.text === text) return;
-    this.texts.setState((texts) => ({
-      ...texts,
-      [nodeId]: { text, open: true },
-    }));
+  /** Calls back when the text of one file has changed. */
+  onTextChange(listener: TextListener) {
+    this.#textListeners.add(listener);
+    return () => void this.#textListeners.delete(listener);
+  }
+
+  #textChanged(nodeId: string, changes?: readonly TextDelta[]) {
+    for (const listener of this.#textListeners) listener(nodeId, changes);
+  }
+
+  /** Takes over a live document's text, which is read only when it is needed. */
+  edit(
+    nodeId: string,
+    live: { toString(): string },
+    isLocal: boolean,
+    changes?: readonly TextDelta[],
+  ) {
+    let text: string | undefined;
+    const source: SourceText = {
+      open: true,
+      get text() {
+        return (text ??= live.toString());
+      },
+    };
+    this.texts.setState((texts) => ({ ...texts, [nodeId]: source }));
+    this.#textChanged(nodeId, changes);
     if (isLocal) this.editedSinceBuild = true;
   }
 
@@ -431,6 +456,7 @@ export class ProjectWorkspaceState {
       const known = texts[nodeId];
       return known ? { ...texts, [nodeId]: { ...known, open: false } } : texts;
     });
+    this.#textChanged(nodeId);
     // Without a connection the last text stays until the project reloads.
     if (this.node(nodeId)) await this.#fetchTexts([nodeId]).catch(() => {});
   }

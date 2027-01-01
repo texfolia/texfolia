@@ -193,8 +193,8 @@ function FileEditor({
       reveal={reveal}
       onOpen={open}
       onClose={close}
-      onChange={(text, isLocal) => {
-        workspace.edit(nodeId, text, isLocal);
+      onChange={(text, isLocal, changes) => {
+        workspace.edit(nodeId, text, isLocal, changes);
         if (!isLocal) return;
         workspace.stopFollowing();
         compileWhenIdle(workspace);

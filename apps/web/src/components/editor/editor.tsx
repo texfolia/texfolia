@@ -15,6 +15,7 @@ import {
 } from "#components/ui/segmented-control.tsx";
 import {
   type CollabSession,
+  type CollabSessionOptions,
   createCollabSession,
   cursorOf,
 } from "#lib/editor/collab-session.ts";
@@ -104,7 +105,7 @@ interface EditorProps extends Omit<
   /** Called when this person moves in the file themselves. */
   onTakeOver: () => void;
   resolveImage: (path: string) => string | undefined;
-  onChange: (content: string, isLocal: boolean) => void;
+  onChange: NonNullable<CollabSessionOptions["onTextChange"]>;
   onResolveDraft: (keep: "draft" | "saved") => void;
   onOpen: (session: CollabSession) => void;
   /** Takes over the session, which may still have edits to deliver. */
@@ -150,7 +151,7 @@ export function Editor(props: EditorProps) {
       userName,
       onReady: () => setSession(opened),
       onDraftConflict: setDraftConflict,
-      onTextChange: (text, isLocal) => latest.current.onChange(text, isLocal),
+      onTextChange: (...change) => latest.current.onChange(...change),
       onPendingChange: (pending) => latest.current.onPendingChange(pending),
     });
     onOpen(opened);

@@ -7,7 +7,7 @@ import {
 import { useSelector } from "@tanstack/react-store";
 import { Button } from "@ui-sdk/react/button";
 import { cn } from "cn";
-import type { KeyboardEvent } from "react";
+import { type KeyboardEvent, useMemo } from "react";
 
 import {
   ContextMenu,
@@ -300,8 +300,13 @@ function FileInfo() {
   const { line, col, selected } = useWorkspaceState(
     ({ cursorByFile }) => cursorByFile[id] ?? start,
   );
-  const lineEnding = useSelector(texts, (known) =>
-    known[id]?.text.includes("\r\n") ? "CRLF" : "LF",
+  // The live text is read only when the file opens, not on every keystroke.
+  const source = useSelector(texts, (known) =>
+    known[id]?.open ? "open" : known[id],
+  );
+  const lineEnding = useMemo(
+    () => (source && texts.state[id]?.text.includes("\r\n") ? "CRLF" : "LF"),
+    [texts, id, source],
   );
   if (!file || !id) return null;
   const extension = file.path.toLowerCase().split(".").at(-1) ?? "";
