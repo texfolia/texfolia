@@ -55,6 +55,7 @@ const footerColumns = [
       { label: "Sign in", href: "/login" },
       { label: "Projects", href: "/projects" },
       { label: "Privacy", href: "/privacy" },
+      { label: "Security", href: "/security" },
       { label: "Terms", href: "/terms" },
     ],
   },

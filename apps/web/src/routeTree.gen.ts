@@ -19,6 +19,7 @@ import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as SiteIndexRouteImport } from './routes/_site/index'
 import { Route as SitePricingRouteImport } from './routes/_site/pricing'
 import { Route as SitePrivacyRouteImport } from './routes/_site/privacy'
+import { Route as SiteSecurityRouteImport } from './routes/_site/security'
 import { Route as SiteTermsRouteImport } from './routes/_site/terms'
 import { Route as AcceptInvitationInvitationIdRouteImport } from './routes/accept-invitation.$invitationId'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -90,6 +91,11 @@ const SitePricingRoute = SitePricingRouteImport.update({
 const SitePrivacyRoute = SitePrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => SiteRoute,
+} as any)
+const SiteSecurityRoute = SiteSecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
   getParentRoute: () => SiteRoute,
 } as any)
 const SiteTermsRoute = SiteTermsRouteImport.update({
@@ -222,6 +228,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/pricing': typeof SitePricingRoute
   '/privacy': typeof SitePrivacyRoute
+  '/security': typeof SiteSecurityRoute
   '/terms': typeof SiteTermsRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRoute
   '/api/health': typeof ApiHealthRoute
@@ -254,6 +261,7 @@ export interface FileRoutesByTo {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/pricing': typeof SitePricingRoute
   '/privacy': typeof SitePrivacyRoute
+  '/security': typeof SiteSecurityRoute
   '/terms': typeof SiteTermsRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRoute
   '/api/health': typeof ApiHealthRoute
@@ -290,6 +298,7 @@ export interface FileRoutesById {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_site/pricing': typeof SitePricingRoute
   '/_site/privacy': typeof SitePrivacyRoute
+  '/_site/security': typeof SiteSecurityRoute
   '/_site/terms': typeof SiteTermsRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRoute
   '/api/health': typeof ApiHealthRoute
@@ -327,6 +336,7 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/pricing'
     | '/privacy'
+    | '/security'
     | '/terms'
     | '/accept-invitation/$invitationId'
     | '/api/health'
@@ -359,6 +369,7 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/pricing'
     | '/privacy'
+    | '/security'
     | '/terms'
     | '/accept-invitation/$invitationId'
     | '/api/health'
@@ -394,6 +405,7 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/_site/pricing'
     | '/_site/privacy'
+    | '/_site/security'
     | '/_site/terms'
     | '/accept-invitation/$invitationId'
     | '/api/health'
@@ -513,6 +525,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof SitePrivacyRouteImport
+      parentRoute: typeof SiteRoute
+    }
+    '/_site/security': {
+      id: '/_site/security'
+      path: '/security'
+      fullPath: '/security'
+      preLoaderRoute: typeof SiteSecurityRouteImport
       parentRoute: typeof SiteRoute
     }
     '/_site/terms': {
@@ -710,6 +729,7 @@ const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(
 interface SiteRouteChildren {
   SitePricingRoute: typeof SitePricingRoute
   SitePrivacyRoute: typeof SitePrivacyRoute
+  SiteSecurityRoute: typeof SiteSecurityRoute
   SiteTermsRoute: typeof SiteTermsRoute
   SiteIndexRoute: typeof SiteIndexRoute
 }
@@ -717,6 +737,7 @@ interface SiteRouteChildren {
 const SiteRouteChildren: SiteRouteChildren = {
   SitePricingRoute: SitePricingRoute,
   SitePrivacyRoute: SitePrivacyRoute,
+  SiteSecurityRoute: SiteSecurityRoute,
   SiteTermsRoute: SiteTermsRoute,
   SiteIndexRoute: SiteIndexRoute,
 }
