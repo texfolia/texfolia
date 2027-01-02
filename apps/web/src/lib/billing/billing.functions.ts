@@ -6,9 +6,15 @@ import { env } from "cloudflare:workers";
 import { and, desc, eq, ne } from "drizzle-orm";
 import * as v from "valibot";
 
-import { formatPrice, topUpUsd } from "#lib/billing/pricing.ts";
+import {
+  type BillingInterval,
+  billingIntervals,
+  formatPrice,
+  topUpUsd,
+} from "#lib/billing/pricing.ts";
 import { RequestError } from "#lib/request-error.ts";
 import {
+  ENDED_STATUSES,
   getPrepaidBalanceNanos,
   isEntitled,
   readAutoRefillConfig,
@@ -16,11 +22,14 @@ import {
 } from "#lib/server/billing/ledger.ts";
 import { getStripeClient } from "#lib/server/billing/stripe-client.ts";
 import {
-  assertPlanPrice,
+  assertNoPlan,
+  requirePlanPrice,
   startPrepaidTopUpCheckout,
 } from "#lib/server/billing/stripe.ts";
 import {
+  previewAnnual,
   previewSeat,
+  setBillingInterval,
   syncSeats as syncSeatsWithMembers,
 } from "#lib/server/billing/subscriptions.ts";
 import {
@@ -88,8 +97,19 @@ const loadBilling = createServerFn()
       })),
       plan: current?.plan ?? "free",
       status: current?.status ?? "active",
+      isSubscribed: Boolean(
+        current?.status && !ENDED_STATUSES.includes(current.status),
+      ),
+      isEntitled: isEntitled(current?.status),
       seats: current?.paidSeats ?? current?.seats ?? active.memberCount,
-      cancelAtPeriodEnd: Boolean(current?.cancelAtPeriodEnd),
+      interval: (current?.billingInterval === "year"
+        ? "year"
+        : "month") as BillingInterval,
+      periodEnd: current?.periodEnd?.toISOString() ?? null,
+      isEnding: Boolean(current?.cancelAtPeriodEnd || current?.cancelAt),
+      becomesMonthly:
+        current?.billingInterval === "year" &&
+        Boolean(current.stripeScheduleId),
       isCustomer: Boolean(current?.stripeCustomerId ?? row?.stripeCustomerId),
       balanceUsd: (Number(balanceNanos) / 1e9).toFixed(2),
       credits: credits.map(({ id, kind, amountNanos, details, createdAt }) => ({
@@ -112,6 +132,8 @@ const loadBilling = createServerFn()
       stripeEnabled: Boolean(getStripeClient()),
     };
   });
+
+export type Billing = NonNullable<Awaited<ReturnType<typeof loadBilling>>>;
 
 /** An organization's plan and credit, or the personal one's by default. */
 export const billingQuery = (organizationId?: string) =>
@@ -148,14 +170,28 @@ const billingUrl = (organizationId: string) =>
   `${env.ORIGIN}/settings/billing?${new URLSearchParams({ organizationId })}`;
 
 const organizationId = v.pipe(v.string(), v.minLength(1));
+const billingInterval = v.picklist(billingIntervals);
+
+const planOf = ({ isPersonal }: UserOrganization) =>
+  isPersonal ? "pro" : "team";
 
 /** Opens a Stripe page to buy or manage a plan. Returns its address. */
 export const openStripe = createServerFn({ method: "POST" })
   .validator(
-    v.object({ organizationId, page: v.picklist(["checkout", "portal"]) }),
+    v.variant("page", [
+      v.object({
+        page: v.literal("checkout"),
+        organizationId,
+        interval: billingInterval,
+      }),
+      v.object({ page: v.literal("portal"), organizationId }),
+    ]),
   )
-  .handler(async ({ context, data: { organizationId, page } }) => {
-    const organization = await requireBillingAdmin(context, organizationId);
+  .handler(async ({ context, data }) => {
+    const organization = await requireBillingAdmin(
+      context,
+      data.organizationId,
+    );
     const stripe = requireStripe();
     const headers = getRequestHeaders();
     const returnUrl = billingUrl(organization.id);
@@ -165,18 +201,16 @@ export const openStripe = createServerFn({ method: "POST" })
       returnUrl,
       disableRedirect: true,
     } as const;
-    async function startCheckout() {
-      const plan = organization.isPersonal ? "pro" : "team";
-      await assertPlanPrice(
-        stripe,
-        plan,
-        plan === "pro" ? env.STRIPE_PRO_PRICE_ID : env.STRIPE_TEAM_PRICE_ID,
-      );
+    async function startCheckout(interval: BillingInterval) {
+      const plan = planOf(organization);
+      await assertNoPlan(context.db, stripe, organization.id);
+      await requirePlanPrice(stripe, env, plan, interval);
       return context.auth.api.upgradeSubscription({
         headers,
         body: {
           ...scope,
           plan,
+          annual: interval === "year",
           seats: plan === "team" ? organization.memberCount : 1,
           successUrl: returnUrl,
           cancelUrl: returnUrl,
@@ -184,15 +218,44 @@ export const openStripe = createServerFn({ method: "POST" })
       });
     }
     try {
-      const { url } = await (page === "portal"
+      const { url } = await (data.page === "portal"
         ? context.auth.api.createBillingPortal({ headers, body: scope })
-        : startCheckout());
+        : startCheckout(data.interval));
       if (url) return url;
     } catch (cause) {
       if (!isAPIError(cause)) throw cause;
       throw new RequestError(cause.statusCode, cause.message);
     }
     throw new RequestError(502, "Could not open Stripe. Try again.");
+  });
+
+/** What switching a monthly plan to annual charges now, in cents. */
+export const quoteAnnual = createServerFn()
+  .validator(organizationId)
+  .handler(async ({ context, data }) => {
+    const organization = await requireBillingAdmin(context, data);
+    const stripe = requireStripe();
+    return previewAnnual(
+      context.db,
+      stripe,
+      organization.id,
+      await requirePlanPrice(stripe, env, planOf(organization), "year"),
+    );
+  });
+
+/** Switches between monthly and annual. Returns an invoice to pay, if any. */
+export const changeInterval = createServerFn({ method: "POST" })
+  .validator(v.object({ organizationId, interval: billingInterval }))
+  .handler(async ({ context, data: { organizationId, interval } }) => {
+    const organization = await requireBillingAdmin(context, organizationId);
+    const stripe = requireStripe();
+    return setBillingInterval(
+      context.db,
+      stripe,
+      organization.id,
+      interval,
+      await requirePlanPrice(stripe, env, planOf(organization), interval),
+    );
   });
 
 /** Starts buying prepaid credit. Returns the address of the checkout. */

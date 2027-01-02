@@ -26,6 +26,19 @@ No paid services or hosted credentials are required locally:
 - **Source lookup:** Crossref, arXiv and Open Library need no account. `SEMANTIC_SCHOLAR_API_KEY` is optional and raises the limit of Semantic Scholar, which is shared by everyone without a key.
 - **Git and Stripe:** Git supports HTTPS GitHub and GitLab remotes. Stripe billing tests use local Postgres and test doubles for Stripe API calls.
 
+## Configure Stripe
+
+Create four recurring prices in US dollars, with tax added on top, whose amounts match [`pricing.ts`](src/lib/billing/pricing.ts). Checkout refuses a price that doesn't match.
+
+| Setting                       | Price            |
+| ----------------------------- | ---------------- |
+| `STRIPE_PRO_PRICE_ID`         | Pro, each month  |
+| `STRIPE_PRO_ANNUAL_PRICE_ID`  | Pro, each year   |
+| `STRIPE_TEAM_PRICE_ID`        | Team, each month |
+| `STRIPE_TEAM_ANNUAL_PRICE_ID` | Team, each year  |
+
+In the customer portal's settings, have cancellations take effect at the end of the billing period, and turn off changes of plan and quantity. Settings → Billing changes the interval and the seats, which the portal would do without its rules.
+
 ## Configure hosted object storage
 
 Set `S3_ENDPOINT`, `S3_REGION`, `S3_FORCE_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `SOURCES_BUCKET` and `ARTIFACTS_BUCKET` on the Worker and on the compiler. For Cloudflare R2, the endpoint is `https://<account-id>.r2.cloudflarestorage.com`, the region is `auto`, and path-style URLs are off. Scope the credentials to that environment's two buckets.

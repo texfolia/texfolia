@@ -198,13 +198,13 @@ test("a new organization opens its billing and can add and delete teams", async 
     .click();
   await expect(page).toHaveURL(/\/settings\/billing\?organizationId=/);
   await expect(
-    page.getByRole("heading", { name: "Billing — Browser organization" }),
-  ).toBeVisible();
+    page.getByRole("combobox", { name: "Organization", exact: true }),
+  ).toContainText("Browser organization");
   // This server has no Stripe keys.
   await expect(page.getByText("Billing is not available here.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Choose Team" })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("button", { name: "Upgrade to Team" }),
+  ).toHaveCount(0);
 
   await page.getByRole("link", { name: "Organizations", exact: true }).click();
   const organization = page.locator('[data-slot="card"]').filter({

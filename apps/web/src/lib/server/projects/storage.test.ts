@@ -785,6 +785,8 @@ describe.skipIf(!runDbTests)("project storage", () => {
     const { id, node } = created;
     await save(created, "Before", "Saved");
     await type(id, node.id, "Saved", "Just typed");
+    // Waits for the draft to be recorded, as the editor does before it runs Git.
+    await (await openRoom(`${id}:${node.id}`)).read();
     const status = await runGitOperation(services, {
       projectId: id,
       action: "status",

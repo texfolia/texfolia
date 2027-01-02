@@ -8,13 +8,13 @@ import {
 } from "#lib/billing/pricing.ts";
 
 function describePlan(id: PlanId) {
-  const { name, monthlyUsd, perMember, included } = plans[id];
+  const { name, usd, perMember, included } = plans[id];
   const { storageBytes, compileSeconds, aiNanos } = included;
   const each = perMember ? " per member" : "";
   return {
     name,
-    price: formatPrice(monthlyUsd),
-    unit: monthlyUsd ? `/ ${perMember ? "user / " : ""}month` : "",
+    price: formatPrice(usd.month),
+    unit: usd.month ? `/ ${perMember ? "user / " : ""}month` : "",
     features: [
       `${formatStorageBytes(storageBytes)} of storage${each}`,
       `${formatCompileDuration(compileSeconds)} of compile time${each} per month`,

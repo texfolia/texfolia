@@ -1,9 +1,15 @@
-import { APIError } from "better-auth/api";
 import { and, eq } from "drizzle-orm";
 import Stripe from "stripe";
 
-import { formatPrice, type PaidPlanId, plans } from "#lib/billing/pricing.ts";
 import {
+  type BillingInterval,
+  formatPrice,
+  type PaidPlanId,
+  plans,
+} from "#lib/billing/pricing.ts";
+import { RequestError } from "#lib/request-error.ts";
+import {
+  ENDED_STATUSES,
   getPrepaidBalanceNanos,
   hasInFlightAutoRefill,
   lockOrganizationWallet,
@@ -32,40 +38,76 @@ function stripeId(
   return typeof value === "string" ? value : value.id;
 }
 
-/**
- * Refuses to sell a plan for anything but its price in `pricing.ts`.
- * Stripe charges what its own price says, which is set in Stripe.
- */
-export async function assertPlanPrice(
-  stripe: {
-    prices: {
-      retrieve(
-        id: string,
-      ): Promise<
-        Pick<Stripe.Price, "active" | "currency" | "recurring" | "unit_amount">
-      >;
-    };
+const priceSettings = {
+  pro: {
+    month: "STRIPE_PRO_PRICE_ID",
+    year: "STRIPE_PRO_ANNUAL_PRICE_ID",
   },
+  team: {
+    month: "STRIPE_TEAM_PRICE_ID",
+    year: "STRIPE_TEAM_ANNUAL_PRICE_ID",
+  },
+} as const;
+type PriceSetting =
+  (typeof priceSettings)[PaidPlanId][keyof (typeof priceSettings)[PaidPlanId]];
+
+/**
+ * The ID of a plan's price in Stripe. Stripe charges what its own price says,
+ * so this refuses one that is not what `pricing.ts` says.
+ */
+export async function requirePlanPrice(
+  stripe: Pick<Stripe, "prices">,
+  settings: Partial<Record<PriceSetting, string>>,
   planId: PaidPlanId,
-  priceId?: string,
+  interval: BillingInterval,
 ) {
-  const setting = `STRIPE_${planId.toUpperCase()}_PRICE_ID`;
-  if (!priceId)
-    throw new APIError("INTERNAL_SERVER_ERROR", {
-      message: `${setting} is not set.`,
-    });
+  const setting = priceSettings[planId][interval];
+  const priceId = settings[setting];
+  if (!priceId) throw new RequestError(500, `${setting} is not set.`);
   const price = await stripe.prices.retrieve(priceId);
-  const { name, monthlyUsd } = plans[planId];
+  const { name, usd } = plans[planId];
   if (
     !price.active ||
     price.currency !== "usd" ||
-    price.unit_amount !== monthlyUsd * 100 ||
-    price.recurring?.interval !== "month" ||
+    price.unit_amount !== usd[interval] * 100 ||
+    price.recurring?.interval !== interval ||
     price.recurring.interval_count !== 1
   )
-    throw new APIError("INTERNAL_SERVER_ERROR", {
-      message: `${setting} is not a price of ${formatPrice(monthlyUsd)} a month, which ${name} costs.`,
-    });
+    throw new RequestError(
+      500,
+      `${setting} is not a price of ${formatPrice(usd[interval])} a ${interval}, which ${name} costs.`,
+    );
+  return priceId;
+}
+
+/**
+ * Keeps an organization from buying two plans. It refuses while there is one,
+ * and closes checkouts left open elsewhere, such as for the other interval.
+ */
+export async function assertNoPlan(
+  db: Db,
+  stripe: Stripe,
+  organizationId: string,
+) {
+  const [org] = await db
+    .select({ customer: organization.stripeCustomerId })
+    .from(organization)
+    .where(eq(organization.id, organizationId));
+  const customer = org?.customer;
+  if (!customer) return;
+  const subscriptions = await stripe.subscriptions.list({ customer });
+  if (subscriptions.data.some(({ status }) => !ENDED_STATUSES.includes(status)))
+    throw new RequestError(
+      409,
+      "This workspace already has a plan. Reload the page to see it.",
+    );
+  const sessions = await stripe.checkout.sessions.list({
+    customer,
+    status: "open",
+    limit: 100,
+  });
+  for (const { id, mode } of sessions.data)
+    if (mode === "subscription") await stripe.checkout.sessions.expire(id);
 }
 
 export async function ensureOrganizationStripeCustomer(

@@ -10,13 +10,14 @@ export const hour = 60 * 60;
 export const nanosPerUsd = 1_000_000_000;
 
 /**
- * A month's price, and what it includes. Both are for each member where
- * `perMember` is set, and the whole workspace shares what is included.
+ * What a plan costs for a month or a year, and what it includes each month.
+ * Both are for each member where `perMember` is set, and the whole workspace
+ * shares what is included.
  */
 export const plans = {
   free: {
     name: "Free",
-    monthlyUsd: 0,
+    usd: { month: 0, year: 0 },
     perMember: false,
     included: {
       storageBytes: 500 * mebibyte,
@@ -26,7 +27,7 @@ export const plans = {
   },
   pro: {
     name: "Pro",
-    monthlyUsd: 15,
+    usd: { month: 15, year: 144 },
     perMember: false,
     included: {
       storageBytes: 10 * gibibyte,
@@ -36,7 +37,7 @@ export const plans = {
   },
   team: {
     name: "Team",
-    monthlyUsd: 20,
+    usd: { month: 20, year: 192 },
     perMember: true,
     included: {
       storageBytes: 10 * gibibyte,
@@ -48,6 +49,22 @@ export const plans = {
 
 export type PlanId = keyof typeof plans;
 export type PaidPlanId = Exclude<PlanId, "free">;
+
+/** How often a plan is paid, as Stripe names it. */
+export const billingIntervals = ["month", "year"] as const;
+export type BillingInterval = (typeof billingIntervals)[number];
+/** What a year of any paid plan saves over twelve months. */
+export const annualSavingPercent = Math.round(
+  100 - (100 * plans.pro.usd.year) / (12 * plans.pro.usd.month),
+);
+
+/** What a plan comes to each month, which is a whole number of dollars. */
+export const monthlyUsd = (id: PlanId, interval: BillingInterval) =>
+  interval === "year" ? plans[id].usd.year / 12 : plans[id].usd.month;
+
+/** What a plan's price is for: `/month`, or `/user/month`. */
+export const priceUnit = (id: PlanId) =>
+  plans[id].perMember ? "/user/month" : "/month";
 
 /** What a workspace with `seats` paid seats can use before prepaid credit. */
 export function includedUsage(id: PlanId, seats: number) {

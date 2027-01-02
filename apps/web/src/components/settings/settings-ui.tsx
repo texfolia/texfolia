@@ -48,7 +48,7 @@ export function SettingsPage({
   children,
 }: {
   title: string;
-  description: ReactNode;
+  description?: ReactNode;
   breadcrumb?: ReactNode;
   error?: ReactNode;
   actions?: ReactNode;
@@ -60,9 +60,11 @@ export function SettingsPage({
         <div className="flex flex-col gap-1">
           {breadcrumb}
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-          <PageDescription error={error} className="text-[0.8125rem]">
-            {description}
-          </PageDescription>
+          {(description || error) && (
+            <PageDescription error={error} className="text-[0.8125rem]">
+              {description}
+            </PageDescription>
+          )}
         </div>
         {actions && (
           <div className="flex flex-wrap items-center gap-2">{actions}</div>
@@ -115,6 +117,45 @@ export function SettingsItem({
         <span className="text-muted-foreground text-xs">{detail}</span>
       </div>
       {children}
+    </div>
+  );
+}
+
+/** A titled part of a settings page without a card, as rows between rules. */
+export function SettingsRows({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section>
+      <h2 className="mb-3 text-base font-medium">{title}</h2>
+      <div className="divide-y border-y">{children}</div>
+    </section>
+  );
+}
+
+/** What a row is about, and on the right what it is or what to do with it. */
+export function SettingsRow({
+  title,
+  detail,
+  children,
+}: {
+  title: ReactNode;
+  detail?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-15 flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3 text-sm">
+      <div className="flex min-w-0 flex-1 basis-36 flex-col gap-0.5">
+        <span className="font-medium">{title}</span>
+        {detail && <span className="text-muted-foreground">{detail}</span>}
+      </div>
+      {children && (
+        <div className="flex shrink-0 items-center gap-3">{children}</div>
+      )}
     </div>
   );
 }
@@ -181,24 +222,3 @@ export function PreferenceRow({
     </div>
   );
 }
-
-/** A few links to choose what a page shows. Mark one with `data-current`. */
-export function ScopeLinks({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <nav
-      aria-label={label}
-      className="bg-muted inline-flex items-center gap-0.5 rounded-lg p-0.5"
-    >
-      {children}
-    </nav>
-  );
-}
-
-export const scopeLinkClass =
-  "text-muted-foreground hover:text-foreground data-current:bg-background data-current:text-foreground rounded-md px-2.5 py-1 text-xs font-medium transition-colors data-current:shadow-sm";

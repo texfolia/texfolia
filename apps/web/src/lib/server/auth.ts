@@ -75,7 +75,9 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
     BETTER_AUTH_SECRET,
     ORIGIN,
     STRIPE_PRO_PRICE_ID,
+    STRIPE_PRO_ANNUAL_PRICE_ID,
     STRIPE_TEAM_PRICE_ID,
+    STRIPE_TEAM_ANNUAL_PRICE_ID,
     STRIPE_WEBHOOK_SECRET,
   } = env;
   const stripeClient = getStripeClient();
@@ -246,10 +248,18 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
                   return isOrganizationAdmin(db, referenceId, u.id);
                 },
                 plans: [
-                  { name: "pro", priceId: STRIPE_PRO_PRICE_ID },
+                  {
+                    name: "pro",
+                    priceId: STRIPE_PRO_PRICE_ID,
+                    annualDiscountPriceId: STRIPE_PRO_ANNUAL_PRICE_ID,
+                  },
                   // A `seatPriceId` would have the plugin manage the seats. It
                   // treats monthly and annual plans alike, so `syncSeats` does.
-                  { name: "team", priceId: STRIPE_TEAM_PRICE_ID },
+                  {
+                    name: "team",
+                    priceId: STRIPE_TEAM_PRICE_ID,
+                    annualDiscountPriceId: STRIPE_TEAM_ANNUAL_PRICE_ID,
+                  },
                 ],
                 // Members may have joined during checkout, or while a payment
                 // was overdue.
@@ -259,6 +269,13 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
                   syncSeats(db, stripeClient, subscription.referenceId),
                 getCheckoutSessionParams: ({ subscription: sub }) => ({
                   params: {
+                    payment_method_types: ["card"],
+                    custom_text: {
+                      submit: {
+                        message:
+                          "Your plan renews until you cancel it. Cancelled plans are not refunded. You keep access until the period that you paid for ends.",
+                      },
+                    },
                     automatic_tax: { enabled: true },
                     billing_address_collection: "required",
                     tax_id_collection: { enabled: true },
