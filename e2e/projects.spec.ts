@@ -98,6 +98,39 @@ test("a project is copied with its files, as often as wanted", async ({
   ).toBeVisible();
 });
 
+test("the trash has a project that was still being moved when it opened", async ({
+  page,
+}) => {
+  await createProject(page, "On its way");
+  await page.goto("/projects", { waitUntil: "networkidle" });
+
+  // The trash is read before the move is saved, and answers after it.
+  let opened = false;
+  const read = Promise.withResolvers<void>();
+  const moved = page.waitForResponse(
+    (response) => response.request().method() === "POST",
+  );
+  await page.route("**/_serverFn/**", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      await read.promise;
+      await route.continue();
+    } else if (!opened && decodeURIComponent(request.url()).includes("trash")) {
+      opened = true;
+      const response = await route.fetch();
+      read.resolve();
+      await (await moved).finished();
+      await route.fulfill({ response });
+    } else await route.continue();
+  });
+  await projectAction(page, "On its way", "Move to trash");
+  await page.getByRole("link", { name: "Trash", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Trash", exact: true }),
+  ).toBeVisible();
+  await expect(projectRow(page, "On its way")).toBeVisible();
+});
+
 test("deleting a project forever asks first", async ({ page }) => {
   await createProject(page, "Keep me");
   await page.getByRole("link", { name: "Back to projects" }).click();
