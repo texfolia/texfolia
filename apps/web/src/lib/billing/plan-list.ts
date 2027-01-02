@@ -5,6 +5,7 @@ import {
   nanosPerUsd,
   type PlanId,
   plans,
+  priceUnit,
 } from "#lib/billing/pricing.ts";
 
 function describePlan(id: PlanId) {
@@ -14,7 +15,7 @@ function describePlan(id: PlanId) {
   return {
     name,
     price: formatPrice(usd.month),
-    unit: usd.month ? `/ ${perMember ? "user / " : ""}month` : "",
+    unit: usd.month ? priceUnit(id) : "",
     features: [
       `${formatStorageBytes(storageBytes)} of storage${each}`,
       `${formatCompileDuration(compileSeconds)} of compile time${each} per month`,
@@ -27,25 +28,12 @@ function describePlan(id: PlanId) {
 
 const team = describePlan("team");
 
-/** The plans as the site lists them. */
+/** The plans as the home page lists them. */
 export const planList = [
-  {
-    ...describePlan("free"),
-    featured: false,
-    cta: "Get started",
-    href: "/projects",
-  },
-  {
-    ...describePlan("pro"),
-    featured: true,
-    cta: "Upgrade to Pro",
-    href: "/settings/billing",
-  },
+  describePlan("free"),
+  describePlan("pro"),
   {
     ...team,
     features: [...team.features, "Shared billing and access controls"],
-    featured: false,
-    cta: "Create team",
-    href: "/settings/billing",
   },
 ];
