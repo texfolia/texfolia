@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "cf build",
+    "db:encrypt-tokens": "bun src/lib/server/encrypt-tokens.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",

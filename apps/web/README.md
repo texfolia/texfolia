@@ -55,6 +55,16 @@ Set `S3_ENDPOINT`, `S3_REGION`, `S3_FORCE_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_S
 
 Every hour the Worker settles usage billing, fails builds that were lost, and deletes files that nothing refers to. PostgreSQL holds the conversation history, and a reply's stream expires after a day.
 
+### Encrypt the tokens of connected accounts
+
+The access and refresh tokens of GitHub, GitLab, Google and Microsoft are encrypted with `BETTER_AUTH_SECRET`. A database that has accounts from before that needs one run, right after the Worker that encrypts them is deployed:
+
+```sh
+DATABASE_URL=… BETTER_AUTH_SECRET=… bun run db:encrypt-tokens
+```
+
+Until it has run, people who connected GitLab can't sync. It can run again safely, and stops if the secret is the wrong one.
+
 ## Verify the app
 
 From the repository root:
