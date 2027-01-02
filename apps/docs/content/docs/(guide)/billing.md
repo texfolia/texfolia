@@ -36,8 +36,12 @@ member per month, with no base fee. Every member is a seat, including owners and
 admins. Pending invitations don't count.
 
 Open **Settings → Billing**, pick the organization, then choose Team. Only
-owners and admins can change billing. Adding or removing members changes the
-number of seats, with prorated charges.
+owners and admins can change billing.
+
+Someone who joins needs a seat. Texfolia shows what it costs before you send the
+invitation, and charges your card when they accept, for the rest of the billing
+period. If the payment fails, they can't join until you update the card. When
+someone leaves, the unused time is credited to your next invoice.
 
 A personal Pro subscription and an organization's Team subscription are billed
 separately.
@@ -83,6 +87,7 @@ Months are calendar months in UTC.
 
 ## Failed payments
 
-While a subscription's payment is overdue, the workspace has what Free includes.
+While a subscription's payment is overdue, the workspace has what Free includes,
+and nobody can join its organization.
 Choose **Manage subscription** in **Settings → Billing** to update the payment
 method.

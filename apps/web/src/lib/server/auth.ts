@@ -9,15 +9,14 @@ import { organization } from "better-auth/plugins/organization";
 import { env } from "cloudflare:workers";
 
 import { getStripeClient } from "#lib/server/billing/stripe-client.ts";
-import {
-  assertBillingScope,
-  assertPlanPrice,
-  handleStripeCreditEvent,
-  syncOrganizationSeats,
-} from "#lib/server/billing/stripe.ts";
+import { handleStripeCreditEvent } from "#lib/server/billing/stripe.ts";
+import { paySeatToJoin, syncSeats } from "#lib/server/billing/subscriptions.ts";
 import type { Db } from "#lib/server/db/index.ts";
 import * as schema from "#lib/server/db/schema.ts";
-import { isOrganizationAdmin } from "#lib/server/organizations.ts";
+import {
+  isOrganizationAdmin,
+  listUserOrganizations,
+} from "#lib/server/organizations.ts";
 import {
   accessChanged,
   discardOrganization,
@@ -80,7 +79,13 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
     STRIPE_WEBHOOK_SECRET,
   } = env;
   const stripeClient = getStripeClient();
+  /** Counts the seats again once membership has changed, which already stands. */
+  const membersChanged = async (organizationId: string) => {
+    if (stripeClient)
+      await syncSeats(db, stripeClient, organizationId).catch(console.error);
+  };
   let openProjects: string[] = [];
+  let organizationsLeft: string[] = [];
   const auth = betterAuth({
     appName: "Texfolia",
     baseURL: ORIGIN,
@@ -111,15 +116,6 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
     hooks: {
-      before: createAuthMiddleware(async (ctx) => {
-        const plan = assertBillingScope(ctx);
-        if (plan && stripeClient)
-          await assertPlanPrice(
-            stripeClient,
-            plan,
-            plan === "pro" ? STRIPE_PRO_PRICE_ID : STRIPE_TEAM_PRICE_ID,
-          );
-      }),
       after: createAuthMiddleware(async (ctx) => {
         // Leaving is the one membership change without an organization hook.
         if (
@@ -127,18 +123,19 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
           !(ctx.context.returned instanceof Error)
         ) {
           const { organizationId } = ctx.body;
+          await membersChanged(organizationId);
           await organizationAccessChanged(db, organizationId);
-          if (stripeClient && STRIPE_TEAM_PRICE_ID)
-            await syncOrganizationSeats(
-              db,
-              stripeClient,
-              organizationId,
-              STRIPE_TEAM_PRICE_ID,
-            ).catch(console.error);
         }
       }),
     },
-    disabledPaths: ["/token"],
+    // `openStripe` sells plans, once it has checked the price and the seats, and
+    // opens Stripe's portal to cancel them.
+    disabledPaths: [
+      "/token",
+      "/subscription/upgrade",
+      "/subscription/cancel",
+      "/subscription/restore",
+    ],
     user: {
       changeEmail: {
         enabled: true,
@@ -154,8 +151,12 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
         enabled: true,
         async beforeDelete({ id }) {
           openProjects = await projectsOpenTo(db, id);
+          organizationsLeft = (await listUserOrganizations(db, id)).map(
+            ({ id }) => id,
+          );
         },
         async afterDelete() {
+          for (const id of organizationsLeft) await membersChanged(id);
           await accessChanged(db, openProjects);
         },
         async sendDeleteAccountVerification({ user, url }) {
@@ -172,10 +173,18 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
       organization({
         teams: { enabled: true },
         organizationHooks: {
+          async beforeAcceptInvitation({ organization }) {
+            if (stripeClient)
+              await paySeatToJoin(db, stripeClient, organization);
+          },
+          afterAcceptInvitation: ({ organization }) =>
+            membersChanged(organization.id),
           afterAddMember: ({ organization }) =>
             organizationAccessChanged(db, organization.id),
-          afterRemoveMember: ({ organization }) =>
-            organizationAccessChanged(db, organization.id),
+          async afterRemoveMember({ organization }) {
+            await membersChanged(organization.id);
+            await organizationAccessChanged(db, organization.id);
+          },
           afterUpdateMemberRole: ({ organization }) =>
             organizationAccessChanged(db, organization.id),
           afterAddTeamMember: ({ organization }) =>
@@ -238,12 +247,16 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
                 },
                 plans: [
                   { name: "pro", priceId: STRIPE_PRO_PRICE_ID },
-                  {
-                    name: "team",
-                    priceId: STRIPE_TEAM_PRICE_ID,
-                    seatPriceId: STRIPE_TEAM_PRICE_ID,
-                  },
+                  // A `seatPriceId` would have the plugin manage the seats. It
+                  // treats monthly and annual plans alike, so `syncSeats` does.
+                  { name: "team", priceId: STRIPE_TEAM_PRICE_ID },
                 ],
+                // Members may have joined during checkout, or while a payment
+                // was overdue.
+                onSubscriptionComplete: ({ subscription }) =>
+                  syncSeats(db, stripeClient, subscription.referenceId),
+                onSubscriptionUpdate: ({ subscription }) =>
+                  syncSeats(db, stripeClient, subscription.referenceId),
                 getCheckoutSessionParams: ({ subscription: sub }) => ({
                   params: {
                     automatic_tax: { enabled: true },

@@ -16,9 +16,13 @@ import {
 } from "#lib/server/billing/ledger.ts";
 import { getStripeClient } from "#lib/server/billing/stripe-client.ts";
 import {
+  assertPlanPrice,
   startPrepaidTopUpCheckout,
-  syncOrganizationSeats,
 } from "#lib/server/billing/stripe.ts";
+import {
+  previewSeat,
+  syncSeats as syncSeatsWithMembers,
+} from "#lib/server/billing/subscriptions.ts";
 import {
   creditEntry,
   organization,
@@ -84,7 +88,7 @@ const loadBilling = createServerFn()
       })),
       plan: current?.plan ?? "free",
       status: current?.status ?? "active",
-      seats: current?.seats ?? active.memberCount,
+      seats: current?.paidSeats ?? current?.seats ?? active.memberCount,
       cancelAtPeriodEnd: Boolean(current?.cancelAtPeriodEnd),
       isCustomer: Boolean(current?.stripeCustomerId ?? row?.stripeCustomerId),
       balanceUsd: (Number(balanceNanos) / 1e9).toFixed(2),
@@ -152,7 +156,7 @@ export const openStripe = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data: { organizationId, page } }) => {
     const organization = await requireBillingAdmin(context, organizationId);
-    requireStripe();
+    const stripe = requireStripe();
     const headers = getRequestHeaders();
     const returnUrl = billingUrl(organization.id);
     const scope = {
@@ -161,18 +165,28 @@ export const openStripe = createServerFn({ method: "POST" })
       returnUrl,
       disableRedirect: true,
     } as const;
+    async function startCheckout() {
+      const plan = organization.isPersonal ? "pro" : "team";
+      await assertPlanPrice(
+        stripe,
+        plan,
+        plan === "pro" ? env.STRIPE_PRO_PRICE_ID : env.STRIPE_TEAM_PRICE_ID,
+      );
+      return context.auth.api.upgradeSubscription({
+        headers,
+        body: {
+          ...scope,
+          plan,
+          seats: plan === "team" ? organization.memberCount : 1,
+          successUrl: returnUrl,
+          cancelUrl: returnUrl,
+        },
+      });
+    }
     try {
       const { url } = await (page === "portal"
         ? context.auth.api.createBillingPortal({ headers, body: scope })
-        : context.auth.api.upgradeSubscription({
-            headers,
-            body: {
-              ...scope,
-              plan: organization.isPersonal ? "pro" : "team",
-              successUrl: returnUrl,
-              cancelUrl: returnUrl,
-            },
-          }));
+        : startCheckout());
       if (url) return url;
     } catch (cause) {
       if (!isAPIError(cause)) throw cause;
@@ -222,14 +236,16 @@ export const syncSeats = createServerFn({ method: "POST" })
   .validator(organizationId)
   .handler(async ({ context, data }) => {
     const { id } = await requireBillingAdmin(context, data);
-    if (!env.STRIPE_TEAM_PRICE_ID)
-      throw new RequestError(400, "Stripe Team price is not configured.");
-    await syncOrganizationSeats(
-      context.db,
-      requireStripe(),
-      id,
-      env.STRIPE_TEAM_PRICE_ID,
-    );
+    await syncSeatsWithMembers(context.db, requireStripe(), id);
+  });
+
+/** What inviting one more person costs, or null where members are free. */
+export const quoteSeat = createServerFn()
+  .validator(organizationId)
+  .handler(async ({ context, data }) => {
+    const { id } = await requireBillingAdmin(context, data);
+    const stripe = getStripeClient();
+    return (stripe && (await previewSeat(context.db, stripe, id))) ?? null;
   });
 
 export const saveAutoRefill = createServerFn({ method: "POST" })

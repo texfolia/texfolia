@@ -71,6 +71,8 @@ export const TOP_UP_METADATA_KEY = "texfolia_prepaid_top_up";
 export const ENTITLED_STATUSES = ["active", "trialing"] as const;
 export const isEntitled = (status: string | null | undefined) =>
   ENTITLED_STATUSES.some((entitled) => entitled === status);
+/** Statuses of a subscription that never started or is over, as Stripe says. */
+export const ENDED_STATUSES = ["canceled", "incomplete", "incomplete_expired"];
 
 const cents = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const autoRefillSchema = v.object({
@@ -107,7 +109,12 @@ export async function getOrganizationPlan(
   organizationId: string,
 ) {
   const [active] = await db
-    .select({ plan: subscription.plan, seats: subscription.seats })
+    .select({
+      plan: subscription.plan,
+      seats: sql<
+        number | null
+      >`coalesce(${subscription.paidSeats}, ${subscription.seats})`,
+    })
     .from(subscription)
     .where(
       and(
