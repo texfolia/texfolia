@@ -12,7 +12,8 @@ of the status bar, or with **Mod+Shift+A**.
 Everyone can, on every plan. It uses the AI credit of the workspace that the
 project belongs to:
 
-- **Pro** includes $5 of AI credit a month, and **Team** $5.
+- **Pro** includes $5 of AI credit a month. **Team** includes $5 per member, in
+  one pool that the workspace shares.
 - **Free** includes none, so it needs prepaid credit.
 
 See [AI usage](/billing/#ai-usage).

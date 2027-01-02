@@ -36,7 +36,7 @@ export async function loadUserUsageMeters(
     });
   }
 
-  const plan = await getOrganizationPlan(db, org.id);
+  const { included } = await getOrganizationPlan(db, org.id);
   const caps = await getMeterSettings(db, org.id);
   const storageBytes = await getOrganizationStorageBytes(db, org.id);
   const [usage] = await db
@@ -55,7 +55,6 @@ export async function loadUserUsageMeters(
       ),
     );
 
-  const { included } = plans[plan];
   // The agent can use the plan's credit, then whatever was prepaid.
   const aiSpentNanos = Number(usage?.aiNanos ?? 0);
   const aiPrepaidNanos = Number(usage?.aiPrepaidNanos ?? 0);
