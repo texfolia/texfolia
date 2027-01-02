@@ -18,6 +18,10 @@ export const Route = createFileRoute("/_site/privacy")({
           sync.
         </li>
         <li>
+          <strong>Sign-in sessions:</strong> the IP address and browser that you
+          signed in with.
+        </li>
+        <li>
           <strong>Project files:</strong> LaTeX sources, figures, comments, and
           compiled PDF artifacts.
         </li>
