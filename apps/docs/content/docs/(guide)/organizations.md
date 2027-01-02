@@ -8,6 +8,9 @@ one bill. Create one with a Team plan in **Settings → Billing**, then manage i
 name, members, invitations, and teams in **Settings → Organizations**. See
 [Plans and billing](/billing/#team) for pricing.
 
+Members, roles, and teams need the Team plan. If the plan ends, members and
+teams keep the access they have, but you can't invite anyone or add a team.
+
 ## Roles
 
 Owners and admins can edit every organization project. Members get the access

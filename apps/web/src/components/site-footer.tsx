@@ -63,7 +63,7 @@ const footerColumns = [
 export function Footer() {
   return (
     <footer className="border-border bg-background text-foreground mt-auto border-t">
-      <div className="mx-auto max-w-6xl px-5">
+      <div className="mx-auto w-[min(74rem,100%-clamp(2rem,7vw,6rem))]">
         <div className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[1.5fr_repeat(4,minmax(0,1fr))] lg:py-16">
           <div className="flex flex-col items-start gap-3 sm:col-span-2 lg:col-span-1">
             <Link to="/" className="text-foreground inline-flex items-center">

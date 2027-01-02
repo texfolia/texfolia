@@ -137,6 +137,12 @@ function useProjectChange(onSuccess?: () => void) {
   return useMutation({
     mutationFn: (change: ProjectChange) => changeProject({ data: change }),
     onSuccess: async () => {
+      // Invalidating skips a list that is loading for the first time, and it may
+      // have been read before this change.
+      const loading = queryClient
+        .getQueryCache()
+        .findAll({ queryKey: projectsKey, type: "inactive" });
+      await Promise.allSettled(loading.map(({ promise }) => promise));
       await queryClient.invalidateQueries({ queryKey: projectsKey });
       onSuccess?.();
     },

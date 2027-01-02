@@ -94,6 +94,46 @@ test("the home page fits a phone", async ({ page }) => {
   );
 });
 
+test("the pricing page follows the chosen interval to checkout", async ({
+  page,
+}) => {
+  await page.goto("/pricing", { waitUntil: "networkidle" });
+  const main = page.getByRole("main");
+  const pro = page.getByRole("region", { name: "Pro", exact: true });
+  const team = page.getByRole("region", { name: "Team", exact: true });
+  const annually = { name: "Billed annually" };
+  await expect(pro.getByRole("switch", annually)).toBeChecked();
+  await expect(pro).toContainText("$12/month");
+  await expect(team).toContainText("$16/user/month");
+
+  // One switch sets how both plans are paid.
+  await pro.getByRole("switch", annually).click();
+  await expect(team.getByRole("switch", annually)).not.toBeChecked();
+  await expect(pro).toContainText("$15/month");
+  await expect(team).toContainText("$20/user/month");
+  for (const [name, path] of [
+    ["Upgrade to Pro", "/settings/billing"],
+    ["Create team", "/settings/organizations"],
+  ] as const)
+    for (const link of await main.getByRole("link", { name }).all())
+      await expect(link).toHaveAttribute("href", `${path}?interval=month`);
+});
+
+test("a phone compares one plan at a time", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto("/pricing", { waitUntil: "networkidle" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    360,
+  );
+  const comparison = page.getByRole("region", { name: "Compare plans" });
+  const roles = comparison.getByRole("row", { name: /^Roles and teams/ });
+  await expect(roles).toContainText("No");
+  await roles.evaluate((row) => row.scrollIntoView({ block: "center" }));
+  await comparison.getByRole("combobox", { name: "Plan" }).click();
+  await page.getByRole("option", { name: "Team" }).click();
+  await expect(roles).toContainText("Yes");
+});
+
 test("the footer has one set of legal links", async ({ page }) => {
   await page.goto("/");
   const footer = page.getByRole("contentinfo");
