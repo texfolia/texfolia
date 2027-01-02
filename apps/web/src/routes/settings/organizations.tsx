@@ -11,6 +11,7 @@ import {
   type ReactNode,
   useState,
 } from "react";
+import * as v from "valibot";
 
 import { ConfirmDialog } from "#components/confirm-dialog.tsx";
 import { LocalDate } from "#components/local-date.tsx";
@@ -41,7 +42,7 @@ import { Icon } from "#components/ui/icon.tsx";
 import { Input } from "#components/ui/input.tsx";
 import { authClient, authData } from "#lib/auth-client.ts";
 import { quoteSeat } from "#lib/billing/billing.functions.ts";
-import { formatPrice } from "#lib/billing/pricing.ts";
+import { billingIntervals, formatPrice } from "#lib/billing/pricing.ts";
 import { requestErrorMessage } from "#lib/request-error.ts";
 import {
   type OrganizationDetails,
@@ -50,6 +51,10 @@ import {
 import { viewerQuery } from "#lib/settings/viewer.functions.ts";
 
 export const Route = createFileRoute("/settings/organizations")({
+  // Chosen on the pricing page, for the plan that a new organization buys.
+  validateSearch: v.object({
+    interval: v.optional(v.fallback(v.picklist(billingIntervals), "year")),
+  }),
   loader: ({ context: { queryClient } }) =>
     queryClient.ensureQueryData(organizationsQuery),
   head: () => ({ meta: [{ title: "Organizations | Texfolia" }] }),
@@ -132,6 +137,7 @@ const slugOf = (text: string) =>
 
 function CreateOrganization() {
   const navigate = Route.useNavigate();
+  const { interval } = Route.useSearch();
   const queryClient = useQueryClient();
   const create = useMutation({
     mutationFn: ({ name, slug }: { name: string; slug: string }) =>
@@ -142,7 +148,7 @@ function CreateOrganization() {
       });
       await navigate({
         to: "/settings/billing",
-        search: { organizationId: created?.id },
+        search: { organizationId: created?.id, interval },
       });
     },
   });

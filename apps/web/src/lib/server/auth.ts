@@ -10,7 +10,11 @@ import { env } from "cloudflare:workers";
 
 import { getStripeClient } from "#lib/server/billing/stripe-client.ts";
 import { handleStripeCreditEvent } from "#lib/server/billing/stripe.ts";
-import { paySeatToJoin, syncSeats } from "#lib/server/billing/subscriptions.ts";
+import {
+  assertTeamPlan,
+  paySeatToJoin,
+  syncSeats,
+} from "#lib/server/billing/subscriptions.ts";
 import type { Db } from "#lib/server/db/index.ts";
 import * as schema from "#lib/server/db/schema.ts";
 import {
@@ -173,11 +177,23 @@ export function createAuth(db: Db, plugins: BetterAuthPlugin[] = []) {
     socialProviders: socialProviders(),
     plugins: [
       organization({
-        teams: { enabled: true },
+        // An organization starts without a plan, so it cannot start with a team.
+        teams: {
+          enabled: true,
+          defaultTeam: { enabled: false },
+          allowRemovingAllTeams: true,
+        },
         organizationHooks: {
+          beforeCreateInvitation: ({ organization }) =>
+            assertTeamPlan(db, organization.id),
+          beforeCreateTeam: ({ organization }) =>
+            assertTeamPlan(db, organization.id),
+          beforeAddTeamMember: ({ organization }) =>
+            assertTeamPlan(db, organization.id),
           async beforeAcceptInvitation({ organization }) {
             if (stripeClient)
               await paySeatToJoin(db, stripeClient, organization);
+            await assertTeamPlan(db, organization.id);
           },
           afterAcceptInvitation: ({ organization }) =>
             membersChanged(organization.id),

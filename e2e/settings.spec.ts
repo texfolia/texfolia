@@ -179,7 +179,7 @@ test("settings have their own sidebar, which leads back to the projects", async 
   ).toBeVisible();
 });
 
-test("a new organization opens its billing and can add and delete teams", async ({
+test("a new organization opens its billing and needs the Team plan for teams", async ({
   page,
 }) => {
   await page.goto("/settings/preferences", { waitUntil: "networkidle" });
@@ -220,24 +220,14 @@ test("a new organization opens its billing and can add and delete teams", async 
   await organization
     .getByRole("button", { name: "Create team", exact: true })
     .click();
-  const team = organization.getByRole("heading", {
-    name: "Proofreading",
-    exact: true,
-  });
-  await expect(team).toBeVisible();
+  await expect(
+    page.getByText("Members and teams need the Team plan."),
+  ).toBeVisible();
+  await expect(
+    organization.getByRole("heading", { name: "Proofreading" }),
+  ).toHaveCount(0);
 
-  const remove = team
-    .locator("..")
-    .getByRole("button", { name: "Delete team" });
-  await remove.click();
   const question = page.getByRole("alertdialog");
-  await expect(question).toContainText("Delete the team Proofreading?");
-  await question.getByRole("button", { name: "Cancel" }).click();
-  await expect(team).toBeVisible();
-  await remove.click();
-  await question.getByRole("button", { name: "Delete team" }).click();
-  await expect(team).toBeHidden();
-
   await organization.getByRole("button", { name: "Leave" }).click();
   await expect(question).toContainText("Leave Browser organization?");
   await question.getByRole("button", { name: "Cancel" }).click();

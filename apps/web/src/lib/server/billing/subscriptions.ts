@@ -4,7 +4,11 @@ import type Stripe from "stripe";
 
 import type { BillingInterval } from "#lib/billing/pricing.ts";
 import { RequestError } from "#lib/request-error.ts";
-import { ENDED_STATUSES, isEntitled } from "#lib/server/billing/ledger.ts";
+import {
+  ENDED_STATUSES,
+  getOrganizationPlan,
+  isEntitled,
+} from "#lib/server/billing/ledger.ts";
 import type { Db, Transaction } from "#lib/server/db/index.ts";
 import { invitation, member, subscription } from "#lib/server/db/schema.ts";
 
@@ -358,6 +362,16 @@ export async function paySeatToJoin(
       message: `${organization.name} could not pay for your seat. Ask its owner or an admin to update the card in Settings → Billing, then accept again.`,
     });
   }
+}
+
+/** Refuses members and teams to an organization without the Team plan. */
+export async function assertTeamPlan(db: Db, organizationId: string) {
+  const { id } = await getOrganizationPlan(db, organizationId);
+  if (id !== "team")
+    throw new APIError("PAYMENT_REQUIRED", {
+      message:
+        "Members and teams need the Team plan. Choose it in Settings → Billing.",
+    });
 }
 
 const isProration = ({ parent }: Stripe.InvoiceLineItem) =>

@@ -17,6 +17,7 @@ import { DATABASE_URL, runDbTests } from "../db/testing";
 import { getOrganizationPlan } from "./ledger";
 import { assertNoPlan } from "./stripe";
 import {
+  assertTeamPlan,
   paySeatToJoin,
   previewSeat,
   setBillingInterval,
@@ -273,6 +274,23 @@ describe.skipIf(!runDbTests)("Team subscriptions", () => {
       expect(stripe.charged).toEqual([[1, interval]]);
       expect(await seats()).toEqual({ renewing: 3, paid: 3 });
     });
+
+  test("members and teams need a paid Team plan", async () => {
+    const check = () => assertTeamPlan(db, organizationId);
+    const refused = { status: "PAYMENT_REQUIRED" };
+    const change = (values: { plan?: string; status?: string }) =>
+      db
+        .update(subscription)
+        .set(values)
+        .where(eq(subscription.referenceId, organizationId));
+    await expect(check()).rejects.toMatchObject(refused);
+    await subscribe("month", 1);
+    await check();
+    await change({ status: "past_due" });
+    await expect(check()).rejects.toMatchObject(refused);
+    await change({ status: "active", plan: "pro" });
+    await expect(check()).rejects.toMatchObject(refused);
+  });
 
   test("a declined card refuses the new member and changes nothing", async () => {
     const stripe = await subscribe("year", 2);
